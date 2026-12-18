@@ -741,3 +741,19 @@ body {
   }
 }
 
+
+
+/* Preserve the install-banner clearance while respecting display cutouts. */
+.hud-left-stack,
+.sawari-hud-right {
+  top: max(0.625rem, var(--sawari-safe-top));
+}
+
+#ui-root:has(.sawari-install-banner) .hud-left-stack,
+#ui-root:has(.sawari-install-banner) .sawari-hud-right {
+  top: calc(2.75rem + var(--sawari-safe-top));
+}
+
+#ui-root:has(.sawari-install-banner) .sawari-title-screen {
+  padding-top: max(3.25rem, var(--sawari-safe-top));
+}
