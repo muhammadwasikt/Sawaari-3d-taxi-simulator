@@ -757,3 +757,84 @@ body {
 #ui-root:has(.sawari-install-banner) .sawari-title-screen {
   padding-top: max(3.25rem, var(--sawari-safe-top));
 }
+
+
+/* Follow the actual orientation, not narrow width/height thresholds.
+   Touch devices can report large CSS viewport dimensions (zoom/DPR/browser UI),
+   so compact-landscape HUD placement must not depend on max-width alone. */
+@media (orientation: landscape) {
+  .hud-cluster-touch.sawari-instrument-cluster {
+    left: 50%;
+    right: auto;
+    bottom: max(0.375rem, var(--sawari-safe-bottom));
+    transform: translateX(-50%);
+  }
+}
+
+/* Keep the full title/menu screen usable on short and narrow viewports. */
+.sawari-title-screen {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  gap: clamp(0.5rem, 2vh, 1.25rem);
+}
+
+.sawari-title-panel {
+  max-height: calc(100dvh - 4.5rem - var(--sawari-safe-top) - var(--sawari-safe-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.sawari-title-panel button {
+  min-height: 2.4rem;
+}
+
+.sawari-title-panel .text-2xl {
+  font-size: clamp(1.35rem, 4vw, 1.5rem);
+}
+
+.sawari-title-panel .text-3xl {
+  font-size: clamp(1.5rem, 5vw, 1.875rem);
+}
+
+.sawari-title-footer {
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .sawari-title-screen {
+    padding-left: max(0.5rem, var(--sawari-safe-left));
+    padding-right: max(0.5rem, var(--sawari-safe-right));
+  }
+
+  .sawari-title-panel {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.75rem !important;
+    gap: 0.65rem !important;
+  }
+}
+
+@media (max-height: 600px) {
+  .sawari-title-screen {
+    justify-content: flex-start;
+    gap: 0.4rem;
+  }
+
+  .sawari-title-panel {
+    max-height: calc(100dvh - 3.75rem - var(--sawari-safe-top) - var(--sawari-safe-bottom));
+    padding: 0.7rem !important;
+    gap: 0.55rem !important;
+  }
+
+  .sawari-title-footer {
+    margin-top: 0.25rem;
+    flex: 0 0 auto;
+  }
+}
