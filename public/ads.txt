@@ -2,3 +2,4 @@
 # After your custom domain is approved in Google AdSense, replace pub-0000000000000000 below
 # with your real Publisher ID (from AdSense -> Account -> Account information) and redeploy to Vercel:
 # google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+google.com, pub-1730401157876982, DIRECT, f08c47fec0942fa0
