@@ -1,0 +1,34 @@
+# Sawari — Global 3D Taxi Driving Simulator
+
+> Free browser-based 3D taxi-driving simulator with real-time Rapier3D four-wheel suspension physics, AI road traffic, animated passengers, offline PWA support, and optional WebXR immersion.
+
+- Play Now: __SAWARI_BASE__/
+- Driver Guide & FAQ: __SAWARI_BASE__/about.html
+- Privacy Policy: __SAWARI_BASE__/privacy.html
+- Terms of Use: __SAWARI_BASE__/terms.html
+- Contact: __SAWARI_EMAIL__
+
+## Overview
+Sawari lets players work taxi shifts across international city districts in desktop browsers, mobile touchscreens (portrait and landscape), or WebXR headsets. Routes obey local driving sides (left-hand or right-hand drive), one-way streets, and roundabouts using live A* road pathfinding.
+
+## Playable Global Cities
+- **Metro Central (United States)** — Right-hand drive, USD (`$`), bundled offline, roundabout plaza, viaduct bridge, petrol stations, and high-density towers.
+- **London Thames (United Kingdom)** — Left-hand drive, GBP (`£`), historic stone avenues, Regent Circus roundabout, and clocktower square.
+- **Tokyo Shibuya (Japan)** — Left-hand drive, JPY (`¥`), multi-lane crossings, elevated overpass, and bright urban signage.
+- **Cairo Nile Quarter (Egypt)** — Right-hand drive, EGP (`E£`), sunlit limestone avenues, corniche boulevard, and Nile bridge span.
+
+## Playable Taxi Fleet (9 Classes)
+1. **Metro Compact Hatch** (Hatchback, 1.00x fare, 128 km/h, 3 passengers)
+2. **Atlas Classic Sedan** (Sedan, 1.18x fare, 148 km/h, 4 passengers)
+3. **Sawari Metro Tuk-Tuk** (3-Wheel Auto-Rickshaw, 1.12x fare, 84 km/h, 3 passengers)
+4. **Apex Modern Hybrid Cab** (Modern Taxi, 1.28x fare, 158 km/h, 4 passengers)
+5. **Horizon Urban SUV** (SUV, 1.38x fare, 156 km/h, 4 passengers)
+6. **Transit Shuttle Van** (Van, 1.55x fare, 138 km/h, 6 passengers)
+7. **Sierra Crew Pickup** (Pickup Truck, 1.62x fare, 146 km/h, 4 passengers)
+8. **Atlas 4x4 Trailblazer** (4x4 Jeep, 1.78x fare, 152 km/h, 4 passengers)
+9. **Apex GT Sport Coupe** (Sports Coupe, 1.96x fare, 194 km/h, 2 passengers)
+
+## Key Gameplay Systems
+- **Automatic Dispatch**: 30-second incoming ride offers with +5 Driver Priority for accepting and -5 for declining/expiring.
+- **Earnings Formula**: Drivers keep 85% of gross fare (15% platform fee), plus up to +18% satisfaction tip bonus (>=85% rating) and +10% on-time arrival bonus, minus collision damage penalties.
+- **Controls**: WASD / Arrow Keys + Space handbrake on desktop; steering buttons, drag wheel, or gyroscope tilt on mobile; optional WebXR VR mode.

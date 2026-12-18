@@ -11,6 +11,9 @@
       name="description"
       content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support."
     />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="__SAWARI_BASE__/" />
+    <meta property="og:url" content="__SAWARI_BASE__/" />
     <meta property="og:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
     <meta
       property="og:description"
@@ -18,14 +21,14 @@
     />
     <meta property="og:site_name" content="Sawari" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta property="og:image" content="__SAWARI_BASE__/pwa-512x512.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
     <meta
       name="twitter:description"
       content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support."
     />
-    <meta name="twitter:image" content="/pwa-512x512.png" />
+    <meta name="twitter:image" content="__SAWARI_BASE__/pwa-512x512.png" />
     <meta name="theme-color" content="#0f1419" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -40,16 +43,60 @@
         "@type": "VideoGame",
         "name": "Sawari",
         "alternateName": "Sawari — Global 3D Taxi Simulator",
+        "url": "__SAWARI_BASE__/",
+        "image": "__SAWARI_BASE__/pwa-512x512.png",
         "applicationCategory": "GameApplication",
         "operatingSystem": "All",
-        "gamePlatform": ["Web Browser", "Progressive Web App"],
+        "gamePlatform": ["Web Browser", "Mobile Browser", "Progressive Web App", "WebXR"],
         "genre": ["Simulation", "Driving"],
+        "playMode": "SinglePlayer",
+        "inLanguage": ["en", "es", "fr", "ar", "ja"],
         "description": "Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support.",
         "offers": {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "USD"
         }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can I play Sawari 3D Taxi Simulator free in a browser without downloading?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Sawari runs directly in desktop and mobile browsers using Three.js and Rapier3D physics with zero download required, and can also be installed as an offline Progressive Web App (PWA)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which global cities can I drive in Sawari?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sawari includes four distinct districts with authentic traffic laws and local currencies: Metro Central (USA, right-hand drive), London Thames (UK, left-hand drive), Tokyo Shibuya (Japan, left-hand drive), and Cairo Nile Quarter (Egypt, right-hand drive)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Sawari support mobile touch controls and offline play?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Sawari works on both portrait and landscape mobile screens with touch buttons, drag steering wheel, or gyroscope tilt controls, and supports offline play once installed or cached as a PWA."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do you earn more credits and unlock new taxis in Sawari?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Accept automatic 30-second dispatch offers to boost Driver Priority (+5 per accepted ride), keep passenger satisfaction above 85% for tip bonuses, beat trip times for speed bonuses, avoid collisions, and upgrade from the starter hatchback to sedans, hybrid cabs, SUVs, shuttle vans, 4x4 Jeeps, and GT sports coupes."
+            }
+          }
+        ]
       }
     </script>
   </head>

@@ -1,3 +1,4 @@
+import { MONETIZATION_CONFIG } from './config/monetization';
 import { applyCompletedRideToSave } from './game/economy';
 import { loadSettings, saveManager } from './game/saveManager';
 import { isTouchDevice, PWAManager, requestLandscapeOrientation } from './pwa/pwaManager';
@@ -7,11 +8,31 @@ import { SawariUI } from './ui/appUI';
 
 export { isTouchDevice, requestLandscapeOrientation };
 
+function syncCanonicalAndSocialUrls(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const configuredOrigin = MONETIZATION_CONFIG.siteUrl.replace(/\/+$/, '');
+  const activeOrigin = /^https?:\/\//i.test(configuredOrigin)
+    ? configuredOrigin
+    : window.location.origin;
+  const canonicalUrl = `${activeOrigin}${window.location.pathname}`;
+  const iconUrl = `${activeOrigin}/pwa-512x512.png`;
+
+  const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (canonicalEl) canonicalEl.href = canonicalUrl;
+  const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+  if (ogUrl) ogUrl.content = canonicalUrl;
+  const ogImage = document.querySelector<HTMLMetaElement>('meta[property="og:image"]');
+  if (ogImage) ogImage.content = iconUrl;
+  const twImage = document.querySelector<HTMLMetaElement>('meta[name="twitter:image"]');
+  if (twImage) twImage.content = iconUrl;
+}
+
 async function bootstrap(): Promise<void> {
   const canvasMount = document.getElementById('canvas-mount');
   const uiRoot = document.getElementById('ui-root');
   if (!canvasMount || !uiRoot) return;
 
+  syncCanonicalAndSocialUrls();
   initWebAds();
 
   const settings = loadSettings();
