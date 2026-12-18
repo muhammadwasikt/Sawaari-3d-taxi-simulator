@@ -1,0 +1,265 @@
+import { DEFAULT_SETTINGS, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
+import { computeGeographyChecksum } from '../data/cities';
+import type { CityGeographyData, GameSettings, PlayerSaveData } from '../types';
+import { createDefaultSaveData } from './economy';
+
+const DB_NAME = 'sawari_offline_db';
+const DB_VERSION = 1;
+const STORE_SAVES = 'saves';
+const STORE_CITIES = 'cities';
+const SETTINGS_STORAGE_KEY = 'sawari_settings_v1';
+const SAVE_MIRROR_KEY = 'sawari_save_backup_v1';
+
+export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
+  const defaults = createDefaultSaveData();
+  if (!raw || typeof raw !== 'object') return defaults;
+  const obj = raw as Partial<PlayerSaveData>;
+
+  const wallet = typeof obj.wallet === 'number' && Number.isFinite(obj.wallet) ? Math.max(0, Math.round(obj.wallet)) : defaults.wallet;
+  const xp = typeof obj.xp === 'number' && Number.isFinite(obj.xp) ? Math.max(0, Math.round(obj.xp)) : defaults.xp;
+  const level = typeof obj.level === 'number' && obj.level >= 1 ? Math.round(obj.level) : defaults.level;
+
+  const ownedVehicles: PlayerSaveData['ownedVehicles'] = { ...defaults.ownedVehicles };
+  if (obj.ownedVehicles && typeof obj.ownedVehicles === 'object') {
+    for (const [id, v] of Object.entries(obj.ownedVehicles)) {
+      const spec = VEHICLE_CATALOG.find((s) => s.id === id);
+      if (!spec || !v || typeof v !== 'object') continue;
+      ownedVehicles[id] = {
+        id,
+        paintHex: typeof v.paintHex === 'string' ? v.paintHex : spec.defaultPaintHex,
+        upgrades: {
+          engine: clampUpgrade(v.upgrades?.engine),
+          handling: clampUpgrade(v.upgrades?.handling),
+          armor: clampUpgrade(v.upgrades?.armor),
+        },
+        damage: {
+          front: clampDamage(v.damage?.front),
+          rear: clampDamage(v.damage?.rear),
+          left: clampDamage(v.damage?.left),
+          right: clampDamage(v.damage?.right),
+          windshield: clampDamage(v.damage?.windshield),
+          overallCondition:
+            typeof v.damage?.overallCondition === 'number'
+              ? Math.max(0, Math.min(100, Math.round(v.damage.overallCondition)))
+              : PRISTINE_DAMAGE.overallCondition,
+        },
+      };
+    }
+  }
+
+  const selectedVehicleId =
+    typeof obj.selectedVehicleId === 'string' && ownedVehicles[obj.selectedVehicleId]
+      ? obj.selectedVehicleId
+      : defaults.selectedVehicleId;
+
+  return {
+    schemaVersion: 1,
+    playerName: typeof obj.playerName === 'string' && obj.playerName.trim() ? obj.playerName : defaults.playerName,
+    wallet,
+    xp,
+    level,
+    driverPriority:
+      typeof obj.driverPriority === 'number' && Number.isFinite(obj.driverPriority)
+        ? Math.max(0, Math.min(100, Math.round(obj.driverPriority)))
+        : defaults.driverPriority,
+    dailyEarnings: typeof obj.dailyEarnings === 'number' ? Math.max(0, Math.round(obj.dailyEarnings)) : 0,
+    dailyTarget: typeof obj.dailyTarget === 'number' && obj.dailyTarget > 0 ? obj.dailyTarget : defaults.dailyTarget,
+    dailyDateKey: typeof obj.dailyDateKey === 'string' ? obj.dailyDateKey : defaults.dailyDateKey,
+    totalRidesCompleted: typeof obj.totalRidesCompleted === 'number' ? Math.max(0, Math.round(obj.totalRidesCompleted)) : 0,
+    totalDistanceM: typeof obj.totalDistanceM === 'number' ? Math.max(0, Math.round(obj.totalDistanceM)) : 0,
+    averageSatisfaction:
+      typeof obj.averageSatisfaction === 'number'
+        ? Math.max(0, Math.min(100, Math.round(obj.averageSatisfaction)))
+        : 100,
+    selectedCityId: typeof obj.selectedCityId === 'string' ? obj.selectedCityId : defaults.selectedCityId,
+    selectedVehicleId,
+    ownedVehicles,
+    unlockedAchievements: Array.isArray(obj.unlockedAchievements)
+      ? obj.unlockedAchievements.filter((x): x is string => typeof x === 'string')
+      : [],
+    rideHistory: Array.isArray(obj.rideHistory) ? obj.rideHistory.slice(0, 30) : [],
+    transactions: Array.isArray(obj.transactions) ? obj.transactions.slice(0, 50) : [],
+    lastSavedAt: typeof obj.lastSavedAt === 'number' ? obj.lastSavedAt : Date.now(),
+  };
+}
+
+function clampUpgrade(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(3, Math.round(v)));
+}
+
+function clampDamage(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+export function verifyCityGeography(data: CityGeographyData | null | undefined): boolean {
+  if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.segments) || !Array.isArray(data.buildings)) {
+    return false;
+  }
+  const { checksum, ...rest } = data;
+  return computeGeographyChecksum(rest) === checksum;
+}
+
+export function loadSettings(): GameSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS, keyBindings: { ...DEFAULT_SETTINGS.keyBindings } };
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      keyBindings: {
+        ...DEFAULT_SETTINGS.keyBindings,
+        ...(parsed.keyBindings ?? {}),
+      },
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS, keyBindings: { ...DEFAULT_SETTINGS.keyBindings } };
+  }
+}
+
+export function persistSettings(settings: GameSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors for lightweight settings
+  }
+}
+
+class IndexedDBPersistence {
+  private dbPromise: Promise<IDBDatabase> | null = null;
+
+  private openDB(): Promise<IDBDatabase> {
+    if (typeof indexedDB === 'undefined') {
+      return Promise.reject(new Error('IndexedDB unavailable'));
+    }
+    if (this.dbPromise) return this.dbPromise;
+    this.dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_SAVES)) {
+          db.createObjectStore(STORE_SAVES, { keyPath: 'slot' });
+        }
+        if (!db.objectStoreNames.contains(STORE_CITIES)) {
+          db.createObjectStore(STORE_CITIES, { keyPath: 'cityId' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
+    });
+    return this.dbPromise;
+  }
+
+  async loadSave(): Promise<PlayerSaveData> {
+    try {
+      const db = await this.openDB();
+      const primary = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'primary');
+      if (primary?.data) {
+        return migrateAndValidateSaveData(primary.data);
+      }
+      const backup = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'backup');
+      if (backup?.data) {
+        return migrateAndValidateSaveData(backup.data);
+      }
+    } catch {
+      // Fallback to localStorage mirror if IndexedDB is blocked
+    }
+    try {
+      const mirror = localStorage.getItem(SAVE_MIRROR_KEY);
+      if (mirror) {
+        return migrateAndValidateSaveData(JSON.parse(mirror));
+      }
+    } catch {
+      // ignore
+    }
+    return createDefaultSaveData();
+  }
+
+  async writeSave(save: PlayerSaveData): Promise<void> {
+    const validated = migrateAndValidateSaveData(save);
+    try {
+      localStorage.setItem(SAVE_MIRROR_KEY, JSON.stringify(validated));
+    } catch {
+      // ignore mirror quota errors
+    }
+    try {
+      const db = await this.openDB();
+      // Atomic two-slot write: backup previous, then commit primary
+      const existing = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'primary');
+      if (existing?.data) {
+        await this.putRecord(db, STORE_SAVES, { slot: 'backup', data: existing.data });
+      }
+      await this.putRecord(db, STORE_SAVES, { slot: 'primary', data: validated });
+    } catch {
+      // Mirror already updated
+    }
+  }
+
+  async saveCityGeography(geo: CityGeographyData): Promise<void> {
+    const db = await this.openDB();
+    await this.putRecord(db, STORE_CITIES, geo);
+  }
+
+  async loadCityGeography(cityId: string): Promise<CityGeographyData | null> {
+    try {
+      const db = await this.openDB();
+      const rec = await this.getRecord<CityGeographyData>(db, STORE_CITIES, cityId);
+      if (rec && verifyCityGeography(rec)) {
+        return rec;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteCityGeography(cityId: string): Promise<void> {
+    try {
+      const db = await this.openDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_CITIES, 'readwrite');
+        tx.objectStore(STORE_CITIES).delete(cityId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  async listDownloadedCityIds(): Promise<string[]> {
+    try {
+      const db = await this.openDB();
+      return await new Promise<string[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_CITIES, 'readonly');
+        const req = tx.objectStore(STORE_CITIES).getAllKeys();
+        req.onsuccess = () => resolve((req.result as string[]) ?? []);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  private getRecord<T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  private putRecord(db: IDBDatabase, store: string, value: unknown): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(value);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+}
+
+export const saveManager = new IndexedDBPersistence();

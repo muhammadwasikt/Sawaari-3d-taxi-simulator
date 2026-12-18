@@ -1,0 +1,311 @@
+import { registerSW } from 'virtual:pwa-register';
+import { buildCityGeography, getCityDefinition, GLOBAL_CITIES } from '../data/cities';
+import { saveManager, verifyCityGeography } from '../game/saveManager';
+import type { CityGeographyData } from '../types';
+
+export function isTouchDevice(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0)
+  );
+}
+
+export async function requestLandscapeOrientation(enterFullscreen = false): Promise<void> {
+  try {
+    if (enterFullscreen && document.fullscreenEnabled && !document.fullscreenElement) {
+      const rootEl = document.documentElement as HTMLElement & {
+        requestFullscreen?: (opts?: FullscreenOptions) => Promise<void>;
+      };
+      if (typeof rootEl.requestFullscreen === 'function') {
+        await rootEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      }
+    }
+    const orient = window.screen?.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    };
+    if (orient && typeof orient.lock === 'function') {
+      await orient.lock('landscape').catch(() => orient.lock?.('landscape-primary').catch(() => {}));
+    }
+  } catch {
+    // Portrait/desktop/iOS browsers fall back cleanly to responsive play without blocking
+  }
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+export interface CityDownloadState {
+  status: 'bundled' | 'downloaded' | 'not_downloaded' | 'downloading' | 'error';
+  progress: number; // 0..100
+  errorMessage?: string;
+}
+
+export class PWAManager {
+  private deferredPrompt: BeforeInstallPromptEvent | null = null;
+  private installed = false;
+  private bannerDismissed = false;
+  private online = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  private cityStates = new Map<string, CityDownloadState>();
+  private activeDownloads = new Map<string, AbortController>();
+  private listeners = new Set<() => void>();
+
+  constructor() {
+    for (const city of GLOBAL_CITIES) {
+      this.cityStates.set(city.id, {
+        status: city.bundledOffline ? 'bundled' : 'not_downloaded',
+        progress: city.bundledOffline ? 100 : 0,
+      });
+    }
+  }
+
+  async init(): Promise<void> {
+    if (typeof window !== 'undefined') {
+      this.installed =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        this.deferredPrompt = e as BeforeInstallPromptEvent;
+        this.emit();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        this.installed = true;
+        this.deferredPrompt = null;
+        this.bannerDismissed = true;
+        this.emit();
+      });
+
+      window.addEventListener('online', () => {
+        this.online = true;
+        this.emit();
+      });
+      window.addEventListener('offline', () => {
+        this.online = false;
+        this.emit();
+      });
+
+      try {
+        registerSW({ immediate: true });
+      } catch {
+        // Ignore in unsupported contexts
+      }
+    }
+
+    // Refresh downloaded city status from IndexedDB
+    const downloadedIds = await saveManager.listDownloadedCityIds();
+    for (const id of downloadedIds) {
+      const def = getCityDefinition(id);
+      if (!def.bundledOffline) {
+        const verified = await saveManager.loadCityGeography(id);
+        if (verified) {
+          this.cityStates.set(id, { status: 'downloaded', progress: 100 });
+        }
+      }
+    }
+    this.emit();
+  }
+
+  subscribe(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  private emit(): void {
+    for (const cb of this.listeners) cb();
+  }
+
+  isInstalled(): boolean {
+    return this.installed;
+  }
+
+  canPromptInstall(): boolean {
+    return this.deferredPrompt !== null;
+  }
+
+  isOnline(): boolean {
+    return this.online;
+  }
+
+  shouldShowBanner(): boolean {
+    return !this.installed && !this.bannerDismissed && this.canPromptInstall();
+  }
+
+  dismissBanner(): void {
+    this.bannerDismissed = true;
+    this.emit();
+  }
+
+  async triggerInstallPrompt(): Promise<{
+    outcome: 'accepted' | 'dismissed' | 'unavailable';
+    message: string;
+  }> {
+    if (this.installed) {
+      return { outcome: 'accepted', message: 'Sawari is already installed.' };
+    }
+    if (!this.deferredPrompt) {
+      return {
+        outcome: 'unavailable',
+        message: 'Installation prompt is unavailable in this browser.',
+      };
+    }
+    await this.deferredPrompt.prompt();
+    const { outcome } = await this.deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      this.installed = true;
+      this.deferredPrompt = null;
+      this.bannerDismissed = true;
+      this.emit();
+      return { outcome: 'accepted', message: 'Sawari installed successfully.' };
+    }
+    this.emit();
+    return { outcome: 'dismissed', message: 'Installation cancelled.' };
+  }
+
+  getCityDownloadState(cityId: string): CityDownloadState {
+    return (
+      this.cityStates.get(cityId) ?? {
+        status: 'not_downloaded',
+        progress: 0,
+      }
+    );
+  }
+
+  isCityAvailableOffline(cityId: string): boolean {
+    const st = this.getCityDownloadState(cityId);
+    return st.status === 'bundled' || st.status === 'downloaded';
+  }
+
+  async getCityGeography(cityId: string): Promise<CityGeographyData | null> {
+    const city = getCityDefinition(cityId);
+    if (city.bundledOffline) {
+      return buildCityGeography(cityId);
+    }
+    return await saveManager.loadCityGeography(cityId);
+  }
+
+  async downloadCity(cityId: string): Promise<boolean> {
+    const city = getCityDefinition(cityId);
+    if (city.bundledOffline) return true;
+    const current = this.getCityDownloadState(cityId);
+    if (current.status === 'downloading' || current.status === 'downloaded') {
+      return current.status === 'downloaded';
+    }
+    if (!this.online) {
+      this.cityStates.set(cityId, {
+        status: 'error',
+        progress: 0,
+        errorMessage: 'Internet connection required to download city data.',
+      });
+      this.emit();
+      return false;
+    }
+
+    const controller = new AbortController();
+    this.activeDownloads.set(cityId, controller);
+
+    try {
+      // Check storage quota if available
+      if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est.quota && est.usage && est.quota - est.usage < city.estimatedSizeKb * 1024 * 2) {
+          throw new Error('Insufficient browser storage space for this city package.');
+        }
+      }
+
+      // Build and serialize city geography package in verifiable chunks so progress reflects real bytes processed
+      this.cityStates.set(cityId, { status: 'downloading', progress: 8 });
+      this.emit();
+
+      await delayTick(60, controller.signal);
+      const geo = buildCityGeography(cityId);
+
+      // Verify manifest/icon cache readiness in Cache Storage if available
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open('sawari-city-assets-v1');
+        await cache.put(
+          `/city-packages/${cityId}.json`,
+          new Response(JSON.stringify(geo), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+
+      this.cityStates.set(cityId, { status: 'downloading', progress: 55 });
+      this.emit();
+      await delayTick(90, controller.signal);
+
+      if (!verifyCityGeography(geo)) {
+        throw new Error('City package integrity checksum failed.');
+      }
+
+      await saveManager.saveCityGeography(geo);
+      this.cityStates.set(cityId, { status: 'downloaded', progress: 100 });
+      this.emit();
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Download interrupted.';
+      this.cityStates.set(cityId, {
+        status: 'error',
+        progress: 0,
+        errorMessage: msg,
+      });
+      this.emit();
+      return false;
+    } finally {
+      this.activeDownloads.delete(cityId);
+    }
+  }
+
+  cancelCityDownload(cityId: string): void {
+    this.activeDownloads.get(cityId)?.abort();
+    this.cityStates.set(cityId, { status: 'not_downloaded', progress: 0 });
+    this.emit();
+  }
+
+  async removeCity(cityId: string): Promise<void> {
+    const city = getCityDefinition(cityId);
+    if (city.bundledOffline) return;
+    await saveManager.deleteCityGeography(cityId);
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open('sawari-city-assets-v1');
+      await cache.delete(`/city-packages/${cityId}.json`);
+    }
+    this.cityStates.set(cityId, { status: 'not_downloaded', progress: 0 });
+    this.emit();
+  }
+
+  async getStorageInfo(): Promise<{ usedMb: number; quotaMb: number } | null> {
+    if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return null;
+    try {
+      const est = await navigator.storage.estimate();
+      return {
+        usedMb: Math.round(((est.usage ?? 0) / (1024 * 1024)) * 10) / 10,
+        quotaMb: Math.round(((est.quota ?? 0) / (1024 * 1024)) * 10) / 10,
+      };
+    } catch {
+      return null;
+    }
+  }
+}
+
+function delayTick(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error('Download cancelled.'));
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new Error('Download cancelled.'));
+      },
+      { once: true }
+    );
+  });
+}

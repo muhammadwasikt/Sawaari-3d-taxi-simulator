@@ -1,0 +1,924 @@
+# SAWARI — Global Realistic 3D Taxi Simulator
+## Complete Production Development & Upgrade Specification
+
+Act as a senior game development studio consisting of a lead game architect, 3D environment artist, vehicle physics engineer, character animation specialist, gameplay engineer, PWA engineer, and performance optimization specialist.
+
+Your task is to build **Sawari**, a complete, production-quality, single-player 3D taxi-driving simulator that runs in desktop and mobile browsers.
+
+This is not a prototype, static demo, generic driving template, or UI-only game. Build a genuinely playable 3D simulation with realistic vehicles, human characters, cities, traffic, driving physics, passenger interactions, career progression, visible vehicle damage, and comprehensive offline support.
+
+The game must be globally playable, not restricted to Karachi, Pakistan, or any other specific city.
+
+The following requirements are mandatory.
+
+---
+
+# 1. Core Game Vision
+
+Create an immersive, realistic 3D taxi simulator where players can:
+
+- Explore realistic cities and urban environments.
+- Drive recognizable, properly modeled real-world-style vehicles.
+- Pick up and transport passengers.
+- Experience realistic traffic behavior and road interactions.
+- Cause and observe visible vehicle damage and accidents.
+- Build a taxi career, earn money, purchase vehicles, and upgrade them.
+- Play on desktop, Android, and supported mobile browsers.
+- Install the game as a PWA.
+- Continue playing offline after the required game assets and city data have been downloaded.
+
+The game should feel like a real driving simulation, not a car moving through a decorative environment.
+
+## Global World Requirement
+
+Remove all Karachi-specific assumptions from the game's architecture, UI, missions, city names, road systems, vehicle availability, and environment generation.
+
+Do not hardcode:
+
+- Karachi streets, neighborhoods, or landmarks.
+- Pakistani road layouts or traffic behavior as the universal default.
+- A single city, country, currency, or driving side.
+- Country-specific vehicle models as the only available vehicles.
+- Location-specific language or cultural content.
+
+The game must support multiple cities and countries through a configurable world and city data system.
+
+Use an initial playable city as the development target, but design the architecture so additional cities can be added without rewriting the game.
+
+---
+
+# 2. Realistic 3D Graphics and Asset Quality
+
+Use a genuine real-time 3D rendering engine and actual 3D assets.
+
+Do not use:
+
+- Flat 2D vehicle sprites.
+- CSS vehicle models.
+- Static images pretending to be 3D environments.
+- Simple cubes or primitive shapes as final vehicles or human characters.
+- Low-quality placeholder buildings as the final environment.
+- Fake 3D effects created only through camera tricks.
+
+Use a suitable WebGL/WebGPU-compatible 3D engine, such as Three.js or an equivalent engine appropriate for the existing project.
+
+Use properly modeled and textured 3D assets in GLB/glTF or an appropriate optimized format.
+
+## Vehicles
+
+Vehicles must have recognizable proportions and complete exterior models, including:
+
+- Correct body shape and dimensions.
+- Doors, windows, wheels, tires, headlights, taillights, mirrors, bumpers, and license plates.
+- Proper wheel positioning and rotation.
+- Realistic paint, glass, rubber, and metal materials.
+- Interior components visible through windows where appropriate.
+- Functional headlights, brake lights, indicators, and reverse lights.
+- Working steering and wheel suspension animations.
+
+Use distinct, recognizable vehicle classes:
+
+- Compact cars.
+- Sedans and taxis.
+- SUVs.
+- Hatchbacks.
+- Vans and other suitable urban vehicles.
+
+Use real licensed assets or original models inspired by realistic production vehicles. Do not use trademarked vehicle branding without appropriate permission.
+
+Vehicles must not all look like recolored copies of the same model.
+
+## Humans and Pedestrians
+
+Use actual rigged 3D human models with skeletal animation.
+
+Characters must have:
+
+- Realistic human proportions.
+- Proper walking and running animations.
+- Natural turning, stopping, and directional movement.
+- Sitting and entering/exiting vehicle animations.
+- Passenger interaction animations.
+- Appropriate clothing variations.
+- Natural movement and reactions to nearby vehicles.
+
+Do not use rigid robotic characters, floating humans, or basic humanoid shapes.
+
+Pedestrians must interact with sidewalks, crossings, traffic, and surrounding obstacles.
+
+## Buildings and Environment
+
+Create realistic 3D urban environments containing:
+
+- Residential buildings and houses.
+- Commercial buildings and shops.
+- Offices, hotels, public buildings, and recognizable landmarks.
+- Roads, sidewalks, intersections, roundabouts, bridges, and parking areas.
+- Trees, streetlights, road signs, traffic lights, and street furniture.
+- Realistic road surfaces, markings, curbs, and elevation changes.
+
+Buildings must be correctly aligned with roads and terrain.
+
+Objects must not float, intersect incorrectly, or appear randomly placed.
+
+Use appropriate textures, lighting, shadows, reflections, and environmental details.
+
+Support realistic day/night lighting and weather conditions where performance permits.
+
+---
+
+# 3. Global City and Road System
+
+Build a modular city system that can support cities worldwide.
+
+## City Data
+
+Use real-world street geography and suitable open map data where available.
+
+Potential data sources include OpenStreetMap and other appropriately licensed public geographic datasets.
+
+Support:
+
+- Multiple cities and regions.
+- Geographic coordinates.
+- Road networks and intersections.
+- Building footprints and heights where available.
+- Road classifications and speed limits where available.
+- One-way streets.
+- Driving-side configuration.
+- Traffic-light placement.
+- Road surface and elevation information where available.
+
+Do not treat geographic map data as a replacement for 3D assets.
+
+Map data defines the environment's geography and road layout. Proper 3D models, materials, textures, and animations must create the actual visual experience.
+
+Do not generate the entire world from flat map tiles or basic building extrusions and claim it is realistic 3D.
+
+## City Selection
+
+Provide a city selection system that allows players to choose available cities.
+
+Each city must have its own:
+
+- Geographic data.
+- Environment configuration.
+- Road network.
+- Traffic configuration.
+- Driving-side rules.
+- Suitable vehicles and pedestrian variations.
+- Offline data availability.
+
+If a city has not been downloaded, clearly indicate that it requires an initial download.
+
+Do not silently replace an unavailable city with a different location.
+
+## World Streaming
+
+Implement efficient world streaming:
+
+- Load nearby roads and environment assets.
+- Unload or reuse distant objects.
+- Use level-of-detail models.
+- Use instancing for repeated objects.
+- Use spatial partitioning and efficient collision detection.
+- Avoid loading an entire large city into memory at once.
+
+The world must remain playable on supported mobile devices.
+
+---
+
+# 4. Realistic Vehicle Physics and Driving
+
+Driving must be based on actual vehicle physics, not simple position changes or scripted movement.
+
+Implement a suitable physics system using a compatible physics engine.
+
+Vehicles must support:
+
+- Acceleration and engine torque.
+- Braking and reverse.
+- Steering angle and steering response.
+- Tire grip and friction.
+- Suspension and wheel movement.
+- Weight distribution and inertia.
+- Speed-dependent steering.
+- Vehicle momentum.
+- Collision response.
+- Surface-dependent handling.
+- Realistic turning radius.
+- Stable vehicle behavior at different speeds.
+
+The vehicle must not rotate unrealistically, slide continuously, or move sideways like an arcade object.
+
+Use physics-based vehicle control, including appropriate wheel or raycast vehicle simulation.
+
+## Camera
+
+Implement a properly aligned third-person driving camera.
+
+Requirements:
+
+- Camera follows the vehicle's actual position and orientation.
+- Camera direction matches the vehicle's forward direction.
+- Turning left or right does not produce incorrect camera rotation.
+- Camera smoothly follows acceleration, braking, and turns.
+- Camera avoids clipping through buildings, vehicles, and terrain.
+- Provide camera distance and sensitivity settings.
+- Include suitable alternative camera views where practical.
+
+The camera must never make the vehicle appear to drive backward when it is moving forward.
+
+## Desktop Controls
+
+- WASD or arrow keys for driving.
+- Space for handbrake.
+- Mouse for menu navigation.
+- Configurable key bindings.
+- Pause and resume controls.
+
+## Mobile Controls
+
+Provide:
+
+- On-screen steering wheel.
+- Accelerator pedal.
+- Brake and reverse pedal.
+- Handbrake control.
+- Camera control.
+- Optional gyroscope/tilt steering.
+
+Tilt steering must use the actual device orientation sensor when available.
+
+Request sensor permission only when required by the browser and only after the user selects tilt steering.
+
+Provide calibration, sensitivity adjustment, and a fallback to touch steering.
+
+Mobile controls must work in landscape mode and adapt to different screen sizes.
+
+---
+
+# 5. Traffic and Road Behavior
+
+Implement a functioning traffic simulation.
+
+AI vehicles must:
+
+- Follow road lanes.
+- Respect traffic lights and stop signs.
+- Maintain appropriate following distances.
+- Slow down and stop when necessary.
+- Avoid collisions when possible.
+- Turn at intersections.
+- Respect one-way streets.
+- React to player vehicles and obstacles.
+- Use appropriate driving-side rules for each city.
+
+Traffic must not simply move randomly through the environment.
+
+Vehicles must not drive through buildings, other vehicles, sidewalks, or road barriers.
+
+Use navigation paths derived from the road network.
+
+Implement collision avoidance and basic traffic recovery behavior.
+
+Traffic density and AI complexity must be adjustable to maintain performance.
+
+---
+
+# 6. Human Characters and Passenger System
+
+Passengers must behave like real characters rather than decorative objects.
+
+Implement:
+
+- Pedestrians waiting at appropriate locations.
+- Passenger spawning at suitable pickup locations.
+- Passenger approach and boarding.
+- Door opening and closing where supported.
+- Passenger seating.
+- Destination-based travel.
+- Passenger exit animations.
+- Passenger reactions to collisions and unsafe driving.
+- Passenger satisfaction and fare evaluation.
+
+Passenger interactions must be connected to actual gameplay states.
+
+Do not teleport passengers into vehicles without a visible interaction, except where an accessibility setting explicitly permits simplified boarding.
+
+---
+
+# 7. Taxi Career and Gameplay Loop
+
+The primary gameplay loop is:
+
+1. Explore the city.
+2. Find or receive a passenger job.
+3. Accept or decline the job.
+4. Navigate to the pickup location.
+5. Reach the pickup point and collect the passenger.
+6. Drive to the destination.
+7. Complete the ride.
+8. Calculate the fare.
+9. Update wallet, experience, career progress, and passenger satisfaction.
+10. Unlock new vehicles, upgrades, cities, and jobs.
+
+Implement actual gameplay logic for each step.
+
+## Passenger Jobs
+
+Provide:
+
+- Available passenger jobs.
+- Pickup and destination markers.
+- Estimated route and distance.
+- Estimated fare.
+- Job acceptance and cancellation.
+- Passenger pickup confirmation.
+- Destination arrival detection.
+- Ride completion and fare calculation.
+
+Use a clear state machine for the job lifecycle.
+
+Do not allow players to complete a ride without collecting the passenger.
+
+## Career System
+
+Implement:
+
+- Player profile.
+- Wallet and transaction history.
+- Experience and career level.
+- Daily earning targets.
+- Career achievements.
+- Vehicle ownership.
+- Vehicle unlock requirements.
+- Vehicle upgrades.
+- Passenger satisfaction.
+- Ride history.
+
+Persist player progress locally and restore it after reloads.
+
+## Fare Split
+
+Preserve the established fare distribution:
+
+- Driver receives 85% of the completed fare.
+- Platform receives 15% of the completed fare.
+
+Show the actual fare breakdown after each ride.
+
+Do not award money for incomplete rides or cancelled jobs unless a specific gameplay rule requires it.
+
+## Garage and Vehicle Upgrades
+
+Provide a functional garage with:
+
+- Vehicle selection.
+- Vehicle purchase.
+- Vehicle ownership.
+- Vehicle inspection.
+- Performance upgrades.
+- Repair costs.
+- Vehicle condition.
+- Paint and customization options where supported.
+
+All purchases and upgrades must update the actual player wallet and vehicle state.
+
+---
+
+# 8. Vehicle Damage, Accidents, and Repair System
+
+Visible vehicle damage is a core gameplay requirement.
+
+Do not implement damage as only a health bar or a red screen effect.
+
+## Damage Model
+
+Implement a physics-based collision and damage system.
+
+Vehicles must support:
+
+- Collision detection.
+- Collision impact calculation.
+- Damage severity based on impact force and location.
+- Front, rear, side, and corner damage.
+- Visible deformation where supported.
+- Damaged bumpers and body panels.
+- Scratches and dents.
+- Broken or damaged lights.
+- Damaged windows where supported.
+- Vehicle condition and repair costs.
+
+Use appropriate damage meshes, deformation techniques, or replaceable damaged components.
+
+A collision must affect the actual vehicle model visibly.
+
+Damage should accumulate over multiple collisions and persist until repaired.
+
+Do not replace the entire vehicle with a damaged model without preserving its current gameplay state.
+
+## Accident Behavior
+
+Implement:
+
+- Player vehicle collisions with traffic.
+- Vehicle-to-vehicle accidents.
+- Collisions with buildings and road barriers.
+- Traffic reactions to accidents.
+- Emergency braking and obstacle avoidance.
+- Appropriate damage to involved vehicles.
+- Passenger reactions.
+- Financial penalties or repair costs where appropriate.
+
+Vehicles must not pass through one another.
+
+Collision handling must prevent severe physics instability, endless spinning, or vehicles becoming permanently stuck.
+
+The damage system must work with the actual vehicle physics and collision geometry.
+
+---
+
+# 9. User Interface and Game Screens
+
+Create a professional, modern, responsive game interface.
+
+The interface must be visually polished and consistent with the realistic driving experience.
+
+Include the following functional screens:
+
+### Main Menu
+
+- Play.
+- Continue.
+- City selection.
+- Garage.
+- Career.
+- Settings.
+- Download/Install Sawari.
+- Credits and asset acknowledgements.
+
+### City Selection
+
+- Available cities.
+- City information.
+- Downloaded/offline status.
+- City download progress.
+- Storage requirements where available.
+- Download, remove, and manage city data.
+
+### Garage
+
+- Vehicle selection.
+- Vehicle details.
+- Purchase and upgrade options.
+- Vehicle condition.
+- Repair functionality.
+
+### Driving HUD
+
+- Speedometer.
+- Gear indicator.
+- Fuel or energy system if implemented.
+- Vehicle damage indicator.
+- Mini-map.
+- Route guidance.
+- Pickup and destination markers.
+- Passenger/job information.
+- Pause button.
+- Mobile driving controls.
+
+### Career Screen
+
+- Wallet.
+- Career level.
+- Experience.
+- Daily targets.
+- Completed rides.
+- Ride history.
+- Vehicle unlocks.
+- Achievements.
+
+### Settings
+
+- Graphics quality.
+- Sound and music volume.
+- Camera settings.
+- Control sensitivity.
+- Steering mode.
+- Language.
+- Accessibility settings.
+- Performance settings.
+
+All UI controls must connect to actual game functionality.
+
+Do not create decorative buttons that do nothing.
+
+---
+
+# 10. Progressive Web App (PWA)
+
+Sawari must be installable as a proper Progressive Web App.
+
+Implement a complete PWA architecture with:
+
+- Web app manifest.
+- Application icons.
+- Appropriate display mode.
+- Theme and background colors.
+- Service worker.
+- Application shell caching.
+- Offline fallback handling.
+- Cache versioning.
+- Safe cache updates.
+- Installability requirements.
+- Responsive mobile layout.
+
+The game must work as a browser game and as an installed PWA.
+
+## Download / Install Banner
+
+Create a persistent, prominent but unobtrusive banner at the top of the application.
+
+Banner requirements:
+
+- Display the Sawari logo or application icon.
+- Show the text "Install Sawari".
+- Include a clear "Install" or "Download" button.
+- Keep the banner visible until the user installs the app or dismisses it.
+- Make it responsive on desktop and mobile.
+- Do not cover important game controls.
+- Do not repeatedly display the banner after successful installation.
+- Provide a dismiss option without removing the installation functionality from the main menu.
+
+### Installation Button Behavior
+
+The installation button must use the browser's actual PWA installation mechanism.
+
+Where supported:
+
+1. Capture the browser's `beforeinstallprompt` event.
+2. Keep the event available for the installation button.
+3. When the user clicks the button, invoke the browser's native installation prompt.
+4. Allow the user to accept or decline.
+5. Detect successful installation through the appropriate browser events.
+6. Update the UI after installation.
+7. Do not display the installation banner after the application is installed.
+
+Do not show fake download progress or claim the app has been installed when it has not.
+
+Do not tell users to navigate to browser settings, browser menus, address bar icons, or a specific installation location.
+
+If the browser does not support programmatic installation:
+
+- Keep the application playable.
+- Explain briefly that installation is unavailable in the current browser.
+- Do not pretend that the button downloaded an APK or installed the app.
+- Do not send the user to unrelated settings or menus.
+
+For browsers where the native prompt is available, clicking the installation button must directly invoke it.
+
+## Android and Desktop
+
+Support installation on compatible Android browsers and desktop browsers.
+
+The installed application must launch in its own application window where supported.
+
+Use the correct application icons, manifest configuration, and responsive layout.
+
+Do not confuse PWA installation with downloading an Android APK.
+
+---
+
+# 11. Complete Offline Support
+
+Offline functionality is mandatory.
+
+Sawari must not depend on an internet connection for its core gameplay after the required assets and city data have been downloaded.
+
+Implement a proper offline-first architecture.
+
+## Offline Game Requirements
+
+The following must work offline:
+
+- Main menu.
+- Previously downloaded cities.
+- 3D rendering.
+- Vehicle physics.
+- Traffic AI.
+- Pedestrians.
+- Passenger jobs.
+- Career progression.
+- Garage and vehicle selection.
+- Vehicle damage.
+- Repairs and upgrades.
+- Local save system.
+- Settings.
+- PWA installation state where available.
+- Previously downloaded maps and route data.
+
+Do not require external API calls for basic gameplay.
+
+Do not load essential 3D models, textures, fonts, scripts, map data, or UI assets from external CDNs during gameplay.
+
+Bundle essential assets locally or store them in the appropriate offline caches.
+
+## City and Asset Downloads
+
+Implement a city download system that:
+
+- Downloads required city geography and assets.
+- Displays actual download progress.
+- Handles interrupted downloads.
+- Supports resuming or safely restarting downloads.
+- Verifies downloaded data before marking a city available.
+- Stores downloaded data persistently.
+- Allows players to remove downloaded cities.
+- Prevents duplicate downloads.
+- Handles insufficient storage gracefully.
+
+Use browser storage appropriately, including IndexedDB and Cache Storage.
+
+Use persistent local storage for game settings and small player preferences.
+
+Use IndexedDB for larger structured game data and save states.
+
+Do not store large city datasets or 3D assets in localStorage.
+
+## Offline Save System
+
+Player progress must survive:
+
+- Page reloads.
+- Browser restarts.
+- PWA restarts.
+- Temporary loss of internet.
+- Application updates.
+
+Implement reliable local persistence with appropriate schema versioning and migration handling.
+
+Use atomic or recoverable save operations to avoid corrupting player progress.
+
+The game must not reset career progress simply because the player is offline.
+
+## Offline Limitations
+
+Do not claim that every city in the world is available offline immediately after installation.
+
+Only cities and assets that have been downloaded and verified can be guaranteed to work offline.
+
+The base game must work offline using its bundled assets and at least one available playable environment.
+
+Additional cities may be downloaded when internet access is available.
+
+---
+
+# 12. Performance and Mobile Optimization
+
+The game must be optimized for real desktop and mobile hardware.
+
+Use:
+
+- Level of detail.
+- Frustum culling.
+- Instanced rendering.
+- Efficient collision meshes.
+- Texture compression.
+- Appropriate texture sizes.
+- Efficient lighting and shadows.
+- World streaming.
+- Object pooling.
+- Memory management.
+- Reduced AI complexity at distance.
+
+Provide configurable graphics presets:
+
+- Low.
+- Medium.
+- High.
+- Ultra, where supported.
+
+Do not force high graphics settings on low-end devices.
+
+Avoid unnecessarily large downloads.
+
+Avoid loading every city and every vehicle model into memory simultaneously.
+
+The game must remain responsive while driving, navigating menus, loading nearby environments, and interacting with passengers.
+
+Implement a loading screen with meaningful progress information.
+
+Do not display fake loading progress.
+
+---
+
+# 13. Technical Architecture and Code Quality
+
+Use a modular, maintainable architecture.
+
+Separate the following systems:
+
+- Game engine and rendering.
+- Vehicle physics.
+- Vehicle damage.
+- Traffic AI.
+- Pedestrian AI.
+- Passenger and job management.
+- City and world streaming.
+- Navigation and route planning.
+- Career and economy.
+- Garage and upgrades.
+- Save and persistence.
+- PWA installation.
+- Offline asset management.
+- UI and input handling.
+
+Use a clear game state machine for menus, loading, driving, passenger jobs, pause, and game over or recovery states where applicable.
+
+Avoid monolithic components and duplicated gameplay logic.
+
+Use appropriate TypeScript types or equivalent type-safe architecture.
+
+Keep game simulation independent from UI rendering.
+
+Do not introduce unnecessary external dependencies.
+
+Do not replace working existing functionality with simplified mockups.
+
+---
+
+# 14. Existing Project Audit and Development Workflow
+
+Before making changes:
+
+1. Inspect the complete existing repository.
+2. Identify the current game engine and rendering architecture.
+3. Identify existing assets, vehicle models, map systems, physics, controls, UI, and persistence.
+4. Identify existing bugs and incomplete systems.
+5. Determine which existing components can be reused.
+6. Identify architectural limitations preventing the requested experience.
+7. Create a practical phased implementation plan.
+
+Do not assume the existing project is complete or correct.
+
+Do not blindly rewrite the entire project.
+
+Preserve existing functional features unless they directly conflict with this specification.
+
+If a major architectural change is necessary, explain why and implement it without unnecessarily breaking unrelated functionality.
+
+## Development Phases
+
+### Phase 1 — Core 3D Driving
+
+Build and validate:
+
+- Proper 3D environment.
+- Realistic player vehicle model.
+- Vehicle physics.
+- Camera.
+- Desktop and mobile controls.
+- Road collisions.
+- Basic traffic.
+- Basic vehicle damage.
+
+The result must be genuinely playable.
+
+### Phase 2 — City and Human Simulation
+
+Implement:
+
+- Real-world road geography.
+- 3D buildings.
+- Traffic AI.
+- Pedestrians.
+- Passenger characters.
+- City streaming.
+- Collision reactions.
+
+### Phase 3 — Taxi Career
+
+Implement:
+
+- Passenger jobs.
+- Pickup and drop-off.
+- Fare calculations.
+- Wallet.
+- Career progression.
+- Garage.
+- Vehicle purchases.
+- Upgrades.
+- Repairs.
+
+### Phase 4 — PWA and Offline
+
+Implement:
+
+- Install banner.
+- Native PWA installation.
+- Service worker.
+- Offline application shell.
+- Offline save system.
+- City download system.
+- Asset caching.
+- Storage management.
+
+### Phase 5 — Optimization and Quality Assurance
+
+Test the complete game on desktop and mobile.
+
+Validate:
+
+- Physics.
+- Camera.
+- Vehicle controls.
+- Traffic.
+- Pedestrian interactions.
+- Collisions.
+- Damage.
+- Passenger jobs.
+- Career progression.
+- PWA installation.
+- Offline functionality.
+- Save persistence.
+- Performance.
+
+---
+
+# 15. Mandatory Acceptance Criteria
+
+Do not consider the game complete unless the following requirements are satisfied.
+
+## Gameplay
+
+- The player can drive a real 3D vehicle in a fully navigable environment.
+- Vehicle physics and camera behavior are correct.
+- Traffic behaves according to the road network.
+- Pedestrians are actual animated 3D characters.
+- Passengers can be picked up and dropped off.
+- The taxi career system works.
+- Vehicle purchases and upgrades work.
+- The 85/15 fare split is applied correctly.
+- Collisions produce visible vehicle damage.
+- Damaged vehicles can be repaired.
+
+## Global Support
+
+- The game is not hardcoded to Karachi or any single city.
+- City data is configurable.
+- Multiple cities can be added without rewriting the game architecture.
+- Different driving-side rules can be configured.
+- The environment uses appropriate geographic and cultural data for each city.
+
+## PWA
+
+- The game can be installed using the native browser installation prompt where supported.
+- The top installation banner has a functional button.
+- The application does not direct users to browser settings or manual installation menus.
+- The installed application launches correctly.
+
+## Offline
+
+- The application launches offline after initial setup.
+- The bundled playable environment works offline.
+- Downloaded cities work offline.
+- Career progress persists offline.
+- No essential gameplay dependency requires a live internet connection.
+- Offline asset loading is verified.
+
+## Quality
+
+- No fake buttons.
+- No decorative-only gameplay systems.
+- No placeholder vehicles or humanoid characters presented as final assets.
+- No major collision or camera bugs.
+- No corrupted save states.
+- No misleading download or installation behavior.
+
+---
+
+# 16. Final Delivery Requirements
+
+Deliver a complete, working implementation in the existing project.
+
+Provide:
+
+1. A summary of the existing architecture and changes.
+2. A list of implemented gameplay systems.
+3. A list of actual 3D assets used and their licenses or sources.
+4. Details of the city and road data sources.
+5. PWA implementation details.
+6. Offline caching and save architecture.
+7. Performance optimizations.
+8. Testing results.
+9. Known limitations and remaining work.
+10. Exact instructions for running and building the game.
+
+Do not claim a feature is complete unless it has been implemented and verified.
+
+Do not replace complex systems with simplified mockups to make the project appear finished.
+
+If the complete specification cannot be implemented in one development cycle, prioritize a genuinely playable, realistic 3D driving foundation and continue implementing the remaining systems in the defined phases.
+
+**Final objective: Sawari must feel like a real 3D taxi-driving game with believable vehicles, human characters, traffic, accidents, damage, and a persistent global city experience — playable in the browser, installable as a PWA, and functional offline.**

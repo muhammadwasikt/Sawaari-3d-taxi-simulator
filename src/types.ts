@@ -1,0 +1,362 @@
+export type GameState = 'loading' | 'title' | 'playing' | 'paused' | 'ride_summary';
+
+export type DrivingSide = 'right' | 'left';
+
+export type VehicleClass =
+  | 'hatchback'
+  | 'sedan'
+  | 'taxi_modern'
+  | 'sport_coupe'
+  | 'police_sedan'
+  | 'jeep_4x4'
+  | 'suv'
+  | 'van'
+  | 'pickup'
+  | 'ambulance'
+  | 'firetruck'
+  | 'garbage_truck'
+  | 'bus'
+  | 'tuk_tuk'
+  | 'motorcycle'
+  | 'scooter';
+
+export type SurfaceType = 'asphalt' | 'wet' | 'shoulder';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+
+export type CameraMode = 'chase' | 'hood' | 'far' | 'cinematic';
+
+export type SteeringMode = 'buttons' | 'wheel' | 'tilt';
+
+export type LanguageCode = 'en' | 'es' | 'fr' | 'ar' | 'ja';
+
+export type TimeOfDay = 'day' | 'sunset' | 'night';
+
+export type WeatherMode = 'clear' | 'rain';
+
+export type DamageZone = 'front' | 'rear' | 'left' | 'right' | 'windshield';
+
+export interface DamageState {
+  front: number; // 0..100 damage
+  rear: number;
+  left: number;
+  right: number;
+  windshield: number;
+  overallCondition: number; // 100 = pristine, 0 = wrecked
+}
+
+export interface VehicleUpgrades {
+  engine: number; // 0..3
+  handling: number; // 0..3
+  armor: number; // 0..3
+}
+
+export interface VehicleOwnedState {
+  id: string;
+  paintHex: string;
+  upgrades: VehicleUpgrades;
+  damage: DamageState;
+}
+
+export interface VehicleSpec {
+  id: string;
+  name: string;
+  vehicleClass: VehicleClass;
+  playableTaxi: boolean;
+  description: string;
+  price: number;
+  unlockLevel: number;
+  baseFareMultiplier: number;
+  topSpeedKmh: number;
+  accelerationForce: number;
+  brakeForce: number;
+  handlingGrip: number;
+  massKg: number;
+  maxSteerAngleRad: number;
+  wheelbase: number;
+  trackWidth: number;
+  chassisLength: number;
+  chassisWidth: number;
+  chassisHeight: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  suspensionRest: number;
+  defaultPaintHex: string;
+  passengerCapacity: number;
+}
+
+export interface RoadNode {
+  id: string;
+  x: number;
+  z: number;
+  elevation: number;
+  hasTrafficLight: boolean;
+  isRoundabout?: boolean;
+  label?: string;
+}
+
+export type RoadClass = 'avenue' | 'street' | 'oneway' | 'boulevard' | 'bridge' | 'roundabout';
+
+export interface RoadSegment {
+  id: string;
+  from: string;
+  to: string;
+  roadClass: RoadClass;
+  lanes: number;
+  width: number;
+  speedLimitKmh: number;
+  oneWay: boolean;
+  name: string;
+  elevated?: boolean;
+}
+
+export type BuildingCategory =
+  | 'house'
+  | 'apartment'
+  | 'commercial'
+  | 'shop'
+  | 'office'
+  | 'hotel'
+  | 'parking'
+  | 'petrol_station'
+  | 'landmark';
+
+export interface BuildingFootprint {
+  id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  category: BuildingCategory;
+  rotationY: number;
+  styleSeed: number;
+  name?: string;
+}
+
+export interface CityLandmark {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  kind: 'tower' | 'arch' | 'dome' | 'plaza' | 'bridge_gate';
+  height: number;
+  accentHex: string;
+}
+
+export interface CityPalette {
+  skyTop: string;
+  skyHorizon: string;
+  fogColor: string;
+  asphalt: string;
+  sidewalk: string;
+  buildingTones: string[];
+  accentColor: string;
+  foliageColor: string;
+}
+
+export interface CityGeographyData {
+  version: number;
+  cityId: string;
+  boundsRadius: number;
+  roundaboutCenter?: { x: number; z: number; radius: number };
+  bridgeSegmentIds?: string[];
+  nodes: RoadNode[];
+  segments: RoadSegment[];
+  buildings: BuildingFootprint[];
+  landmarks: CityLandmark[];
+  checksum: string;
+}
+
+export interface CityDefinition {
+  id: string;
+  name: string;
+  country: string;
+  regionLabel: string;
+  coordinates: { lat: number; lon: number };
+  drivingSide: DrivingSide;
+  currencySymbol: string;
+  currencyCode: string;
+  currencyRate: number;
+  bundledOffline: boolean;
+  estimatedSizeKb: number;
+  description: string;
+  trafficDensityFactor: number;
+  pedestrianDensityFactor: number;
+  palette: CityPalette;
+  pedestrianOutfitColors: string[];
+  taxiPlatePrefix: string;
+  sourceAttribution: string;
+}
+
+export type JobLifecycleState =
+  | 'IDLE'
+  | 'OFFERED'
+  | 'EN_ROUTE_PICKUP'
+  | 'BOARDING'
+  | 'EN_ROUTE_DROPOFF'
+  | 'EXITING'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface PassengerJob {
+  id: string;
+  passengerName: string;
+  passengerSeed: number;
+  pickupNodeId: string;
+  pickupX: number;
+  pickupZ: number;
+  pickupLabel: string;
+  dropoffNodeId: string;
+  dropoffX: number;
+  dropoffZ: number;
+  dropoffLabel: string;
+  routeNodeIds: string[];
+  estimatedDistanceM: number;
+  baseFare: number;
+  timeBonusThresholdSec: number;
+  vipMultiplier: number;
+  state: JobLifecycleState;
+  acceptedAtMs: number;
+  pickedUpAtMs: number;
+  satisfaction: number; // 0..100
+  collisionsDuringRide: number;
+  hardBrakesDuringRide: number;
+  expiresAtMs?: number;
+  totalOfferDurationMs?: number;
+}
+
+export interface DispatchOfferView {
+  job: PassengerJob;
+  secondsRemaining: number;
+  totalSeconds: number;
+  progressRatio: number;
+}
+
+export type TurnManeuver =
+  | 'straight'
+  | 'left'
+  | 'right'
+  | 'slight_left'
+  | 'slight_right'
+  | 'uturn'
+  | 'roundabout'
+  | 'arrive';
+
+export interface TurnInstruction {
+  maneuver: TurnManeuver;
+  instructionText: string;
+  streetName: string;
+  distanceToTurnM: number;
+  remainingDistanceM: number;
+  recalculated: boolean;
+  wrongWay?: boolean;
+}
+
+export interface FareBreakdown {
+  jobId: string;
+  passengerName: string;
+  pickupLabel: string;
+  dropoffLabel: string;
+  distanceM: number;
+  durationSec: number;
+  baseFare: number;
+  tipBonus: number;
+  damagePenalty: number;
+  grossFare: number;
+  driverShare: number; // 85%
+  platformFee: number; // 15%
+  satisfaction: number;
+  xpEarned: number;
+  timestamp: number;
+}
+
+export interface WalletTransaction {
+  id: string;
+  type: 'ride_fare' | 'vehicle_purchase' | 'upgrade' | 'repair' | 'accident_penalty';
+  label: string;
+  amount: number;
+  timestamp: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  target: number;
+  rewardCredits: number;
+}
+
+export interface PlayerSaveData {
+  schemaVersion: number;
+  playerName: string;
+  wallet: number;
+  xp: number;
+  level: number;
+  driverPriority: number;
+  dailyEarnings: number;
+  dailyTarget: number;
+  dailyDateKey: string;
+  totalRidesCompleted: number;
+  totalDistanceM: number;
+  averageSatisfaction: number;
+  selectedCityId: string;
+  selectedVehicleId: string;
+  ownedVehicles: Record<string, VehicleOwnedState>;
+  unlockedAchievements: string[];
+  rideHistory: FareBreakdown[];
+  transactions: WalletTransaction[];
+  lastSavedAt: number;
+}
+
+export interface GameSettings {
+  graphicsQuality: GraphicsQuality;
+  masterVolume: number;
+  sfxVolume: number;
+  engineVolume: number;
+  cameraMode: CameraMode;
+  cameraDistance: number;
+  cameraSensitivity: number;
+  steeringMode: SteeringMode;
+  steeringSensitivity: number;
+  tiltCalibrationOffset: number;
+  trafficDensity: number;
+  pedestrianDensity: number;
+  timeOfDay: TimeOfDay;
+  weather: WeatherMode;
+  simplifiedBoarding: boolean;
+  language: LanguageCode;
+  keyBindings: {
+    accelerate: string;
+    brake: string;
+    steerLeft: string;
+    steerRight: string;
+    handbrake: string;
+    horn: string;
+    camera: string;
+  };
+}
+
+export interface TelemetrySnapshot {
+  speedKmh: number;
+  gear: string;
+  rpmNormalized: number;
+  steeringAngleRad: number;
+  surfaceType: SurfaceType;
+  conditionPercent: number;
+  damage: DamageState;
+  playerX: number;
+  playerZ: number;
+  playerHeadingRad: number;
+  fuelPercent: number;
+  activeJob: PassengerJob | null;
+  activeRouteNodeIds: string[];
+  navInstruction: TurnInstruction | null;
+  pendingDispatchOffer: DispatchOfferView | null;
+  driverPriority: number;
+  availableJobs: PassengerJob[];
+  nearestDistToTargetM: number;
+  fpsEstimate: number;
+  xrSupported: boolean;
+  xrActive: boolean;
+}

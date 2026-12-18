@@ -1,0 +1,8 @@
+{
+  "name": "Sawari — Global 3D Taxi Simulator",
+  "description": "A realistic global 3D taxi-driving simulator with physics-based driving, visible vehicle damage, animated passengers, traffic AI, and offline PWA support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

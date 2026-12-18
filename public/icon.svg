@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141b24" />
+      <stop offset="100%" stop-color="#0b0f15" />
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd23f" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+  <rect x="38" y="38" width="436" height="436" rx="72" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="8" />
+  <!-- Taxi roof sign -->
+  <rect x="176" y="102" width="160" height="42" rx="12" fill="url(#amber)" />
+  <rect x="192" y="114" width="128" height="18" rx="4" fill="#111827" />
+  <!-- Checkered band -->
+  <g fill="#f59e0b">
+    <rect x="96" y="196" width="32" height="24" />
+    <rect x="160" y="196" width="32" height="24" />
+    <rect x="224" y="196" width="32" height="24" />
+    <rect x="288" y="196" width="32" height="24" />
+    <rect x="352" y="196" width="32" height="24" />
+    <rect x="128" y="220" width="32" height="24" />
+    <rect x="192" y="220" width="32" height="24" />
+    <rect x="256" y="220" width="32" height="24" />
+    <rect x="320" y="220" width="32" height="24" />
+    <rect x="384" y="220" width="32" height="24" />
+  </g>
+  <!-- Stylized Taxi Silhouette -->
+  <path d="M120 278 L158 172 C164 156 178 148 196 148 H316 C334 148 348 156 354 172 L392 278 Z" fill="url(#amber)" />
+  <path d="M168 256 L188 182 C192 172 200 168 212 168 H300 C312 168 320 172 324 182 L344 256 Z" fill="#182230" />
+  <rect x="92" y="266" width="328" height="92" rx="22" fill="url(#amber)" />
+  <!-- Headlights -->
+  <rect x="114" y="290" width="52" height="26" rx="8" fill="#fef3c7" />
+  <rect x="346" y="290" width="52" height="26" rx="8" fill="#fef3c7" />
+  <!-- Grille -->
+  <rect x="196" y="290" width="120" height="36" rx="8" fill="#111827" />
+  <!-- Wheels -->
+  <rect x="112" y="346" width="54" height="52" rx="12" fill="#0b0f15" />
+  <rect x="346" y="346" width="54" height="52" rx="12" fill="#0b0f15" />
+</svg>

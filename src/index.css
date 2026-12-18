@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --sawari-amber: #f59e0b;
+  --sawari-amber-bright: #fbbf24;
+  --sawari-bg: #080c12;
+  --sawari-panel: rgba(11, 15, 22, 0.94);
+  --sawari-border: rgba(245, 158, 11, 0.34);
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #080c12;
+  color: #f3f4f6;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+#canvas-mount {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+#canvas-mount canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+#ui-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-text-stroke {
+  paint-order: stroke fill;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.95);
+}
+
+.cockpit-bezel {
+  background: linear-gradient(180deg, rgba(16, 23, 34, 0.95) 0%, rgba(9, 13, 20, 0.97) 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Custom scrollbar for modals */
+.sawari-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sawari-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+.sawari-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.45);
+  border-radius: 3px;
+}
+
+/* Positioning of Cockpit Gauge Cluster so it never collides with pedals or minimap on compact mobile landscape */
+.hud-cluster-desktop {
+  bottom: 0.75rem;
+  right: 0.75rem;
+}
+
+.hud-cluster-touch {
+  bottom: 10.5rem;
+  right: 0.75rem;
+}
+
+@media (max-height: 520px) {
+  .hud-cluster-touch {
+    bottom: 0.45rem;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    padding: 0.35rem 0.6rem !important;
+    gap: 0.5rem !important;
+  }
+  .hud-cluster-touch .hud-rpm-box {
+    width: 4.25rem !important;
+    height: 2.15rem !important;
+  }
+  .hud-cluster-touch .hud-speed-num {
+    font-size: 1.15rem !important;
+  }
+  .hud-cluster-touch .hud-dmg-svg {
+    width: 1.35rem !important;
+    height: 1.9rem !important;
+  }
+  .hud-left-stack {
+    max-width: 245px !important;
+    gap: 0.3rem !important;
+  }
+  .hud-left-stack #hud-nav-card,
+  .hud-left-stack #hud-active-job,
+  .hud-left-stack #hud-dispatch-offer {
+    padding: 0.35rem 0.5rem !important;
+  }
+  .hud-minimap-compact {
+    width: 5rem !important;
+    height: 5rem !important;
+  }
+  .compact-title-panel {
+    padding: 0.9rem !important;
+    gap: 0.65rem !important;
+  }
+}
+
+@media (max-width: 520px) and (min-height: 521px) {
+  .hud-cluster-touch {
+    bottom: 9.75rem;
+    right: 0.625rem;
+    padding: 0.4rem 0.6rem !important;
+    gap: 0.5rem !important;
+  }
+  .hud-cluster-touch .hud-rpm-box {
+    width: 4.5rem !important;
+    height: 2.3rem !important;
+  }
+  .hud-cluster-touch .hud-speed-num {
+    font-size: 1.2rem !important;
+  }
+  .hud-cluster-touch .hud-dmg-svg {
+    width: 1.4rem !important;
+    height: 2rem !important;
+  }
+}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Sawari – Global 3D Taxi Driving Simulator Game</title>
+    <meta
+      name="description"
+      content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support."
+    />
+    <meta property="og:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
+    <meta
+      property="og:description"
+      content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support."
+    />
+    <meta property="og:site_name" content="Sawari" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
+    <meta
+      name="twitter:description"
+      content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support."
+    />
+    <meta name="twitter:image" content="/pwa-512x512.png" />
+    <meta name="theme-color" content="#0f1419" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Sawari" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/index.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Sawari",
+        "alternateName": "Sawari — Global 3D Taxi Simulator",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "All",
+        "gamePlatform": ["Web Browser", "Progressive Web App"],
+        "genre": ["Simulation", "Driving"],
+        "description": "Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+  </head>
+  <body data-state="loading">
+    <div id="canvas-mount" data-testid="game-canvas-mount"></div>
+    <div id="ui-root"></div>
+    <script type="module" src="/src/index.ts"></script>
+  </body>
+</html>

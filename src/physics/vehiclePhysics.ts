@@ -1,0 +1,642 @@
+import RAPIER from '@dimforge/rapier3d-simd-compat';
+import * as THREE from 'three';
+import type { BuildingColliderBox, StaticColliderSpec } from '../3d/worldBuilder';
+import { computeOverallCondition } from '../game/economy';
+import type { DamageState, DamageZone, SurfaceType, VehicleSpec, VehicleUpgrades } from '../types';
+
+export interface VehicleControlInput {
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  steer: number; // -1 (right) .. +1 (left)
+  handbrake: boolean;
+}
+
+export interface CollisionImpactEvent {
+  intensity: number; // m/s delta
+  zone: DamageZone;
+  worldPoint: THREE.Vector3;
+  isTraffic: boolean;
+  trafficVehicleIndex: number;
+}
+
+export class PhysicsSimulation {
+  private world!: RAPIER.World;
+  private eventQueue!: RAPIER.EventQueue;
+  private playerBody!: RAPIER.RigidBody;
+  private playerCollider!: RAPIER.Collider;
+  private staticColliders: RAPIER.Collider[] = [];
+  private trafficBodies: RAPIER.RigidBody[] = [];
+  private trafficColliderMap = new Map<number, number>(); // collider handle -> traffic index
+  private initialized = false;
+
+  private spec!: VehicleSpec;
+  private upgrades: VehicleUpgrades = { engine: 0, handling: 0, armor: 0 };
+  private steerAngle = 0;
+  private wheelSpinRad = 0;
+  private wheelSuspensionOffsets = [0, 0, 0, 0];
+  private prevWheelCompressions = [0, 0, 0, 0];
+  private prevForwardSpeed = 0;
+  private prevVel = new THREE.Vector3();
+  private lastImpactTime = 0;
+
+  // Scratch vectors to avoid per-frame GC allocations
+  private _pos = new THREE.Vector3();
+  private _quat = new THREE.Quaternion();
+  private _outPos = new THREE.Vector3();
+  private _outQuat = new THREE.Quaternion();
+  private _trafficQuat = new THREE.Quaternion();
+  private _trafficUp = new THREE.Vector3(0, 1, 0);
+  private _vel = new THREE.Vector3();
+  private _fwd = new THREE.Vector3();
+  private _right = new THREE.Vector3();
+  private _up = new THREE.Vector3();
+  private _localVel = new THREE.Vector3();
+  private _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    await RAPIER.init();
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.eventQueue = new RAPIER.EventQueue(true);
+    this.initialized = true;
+  }
+
+  buildCityColliders(
+    buildings: BuildingColliderBox[],
+    boundsRadius: number,
+    staticSpecs: StaticColliderSpec[] = []
+  ): void {
+    // Remove previous static colliders
+    for (const c of this.staticColliders) {
+      this.world.removeCollider(c, true);
+    }
+    this.staticColliders = [];
+
+    // Ground plane slab aligned with top of road asphalt meshes (y = +0.02)
+    const groundDesc = RAPIER.ColliderDesc.cuboid(boundsRadius * 2.5, 0.5, boundsRadius * 2.5)
+      .setTranslation(0, -0.48, 0)
+      .setFriction(0.0)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setRestitution(0.04);
+    this.staticColliders.push(this.world.createCollider(groundDesc));
+
+    if (staticSpecs.length > 0) {
+      const tmpQuat = new THREE.Quaternion();
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      for (const s of staticSpecs) {
+        let desc: RAPIER.ColliderDesc;
+        if (s.kind === 'cylinder') {
+          desc = RAPIER.ColliderDesc.cylinder(
+            Math.max(0.05, s.halfHeight ?? 1),
+            Math.max(0.08, s.radius ?? 0.25)
+          ).setTranslation(s.x, s.y, s.z);
+        } else {
+          desc = RAPIER.ColliderDesc.cuboid(
+            Math.max(0.05, s.hx ?? 0.5),
+            Math.max(0.04, s.hy ?? 0.5),
+            Math.max(0.05, s.hz ?? 0.5)
+          ).setTranslation(s.x, s.y, s.z);
+          if (s.rotY) {
+            tmpQuat.setFromAxisAngle(upAxis, s.rotY);
+            desc.setRotation({ x: tmpQuat.x, y: tmpQuat.y, z: tmpQuat.z, w: tmpQuat.w });
+          }
+        }
+        desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
+        this.staticColliders.push(this.world.createCollider(desc));
+      }
+    } else {
+      for (const b of buildings) {
+        const hw = (b.maxX - b.minX) / 2;
+        const hd = (b.maxZ - b.minZ) / 2;
+        const hh = Math.max(4, b.height / 2);
+        const cx = (b.minX + b.maxX) / 2;
+        const cz = (b.minZ + b.maxZ) / 2;
+        const desc = RAPIER.ColliderDesc.cuboid(hw, hh, hd)
+          .setTranslation(cx, hh, cz)
+          .setFriction(0.2)
+          .setRestitution(0.16);
+        this.staticColliders.push(this.world.createCollider(desc));
+      }
+    }
+
+    // Perimeter safety barriers outside city boundary so player cannot drive off edge of world
+    const wallDist = boundsRadius + 10;
+    const wallLen = boundsRadius * 2 + 40;
+    const walls = [
+      { x: 0, z: -wallDist, hx: wallLen / 2, hz: 2 },
+      { x: 0, z: wallDist, hx: wallLen / 2, hz: 2 },
+      { x: -wallDist, z: 0, hx: 2, hz: wallLen / 2 },
+      { x: wallDist, z: 0, hx: 2, hz: wallLen / 2 },
+    ];
+    for (const w of walls) {
+      const desc = RAPIER.ColliderDesc.cuboid(w.hx, 5, w.hz)
+        .setTranslation(w.x, 2.5, w.z)
+        .setRestitution(0.18);
+      this.staticColliders.push(this.world.createCollider(desc));
+    }
+  }
+
+  spawnPlayerVehicle(
+    spec: VehicleSpec,
+    upgrades: VehicleUpgrades,
+    x: number,
+    z: number,
+    headingRad: number
+  ): void {
+    this.spec = spec;
+    this.upgrades = { ...upgrades };
+    if (this.playerBody) {
+      this.world.removeRigidBody(this.playerBody);
+    }
+
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingRad);
+    const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(x, 0.03, z)
+      .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+      .setLinearDamping(0.12)
+      .setAngularDamping(0.35)
+      .setAdditionalMass(spec.massKg * 0.15)
+      .setCcdEnabled(true);
+
+    this.playerBody = this.world.createRigidBody(bodyDesc);
+
+    // Lift chassis collider off the asphalt slightly so 4-corner wheel springs carry the car smoothly
+    const groundClearance = Math.max(0.14, Math.min(0.24, spec.wheelRadius * 0.48));
+    const halfBodyH = Math.max(0.28, (spec.chassisHeight - groundClearance) * 0.5);
+    const colliderDesc = RAPIER.ColliderDesc.cuboid(
+      spec.chassisWidth * 0.46,
+      halfBodyH,
+      spec.chassisLength * 0.47
+    )
+      .setTranslation(0, groundClearance + halfBodyH, 0)
+      .setFriction(0.0)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setRestitution(0.12)
+      .setDensity(1.2)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS);
+
+    this.playerCollider = this.world.createCollider(colliderDesc, this.playerBody);
+    this.steerAngle = 0;
+    this.wheelSpinRad = 0;
+    this.prevForwardSpeed = 0;
+    this.wheelSuspensionOffsets = [0, 0, 0, 0];
+    this.prevWheelCompressions = [
+      spec.suspensionRest * 0.4,
+      spec.suspensionRest * 0.4,
+      spec.suspensionRest * 0.4,
+      spec.suspensionRest * 0.4,
+    ];
+    this.prevVel.set(0, 0, 0);
+  }
+
+  updateVehicleUpgrades(upgrades: VehicleUpgrades): void {
+    this.upgrades = { ...upgrades };
+  }
+
+  registerTrafficColliders(specs: { width: number; height: number; length: number }[]): void {
+    for (const body of this.trafficBodies) {
+      this.world.removeRigidBody(body);
+    }
+    this.trafficBodies = [];
+    this.trafficColliderMap.clear();
+
+    specs.forEach((s, idx) => {
+      const desc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -50, 0);
+      const body = this.world.createRigidBody(desc);
+      const colDesc = RAPIER.ColliderDesc.cuboid(s.width * 0.46, s.height * 0.4, s.length * 0.47)
+        .setTranslation(0, s.height * 0.45, 0)
+        .setFriction(0.2)
+        .setRestitution(0.18)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      const col = this.world.createCollider(colDesc, body);
+      this.trafficBodies.push(body);
+      this.trafficColliderMap.set(col.handle, idx);
+    });
+  }
+
+  syncTrafficBody(index: number, x: number, y: number, z: number, headingRad: number): void {
+    const body = this.trafficBodies[index];
+    if (!body) return;
+    this._trafficQuat.setFromAxisAngle(this._trafficUp, headingRad);
+    body.setNextKinematicTranslation({ x, y, z });
+    body.setNextKinematicRotation({
+      x: this._trafficQuat.x,
+      y: this._trafficQuat.y,
+      z: this._trafficQuat.z,
+      w: this._trafficQuat.w,
+    });
+  }
+
+  step(
+    dt: number,
+    input: VehicleControlInput,
+    surfaceType: SurfaceType = 'asphalt',
+    conditionPercent = 100,
+    lateralDamageBias = 0
+  ): {
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    speedKmh: number;
+    forwardSpeedMs: number;
+    steerAngleRad: number;
+    wheelSpinRad: number;
+    wheelOffsetsY: number[];
+    gear: string;
+    rpmNormalized: number;
+    impacts: CollisionImpactEvent[];
+  } {
+    const clampedDt = Math.min(Math.max(dt, 0.008), 0.12);
+    const body = this.playerBody;
+    const spec = this.spec;
+    const substeps = Math.min(6, Math.max(2, Math.ceil(clampedDt / 0.016)));
+    const subDt = clampedDt / substeps;
+    this.world.timestep = subDt;
+
+    const initialVel = body.linvel();
+    this.prevVel.set(initialVel.x, initialVel.y, initialVel.z);
+
+    // Surface & heavy-damage handling modifiers
+    const surfaceGripMult =
+      surfaceType === 'asphalt' ? 1.0 : surfaceType === 'wet' ? 0.78 : 0.68;
+    const surfaceBrakeMult =
+      surfaceType === 'asphalt' ? 1.0 : surfaceType === 'wet' ? 0.82 : 0.76;
+    const surfaceDragMult =
+      surfaceType === 'asphalt' ? 1.0 : surfaceType === 'wet' ? 1.08 : 1.55;
+
+    const damagePenaltyFrac =
+      conditionPercent < 70 ? Math.min(1, (70 - Math.max(0, conditionPercent)) / 70) : 0;
+    const damageEngineMult = 1 - damagePenaltyFrac * 0.3;
+    const damageBrakeMult = 1 - damagePenaltyFrac * 0.2;
+    const damageGripMult = 1 - damagePenaltyFrac * 0.18;
+
+    const engineMult = (1 + this.upgrades.engine * 0.14) * damageEngineMult;
+    const handlingMult = (1 + this.upgrades.handling * 0.16) * surfaceGripMult * damageGripMult;
+    const topSpeedMs =
+      (spec.topSpeedKmh * (1 + this.upgrades.engine * 0.08) * (1 - damagePenaltyFrac * 0.22)) /
+      3.6;
+
+    const bodyMass = Math.max(120, body.mass());
+    const yawInertia =
+      bodyMass * ((spec.chassisWidth * spec.chassisWidth + spec.chassisLength * spec.chassisLength) / 12);
+    const pitchInertia =
+      bodyMass * ((spec.chassisHeight * spec.chassisHeight + spec.chassisLength * spec.chassisLength) / 12);
+    const rollInertia =
+      bodyMass * ((spec.chassisWidth * spec.chassisWidth + spec.chassisHeight * spec.chassisHeight) / 12);
+
+    const halfWb = spec.wheelbase * 0.5;
+    const halfTr = Math.max(0.45, spec.trackWidth * 0.5);
+    const wheelLocalPositions = [
+      [halfTr, halfWb],
+      [-halfTr, halfWb],
+      [halfTr, -halfWb],
+      [-halfTr, -halfWb],
+    ];
+    const rayStartY = spec.wheelRadius + spec.suspensionRest;
+    const staticSag = Math.max(0.06, spec.suspensionRest * 0.42);
+    const nominalRestLen = rayStartY + staticSag;
+    const maxRayLen = nominalRestLen + 0.1;
+    const springK = (bodyMass * 9.81) / (4 * staticSag);
+    const damperC = 2 * 0.72 * Math.sqrt(springK * (bodyMass * 0.25));
+
+    let lastVFwd = 0;
+    let lastSpeedMs = 0;
+
+    for (let s = 0; s < substeps; s++) {
+      const t = body.translation();
+      const r = body.rotation();
+      const lv = body.linvel();
+      const av = body.angvel();
+      this._pos.set(t.x, t.y, t.z);
+      this._quat.set(r.x, r.y, r.z, r.w);
+      this._vel.set(lv.x, lv.y, lv.z);
+
+      // Local basis vectors (+Z forward, +X left, +Y up)
+      this._fwd.set(0, 0, 1).applyQuaternion(this._quat);
+      this._right.set(1, 0, 0).applyQuaternion(this._quat);
+      this._up.set(0, 1, 0).applyQuaternion(this._quat);
+
+      const vFwd = this._vel.dot(this._fwd);
+      const vLat = this._vel.dot(this._right);
+      const speedMs = Math.hypot(vFwd, vLat);
+      lastVFwd = vFwd;
+      lastSpeedMs = speedMs;
+
+      const longAccel = (vFwd - this.prevForwardSpeed) / subDt;
+      this.prevForwardSpeed = vFwd;
+      const latAccel = vFwd * av.y;
+
+      // 1. 4-Corner Raycast Spring-Damper Suspension
+      let groundedWheels = 0;
+      let totalSpringForce = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const [wx, wz] = wheelLocalPositions[i];
+        this._localVel.set(wx, rayStartY, wz).applyQuaternion(this._quat).add(this._pos);
+        const ray = new RAPIER.Ray(
+          { x: this._localVel.x, y: this._localVel.y, z: this._localVel.z },
+          { x: -this._up.x, y: -this._up.y, z: -this._up.z }
+        );
+        const hit = this.world.castRay(ray, maxRayLen, true, undefined, undefined, this.playerCollider);
+        if (hit) {
+          groundedWheels++;
+          const compression = THREE.MathUtils.clamp(
+            nominalRestLen - hit.timeOfImpact,
+            0,
+            spec.suspensionRest * 1.25
+          );
+          const compVel = (compression - this.prevWheelCompressions[i]) / subDt;
+          this.prevWheelCompressions[i] = compression;
+
+          const wheelForce = THREE.MathUtils.clamp(
+            compression * springK + compVel * damperC,
+            0,
+            bodyMass * 9.81 * 0.65
+          );
+          totalSpringForce += wheelForce;
+
+          const isFront = i < 2;
+          const isLeft = i % 2 === 0;
+          const weightShift =
+            (isFront ? -longAccel * 0.0025 : longAccel * 0.0025) +
+            (isLeft ? -latAccel * 0.0028 : latAccel * 0.0028);
+          const shoulderBump =
+            surfaceType === 'shoulder' && speedMs > 2
+              ? Math.sin(this.wheelSpinRad * 2.4 + i * 1.7) * 0.015
+              : 0;
+
+          this.wheelSuspensionOffsets[i] = THREE.MathUtils.clamp(
+            (compression - staticSag) * 0.55 + weightShift + shoulderBump,
+            -0.06,
+            0.09
+          );
+        } else {
+          this.prevWheelCompressions[i] = 0;
+          this.wheelSuspensionOffsets[i] = THREE.MathUtils.lerp(
+            this.wheelSuspensionOffsets[i],
+            -0.055,
+            1 - Math.exp(-10 * subDt)
+          );
+        }
+      }
+
+      if (groundedWheels > 0) {
+        body.applyImpulse(
+          {
+            x: this._up.x * totalSpringForce * subDt,
+            y: this._up.y * totalSpringForce * subDt,
+            z: this._up.z * totalSpringForce * subDt,
+          },
+          true
+        );
+      }
+
+      // 2. Dynamic Suspension Pitch & Roll Stabilization (subtle nose-dive / body-roll feel, anti-flip)
+      this._euler.setFromQuaternion(this._quat, 'YXZ');
+      const targetPitch =
+        groundedWheels > 0 ? THREE.MathUtils.clamp(-longAccel * 0.0028, -0.042, 0.042) : 0;
+      const targetRoll =
+        groundedWheels > 0 ? THREE.MathUtils.clamp(latAccel * 0.0042, -0.055, 0.055) : 0;
+      const pitchError = targetPitch - this._euler.x;
+      const rollError = targetRoll - this._euler.z;
+      const localAngPitch = av.x * this._right.x + av.z * this._right.z;
+      const localAngRoll = av.x * this._fwd.x + av.z * this._fwd.z;
+      const pitchTorque = (pitchError * 36 - localAngPitch * 8.5) * pitchInertia * subDt;
+      const rollTorque = (rollError * 44 - localAngRoll * 9.5) * rollInertia * subDt;
+      body.applyTorqueImpulse(
+        {
+          x: this._right.x * pitchTorque + this._fwd.x * rollTorque,
+          y: 0,
+          z: this._right.z * pitchTorque + this._fwd.z * rollTorque,
+        },
+        true
+      );
+
+      // 3. Responsive Speed-Sensitive Steering Rack + Counter-Steer Assist
+      // Preserve full turn authority through city speeds (0..40 km/h), smooth taper at highway speed
+      const speedSteerFactor = 1.0 - THREE.MathUtils.clamp((speedMs - 11) / 46, 0, 0.46);
+      const steerPull =
+        damagePenaltyFrac > 0.05 && speedMs > 4
+          ? THREE.MathUtils.clamp(lateralDamageBias * 0.075, -0.07, 0.07)
+          : 0;
+      const targetSteer = input.steer * spec.maxSteerAngleRad * speedSteerFactor + steerPull;
+
+      const isCounterSteering = input.steer !== 0 && input.steer * av.y < -0.15;
+      const steerRate =
+        Math.abs(input.steer) > 0.02 ? (isCounterSteering ? 18.0 : 13.0) : 16.5;
+      this.steerAngle = THREE.MathUtils.lerp(
+        this.steerAngle,
+        targetSteer,
+        1 - Math.exp(-steerRate * subDt)
+      );
+
+      // 4. Longitudinal Drive / Brake / Reverse & Bicycle Yaw Cornering
+      if (groundedWheels > 0) {
+        const accelScale = (spec.accelerationForce / spec.massKg) * 4.4;
+        const brakeScale = (spec.brakeForce / spec.massKg) * 4.9 * surfaceBrakeMult * damageBrakeMult;
+        let driveForce = 0;
+
+        if (input.throttle > 0.01) {
+          if (vFwd < -0.8) {
+            driveForce = brakeScale * bodyMass * input.throttle;
+          } else if (speedMs < topSpeedMs) {
+            const torqueCurve = Math.max(0.32, 1 - (speedMs / topSpeedMs) * 0.64);
+            driveForce =
+              accelScale *
+              engineMult *
+              (surfaceType === 'shoulder' ? 0.85 : 1.0) *
+              torqueCurve *
+              input.throttle *
+              bodyMass;
+          }
+        }
+
+        if (input.brake > 0.01) {
+          if (vFwd > 0.85) {
+            driveForce = -brakeScale * bodyMass * input.brake;
+          } else if (vFwd > -14) {
+            driveForce = -accelScale * 0.66 * damageEngineMult * input.brake * bodyMass;
+          }
+        }
+
+        if (input.handbrake) {
+          driveForce -= Math.sign(vFwd) * Math.min(Math.abs(vFwd) * 15, brakeScale * 1.15) * bodyMass;
+        }
+
+        // Gentle rolling resistance when coasting
+        if (input.throttle < 0.01 && input.brake < 0.01) {
+          driveForce -= vFwd * 1.4 * surfaceDragMult * bodyMass;
+        } else if (surfaceType !== 'asphalt') {
+          driveForce -= vFwd * 0.4 * (surfaceDragMult - 1) * bodyMass;
+        }
+
+        // Progressive lateral tire grip + mild cornering drive assist so turns hold momentum cleanly
+        const lateralGrip = (input.handbrake ? 3.8 : 12.2) * spec.handlingGrip * handlingMult;
+        const lateralForce = -vLat * lateralGrip * bodyMass;
+
+        body.applyImpulse(
+          {
+            x: (this._fwd.x * driveForce + this._right.x * lateralForce) * subDt,
+            y: 0,
+            z: (this._fwd.z * driveForce + this._right.z * lateralForce) * subDt,
+          },
+          true
+        );
+
+        // Bicycle-model Yaw Torque (vFwd naturally reverses sign when backing up -> NO reverse double-negative!)
+        const absFwd = Math.abs(vFwd);
+        if (absFwd > 0.16 || Math.abs(input.steer) > 0.05) {
+          const turnRollSpeed =
+            absFwd > 0.28
+              ? vFwd
+              : input.throttle > 0.1
+                ? 1.9
+                : input.brake > 0.1
+                  ? -1.6
+                  : vFwd;
+          const effectiveWheelbase = spec.wheelbase * 0.78;
+          const maxYaw = input.handbrake ? 3.25 : 2.65;
+          const desiredYawRate = THREE.MathUtils.clamp(
+            (turnRollSpeed / effectiveWheelbase) *
+              Math.tan(this.steerAngle) *
+              (input.handbrake ? 1.35 : 1.12),
+            -maxYaw,
+            maxYaw
+          );
+          const yawDiff = desiredYawRate - av.y;
+          const yawGain =
+            Math.abs(input.steer) > 0.02 ? (input.handbrake ? 11.5 : 14.5) : 18.0;
+          const yawImpulse = THREE.MathUtils.clamp(
+            yawDiff * yawGain * yawInertia * subDt,
+            -yawInertia * 12 * subDt,
+            yawInertia * 12 * subDt
+          );
+          body.applyTorqueImpulse({ x: 0, y: yawImpulse, z: 0 }, true);
+        }
+      }
+
+      this.world.step(this.eventQueue);
+    }
+
+    const impacts: CollisionImpactEvent[] = [];
+    const postVel = body.linvel();
+    const dvX = postVel.x - this.prevVel.x;
+    const dvZ = postVel.z - this.prevVel.z;
+    const deltaSpeed = Math.hypot(dvX, dvZ);
+
+    let hitTrafficIdx = -1;
+    this.eventQueue.drainCollisionEvents((h1, h2, started) => {
+      if (!started) return;
+      if (h1 === this.playerCollider.handle && this.trafficColliderMap.has(h2)) {
+        hitTrafficIdx = this.trafficColliderMap.get(h2)!;
+      } else if (h2 === this.playerCollider.handle && this.trafficColliderMap.has(h1)) {
+        hitTrafficIdx = this.trafficColliderMap.get(h1)!;
+      }
+    });
+    this.eventQueue.drainContactForceEvents(() => {});
+
+    const ft = body.translation();
+    const fr = body.rotation();
+    this._pos.set(ft.x, ft.y, ft.z);
+    this._quat.set(fr.x, fr.y, fr.z, fr.w);
+    this._fwd.set(0, 0, 1).applyQuaternion(this._quat);
+    this._right.set(1, 0, 0).applyQuaternion(this._quat);
+
+    const nowMs = performance.now();
+    if (deltaSpeed > 2.4 && nowMs - this.lastImpactTime > 220) {
+      this.lastImpactTime = nowMs;
+      const impVec = this._localVel.set(-dvX, 0, -dvZ);
+      const localFwd = impVec.dot(this._fwd);
+      const localRight = impVec.dot(this._right);
+      let zone: DamageZone = 'front';
+      if (Math.abs(localFwd) >= Math.abs(localRight)) {
+        zone = localFwd >= 0 ? 'front' : 'rear';
+      } else {
+        zone = localRight >= 0 ? 'left' : 'right';
+      }
+      impacts.push({
+        intensity: deltaSpeed,
+        zone,
+        worldPoint: this._pos.clone(),
+        isTraffic: hitTrafficIdx >= 0,
+        trafficVehicleIndex: hitTrafficIdx,
+      });
+    }
+
+    const speedKmh = lastSpeedMs * 3.6;
+    this.wheelSpinRad += (lastVFwd / spec.wheelRadius) * clampedDt;
+
+    // Gear & RPM calculation
+    let gear = 'N';
+    let rpmNormalized = 0.18;
+    if (lastVFwd < -0.5) {
+      gear = 'R';
+      rpmNormalized = Math.min(0.95, 0.25 + Math.abs(lastVFwd) / 14);
+    } else if (speedKmh < 2 && input.throttle < 0.05) {
+      gear = 'N';
+      rpmNormalized = 0.16;
+    } else {
+      const ratios = [25, 52, 85, 122, 165, 220];
+      let gIdx = ratios.findIndex((lim) => speedKmh < lim);
+      if (gIdx === -1) gIdx = ratios.length - 1;
+      gear = String(gIdx + 1);
+      const prevLim = gIdx === 0 ? 0 : ratios[gIdx - 1];
+      const curLim = ratios[gIdx];
+      rpmNormalized = THREE.MathUtils.clamp(
+        0.28 + ((speedKmh - prevLim) / (curLim - prevLim)) * 0.68,
+        0.2,
+        0.98
+      );
+    }
+
+    this._outPos.copy(this._pos);
+    this._outQuat.copy(this._quat);
+
+    return {
+      position: this._outPos,
+      quaternion: this._outQuat,
+      speedKmh,
+      forwardSpeedMs: lastVFwd,
+      steerAngleRad: this.steerAngle,
+      wheelSpinRad: this.wheelSpinRad,
+      wheelOffsetsY: this.wheelSuspensionOffsets,
+      gear,
+      rpmNormalized,
+      impacts,
+    };
+  }
+
+  applyDamageFromImpact(
+    current: DamageState,
+    impact: CollisionImpactEvent
+  ): DamageState {
+    const armorReduction = 1 - this.upgrades.armor * 0.18;
+    const rawDmg = Math.min(34, Math.max(4, (impact.intensity - 2.0) * 3.2)) * armorReduction;
+    const next: DamageState = { ...current };
+
+    if (impact.zone === 'front') {
+      next.front = Math.min(100, Math.round(next.front + rawDmg));
+      if (rawDmg > 11) {
+        next.windshield = Math.min(100, Math.round(next.windshield + rawDmg * 0.45));
+      }
+    } else if (impact.zone === 'rear') {
+      next.rear = Math.min(100, Math.round(next.rear + rawDmg));
+    } else if (impact.zone === 'left') {
+      next.left = Math.min(100, Math.round(next.left + rawDmg));
+    } else if (impact.zone === 'right') {
+      next.right = Math.min(100, Math.round(next.right + rawDmg));
+    }
+
+    next.overallCondition = computeOverallCondition(next);
+    return next;
+  }
+
+  resetVehicleUpright(x: number, z: number, headingRad: number): void {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingRad);
+    this.playerBody.setTranslation({ x, y: 0.03, z }, true);
+    this.playerBody.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    this.playerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.steerAngle = 0;
+    this.prevForwardSpeed = 0;
+  }
+}

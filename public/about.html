@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>About & Driver Guide – Sawari 3D Taxi Simulator</title>
+    <meta
+      name="description"
+      content="Learn how to play Sawari Global 3D Taxi Simulator: driving controls, automatic dispatch, navigation rules, global cities, and garage upgrades."
+    />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: #080c12;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.65;
+      }
+      .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 28px 20px 56px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+        padding-bottom: 16px;
+        margin-bottom: 28px;
+      }
+      .brand {
+        font-size: 1.25rem;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: #ffffff;
+        text-decoration: none;
+      }
+      .brand span {
+        color: #f59e0b;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 0.9rem;
+      }
+      nav a {
+        color: #cbd5e1;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      nav a:hover {
+        color: #fbbf24;
+      }
+      .cta {
+        background: #f59e0b;
+        color: #090d16 !important;
+        padding: 6px 14px;
+        border-radius: 8px;
+        font-weight: 800;
+      }
+      h1 {
+        font-size: 2rem;
+        color: #ffffff;
+        margin: 0 0 10px;
+      }
+      h2 {
+        color: #fbbf24;
+        font-size: 1.2rem;
+        margin: 28px 0 10px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+      }
+      .card {
+        background: #0f1623;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        color: #ffffff;
+        font-size: 1rem;
+      }
+      p,
+      li {
+        color: #cbd5e1;
+        font-size: 0.96rem;
+      }
+      a {
+        color: #38bdf8;
+      }
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 1px solid rgba(148, 163, 184, 0.2);
+        font-size: 0.85rem;
+        color: #94a3b8;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/">SAWARI <span>TAXI SIM</span></a>
+        <nav>
+          <a href="/about.html">Game Guide</a>
+          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/terms.html">Terms</a>
+          <a class="cta" href="/">Play Now</a>
+        </nav>
+      </header>
+
+      <main>
+        <h1>About Sawari & Driver Guide</h1>
+        <p>
+          <strong>Sawari</strong> is a 3D browser-based taxi simulator built for desktop, mobile touchscreens,
+          and WebXR headsets. Pick up passengers, follow traffic laws across left-hand and right-hand drive
+          cities, earn career credits, and expand your taxi fleet.
+        </p>
+
+        <h2>Core Gameplay Features</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>Realistic Physics & Suspension</h3>
+            <p>
+              Four-wheel spring-damper suspension, surface grip changes on wet asphalt and shoulders, real
+              collision damage, and repairable body panels.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Smart Road Navigation</h3>
+            <p>
+              Dynamic A* routing respects one-way streets, roundabouts, and local driving sides with lane-aligned
+              3D guide arrows and live turn instructions.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Global Cities & Offline PWA</h3>
+            <p>
+              Drive across Tokyo Shibuya, Metro Central, London West, Karachi Clifton, and Dubai Marina — install
+              as a PWA for full offline play.
+            </p>
+          </div>
+        </div>
+
+        <h2>Controls Reference</h2>
+        <ul>
+          <li><strong>Desktop Keyboard:</strong> <code>W/A/S/D</code> or <code>Arrow Keys</code> to drive and steer, <code>Space</code> handbrake, <code>C</code> switch camera, <code>H</code> horn, <code>R</code> upright cab, <code>Esc</code> pause.</li>
+          <li><strong>Mobile & Touchscreens:</strong> On-screen steering buttons, drag steering wheel, or gyroscope tilt mode (switchable inside Settings), plus dedicated Gas, Brake/Reverse, Park, and Horn buttons.</li>
+        </ul>
+
+        <h2>How Earnings & Career Progression Work</h2>
+        <ul>
+          <li>Accept incoming 30-second dispatch offers to earn <strong>+5 Driver Priority</strong> and keep <strong>85% of each fare</strong>.</li>
+          <li>Maintain smooth driving above <strong>85% satisfaction</strong> and beat estimated trip times to earn tip and speed bonuses.</li>
+          <li>Invest wallet credits in the <strong>Garage</strong> to unlock sedans, hybrid cabs, SUVs, shuttle vans, 4x4 Jeeps, and GT sports coupes with higher fare multipliers.</li>
+        </ul>
+      </main>
+
+      <footer>
+        <span>© 2026 Sawari — Global 3D Taxi Simulator</span>
+        <span>
+          <a href="/">Play Game</a> · <a href="/privacy.html">Privacy Policy</a> ·
+          <a href="/terms.html">Terms of Use</a>
+        </span>
+      </footer>
+    </div>
+  </body>
+</html>
