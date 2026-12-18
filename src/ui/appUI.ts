@@ -580,7 +580,7 @@ export class SawariUI {
       : '';
 
     return `
-      <div id="pwa-install-banner" class="pointer-events-auto fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-2 px-3 py-1.5 bg-[#080c12] border-b border-amber-500/35 text-xs">
+      <div id="pwa-install-banner" class="sawari-install-banner pointer-events-auto fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-2 px-3 py-1.5 bg-[#080c12] border-b border-amber-500/35 text-xs">
         <div class="flex items-center gap-2.5 min-w-0">
           <img src="/icon.svg" alt="Sawari Icon" class="w-6 h-6 rounded shrink-0" />
           <span class="font-bold text-white tracking-wide truncate">${escapeHtml(this.t('installSawari'))}</span>
@@ -624,8 +624,8 @@ export class SawariUI {
       : '';
 
     return `
-      <div class="fixed inset-0 flex flex-col justify-between p-4 sm:p-8 ${topOffset} pointer-events-none">
-        <div class="compact-title-panel max-w-md flex flex-col gap-4 pointer-events-auto cockpit-bezel border border-amber-500/35 rounded-xl p-5 sm:p-6">
+      <div class="sawari-title-screen fixed inset-0 flex flex-col justify-between p-4 sm:p-8 ${topOffset} pointer-events-none">
+        <div class="sawari-title-panel compact-title-panel max-w-md flex flex-col gap-4 pointer-events-auto cockpit-bezel border border-amber-500/35 rounded-xl p-5 sm:p-6">
           ${this.renderBrandSvg()}
           <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-300 border-y border-slate-800 py-2">
             <span>City: <strong class="text-white">${escapeHtml(city.name)}</strong> (${city.drivingSide.toUpperCase()})</span>
@@ -676,7 +676,7 @@ export class SawariUI {
           ${renderAdSlotHtml('menu')}
         </div>
 
-        <div class="w-full text-center text-[11px] sm:text-xs text-slate-200 hud-text-stroke tracking-wide">
+        <div class="sawari-title-footer w-full text-center text-[11px] sm:text-xs text-slate-200 hud-text-stroke tracking-wide">
           WASD / Arrows Drive · Space Handbrake · C Camera · H Horn · Esc Pause
         </div>
       </div>
@@ -731,7 +731,7 @@ export class SawariUI {
       </div>
 
       <!-- Top-Right: Utility Buttons + Minimap -->
-      <div class="fixed ${topPad} right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-none">
+      <div class="sawari-hud-right fixed ${topPad} right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-none">
         <div class="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
           <button type="button" data-action="toggle-touch" aria-label="Toggle touch controls" title="Toggle Touch Controls" tabindex="-1" class="w-7 h-7 sm:w-9 sm:h-9 rounded-lg cockpit-bezel border border-slate-700 hover:border-amber-400 text-slate-200 flex items-center justify-center text-[9px] sm:text-xs font-bold">
             PAD
@@ -754,7 +754,7 @@ export class SawariUI {
       </div>
 
       <!-- Cockpit Instrument Cluster: RPM Arc Gauge, Speed, Gear, Surface & 4-Zone Damage -->
-      <div class="fixed ${clusterPosClass} z-20 flex items-center gap-2.5 px-3 py-2 rounded-xl cockpit-bezel border border-slate-700/90 pointer-events-none">
+      <div class="sawari-instrument-cluster fixed ${clusterPosClass} z-20 flex items-center gap-2.5 px-3 py-2 rounded-xl cockpit-bezel border border-slate-700/90 pointer-events-none">
         <!-- 4-Zone Damage Schematic SVG -->
         <div class="flex flex-col items-center">
           <svg viewBox="0 0 44 64" class="hud-dmg-svg w-7 h-9 sm:w-8 sm:h-11" aria-label="Vehicle damage schematic">
@@ -802,7 +802,7 @@ export class SawariUI {
     if (mode === 'wheel') {
       steeringHtml = `
         <div class="pointer-events-auto flex flex-col items-center gap-1">
-          <div id="touch-wheel" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-amber-400/80 cockpit-bezel flex items-center justify-center touch-none" aria-label="Touch steering wheel">
+          <div id="touch-wheel" class="sawari-steer-wheel w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-amber-400/80 cockpit-bezel flex items-center justify-center touch-none" aria-label="Touch steering wheel">
             <div class="w-16 sm:w-20 h-3 rounded bg-slate-700"></div>
           </div>
           <span class="text-[10px] text-slate-300 font-semibold">DRAG WHEEL</span>
@@ -815,30 +815,30 @@ export class SawariUI {
             ${this.tiltActive ? 'Calibrate Tilt' : 'Enable Tilt'}
           </button>
           <div class="flex gap-2">
-            <button type="button" data-hold="left" aria-label="Steer Left" class="w-14 h-12 rounded-lg cockpit-bezel border border-slate-600 text-white font-bold text-lg">◀</button>
-            <button type="button" data-hold="right" aria-label="Steer Right" class="w-14 h-12 rounded-lg cockpit-bezel border border-slate-600 text-white font-bold text-lg">▶</button>
+            <button type="button" data-hold="left" aria-label="Steer Left" class="sawari-steer-button w-14 h-12 rounded-lg cockpit-bezel border border-slate-600 text-white font-bold text-lg">◀</button>
+            <button type="button" data-hold="right" aria-label="Steer Right" class="sawari-steer-button w-14 h-12 rounded-lg cockpit-bezel border border-slate-600 text-white font-bold text-lg">▶</button>
           </div>
         </div>
       `;
     } else {
       steeringHtml = `
         <div class="pointer-events-auto flex items-center gap-2">
-          <button type="button" data-hold="left" aria-label="Steer Left" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl cockpit-bezel border-2 border-slate-600 active:border-amber-400 text-white font-black text-xl sm:text-2xl touch-none">◀</button>
-          <button type="button" data-hold="right" aria-label="Steer Right" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl cockpit-bezel border-2 border-slate-600 active:border-amber-400 text-white font-black text-xl sm:text-2xl touch-none">▶</button>
+          <button type="button" data-hold="left" aria-label="Steer Left" class="sawari-steer-button w-14 h-14 sm:w-16 sm:h-16 rounded-xl cockpit-bezel border-2 border-slate-600 active:border-amber-400 text-white font-black text-xl sm:text-2xl touch-none">◀</button>
+          <button type="button" data-hold="right" aria-label="Steer Right" class="sawari-steer-button w-14 h-14 sm:w-16 sm:h-16 rounded-xl cockpit-bezel border-2 border-slate-600 active:border-amber-400 text-white font-black text-xl sm:text-2xl touch-none">▶</button>
         </div>
       `;
     }
 
     return `
-      <div class="fixed bottom-3 left-2.5 sm:left-3 z-20">${steeringHtml}</div>
-      <div class="fixed bottom-3 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
+      <div class="sawari-touch-steer-zone fixed bottom-3 left-2.5 sm:left-3 z-20">${steeringHtml}</div>
+      <div class="sawari-touch-pedal-zone fixed bottom-3 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
         <div class="flex items-center gap-1.5">
-          <button type="button" data-action="horn" aria-label="Horn" class="w-12 h-9 rounded-lg cockpit-bezel border border-slate-600 active:bg-amber-500 text-amber-300 font-bold text-[10px] touch-none">HORN</button>
-          <button type="button" data-hold="handbrake" aria-label="Handbrake" class="w-12 h-9 rounded-lg cockpit-bezel border border-rose-500/60 active:bg-rose-600 text-rose-300 font-bold text-[10px] touch-none">PARK</button>
+          <button type="button" data-action="horn" aria-label="Horn" class="sawari-pedal-button w-12 h-9 rounded-lg cockpit-bezel border border-slate-600 active:bg-amber-500 text-amber-300 font-bold text-[10px] touch-none">HORN</button>
+          <button type="button" data-hold="handbrake" aria-label="Handbrake" class="sawari-pedal-button w-12 h-9 rounded-lg cockpit-bezel border border-rose-500/60 active:bg-rose-600 text-rose-300 font-bold text-[10px] touch-none">PARK</button>
         </div>
         <div class="flex items-end gap-2">
-          <button type="button" data-hold="brake" aria-label="Brake or Reverse" class="w-14 h-16 sm:w-16 sm:h-20 rounded-xl bg-rose-950/95 border-2 border-rose-500 active:bg-rose-600 text-white font-bold text-[11px] touch-none">BRAKE<br/>REV</button>
-          <button type="button" data-hold="throttle" aria-label="Accelerate" class="w-14 h-20 sm:w-16 sm:h-24 rounded-xl bg-emerald-950/95 border-2 border-emerald-400 active:bg-emerald-600 text-white font-bold text-xs touch-none">GAS</button>
+          <button type="button" data-hold="brake" aria-label="Brake or Reverse" class="sawari-pedal-button w-14 h-16 sm:w-16 sm:h-20 rounded-xl bg-rose-950/95 border-2 border-rose-500 active:bg-rose-600 text-white font-bold text-[11px] touch-none">BRAKE<br/>REV</button>
+          <button type="button" data-hold="throttle" aria-label="Accelerate" class="sawari-pedal-button w-14 h-20 sm:w-16 sm:h-24 rounded-xl bg-emerald-950/95 border-2 border-emerald-400 active:bg-emerald-600 text-white font-bold text-xs touch-none">GAS</button>
         </div>
       </div>
     `;
@@ -847,8 +847,8 @@ export class SawariUI {
   private renderPauseModal(): string {
     if (this.activeModal !== 'none') return '';
     return `
-      <div data-modal-open="true" class="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#080c12]/80 p-4">
-        <div class="w-full max-w-sm rounded-xl cockpit-bezel border border-amber-500/40 p-5 sm:p-6 flex flex-col gap-3">
+      <div data-modal-open="true" class="sawari-modal-overlay pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#080c12]/80 p-4">
+        <div class="sawari-modal-dialog sawari-pause-dialog w-full max-w-sm rounded-xl cockpit-bezel border border-amber-500/40 p-5 sm:p-6 flex flex-col gap-3">
           <h2 class="text-2xl font-black text-white text-center">${escapeHtml(this.t('paused'))}</h2>
           <button type="button" data-action="resume-game" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">
             ${escapeHtml(this.t('resume'))}
@@ -874,8 +874,8 @@ export class SawariUI {
     const f = this.lastFare;
     if (!f) return '';
     return `
-      <div data-modal-open="true" class="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#080c12]/80 p-4">
-        <div class="w-full max-w-md rounded-xl cockpit-bezel border border-emerald-500/45 p-5 sm:p-6 flex flex-col gap-3.5">
+      <div data-modal-open="true" class="sawari-modal-overlay pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#080c12]/80 p-4">
+        <div class="sawari-modal-dialog sawari-fare-dialog w-full max-w-md rounded-xl cockpit-bezel border border-emerald-500/45 p-5 sm:p-6 flex flex-col gap-3.5">
           <div class="text-center">
             <div class="text-xs font-bold uppercase tracking-widest text-emerald-400">Ride Completed</div>
             <h2 class="text-2xl font-black text-white mt-0.5">${escapeHtml(f.passengerName)} Arrived</h2>
@@ -915,8 +915,8 @@ export class SawariUI {
   private renderModalOverlay(): string {
     const isGarage = this.activeModal === 'garage';
     const wrapperClass = isGarage
-      ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-40 max-h-[54vh] bg-[#090d14]/96 border-t border-amber-500/45 p-4 overflow-y-auto sawari-scroll'
-      : 'pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#080c12]/85 p-4';
+      ? 'sawari-modal-shell sawari-garage-shell pointer-events-auto fixed inset-x-0 bottom-0 z-40 max-h-[54vh] bg-[#090d14]/96 border-t border-amber-500/45 p-4 overflow-y-auto sawari-scroll'
+      : 'sawari-modal-shell pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#080c12]/85 p-4';
 
     let content = '';
     if (this.activeModal === 'cities') content = this.renderCitiesModal();
@@ -930,7 +930,7 @@ export class SawariUI {
 
   private renderCitiesModal(): string {
     return `
-      <div class="w-full max-w-2xl max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-4 overflow-y-auto sawari-scroll">
+      <div class="sawari-modal-dialog w-full max-w-2xl max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-4 overflow-y-auto sawari-scroll">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-xl font-black text-white">Global Cities</h2>
@@ -1012,7 +1012,7 @@ export class SawariUI {
     const repairCost = owned ? calculateRepairCost(owned.damage, selectedSpec) : 0;
 
     return `
-      <div class="max-w-5xl mx-auto flex flex-col gap-3">
+      <div class="sawari-garage-content max-w-5xl mx-auto flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-3">
             <h2 class="text-lg font-black text-white">Garage & Fleet</h2>
@@ -1110,7 +1110,7 @@ export class SawariUI {
     const dailyPct = Math.min(100, Math.round((this.saveData.dailyEarnings / this.saveData.dailyTarget) * 100));
 
     return `
-      <div class="w-full max-w-2xl max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-4 overflow-y-auto sawari-scroll">
+      <div class="sawari-modal-dialog w-full max-w-2xl max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-4 overflow-y-auto sawari-scroll">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-xl font-black text-white">Taxi Career Profile</h2>
@@ -1193,7 +1193,7 @@ export class SawariUI {
   private renderSettingsModal(): string {
     const s = this.settings;
     return `
-      <div class="w-full max-w-lg max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-3.5 overflow-y-auto sawari-scroll text-xs">
+      <div class="sawari-modal-dialog sawari-settings-dialog w-full max-w-lg max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-3.5 overflow-y-auto sawari-scroll text-xs">
         <div class="flex items-center justify-between">
           <h2 class="text-xl font-black text-white">Settings</h2>
           <button type="button" data-close-modal="true" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-white">Close</button>
@@ -1265,7 +1265,7 @@ export class SawariUI {
 
   private renderCreditsModal(): string {
     return `
-      <div class="w-full max-w-md rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-3 text-xs text-slate-300">
+      <div class="sawari-modal-dialog sawari-credits-dialog w-full max-w-md rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-3 text-xs text-slate-300">
         <div class="flex items-center justify-between">
           <h2 class="text-lg font-black text-white">Credits & Attribution</h2>
           <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 text-white font-bold">Close</button>
