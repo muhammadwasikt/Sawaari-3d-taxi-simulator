@@ -1,10 +1,10 @@
 import React from "react";
-import { AbsoluteFill, Easing, Sequence, Video, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Easing, Img, Sequence, Video, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 
-export type PromoProps = { footage: string[]; gameUrl: string };
+export type PromoProps = { footage: string[]; gameUrl: string; music?: string };
 const C = { bg: "#070b12", cyan: "#21d4fd", green: "#12d69a", amber: "#ffbd45", white: "#f4f7fb", muted: "#a6b4c5" };
 
-const scenes = [
+const footageForScene = [0, 0, 1, 2, 3, 4, 5, 0];\n\nconst scenes = [
   { start: 0, end: 6, eyebrow: "A WORLD OF YOUR OWN", title: "TAKE THE WHEEL.", sub: "Your next ride is waiting.", tag: "FREE-TO-PLAY  ·  3D TAXI SIMULATOR" },
   { start: 6, end: 14, eyebrow: "LIVE THE DRIVER'S SEAT", title: "DRIVE EVERY STREET.", sub: "Explore 3D city environments with traffic, pedestrians and changing road conditions.", tag: "3D WORLD  ·  TRAFFIC AI  ·  WEATHER" },
   { start: 14, end: 22, eyebrow: "THE NEXT FARE IS YOURS", title: "RIDE. EARN. REPEAT.", sub: "Automatic dispatch offers. Accept the call, collect your passenger and follow the route to the drop-off.", tag: "AUTO DISPATCH  ·  PICKUP & DROP-OFF" },
@@ -57,7 +57,7 @@ const Scene: React.FC<{ sceneIndex: number; footage: string[]; gameUrl: string }
   const opacity = enter * fadeOut;
   return <AbsoluteFill>
     <Background />
-    <FootageWindow src={footage[sceneIndex] || undefined} index={sceneIndex} />
+    <FootageWindow src={footage[footageForScene[sceneIndex]] || undefined} index={sceneIndex} />
     <div style={{ position: "absolute", left: vertical ? "6%" : "7%", top: vertical ? "7%" : "17%", width: vertical ? "88%" : "40%", opacity, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
       <Pill accent={sceneIndex === 2 ? C.green : C.cyan}>{scene.eyebrow}</Pill>
       <div style={{ marginTop: 34, color: C.white, fontSize: vertical ? 76 : 92, lineHeight: 0.96, fontWeight: 1000, letterSpacing: -4, maxWidth: "100%", textShadow: "0 8px 35px #000b" }}>{scene.title}</div>
@@ -65,7 +65,7 @@ const Scene: React.FC<{ sceneIndex: number; footage: string[]; gameUrl: string }
       <div style={{ marginTop: 32, color: C.amber, fontSize: vertical ? 18 : 16, fontWeight: 900, letterSpacing: 2 }}>{scene.tag}</div>
     </div>
     <div style={{ position: "absolute", left: vertical ? "6%" : "7%", bottom: vertical ? "8%" : "8%", display: "flex", alignItems: "center", gap: 14, color: C.white, fontSize: vertical ? 25 : 21, fontWeight: 900, letterSpacing: 2 }}>
-      <div style={{ width: 42, height: 42, borderRadius: 12, background: "linear-gradient(135deg,#ffd36b,#e38c16)", display: "grid", placeItems: "center", color: "#111", fontSize: 24 }}>S</div>
+      <Img src={staticFile("brand/sawari-icon.svg")} style={{ width: 46, height: 46, borderRadius: 12 }} />
       <span>SAWARI</span><span style={{ color: C.muted, fontWeight: 500 }}> / {gameUrl}</span>
     </div>
     <div style={{ position: "absolute", right: "6%", bottom: "8%", width: "24%", height: 5, background: "#ffffff22", borderRadius: 9 }}>
