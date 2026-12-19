@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 
 export const BRAND = {
   bg: '#090d16',
@@ -269,3 +269,303 @@ export const TopBrandWatermark: React.FC = () => (
     </span>
   </div>
 );
+
+export interface SpotlightBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius?: number;
+}
+
+/**
+ * Renders a real 1280x720 screenshot inside a smooth camera pan+zoom container
+ * that zooms directly onto a target UI/world region, dims the surroundings with
+ * a crisp cutout mask, draws a glowing border, optional callout badge, and an
+ * optional animated pointer click ripple directly on the target button.
+ */
+export const ZoomSpotlight: React.FC<{
+  src: string;
+  target: SpotlightBox;
+  zoom?: number;
+  dimOpacity?: number;
+  accent?: string;
+  label?: string;
+  showCursor?: boolean;
+  clickFrame?: number;
+  zoomInStart?: number;
+  zoomInEnd?: number;
+  zoomOutStart?: number;
+  zoomOutEnd?: number;
+  children?: React.ReactNode;
+}> = ({
+  src,
+  target,
+  zoom = 1.48,
+  dimOpacity = 0.56,
+  accent = BRAND.amber,
+  label,
+  showCursor = false,
+  clickFrame = 36,
+  zoomInStart = 8,
+  zoomInEnd = 28,
+  zoomOutStart,
+  zoomOutEnd,
+  children,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  // Compute smooth zoom progress (in -> hold -> optional out)
+  const inProg = interpolate(frame, [zoomInStart, zoomInEnd], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const easedIn = 1 - Math.pow(1 - inProg, 3);
+  const outProg =
+    zoomOutStart !== undefined && zoomOutEnd !== undefined
+      ? interpolate(frame, [zoomOutStart, zoomOutEnd], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
+      : 0;
+  const easedOut = outProg * outProg;
+  const active = Math.max(0, easedIn * (1 - easedOut));
+
+  const scale = 1 + (zoom - 1) * active;
+
+  // Target center in 1280x720 frame
+  const cx = target.x + target.w / 2;
+  const cy = target.y + target.h / 2;
+
+  // Shift so target moves toward the comfortable middle of the viewport,
+  // clamped so the screenshot edges never expose empty background.
+  const desiredTx = (640 - cx) * scale;
+  const desiredTy = (325 - cy) * scale; // slightly above vertical center to clear lower-third
+  const maxShiftX = (scale - 1) * 640;
+  const maxShiftY = (scale - 1) * 360;
+  const clampedTx = Math.max(-maxShiftX, Math.min(maxShiftX, desiredTx));
+  const clampedTy = Math.max(-maxShiftY, Math.min(maxShiftY, desiredTy));
+  const tx = clampedTx * active;
+  const ty = clampedTy * active;
+
+  const r = target.radius ?? 10;
+  const pad = 6;
+  const bx = target.x - pad;
+  const by = target.y - pad;
+  const bw = target.w + pad * 2;
+  const bh = target.h + pad * 2;
+
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.25);
+
+  // Label position: place below target if target is in upper half, else above
+  const labelBelow = cy < 360;
+  const labelTop = labelBelow ? by + bh + 12 : Math.max(16, by - 40);
+  const labelLeft = Math.max(14, Math.min(1040, bx));
+
+  // Cursor animation (slides in toward button center, presses at clickFrame)
+  const cursorMove = spring({
+    frame: Math.max(0, frame - Math.max(0, clickFrame - 18)),
+    fps,
+    config: { damping: 16, stiffness: 120 },
+  });
+  const curX = interpolate(cursorMove, [0, 1], [cx + 120, cx]);
+  const curY = interpolate(cursorMove, [0, 1], [cy + 85, cy + 4]);
+  const clickDelta = frame - clickFrame;
+  const cursorScale =
+    clickDelta >= 0 && clickDelta < 8
+      ? interpolate(clickDelta, [0, 3, 8], [1, 0.78, 1])
+      : 1;
+  const rippleProg =
+    clickDelta >= 0 && clickDelta < 22
+      ? interpolate(clickDelta, [0, 22], [0, 1])
+      : -1;
+
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: BRAND.bg }}>
+      <div
+        style={{
+          position: 'absolute',
+          width: 1280,
+          height: 720,
+          left: 0,
+          top: 0,
+          transformOrigin: '640px 360px',
+          transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+        }}
+      >
+        <Img
+          src={staticFile(src)}
+          style={{ width: 1280, height: 720, display: 'block', objectFit: 'cover' }}
+        />
+
+        {/* Cutout spotlight overlay using SVG mask so target stays 100% crisp */}
+        {active > 0.02 && (
+          <svg
+            width={1280}
+            height={720}
+            viewBox="0 0 1280 720"
+            style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+          >
+            <defs>
+              <mask id={`spot-${Math.round(target.x)}-${Math.round(target.y)}-${Math.round(target.w)}`}>
+                <rect x="0" y="0" width="1280" height="720" fill="white" />
+                <rect x={bx} y={by} width={bw} height={bh} rx={r} fill="black" />
+              </mask>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width="1280"
+              height="720"
+              fill={`rgba(5,9,18,${dimOpacity * active})`}
+              mask={`url(#spot-${Math.round(target.x)}-${Math.round(target.y)}-${Math.round(target.w)})`}
+            />
+            <rect
+              x={bx}
+              y={by}
+              width={bw}
+              height={bh}
+              rx={r}
+              fill="none"
+              stroke={accent}
+              strokeWidth={3.2 + pulse * 1.6}
+              opacity={active}
+            />
+          </svg>
+        )}
+
+        {/* Click ripple */}
+        {showCursor && rippleProg >= 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              left: cx - 34,
+              top: cy - 34,
+              width: 68,
+              height: 68,
+              borderRadius: '50%',
+              border: `4px solid ${accent}`,
+              transform: `scale(${0.25 + rippleProg * 1.35})`,
+              opacity: 1 - rippleProg,
+              pointerEvents: 'none',
+            }}
+          />
+        )}
+
+        {/* Animated callout pill attached right beside the zoomed element */}
+        {label && active > 0.25 && (
+          <div
+            style={{
+              position: 'absolute',
+              left: labelLeft,
+              top: labelTop,
+              padding: '5px 12px',
+              borderRadius: 6,
+              background: accent,
+              color: '#090d16',
+              fontFamily: BRAND.font,
+              fontSize: 13,
+              fontWeight: 900,
+              letterSpacing: 0.7,
+              textTransform: 'uppercase',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 8px 20px rgba(0,0,0,0.65)',
+              opacity: Math.min(1, (active - 0.2) * 1.5),
+              transform: `scale(${1 / Math.max(1, scale * 0.76)})`,
+              transformOrigin: labelBelow ? 'top left' : 'bottom left',
+            }}
+          >
+            {label}
+          </div>
+        )}
+
+        {/* Animated pointer arrow */}
+        {showCursor && frame >= Math.max(0, clickFrame - 18) && (
+          <div
+            style={{
+              position: 'absolute',
+              left: curX - 8,
+              top: curY - 4,
+              transform: `scale(${cursorScale})`,
+              filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.75))',
+              pointerEvents: 'none',
+            }}
+          >
+            <svg width="34" height="38" viewBox="0 0 28 32" fill="none">
+              <path
+                d="M3 2L24 14L14 16.5L19 27.5L14.5 29.5L9.5 18.5L3 24.5V2Z"
+                fill="#ffffff"
+                stroke="#090d16"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        )}
+
+        {children}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+export const GuideStepBadge: React.FC<{
+  step: string;
+  action: string;
+  accent?: string;
+}> = ({ step, action, accent = BRAND.amber }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const prog = spring({ frame, fps, config: { damping: 16, stiffness: 160 } });
+  const tx = interpolate(prog, [0, 1], [-40, 0]);
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 28,
+        left: 36,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        padding: '8px 16px',
+        background: 'rgba(9,13,22,0.9)',
+        border: `1.5px solid ${accent}`,
+        borderLeft: `5px solid ${accent}`,
+        borderRadius: 8,
+        transform: `translateX(${tx}px)`,
+        opacity: prog,
+        fontFamily: BRAND.font,
+        boxShadow: '0 10px 28px rgba(0,0,0,0.55)',
+        zIndex: 30,
+      }}
+    >
+      <span
+        style={{
+          fontFamily: BRAND.mono,
+          fontSize: 12,
+          fontWeight: 900,
+          color: '#090d16',
+          background: accent,
+          padding: '2px 7px',
+          borderRadius: 4,
+          letterSpacing: 1,
+        }}
+      >
+        {step}
+      </span>
+      <span
+        style={{
+          fontSize: 14,
+          fontWeight: 800,
+          color: BRAND.white,
+          letterSpacing: 1.4,
+          textTransform: 'uppercase',
+        }}
+      >
+        {action}
+      </span>
+    </div>
+  );
+};
+

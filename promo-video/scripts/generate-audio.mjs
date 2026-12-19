@@ -6,7 +6,7 @@ const OUT_DIR = path.resolve(process.cwd(), 'promo-video/public/audio');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const SAMPLE_RATE = 44100;
-const DURATION_SEC = 65;
+const DURATION_SEC = 80;
 const TOTAL_SAMPLES = SAMPLE_RATE * DURATION_SEC;
 const BPM = 124;
 const BEAT = 60 / BPM; // ~0.4839s
@@ -155,14 +155,47 @@ function addChime(startSec, notes = [880, 1174.66, 1567.98], gain = 0.14) {
   notes.forEach((f, idx) => addPluck(startSec + idx * 0.075, 0.55, f, gain, idx % 2 === 0 ? -0.3 : 0.3));
 }
 
-// Helper: subtle police siren sting (synced to Police Pursuit scene ~37s)
-function addSirenSting(startSec, durSec = 3.2, gain = 0.065) {
+// Helper: crisp UI click pop
+function addClickPop(startSec, gain = 0.22) {
+  const s0 = Math.floor(startSec * SAMPLE_RATE);
+  const len = Math.floor(0.065 * SAMPLE_RATE);
+  let phase = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / SAMPLE_RATE;
+    const freq = 960 * Math.exp(-t * 32) + 260;
+    phase += (2 * Math.PI * freq) / SAMPLE_RATE;
+    const env = Math.exp(-t * 58);
+    const val = Math.sin(phase) * env * gain;
+    addStereo(s0 + i, val, val);
+  }
+}
+
+// Helper: grounded collision impact thud
+function addImpactThud(startSec, gain = 0.55) {
+  const s0 = Math.floor(startSec * SAMPLE_RATE);
+  const len = Math.floor(0.42 * SAMPLE_RATE);
+  let phase = 0;
+  let lp = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / SAMPLE_RATE;
+    const freq = 120 * Math.exp(-t * 14) + 36;
+    phase += (2 * Math.PI * freq) / SAMPLE_RATE;
+    const n = rand();
+    lp += (n - lp) * 0.14;
+    const env = Math.exp(-t * 7.5);
+    const val = (Math.sin(phase) * 0.72 + lp * 0.55) * env * gain;
+    addStereo(s0 + i, val, val);
+  }
+}
+
+// Helper: subtle police siren sting
+function addSirenSting(startSec, durSec = 4.6, gain = 0.062) {
   const s0 = Math.floor(startSec * SAMPLE_RATE);
   const len = Math.floor(durSec * SAMPLE_RATE);
   let phase = 0;
   for (let i = 0; i < len; i++) {
     const t = i / SAMPLE_RATE;
-    const env = Math.min(1, t / 0.25) * Math.min(1, (durSec - t) / 0.65);
+    const env = Math.min(1, t / 0.25) * Math.min(1, (durSec - t) / 0.75);
     const freq = 670 + Math.sin(2 * Math.PI * 1.45 * t) * 210;
     phase += (2 * Math.PI * freq) / SAMPLE_RATE;
     const v = Math.sin(phase) * env * gain;
@@ -207,8 +240,8 @@ for (let bar = 0; bar < totalBars; bar++) {
   if (tBar >= DURATION_SEC) break;
   const p = progression[bar % progression.length];
   const isIntro = tBar < 4.8;
-  const isPolice = tBar >= 36.5 && tBar < 44.5;
-  const isOutro = tBar >= 59.0;
+  const isPolice = tBar >= 47.0 && tBar < 61.0;
+  const isOutro = tBar >= 74.0;
 
   addPad(tBar, Math.min(barSec, DURATION_SEC - tBar), p.chord, isIntro ? 0.065 : isPolice ? 0.04 : 0.055);
 
@@ -227,7 +260,7 @@ for (let bar = 0; bar < totalBars; bar++) {
       const ts = tBar + s * (BEAT * 0.5);
       if (ts >= DURATION_SEC - 0.8) break;
       const note = p.chord[s % p.chord.length] * (s >= 6 ? 2 : 1);
-      addPluck(ts, 0.28, note, isPolice ? 0.045 : 0.075, Math.sin(s * 0.9) * 0.6);
+      addPluck(ts, 0.28, note, isPolice ? 0.042 : 0.075, Math.sin(s * 0.9) * 0.6);
     }
   } else if (isOutro) {
     addBassNote(tBar, Math.min(barSec, DURATION_SEC - tBar), 73.42, 0.2);
@@ -239,13 +272,13 @@ for (let b = 0; b < totalBeats; b++) {
   const tb = b * BEAT;
   if (tb >= DURATION_SEC - 1.2) break;
   const isIntro = tb < 4.8;
-  const isOutro = tb >= 59.0;
+  const isOutro = tb >= 74.0;
   if (isIntro) {
     if (b % 2 === 0) addKick(tb, 0.25);
     continue;
   }
   if (isOutro) {
-    if (b === Math.floor(59.0 / BEAT)) addKick(tb, 0.65);
+    if (b === Math.floor(74.0 / BEAT)) addKick(tb, 0.65);
     continue;
   }
   addKick(tb, 0.52);
@@ -255,22 +288,36 @@ for (let b = 0; b < totalBeats; b++) {
   addHat(tb + BEAT * 0.75, 0.04, false);
 }
 
-// Signature trailer transitions & synced SFX cues
+// Signature trailer transitions & synced gameplay-guide SFX cues
 addRiser(2.4, 2.4, 0.17);
 addWhoosh(5.0, 0.22);
+addClickPop(6.6, 0.24); // Click on Start Shift
+addWhoosh(8.4, 0.18);
 addWhoosh(11.0, 0.2);
-addWhoosh(18.0, 0.18);
-addWhoosh(23.0, 0.18);
-addChime(28.2, [880, 1108.73, 1318.51, 1760], 0.14); // Fare summary chime!
-addWhoosh(30.0, 0.2);
-addRiser(34.5, 1.5, 0.16);
-addWhoosh(36.0, 0.25);
-addSirenSting(36.3, 3.6, 0.068); // Subtle siren cue on police chase
-addChime(43.2, [587.33, 440], 0.14); // Fine deduction alert!
-addWhoosh(46.0, 0.22);
-addWhoosh(53.0, 0.18);
-addWhoosh(59.0, 0.24);
-addChime(59.2, [587.33, 880, 1174.66], 0.12); // Grand finale sting
+addClickPop(13.4, 0.26); // Click on Accept Ride (+5)
+addChime(13.55, [784, 1046.5, 1318.5], 0.13); // Dispatch accepted (+5 Priority)
+addWhoosh(18.0, 0.2);
+addWhoosh(21.8, 0.16); // Switch to live driving reel
+addWhoosh(26.0, 0.2);
+addChime(28.5, [659.25, 987.77, 1318.5], 0.12); // Passenger boarding chime
+addWhoosh(33.0, 0.2);
+addWhoosh(35.8, 0.17);
+addChime(37.6, [880, 1174.66], 0.13); // Dropoff zone arrival
+addWhoosh(40.0, 0.2);
+addChime(41.4, [880, 1108.73, 1318.51, 1760], 0.15); // Driver payout 85% chime!
+addChime(44.0, [1046.5, 1318.5, 1567.98], 0.12); // Achievement unlocked sparkle
+addRiser(45.5, 1.5, 0.17);
+addImpactThud(47.1, 0.52); // Accident impact!
+addSirenSting(47.4, 4.8, 0.068); // Police pursuit & EMS siren
+addWhoosh(51.4, 0.2);
+addWhoosh(54.2, 0.18);
+addChime(57.2, [587.33, 440], 0.14); // Fine handover alert ($150)
+addWhoosh(61.0, 0.22);
+addWhoosh(64.5, 0.18);
+addWhoosh(68.0, 0.2);
+addWhoosh(71.0, 0.18);
+addWhoosh(74.0, 0.24);
+addChime(74.2, [587.33, 880, 1174.66], 0.13); // Grand finale sting
 
 // Soft master limiter + clean fade in/out
 for (let i = 0; i < TOTAL_SAMPLES; i++) {

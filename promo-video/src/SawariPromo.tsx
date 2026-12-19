@@ -14,13 +14,15 @@ import {
   BRAND,
   CinematicVignette,
   GlobalProgressBar,
+  GuideStepBadge,
   LowerThirdCaption,
   SawariLogoMark,
-  SectionTag,
+  SpotlightBox,
   TopBrandWatermark,
+  ZoomSpotlight,
 } from './components/SceneChrome';
 
-const TOTAL_FRAMES = 65 * 30; // 1950 frames
+const TOTAL_FRAMES = 80 * 30; // 2400 frames = 80s
 
 const DRIVE_FRAMES = Array.from({ length: 10 }, (_, i) =>
   `captures/drive_${String(i).padStart(2, '0')}.jpg`
@@ -33,19 +35,15 @@ const KenBurnsImage: React.FC<{
   endScale?: number;
   startX?: number;
   endX?: number;
-  startY?: number;
-  endY?: number;
   opacity?: number;
   filter?: string;
 }> = ({
   src,
   duration,
   startScale = 1.02,
-  endScale = 1.09,
+  endScale = 1.08,
   startX = 0,
   endX = 0,
-  startY = 0,
-  endY = 0,
   opacity = 1,
   filter,
 }) => {
@@ -58,10 +56,6 @@ const KenBurnsImage: React.FC<{
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
-  const ty = interpolate(frame, [0, duration], [startY, endY], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
 
   return (
     <Img
@@ -70,7 +64,7 @@ const KenBurnsImage: React.FC<{
         width: '100%',
         height: '100%',
         objectFit: 'cover',
-        transform: `scale(${scale}) translate(${tx}px, ${ty}px)`,
+        transform: `scale(${scale}) translateX(${tx}px)`,
         opacity,
         filter,
       }}
@@ -78,7 +72,9 @@ const KenBurnsImage: React.FC<{
   );
 };
 
-// Scene 1: Hero Title Reveal (0 - 150)
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 1: HERO INTRO (0 – 150, 5s)
+// ─────────────────────────────────────────────────────────────────────────────
 const SceneIntro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -90,11 +86,11 @@ const SceneIntro: React.FC = () => {
   return (
     <AbsoluteFill style={{ backgroundColor: BRAND.bg, opacity: fadeOut }}>
       <KenBurnsImage
-        src="captures/title_screen.jpg"
+        src="captures/city_tokyo.jpg"
         duration={150}
-        startScale={1.12}
+        startScale={1.1}
         endScale={1.03}
-        filter="brightness(0.55) saturate(1.12)"
+        filter="brightness(0.55) saturate(1.15)"
       />
       <AbsoluteFill
         style={{
@@ -116,7 +112,7 @@ const SceneIntro: React.FC = () => {
           style={{
             transform: `scale(${interpolate(logoPop, [0, 1], [0.4, 1])}) rotate(${interpolate(logoPop, [0, 1], [-12, 0])}deg)`,
             opacity: logoPop,
-            boxShadow: '0 24px 60px rgba(245,158,11,0.35)',
+            boxShadow: '0 24px 60px rgba(245,158,11,0.38)',
             borderRadius: 18,
           }}
         >
@@ -125,13 +121,13 @@ const SceneIntro: React.FC = () => {
 
         <div
           style={{
-            marginTop: 22,
-            fontSize: 94,
+            marginTop: 20,
+            fontSize: 96,
             fontWeight: 950,
             letterSpacing: 16,
             color: BRAND.white,
             textShadow: '0 10px 40px rgba(0,0,0,0.65)',
-            transform: `translateY(${interpolate(titlePop, [0, 1], [36, 0])}px)`,
+            transform: `translateY(${interpolate(titlePop, [0, 1], [34, 0])}px)`,
             opacity: titlePop,
             paddingLeft: 16,
           }}
@@ -142,10 +138,10 @@ const SceneIntro: React.FC = () => {
         <div
           style={{
             height: 4,
-            width: interpolate(titlePop, [0, 1], [0, 320]),
+            width: interpolate(titlePop, [0, 1], [0, 380]),
             background: `linear-gradient(90deg, transparent, ${BRAND.amber}, transparent)`,
             marginTop: 6,
-            marginBottom: 16,
+            marginBottom: 14,
           }}
         />
 
@@ -153,36 +149,29 @@ const SceneIntro: React.FC = () => {
           style={{
             fontSize: 22,
             fontWeight: 800,
-            letterSpacing: 5,
+            letterSpacing: 4.5,
             textTransform: 'uppercase',
             color: BRAND.amberLight,
             opacity: subPop,
             transform: `translateY(${interpolate(subPop, [0, 1], [16, 0])}px)`,
           }}
         >
-          Global 3D Taxi Simulator
+          Complete Gameplay Guide & Official Promo
         </div>
 
-        <div
-          style={{
-            marginTop: 18,
-            display: 'flex',
-            gap: 14,
-            opacity: subPop,
-          }}
-        >
-          {['REAL GAMEPLAY', '3D PHYSICS', 'OFFLINE PWA', '4 GLOBAL CITIES'].map((t) => (
+        <div style={{ marginTop: 20, display: 'flex', gap: 12, opacity: subPop }}>
+          {['100% REAL GAMEPLAY', 'STEP-BY-STEP GUIDE', 'POLICE & EMS', '4 GLOBAL CITIES'].map((t) => (
             <div
               key={t}
               style={{
                 padding: '7px 14px',
                 borderRadius: 6,
-                background: 'rgba(15,23,42,0.78)',
-                border: '1px solid rgba(245,158,11,0.45)',
+                background: 'rgba(15,23,42,0.82)',
+                border: '1px solid rgba(245,158,11,0.48)',
                 fontSize: 12,
                 fontWeight: 800,
-                color: '#e2e8f0',
-                letterSpacing: 1.5,
+                color: '#f1f5f9',
+                letterSpacing: 1.4,
               }}
             >
               {t}
@@ -194,324 +183,693 @@ const SceneIntro: React.FC = () => {
   );
 };
 
-// Scene 2: 4 Global Cities (150 - 330, 180 frames)
-const CITIES = [
-  { name: 'Metro Central', sub: 'USA · USD $ · Right-Hand Drive', src: 'captures/city_metro.jpg', accent: '#f59e0b' },
-  { name: 'London Thames', sub: 'UK · GBP £ · Left-Hand Drive', src: 'captures/city_london.jpg', accent: '#38bdf8' },
-  { name: 'Tokyo Shibuya', sub: 'Japan · JPY ¥ · Left-Hand Drive', src: 'captures/city_tokyo.jpg', accent: '#10b981' },
-  { name: 'Cairo Nile Quarter', sub: 'Egypt · EGP E£ · Right-Hand Drive', src: 'captures/city_cairo.jpg', accent: '#fbbf24' },
-];
-
-const SceneCities: React.FC = () => {
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 2: STEP 1 — START SHIFT & PICK A GLOBAL CITY (150 – 330, 6s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep1Start: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const perCity = 36;
-  const idx = Math.min(3, Math.floor(frame / perCity));
-  const showModalOverlay = frame >= 138;
-  const modalPop = spring({ frame: Math.max(0, frame - 138), fps, config: { damping: 16, stiffness: 150 } });
+  const showCities = frame >= 98;
+  const cityList = [
+    { name: 'London Thames', sub: 'UK · GBP £ · Left-Hand Drive', src: 'captures/city_london.jpg', accent: BRAND.sky },
+    { name: 'Tokyo Shibuya', sub: 'Japan · JPY ¥ · Golden Sunset', src: 'captures/city_tokyo.jpg', accent: BRAND.emerald },
+    { name: 'Cairo Nile Quarter', sub: 'Egypt · EGP E£ · Right-Hand Drive', src: 'captures/city_cairo.jpg', accent: BRAND.amberLight },
+  ];
+  const cIdx = Math.min(2, Math.floor(Math.max(0, frame - 98) / 28));
 
   return (
     <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      {!showModalOverlay ? (
+      {!showCities ? (
         <>
-          <KenBurnsImage
-            key={CITIES[idx].src}
-            src={CITIES[idx].src}
-            duration={perCity + 6}
-            startScale={1.03}
-            endScale={1.1}
+          <ZoomSpotlight
+            src="captures/g01_start.jpg"
+            target={{ x: 442, y: 212, w: 395, h: 45, radius: 10 }}
+            zoom={1.62}
+            accent={BRAND.amber}
+            label="Tap Start Shift to Hit the Road"
+            showCursor
+            clickFrame={48}
+            zoomInStart={8}
+            zoomInEnd={30}
+            zoomOutStart={76}
+            zoomOutEnd={94}
           />
           <CinematicVignette />
-          <SectionTag index="01" label="4 Global Cities" accent={CITIES[idx].accent} />
+          <GuideStepBadge step="STEP 1/7" action="Start Your Shift" accent={BRAND.amber} />
           <TopBrandWatermark />
           <LowerThirdCaption
-            title={CITIES[idx].name}
-            subtitle={CITIES[idx].sub}
-            accent={CITIES[idx].accent}
-            chips={['Roundabouts & Bridges', 'Left & Right Hand', 'Local Currencies']}
+            title="Press Start Shift to Begin Driving"
+            subtitle="Open Metro Central right away, pick a city, customize your taxi in Garage, or tap Install Sawari for offline play."
+            accent={BRAND.amber}
+            chips={['Start Shift', 'Offline Ready', 'Install PWA']}
           />
         </>
       ) : (
         <>
-          <KenBurnsImage src="captures/modal_cities.jpg" duration={45} startScale={1.0} endScale={1.04} />
+          <KenBurnsImage key={cityList[cIdx].src} src={cityList[cIdx].src} duration={32} startScale={1.03} endScale={1.09} />
           <CinematicVignette />
-          <SectionTag index="01" label="Offline City Packs" accent={BRAND.emerald} />
+          <GuideStepBadge step="STEP 1/7" action={`4 Global Cities · ${cityList[cIdx].name}`} accent={cityList[cIdx].accent} />
           <TopBrandWatermark />
-          <div style={{ opacity: modalPop }}>
-            <LowerThirdCaption
-              title="Download Cities for Offline Play"
-              subtitle="Play Metro Central bundled offline or download London, Tokyo & Cairo anytime."
-              accent={BRAND.emerald}
-              chips={['4 Global Maps', 'Offline Cache']}
-            />
-          </div>
+          <LowerThirdCaption
+            title={cityList[cIdx].name}
+            subtitle={cityList[cIdx].sub}
+            accent={cityList[cIdx].accent}
+            chips={['Metro Central', 'London', 'Tokyo', 'Cairo']}
+          />
         </>
       )}
     </AbsoluteFill>
   );
 };
 
-// Scene 3: Real Moving Driving Gameplay + 4 Cameras (330 - 540, 210 frames)
-const SceneDrivingAndCameras: React.FC = () => {
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 3: STEP 2 — ACCEPT RIDE OFFER (+5 PRIORITY) (330 – 540, 7s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep2Accept: React.FC = () => {
   const frame = useCurrentFrame();
-  const isDrivingReel = frame < 110;
+  const accepted = frame >= 106; // After cursor clicks Accept Ride (+5) at local frame 72 (13.4s)
 
-  // Smoothly step through all 10 real captured driving frames with subtle blend
-  const reelPos = (frame / 110) * (DRIVE_FRAMES.length - 1);
+  return (
+    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+      {!accepted ? (
+        <>
+          <ZoomSpotlight
+            src="captures/g02_dispatch_offer.jpg"
+            target={{ x: 192, y: 174, w: 159, h: 29, radius: 8 }}
+            zoom={1.9}
+            accent={BRAND.emerald}
+            label="Click Accept Ride (+5 Priority)"
+            showCursor
+            clickFrame={72}
+            zoomInStart={8}
+            zoomInEnd={36}
+          />
+          <CinematicVignette />
+          <GuideStepBadge step="STEP 2/7" action="Accept Incoming Ride Offer" accent={BRAND.emerald} />
+          <TopBrandWatermark />
+          <LowerThirdCaption
+            title="Accept Ride Offers Before Timer Ends"
+            subtitle="See rider name (Sofia), route (Union Square → Crown Hotel) & fare ($148). Accepting boosts Priority +5!"
+            accent={BRAND.emerald}
+            chips={['+5 Priority', '$148 Fare', '30s Timer']}
+          />
+        </>
+      ) : (
+        <Sequence from={106}>
+          <ZoomSpotlight
+            src="captures/g03_enroute_pickup.jpg"
+            target={{ x: 495, y: 590, w: 290, h: 46, radius: 10 }}
+            zoom={1.48}
+            accent={BRAND.emerald}
+            label="Confirmed · Priority 50 → 55"
+            zoomInStart={6}
+            zoomInEnd={28}
+          />
+          <CinematicVignette />
+          <GuideStepBadge step="STEP 2/7" action="Dispatch Accepted!" accent={BRAND.emerald} />
+          <TopBrandWatermark />
+          <LowerThirdCaption
+            title="Ride Locked In · Priority Upgraded to 55"
+            subtitle="Higher Priority unlocks better VIP trips and higher-paying fares across the city."
+            accent={BRAND.emerald}
+            chips={['PRIO 50 → 55', 'Route Active']}
+          />
+        </Sequence>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 4: STEP 3 — FOLLOW GPS ARROWS & MINIMAP TO PICKUP (540 – 780, 8s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep3GPS: React.FC = () => {
+  const frame = useCurrentFrame();
+
+  if (frame < 114) {
+    // Smooth two-part spotlight: Turn banner first (0–57), then Minimap route line (57–114)
+    const showMinimap = frame >= 57;
+    const bannerBox: SpotlightBox = { x: 16, y: 82, w: 344, h: 52, radius: 10 };
+    const minimapBox: SpotlightBox = { x: 1148, y: 84, w: 122, h: 120, radius: 12 };
+
+    return (
+      <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+        {!showMinimap ? (
+          <ZoomSpotlight
+            src="captures/g03b_enroute_driving.jpg"
+            target={bannerBox}
+            zoom={1.72}
+            accent={BRAND.sky}
+            label="Follow Turn-by-Turn Directions"
+            zoomInStart={4}
+            zoomInEnd={22}
+          />
+        ) : (
+          <Sequence from={57}>
+            <ZoomSpotlight
+              src="captures/g03b_enroute_driving.jpg"
+              target={minimapBox}
+              zoom={1.9}
+              accent={BRAND.emerald}
+              label="Green GPS Line on Minimap"
+              zoomInStart={2}
+              zoomInEnd={20}
+            />
+          </Sequence>
+        )}
+        <CinematicVignette />
+        <GuideStepBadge
+          step="STEP 3/7"
+          action={showMinimap ? 'Track Green Minimap Line' : 'Follow Turn Instructions'}
+          accent={showMinimap ? BRAND.emerald : BRAND.sky}
+        />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title={showMinimap ? 'Watch the Minimap & Glowing Road Arrows' : 'Turn-by-Turn GPS Auto-Reroutes Live'}
+          subtitle="Green arrows painted right on the asphalt guide you lane-by-lane to Sofia's pickup point."
+          accent={showMinimap ? BRAND.emerald : BRAND.sky}
+          chips={['Green Road Arrows', 'Live Reroute', 'Pickup: 133m']}
+        />
+      </AbsoluteFill>
+    );
+  }
+
+  // Real live driving reel (frames 114–240)
+  const localF = frame - 114;
+  const reelPos = (localF / 126) * (DRIVE_FRAMES.length - 1);
   const fA = Math.floor(reelPos);
   const fB = Math.min(DRIVE_FRAMES.length - 1, fA + 1);
   const blend = reelPos - fA;
 
-  const cams = [
-    { label: 'Far Chase Cam', src: 'captures/cam_hood.jpg' },
-    { label: 'Hood Cockpit Cam', src: 'captures/cam_cinematic.jpg' },
-    { label: 'Dynamic Chase Cam', src: 'captures/gps_route.jpg' },
-  ];
-  const camIdx = Math.min(2, Math.floor(Math.max(0, frame - 110) / 34));
+  return (
+    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+      <Img
+        src={staticFile(DRIVE_FRAMES[fA])}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scale(1.03)' }}
+      />
+      <Img
+        src={staticFile(DRIVE_FRAMES[fB])}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          opacity: blend,
+          transform: 'scale(1.03)',
+        }}
+      />
+      <CinematicVignette />
+      <GuideStepBadge step="STEP 3/7" action="Real-Time 3D Driving" accent={BRAND.amber} />
+      <TopBrandWatermark />
+      <LowerThirdCaption
+        title="Drive Smoothly to Keep Satisfaction High"
+        subtitle="Watch traffic lights, surface grip & oncoming cars — smooth driving earns bigger tips!"
+        accent={BRAND.amber}
+        chips={['Live Physics', 'Traffic AI', 'Smooth = Bonus']}
+      />
+    </AbsoluteFill>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 5: STEP 4 — STOP AT GREEN RING & BOARD PASSENGER (780 – 990, 7s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep4Pickup: React.FC = () => {
+  const frame = useCurrentFrame();
+  const doorOpenPhase = frame >= 122;
 
   return (
     <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      {isDrivingReel ? (
-        <AbsoluteFill>
-          <Img
-            src={staticFile(DRIVE_FRAMES[fA])}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scale(1.03)' }}
-          />
-          <Img
-            src={staticFile(DRIVE_FRAMES[fB])}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              opacity: blend,
-              transform: 'scale(1.03)',
-            }}
+      {!doorOpenPhase ? (
+        <>
+          <ZoomSpotlight
+            src="captures/g04_pickup_boarding.jpg"
+            target={{ x: 410, y: 392, w: 545, h: 256, radius: 18 }}
+            zoom={1.4}
+            accent={BRAND.emerald}
+            label="Stop Inside the Glowing Green Zone"
+            zoomInStart={8}
+            zoomInEnd={32}
           />
           <CinematicVignette />
-          <SectionTag index="02" label="Real-Time 3D Driving" accent={BRAND.amber} />
+          <GuideStepBadge step="STEP 4/7" action="Pick Up Passenger" accent={BRAND.emerald} />
           <TopBrandWatermark />
           <LowerThirdCaption
-            title="Realistic Rapier3D Physics & Traffic AI"
-            subtitle="Live suspension, surface grip, traffic lights, pedestrians, fuel & visible body damage."
-            accent={BRAND.amber}
-            chips={['Live HUD', 'Speed & RPM', 'Surface Physics']}
+            title="Stop Inside the Green Beam — Sofia Waves You Over"
+            subtitle="Pull gently to 0 KM/H inside the glowing green ring to begin real passenger boarding."
+            accent={BRAND.emerald}
+            chips={['Green Pickup Ring', 'Waving Rider', 'Stop at 0 KM/H']}
           />
-        </AbsoluteFill>
+        </>
       ) : (
-        <AbsoluteFill>
-          <KenBurnsImage
-            key={cams[camIdx].src}
-            src={cams[camIdx].src}
-            duration={36}
-            startScale={1.02}
-            endScale={1.08}
+        <Sequence from={122}>
+          <ZoomSpotlight
+            src="captures/g05_enroute_dropoff.jpg"
+            target={{ x: 525, y: 332, w: 265, h: 260, radius: 14 }}
+            zoom={1.55}
+            accent={BRAND.emerald}
+            label="Taxi Door Opens · Rider Enters!"
+            zoomInStart={4}
+            zoomInEnd={26}
           />
           <CinematicVignette />
-          <SectionTag index="02" label={`4 Camera Views · ${cams[camIdx].label}`} accent={BRAND.sky} />
+          <GuideStepBadge step="STEP 4/7" action="Passenger Boarding" accent={BRAND.emerald} />
           <TopBrandWatermark />
           <LowerThirdCaption
-            title="Switch Angles Anytime"
-            subtitle="Chase, Far, Hood & Cinematic cameras with one press of C or the CAM button."
-            accent={BRAND.sky}
-            chips={['Chase', 'Far', 'Hood', 'Cinematic']}
+            title="Wait Until the Door Closes Automatically"
+            subtitle="Your passenger walks straight into the open taxi door. Don't reverse until onboarding finishes!"
+            accent={BRAND.emerald}
+            chips={['Auto Door', 'Wait to Board']}
           />
-        </AbsoluteFill>
+        </Sequence>
       )}
     </AbsoluteFill>
   );
 };
 
-// Scene 4: Controls & Realistic 3-Spoke Steering Wheel (540 - 690, 150 frames)
-const SceneControls: React.FC = () => {
-  return (
-    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      <KenBurnsImage
-        src="captures/controls_wheel.jpg"
-        duration={150}
-        startScale={1.0}
-        endScale={1.06}
-        startX={-10}
-        endX={10}
-      />
-      <CinematicVignette />
-      <SectionTag index="03" label="Mobile & Desktop Controls" accent={BRAND.amberLight} />
-      <TopBrandWatermark />
-      <LowerThirdCaption
-        title="Realistic Steering Wheel, Buttons & Tilt"
-        subtitle="Play smoothly on phone or desktop with responsive 3-spoke wheel, pedals, horn, handbrake & WASD."
-        accent={BRAND.amberLight}
-        chips={['3-Spoke Wheel', 'Tilt Steering', 'WASD / Arrows', 'Horn & Handbrake']}
-      />
-    </AbsoluteFill>
-  );
-};
-
-// Scene 5: Auto Dispatch, Turn-by-Turn GPS & Fare Summary (690 - 900, 210 frames)
-const SceneDispatchAndFare: React.FC = () => {
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 6: STEP 5 — DRIVE TO DROPOFF & EXIT (990 – 1200, 7s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep5Dropoff: React.FC = () => {
   const frame = useCurrentFrame();
-  const phase = frame < 68 ? 0 : frame < 138 ? 1 : 2;
-  const phases = [
-    {
-      src: 'captures/dispatch_offer.jpg',
-      tag: 'Auto Dispatch · 30s Timer',
-      title: 'Live Passenger Ride Offers',
-      sub: 'Accept rides for +5 Priority or decline for -5. Realistic automatic street dispatch.',
-      accent: BRAND.amber,
-      chips: ['30s Timer', '+5 Priority', 'VIP Multipliers'],
-    },
-    {
-      src: 'captures/gps_route.jpg',
-      tag: 'Live Speed & Minimap',
-      title: 'High-Speed City Cruising & Routing',
-      sub: 'Dynamic A* street routing with live minimap, lane-aware turns & wrong-way detection.',
-      accent: BRAND.sky,
-      chips: ['A* Routing', 'Live Minimap', 'Auto Recalculate'],
-    },
-    {
-      src: 'captures/fare_summary.jpg',
-      tag: 'Realistic Taxi Economy',
-      title: '85% Driver Share · 15% Platform Fee',
-      sub: 'Earn tips, XP & achievements based on speed, smoothness and passenger satisfaction.',
-      accent: BRAND.emerald,
-      chips: ['85% / 15% Split', 'Tips & XP', '5-Star Rating'],
-    },
-  ];
-  const cur = phases[phase];
+  const atDropoff = frame >= 86;
 
   return (
     <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      <KenBurnsImage key={cur.src} src={cur.src} duration={72} startScale={1.01} endScale={1.07} />
-      <CinematicVignette />
-      <SectionTag index="04" label={cur.tag} accent={cur.accent} />
-      <TopBrandWatermark />
-      <LowerThirdCaption title={cur.title} subtitle={cur.sub} accent={cur.accent} chips={cur.chips} />
+      {!atDropoff ? (
+        <>
+          <ZoomSpotlight
+            src="captures/g05_dropoff_route.jpg"
+            target={{ x: 1148, y: 84, w: 122, h: 120, radius: 12 }}
+            zoom={1.82}
+            accent={BRAND.amber}
+            label="Follow Amber Route to Crown Hotel"
+            zoomInStart={8}
+            zoomInEnd={30}
+          />
+          <CinematicVignette />
+          <GuideStepBadge step="STEP 5/7" action="On Trip · Follow Amber GPS" accent={BRAND.amber} />
+          <TopBrandWatermark />
+          <LowerThirdCaption
+            title="ON TRIP · Route Turns Amber to Destination"
+            subtitle="Now follow the amber GPS line on the minimap straight to Crown Hotel (183m)."
+            accent={BRAND.amber}
+            chips={['ON TRIP · Sofia', 'Amber Route', '183m to Dropoff']}
+          />
+        </>
+      ) : (
+        <Sequence from={86}>
+          <ZoomSpotlight
+            src="captures/g06_dropoff_exiting.jpg"
+            target={{ x: 404, y: 416, w: 472, h: 238, radius: 18 }}
+            zoom={1.45}
+            accent={BRAND.amberLight}
+            label="Stop in Gold Zone · Passenger Exiting"
+            zoomInStart={6}
+            zoomInEnd={28}
+          />
+          <CinematicVignette />
+          <GuideStepBadge step="STEP 5/7" action="Drop Off Passenger" accent={BRAND.amberLight} />
+          <TopBrandWatermark />
+          <LowerThirdCaption
+            title="Stop in the Gold Dropoff Ring to Complete Ride"
+            subtitle="Brake smoothly to 0 KM/H inside the gold beam at Crown Hotel so Sofia can exit safely."
+            accent={BRAND.amberLight}
+            chips={['Gold Dropoff Ring', '0m Remaining', 'Passenger Exiting']}
+          />
+        </Sequence>
+      )}
     </AbsoluteFill>
   );
 };
 
-// Scene 6: Dynamic Day / Sunset / Night + Rain (900 - 1080, 180 frames)
-const SceneWeather: React.FC = () => {
-  const frame = useCurrentFrame();
-  const s1 = frame < 60 ? 1 : interpolate(frame, [60, 75], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const s2 =
-    frame < 60
-      ? 0
-      : frame < 120
-        ? interpolate(frame, [60, 75], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-        : interpolate(frame, [120, 135], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const s3 = frame < 120 ? 0 : interpolate(frame, [120, 135], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-
-  const label = frame < 65 ? 'Clear Day' : frame < 125 ? 'Golden Sunset' : 'Night & Rain Storm';
-  const accent = frame < 65 ? BRAND.sky : frame < 125 ? BRAND.amber : '#818cf8';
-
-  return (
-    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      <AbsoluteFill style={{ opacity: s1 }}>
-        <KenBurnsImage src="captures/env_day.jpg" duration={180} startScale={1.02} endScale={1.09} />
-      </AbsoluteFill>
-      <AbsoluteFill style={{ opacity: s2 }}>
-        <KenBurnsImage src="captures/city_tokyo.jpg" duration={180} startScale={1.04} endScale={1.1} />
-      </AbsoluteFill>
-      <AbsoluteFill style={{ opacity: s3 }}>
-        <KenBurnsImage src="captures/env_night_rain.jpg" duration={180} startScale={1.02} endScale={1.08} />
-      </AbsoluteFill>
-      <CinematicVignette />
-      <SectionTag index="05" label={`Dynamic Atmosphere · ${label}`} accent={accent} />
-      <TopBrandWatermark />
-      <LowerThirdCaption
-        title="Day, Golden Sunset & Rainy Nights"
-        subtitle="Switch time & weather live — glowing headlights, streetlamps, wet asphalt grip & rain mood."
-        accent={accent}
-        chips={['Clear Day', 'Sunset Glow', 'Night + Rain']}
-      />
-    </AbsoluteFill>
-  );
-};
-
-// Scene 7: Police Pursuit, Officer/Driver Cutscene & Ambulance Rescue (1080 - 1380, 300 frames)
-export interface EmergencySlide {
-  src: string;
-  tag: string;
-  title: string;
-  sub: string;
-  accent: string;
-  chips: string[];
-}
-
-export const SceneEmergency: React.FC<{ slides: EmergencySlide[] }> = ({ slides }) => {
-  const frame = useCurrentFrame();
-  const per = Math.floor(300 / slides.length);
-  const idx = Math.min(slides.length - 1, Math.floor(frame / per));
-  const cur = slides[idx];
-
-  return (
-    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      <KenBurnsImage key={cur.src} src={cur.src} duration={per + 6} startScale={1.02} endScale={1.09} />
-      <CinematicVignette sirenPulse />
-      <SectionTag index="06" label={cur.tag} accent={cur.accent} />
-      <TopBrandWatermark />
-      <LowerThirdCaption title={cur.title} subtitle={cur.sub} accent={cur.accent} chips={cur.chips} />
-    </AbsoluteFill>
-  );
-};
-
-// Scene 8: 3D Garage & 9 Playable Taxis (1380 - 1590, 210 frames)
-const GARAGE_SLIDES = [
-  { name: 'Metro Compact Hatch', src: 'captures/garage_hatch.jpg', tag: 'Starter Agile Cab' },
-  { name: 'Apex Modern Hybrid Cab', src: 'captures/garage_hybrid.jpg', tag: 'Next-Gen Hybrid Taxi' },
-  { name: 'Atlas 4x4 Trailblazer', src: 'captures/garage_jeep.jpg', tag: 'Heavy Off-Road 4x4' },
-  { name: 'Apex GT Sport Coupe', src: 'captures/garage_coupe.jpg', tag: 'Twin-Turbo Express' },
-  { name: 'Sawari Metro Tuk-Tuk', src: 'captures/garage_tuktuk.jpg', tag: '3-Wheel Urban Classic' },
-];
-
-const SceneGarage: React.FC = () => {
-  const frame = useCurrentFrame();
-  const per = 42;
-  const idx = Math.min(GARAGE_SLIDES.length - 1, Math.floor(frame / per));
-  const cur = GARAGE_SLIDES[idx];
-
-  return (
-    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
-      <KenBurnsImage key={cur.src} src={cur.src} duration={per + 6} startScale={1.01} endScale={1.06} />
-      <CinematicVignette />
-      <SectionTag index="07" label={`3D Garage · ${cur.tag}`} accent={BRAND.amber} />
-      <TopBrandWatermark />
-      <LowerThirdCaption
-        title={`9 Playable Taxis · ${cur.name}`}
-        subtitle="Buy new cabs, customize paint swatches, upgrade Engine / Handling / Armor & repair real damage."
-        accent={BRAND.amber}
-        chips={['9 Taxis', '7 Paint Colors', 'Upgrades & Repair']}
-      />
-    </AbsoluteFill>
-  );
-};
-
-// Scene 9: Career, Settings, Feedback & Offline PWA (1590 - 1770, 180 frames)
-const SceneSystems: React.FC = () => {
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 7: STEP 6 — REAL FARE PAYOUT (85% / 15%), XP & WALLET (1200 – 1410, 7s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneStep6Earn: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const p1 = spring({ frame: Math.max(0, frame - 2), fps, config: { damping: 16, stiffness: 120 } });
-  const p2 = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 16, stiffness: 120 } });
-  const p3 = spring({ frame: Math.max(0, frame - 26), fps, config: { damping: 16, stiffness: 120 } });
+  const showAchievement = frame >= 106;
+  const walletPop = spring({ frame: Math.max(0, frame - 24), fps, config: { damping: 14, stiffness: 130 } });
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+      {!showAchievement ? (
+        <ZoomSpotlight
+          src="captures/g07_fare_earned.jpg"
+          target={{ x: 418, y: 378, w: 444, h: 40, radius: 8 }}
+          zoom={1.58}
+          accent={BRAND.amberLight}
+          label="Driver Keeps 85% (+$149 Payout!)"
+          zoomInStart={8}
+          zoomInEnd={30}
+        />
+      ) : (
+        <Sequence from={106}>
+          <ZoomSpotlight
+            src="captures/g07_fare_earned.jpg"
+            target={{ x: 528, y: 594, w: 224, h: 46, radius: 10 }}
+            zoom={1.52}
+            accent={BRAND.emerald}
+            label="Bonus XP + Achievement Unlocked!"
+            zoomInStart={4}
+            zoomInEnd={24}
+          />
+        </Sequence>
+      )}
+
+      {/* Floating live wallet growth callout */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 28,
+          right: 184,
+          padding: '8px 16px',
+          borderRadius: 8,
+          background: 'rgba(11,17,30,0.92)',
+          border: `1.5px solid ${BRAND.emerald}`,
+          color: BRAND.emerald,
+          fontFamily: BRAND.mono,
+          fontSize: 15,
+          fontWeight: 900,
+          transform: `scale(${interpolate(walletPop, [0, 1], [0.7, 1])})`,
+          opacity: walletPop,
+          boxShadow: '0 10px 24px rgba(0,0,0,0.55)',
+          zIndex: 35,
+        }}
+      >
+        WALLET $550 → $1,099 ↑
+      </div>
+
+      <CinematicVignette />
+      <GuideStepBadge step="STEP 6/7" action="Earn Fare, Tips & XP" accent={BRAND.emerald} />
+      <TopBrandWatermark />
+      <LowerThirdCaption
+        title="85% Driver Payout · 15% Platform Fee"
+        subtitle="Sofia paid $175 gross (+$27 bonus) → +$149 direct to your wallet, 100% Satisfaction & +130 XP!"
+        accent={BRAND.emerald}
+        chips={['+$149 Payout', '100% Rating', '+130 XP']}
+      />
+    </AbsoluteFill>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 8: STEP 7 — REAL ACCIDENT, POLICE STOP & AMBULANCE (1410 – 1830, 14s)
+// ─────────────────────────────────────────────────────────────────────────────
+const ACCIDENT_SLIDES = [
+  {
+    src: 'captures/g09_accident_impact.jpg',
+    dur: 64,
+    target: { x: 510, y: 594, w: 260, h: 46, radius: 10 },
+    zoom: 1.42,
+    label: 'Accident! Police Alerted ($150 Fine)',
+    badge: 'STEP 7/7 · Accident Impact',
+    title: 'Hit a Pedestrian? Police & EMS Dispatch Immediately',
+    sub: 'Realistic grounded collision — no sky launching! Police fine risk toast appears right away.',
+    accent: BRAND.rose,
+    chips: ['Police Alerted', 'Grounded Physics'],
+  },
+  {
+    src: 'captures/g10_police_alert.jpg',
+    dur: 62,
+    target: { x: 438, y: 38, w: 392, h: 42, radius: 10 },
+    zoom: 1.48,
+    label: 'Police Chase + Ambulance Racing In',
+    badge: 'STEP 7/7 · Police Pursuit',
+    title: 'Live Police Pursuit & Ambulance Distance HUD',
+    sub: 'Both units arrive with flashing beacons, sirens & solid collision physics (zero pass-through!).',
+    accent: '#ef4444',
+    chips: ['POLICE PURSUIT $150', 'AMBULANCE 38m'],
+  },
+  {
+    src: 'captures/police_phase_driver_exit.jpg',
+    dur: 56,
+    target: undefined,
+    zoom: 1.0,
+    label: undefined,
+    badge: 'STEP 7/7 · Pull Over',
+    title: 'Cruiser Boxes You In & Officer Exits',
+    sub: 'Police cruiser stops behind your taxi while the ambulance tends to the injured pedestrian.',
+    accent: BRAND.amber,
+    chips: ['Solid Vehicles', 'Officer Exiting'],
+  },
+  {
+    src: 'captures/g11_driver_exit.jpg',
+    dur: 52,
+    target: undefined,
+    zoom: 1.0,
+    label: undefined,
+    badge: 'STEP 7/7 · Driver Exit',
+    title: 'Officer: "Step Out of the Vehicle, Please."',
+    sub: 'The taxi door opens and your driver steps onto the road beside the officer.',
+    accent: BRAND.amberLight,
+    chips: ['Real Cutscene', 'Door Opens'],
+  },
+  {
+    src: 'captures/g12_talking.jpg',
+    dur: 56,
+    target: undefined,
+    zoom: 1.0,
+    label: undefined,
+    badge: 'STEP 7/7 · Ticket Issued',
+    title: 'Officer: "You Caused an Accident. Fine is $150."',
+    sub: 'Face-to-face dialogue right beside your open taxi door with live officer clipboard animation.',
+    accent: BRAND.sky,
+    chips: ['Face-to-Face', '$150 Ticket'],
+  },
+  {
+    src: 'captures/g14_fine_paid_toast.jpg',
+    dur: 74,
+    target: { x: 378, y: 262, w: 300, h: 295, radius: 14 },
+    zoom: 1.5,
+    label: 'Cash Handover · -$150 Fine Paid!',
+    badge: 'STEP 7/7 · Paying Fine',
+    title: 'Driver Hands Cash Directly to the Officer',
+    sub: '"Paying $150 fine to the police officer..." — fine deducts live from your wallet balance!',
+    accent: BRAND.emerald,
+    chips: ['Cash Bundle', 'Live Wallet Cut'],
+  },
+  {
+    src: 'captures/ambulance_rescue.jpg',
+    dur: 56,
+    target: undefined,
+    zoom: 1.0,
+    label: undefined,
+    badge: 'STEP 7/7 · EMS Rescue',
+    title: 'Ambulance Rescues the Injured Pedestrian',
+    sub: 'Full emergency response clears the scene so you can return to your shift safely.',
+    accent: BRAND.sky,
+    chips: ['Ambulance Rescue', 'Back on Shift'],
+  },
+];
+
+const SceneStep7Accident: React.FC = () => {
+  const frame = useCurrentFrame();
+  let acc = 0;
+  let activeSlide = ACCIDENT_SLIDES[0];
+  let slideStart = 0;
+  for (const s of ACCIDENT_SLIDES) {
+    if (frame < acc + s.dur) {
+      activeSlide = s;
+      slideStart = acc;
+      break;
+    }
+    acc += s.dur;
+    activeSlide = s;
+    slideStart = acc - s.dur;
+  }
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+      <Sequence from={slideStart} durationInFrames={activeSlide.dur + 2}>
+        {activeSlide.target ? (
+          <ZoomSpotlight
+            src={activeSlide.src}
+            target={activeSlide.target}
+            zoom={activeSlide.zoom}
+            accent={activeSlide.accent}
+            label={activeSlide.label}
+            zoomInStart={4}
+            zoomInEnd={20}
+          />
+        ) : (
+          <KenBurnsImage src={activeSlide.src} duration={activeSlide.dur + 4} startScale={1.02} endScale={1.09} />
+        )}
+        <CinematicVignette sirenPulse />
+        <GuideStepBadge step="STEP 7/7" action={activeSlide.badge.replace('STEP 7/7 · ', '')} accent={activeSlide.accent} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title={activeSlide.title}
+          subtitle={activeSlide.sub}
+          accent={activeSlide.accent}
+          chips={activeSlide.chips}
+        />
+      </Sequence>
+    </AbsoluteFill>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 9: CONTROLS, CAMERAS & WEATHER (1830 – 2040, 7s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneControlsWeather: React.FC = () => {
+  const frame = useCurrentFrame();
+
+  if (frame < 56) {
+    return (
+      <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+        <ZoomSpotlight
+          src="captures/controls_wheel.jpg"
+          target={{ x: 8, y: 568, w: 118, h: 120, radius: 60 }}
+          zoom={1.85}
+          accent={BRAND.amberLight}
+          label="Realistic 3-Spoke Steering Wheel"
+          zoomInStart={4}
+          zoomInEnd={20}
+        />
+        <CinematicVignette />
+        <GuideStepBadge step="CONTROLS" action="Wheel · Tilt · Buttons · WASD" accent={BRAND.amberLight} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title="Smooth Steering on Every Device"
+          subtitle="Real 3-spoke steering wheel, orientation-aware Tilt, touch buttons & full keyboard WASD support."
+          accent={BRAND.amberLight}
+          chips={['3-Spoke Wheel', 'Tilt Steering', 'WASD / Arrows']}
+        />
+      </AbsoluteFill>
+    );
+  }
+
+  if (frame < 110) {
+    return (
+      <Sequence from={56}>
+        <ZoomSpotlight
+          src="captures/controls_wheel.jpg"
+          target={{ x: 1118, y: 566, w: 154, h: 146, radius: 14 }}
+          zoom={1.78}
+          accent={BRAND.emerald}
+          label="GAS · BRAKE/REV · HORN · PARK"
+          zoomInStart={4}
+          zoomInEnd={18}
+        />
+        <CinematicVignette />
+        <GuideStepBadge step="CONTROLS" action="Pedals, Horn & Handbrake" accent={BRAND.emerald} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title="Responsive Pedals & Quick Actions"
+          subtitle="Tap GAS to accelerate, BRAKE/REV to stop or reverse, HORN to warn traffic, PARK for instant handbrake."
+          accent={BRAND.emerald}
+          chips={['GAS', 'BRAKE / REV', 'HORN', 'PARK']}
+        />
+      </Sequence>
+    );
+  }
+
+  if (frame < 156) {
+    return (
+      <Sequence from={110}>
+        <KenBurnsImage src="captures/cam_cinematic.jpg" duration={50} startScale={1.02} endScale={1.08} />
+        <CinematicVignette />
+        <GuideStepBadge step="CAMERAS" action="4 Live Camera Views" accent={BRAND.sky} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title="Switch Between Chase, Far, Hood & Cinematic"
+          subtitle="Press C or tap CAM in the top bar anytime for your preferred driving perspective."
+          accent={BRAND.sky}
+          chips={['Chase', 'Far', 'Hood Cockpit', 'Cinematic']}
+        />
+      </Sequence>
+    );
+  }
+
+  return (
+    <Sequence from={156}>
+      <KenBurnsImage src="captures/env_night_rain.jpg" duration={60} startScale={1.02} endScale={1.08} />
+      <CinematicVignette />
+      <GuideStepBadge step="WEATHER" action="Day · Sunset · Night + Rain" accent="#818cf8" />
+      <TopBrandWatermark />
+      <LowerThirdCaption
+        title="Dynamic Weather & Wet Road Physics"
+        subtitle="Switch time & weather live — glowing headlights, streetlamps & realistic wet asphalt grip."
+        accent="#818cf8"
+        chips={['Clear Day', 'Golden Sunset', 'Night + Rain']}
+      />
+    </Sequence>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 10: 3D GARAGE, CAREER, SETTINGS, FEEDBACK & PWA (2040 – 2220, 6s)
+// ─────────────────────────────────────────────────────────────────────────────
+const SceneGarageAndMore: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  if (frame < 62) {
+    return (
+      <AbsoluteFill style={{ backgroundColor: BRAND.bg }}>
+        <ZoomSpotlight
+          src="captures/garage_coupe.jpg"
+          target={{ x: 472, y: 582, w: 650, h: 118, radius: 12 }}
+          zoom={1.48}
+          accent={BRAND.amber}
+          label="Upgrade Engine, Handling, Armor & Paint"
+          zoomInStart={4}
+          zoomInEnd={22}
+        />
+        <CinematicVignette />
+        <GuideStepBadge step="GARAGE" action="9 Playable Taxis & Upgrades" accent={BRAND.amber} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title="Unlock 9 Taxis, Upgrade Stats & Repaint"
+          subtitle="From Metro Hatch & Tuk-Tuk to Sport Coupe & 4x4 Jeep — repair damage and boost fare multipliers."
+          accent={BRAND.amber}
+          chips={['9 Taxis', '7 Paints', 'Lv.1–3 Upgrades']}
+        />
+      </AbsoluteFill>
+    );
+  }
+
+  if (frame < 94) {
+    return (
+      <Sequence from={62}>
+        <KenBurnsImage src="captures/garage_tuktuk.jpg" duration={36} startScale={1.01} endScale={1.06} />
+        <CinematicVignette />
+        <GuideStepBadge step="GARAGE" action="Sawari Metro Tuk-Tuk" accent={BRAND.emerald} />
+        <TopBrandWatermark />
+        <LowerThirdCaption
+          title="Iconic 3-Wheel Tuk-Tuk & Full Taxi Fleet"
+          subtitle="Choose your favorite cab style and maximize earnings in every city."
+          accent={BRAND.emerald}
+          chips={['Tuk-Tuk', 'Sedan', 'Hybrid', 'SUV', 'Pickup']}
+        />
+      </Sequence>
+    );
+  }
+
+  // 3-card fan: Career, Settings & Firestore Feedback + Offline PWA
+  const f = frame - 94;
+  const p1 = spring({ frame: Math.max(0, f - 2), fps, config: { damping: 16, stiffness: 130 } });
+  const p2 = spring({ frame: Math.max(0, f - 10), fps, config: { damping: 16, stiffness: 130 } });
+  const p3 = spring({ frame: Math.max(0, f - 18), fps, config: { damping: 16, stiffness: 130 } });
 
   const cards = [
-    { src: 'captures/modal_career.jpg', title: 'Career & Achievements', sub: 'Levels, XP, Daily Targets & Ride History', p: p1, x: -380, rot: -4, accent: BRAND.emerald },
-    { src: 'captures/modal_settings.jpg', title: 'Pro Settings & 5 Languages', sub: 'EN / ES / FR / AR / JA · Low to Ultra Quality', p: p2, x: 0, rot: 0, accent: BRAND.sky },
-    { src: 'captures/modal_feedback.jpg', title: 'Built-In Cloud Feedback', sub: 'Direct Firestore feedback right in the game', p: p3, x: 380, rot: 4, accent: BRAND.amber },
+    { src: 'captures/modal_career.jpg', title: 'Career & Achievements', sub: 'Levels, XP & Ride History', p: p1, x: -380, rot: -4, accent: BRAND.emerald },
+    { src: 'captures/modal_settings.jpg', title: '5 Languages & Quality', sub: 'EN / ES / FR / AR / JA', p: p2, x: 0, rot: 0, accent: BRAND.sky },
+    { src: 'captures/modal_feedback.jpg', title: 'Direct Cloud Feedback', sub: 'Send bugs & ideas in-game', p: p3, x: 380, rot: 4, accent: BRAND.amber },
   ];
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#070b14', fontFamily: BRAND.font }}>
-      <AbsoluteFill style={{ opacity: 0.22 }}>
-        <KenBurnsImage src="captures/city_tokyo.jpg" duration={180} startScale={1.08} endScale={1.15} filter="blur(8px)" />
+      <AbsoluteFill style={{ opacity: 0.2 }}>
+        <KenBurnsImage src="captures/city_tokyo.jpg" duration={90} startScale={1.08} endScale={1.14} filter="blur(8px)" />
       </AbsoluteFill>
       <CinematicVignette />
-      <SectionTag index="08" label="Career · Settings · Feedback · PWA" accent={BRAND.emerald} />
+      <GuideStepBadge step="MORE" action="Career · Settings · Feedback · PWA" accent={BRAND.emerald} />
       <TopBrandWatermark />
 
-      <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', top: -20 }}>
+      <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', top: -18 }}>
         {cards.map((c) => (
           <div
             key={c.title}
@@ -527,7 +885,7 @@ const SceneSystems: React.FC = () => {
               opacity: c.p,
             }}
           >
-            <Img src={staticFile(c.src)} style={{ width: '100%', height: 224, objectFit: 'cover' }} />
+            <Img src={staticFile(c.src)} style={{ width: '100%', height: 220, objectFit: 'cover' }} />
             <div style={{ padding: '12px 14px' }}>
               <div style={{ fontSize: 16, fontWeight: 900, color: BRAND.white }}>{c.title}</div>
               <div style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8', marginTop: 3 }}>{c.sub}</div>
@@ -537,28 +895,34 @@ const SceneSystems: React.FC = () => {
       </AbsoluteFill>
 
       <LowerThirdCaption
-        title="Full Career, 5 Languages & Offline Support"
-        subtitle="Install as a PWA app, play offline anytime, submit live feedback & enjoy WebXR VR support."
+        title="Install as an App & Play Offline Anytime"
+        subtitle="Direct top-banner Install button, Career tracking, 5 languages & live cloud feedback."
         accent={BRAND.emerald}
-        chips={['Offline PWA', 'WebXR VR', '5 Languages', 'Firestore Feedback']}
+        chips={['Offline PWA', '5 Languages', 'Firestore Feedback']}
       />
     </AbsoluteFill>
   );
 };
 
-// Scene 10: Grand Finale CTA (1770 - 1950, 180 frames)
+// ─────────────────────────────────────────────────────────────────────────────
+// SCENE 11: GRAND FINALE CTA (2220 – 2400, 6s)
+// ─────────────────────────────────────────────────────────────────────────────
 const SceneOutro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const pop = spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 14, stiffness: 130 } });
-  const btn = spring({ frame: Math.max(0, frame - 32), fps, config: { damping: 14, stiffness: 140 } });
-  const fadeOut = interpolate(frame, [152, 180], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const btn = spring({ frame: Math.max(0, frame - 30), fps, config: { damping: 14, stiffness: 140 } });
+  const fadeOut = interpolate(frame, [154, 180], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ backgroundColor: BRAND.bg, opacity: fadeOut, fontFamily: BRAND.font }}>
-      {/* Dynamic 2x2 real-gameplay mosaic backdrop */}
       <AbsoluteFill style={{ display: 'flex', flexWrap: 'wrap', opacity: 0.34 }}>
-        {['captures/city_metro.jpg', 'captures/env_night_rain.jpg', 'captures/garage_coupe.jpg', 'captures/police_chase.jpg'].map((s) => (
+        {[
+          'captures/g04_pickup_boarding.jpg',
+          'captures/env_night_rain.jpg',
+          'captures/g06_dropoff_exiting.jpg',
+          'captures/g14_fine_paid_toast.jpg',
+        ].map((s) => (
           <div key={s} style={{ width: '50%', height: '50%', overflow: 'hidden' }}>
             <Img
               src={staticFile(s)}
@@ -566,7 +930,7 @@ const SceneOutro: React.FC = () => {
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
-                transform: `scale(${interpolate(frame, [0, 180], [1.06, 1.16])})`,
+                transform: `scale(${interpolate(frame, [0, 180], [1.06, 1.15])})`,
               }}
             />
           </div>
@@ -581,7 +945,7 @@ const SceneOutro: React.FC = () => {
         <div
           style={{
             marginTop: 18,
-            fontSize: 78,
+            fontSize: 80,
             fontWeight: 950,
             letterSpacing: 14,
             color: BRAND.white,
@@ -635,56 +999,20 @@ const SceneOutro: React.FC = () => {
             opacity: btn,
           }}
         >
-          <span>4 CITIES</span>
+          <span>ACCEPT RIDES</span>
           <span style={{ color: BRAND.amber }}>•</span>
-          <span>9 PLAYABLE TAXIS</span>
+          <span>PICKUP & DROPOFF</span>
+          <span style={{ color: BRAND.amber }}>•</span>
+          <span>EARN 85% FARE</span>
           <span style={{ color: BRAND.amber }}>•</span>
           <span>POLICE & AMBULANCE</span>
           <span style={{ color: BRAND.amber }}>•</span>
-          <span>REAL PHYSICS</span>
-          <span style={{ color: BRAND.amber }}>•</span>
-          <span>OFFLINE READY</span>
+          <span>OFFLINE PWA</span>
         </div>
       </AbsoluteFill>
     </AbsoluteFill>
   );
 };
-
-// Default emergency slide list (100% verified real captures of Police & Ambulance response)
-export const DEFAULT_EMERGENCY_SLIDES: EmergencySlide[] = [
-  {
-    src: 'captures/police_chase.jpg',
-    tag: 'Emergency Response · Police Pursuit',
-    title: 'Accidents Trigger Police & EMS Dispatch',
-    sub: 'Live police cruiser chase with fine risk alerts, sirens & solid grounded collisions.',
-    accent: BRAND.rose,
-    chips: ['Police Chase', 'Solid Collisions', 'Live Sirens'],
-  },
-  {
-    src: 'captures/police_phase_pulling_over.jpg',
-    tag: 'Pulled Over · Ambulance Rescuing',
-    title: 'Police Pull You Over While EMS Arrives',
-    sub: 'Ambulance races to the injured pedestrian while the patrol cruiser boxes you in.',
-    accent: '#ef4444',
-    chips: ['Police Stop', 'EMS Rescuing', 'Zero Pass-Through'],
-  },
-  {
-    src: 'captures/police_phase_driver_exit.jpg',
-    tag: 'Interactive Stop Cutscene',
-    title: 'Officer Steps Out & Issues the Fine',
-    sub: 'Close-up cutscene: officer exits patrol car, meets driver, talks & collects fine live.',
-    accent: BRAND.emerald,
-    chips: ['Officer & Driver', 'Cash Handover', 'Live Wallet'],
-  },
-  {
-    src: 'captures/ambulance_rescue.jpg',
-    tag: 'EMS Ambulance Rescue',
-    title: 'Full Pedestrian Rescue & Solid Vehicles',
-    sub: 'Ambulance evacuates the injured pedestrian while police & taxi remain 100% solid.',
-    accent: BRAND.sky,
-    chips: ['Ambulance Rescue', 'No Sky-Launch', 'Realistic AI'],
-  },
-];
 
 export const SawariPromo: React.FC = () => {
   return (
@@ -695,30 +1023,33 @@ export const SawariPromo: React.FC = () => {
         <SceneIntro />
       </Sequence>
       <Sequence from={150} durationInFrames={180}>
-        <SceneCities />
+        <SceneStep1Start />
       </Sequence>
       <Sequence from={330} durationInFrames={210}>
-        <SceneDrivingAndCameras />
+        <SceneStep2Accept />
       </Sequence>
-      <Sequence from={540} durationInFrames={150}>
-        <SceneControls />
+      <Sequence from={540} durationInFrames={240}>
+        <SceneStep3GPS />
       </Sequence>
-      <Sequence from={690} durationInFrames={210}>
-        <SceneDispatchAndFare />
+      <Sequence from={780} durationInFrames={210}>
+        <SceneStep4Pickup />
       </Sequence>
-      <Sequence from={900} durationInFrames={180}>
-        <SceneWeather />
+      <Sequence from={990} durationInFrames={210}>
+        <SceneStep5Dropoff />
       </Sequence>
-      <Sequence from={1080} durationInFrames={300}>
-        <SceneEmergency slides={DEFAULT_EMERGENCY_SLIDES} />
+      <Sequence from={1200} durationInFrames={210}>
+        <SceneStep6Earn />
       </Sequence>
-      <Sequence from={1380} durationInFrames={210}>
-        <SceneGarage />
+      <Sequence from={1410} durationInFrames={420}>
+        <SceneStep7Accident />
       </Sequence>
-      <Sequence from={1590} durationInFrames={180}>
-        <SceneSystems />
+      <Sequence from={1830} durationInFrames={210}>
+        <SceneControlsWeather />
       </Sequence>
-      <Sequence from={1770} durationInFrames={180}>
+      <Sequence from={2040} durationInFrames={180}>
+        <SceneGarageAndMore />
+      </Sequence>
+      <Sequence from={2220} durationInFrames={180}>
         <SceneOutro />
       </Sequence>
 

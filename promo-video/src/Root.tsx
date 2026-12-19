@@ -5,7 +5,7 @@ import { SawariPromo } from './SawariPromo';
 export const PROMO_FPS = 30;
 export const PROMO_WIDTH = 1280;
 export const PROMO_HEIGHT = 720;
-export const PROMO_DURATION_FRAMES = 65 * PROMO_FPS; // 1950 frames = 65s
+export const PROMO_DURATION_FRAMES = 80 * PROMO_FPS; // 2400 frames = 80s
 
 export const RemotionRoot: React.FC = () => {
   return (
