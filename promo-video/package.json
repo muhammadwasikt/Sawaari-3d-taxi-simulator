@@ -1,0 +1,22 @@
+{
+  "name": "sawari-remotion-promo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts SawariPromo16x9 out/sawari-promo-16x9.mp4",
+    "render:vertical": "remotion render src/index.ts SawariPromo9x16 out/sawari-promo-9x16.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "remotion": "4.0.550",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "5.8.3"
+  }
+}
