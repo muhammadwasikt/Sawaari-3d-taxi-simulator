@@ -44,7 +44,7 @@ export interface CityWorldResult {
   staticColliders: StaticColliderSpec[];
   trafficLights: TrafficLightVisual[];
   streetLampBulbsMat: THREE.MeshStandardMaterial;
-  updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera) => void;
+  updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
   dispose: () => void;
 }
 
@@ -1437,12 +1437,12 @@ export function buildCityWorld(
     }
   }
 
-  const updateStreaming = (playerX: number, playerZ: number, camera?: THREE.Camera) => {
+  const updateStreaming = (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius = 2) => {
     const pcx = Math.floor(playerX / CHUNK_SIZE);
     const pcz = Math.floor(playerZ / CHUNK_SIZE);
     for (const chunk of chunks.values()) {
       const dist = Math.max(Math.abs(chunk.cx - pcx), Math.abs(chunk.cz - pcz));
-      chunk.group.visible = dist <= 2;
+      chunk.group.visible = dist <= chunkRadius;
       if (chunk.group.visible && camera) {
         for (const lod of chunk.lods) {
           lod.update(camera);

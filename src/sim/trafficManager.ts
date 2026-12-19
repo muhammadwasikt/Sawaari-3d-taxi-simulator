@@ -98,6 +98,14 @@ export class TrafficManager {
   private lightPhaseTimer = 0;
   private nsGreen = true;
   private buildEpoch = 0;
+  private colliderScratch: {
+    x: number;
+    z: number;
+    headingRad: number;
+    halfWidth: number;
+    halfLength: number;
+    speedMs: number;
+  }[] = [];
 
   build(
     city: CityDefinition,
@@ -384,24 +392,26 @@ export class TrafficManager {
       }
 
       if (a.model) {
-        a.model.root.visible = pDist < 220;
-        a.model.root.position.set(a.x, 0, a.z);
-        a.model.root.rotation.set(0, a.headingRad, a.leanRad);
-
+        a.model.root.visible = pDist < 190;
         if (a.model.root.visible) {
-          a.wheelSpin += (a.speedMs / a.spec.wheelRadius) * dt;
-          for (const w of a.model.wheels) {
-            w.spinMesh.rotation.x = a.wheelSpin;
+          a.model.root.position.set(a.x, 0, a.z);
+          a.model.root.rotation.set(0, a.headingRad, a.leanRad);
+
+          if (pDist < 95) {
+            a.wheelSpin += (a.speedMs / a.spec.wheelRadius) * dt;
+            for (const w of a.model.wheels) {
+              w.spinMesh.rotation.x = a.wheelSpin;
+            }
+            updateVehicleLights(a.model, {
+              braking: a.braking,
+              reversing: false,
+              headlightsOn,
+              leftSignal: false,
+              rightSignal: false,
+              blinkPhase,
+              damage: a.damage,
+            });
           }
-          updateVehicleLights(a.model, {
-            braking: a.braking,
-            reversing: false,
-            headlightsOn,
-            leftSignal: false,
-            rightSignal: false,
-            blinkPhase,
-            damage: a.damage,
-          });
         }
       }
 
@@ -421,14 +431,30 @@ export class TrafficManager {
     halfLength: number;
     speedMs: number;
   }[] {
-    return this.agents.map((a) => ({
-      x: a.x,
-      z: a.z,
-      headingRad: a.headingRad,
-      halfWidth: a.spec.chassisWidth * 0.5,
-      halfLength: a.spec.chassisLength * 0.5,
-      speedMs: a.speedMs,
-    }));
+    const out = this.colliderScratch;
+    out.length = this.agents.length;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      const existing = out[i];
+      if (existing) {
+        existing.x = a.x;
+        existing.z = a.z;
+        existing.headingRad = a.headingRad;
+        existing.halfWidth = a.spec.chassisWidth * 0.5;
+        existing.halfLength = a.spec.chassisLength * 0.5;
+        existing.speedMs = a.speedMs;
+      } else {
+        out[i] = {
+          x: a.x,
+          z: a.z,
+          headingRad: a.headingRad,
+          halfWidth: a.spec.chassisWidth * 0.5,
+          halfLength: a.spec.chassisLength * 0.5,
+          speedMs: a.speedMs,
+        };
+      }
+    }
+    return out;
   }
 
   dispose(): void {

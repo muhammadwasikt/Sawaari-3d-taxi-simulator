@@ -155,6 +155,11 @@ export class SawariGameEngine {
   private lastTimeMs = 0;
   private lastTelemetryMs = 0;
   private fpsEstimate = 60;
+  private lastEmergencyBumpMs = 0;
+  private isMobileHardware =
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+    window.innerWidth < 900;
   private softwareGlTimerId = 0;
   private softwareGlLastMs = 0;
   private disposed = false;
@@ -310,8 +315,14 @@ export class SawariGameEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xfff0d4, 1.75);
     this.sunLight.position.copy(this.sunDir).multiplyScalar(95);
-    this.sunLight.castShadow = !this.isSoftwareGl;
-    this.sunLight.shadow.mapSize.set(this.isSoftwareGl ? 512 : 2048, this.isSoftwareGl ? 512 : 2048);
+    this.sunLight.castShadow =
+      !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
+    const shadowSize = this.isSoftwareGl
+      ? 512
+      : this.isMobileHardware || this.settings.graphicsQuality !== 'high'
+        ? 1024
+        : 2048;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     const d = 52;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
@@ -648,19 +659,45 @@ export class SawariGameEngine {
     this.lastTelemetryMs = 0;
   }
 
+  private getTargetPixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const rawDpr = window.devicePixelRatio || 1;
+    const q = this.settings.graphicsQuality;
+    if (q === 'low') return 1;
+    if (q === 'medium') return Math.min(rawDpr, this.isMobileHardware ? 1.15 : 1.35);
+    return Math.min(rawDpr, this.isMobileHardware ? 1.35 : 2.0);
+  }
+
+  private getActiveChunkRadius(): number {
+    return this.settings.graphicsQuality === 'low' ? 1 : 2;
+  }
+
   private applyQualityToRenderer(): void {
     if (!this.renderer) return;
     const q = this.settings.graphicsQuality;
-    const pr = this.isSoftwareGl
-      ? 1
-      : q === 'low'
-        ? 1
-        : q === 'medium'
-          ? Math.min(window.devicePixelRatio, 1.35)
-          : Math.min(window.devicePixelRatio, 2);
-    this.renderer.setPixelRatio(pr);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
+
+    const allowShadows = !this.isSoftwareGl && q !== 'low';
+    this.renderer.shadowMap.enabled = allowShadows;
+    this.renderer.shadowMap.type =
+      q === 'high' && !this.isMobileHardware
+        ? THREE.PCFSoftShadowMap
+        : THREE.PCFShadowMap;
+    if (this.sunLight) {
+      this.sunLight.castShadow = allowShadows;
+    }
+
+    if (this.camera) {
+      const nextFar = q === 'low' ? 1000 : q === 'medium' ? 1500 : 2000;
+      if (this.camera.far !== nextFar) {
+        this.camera.far = nextFar;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
+    if (this.rainMesh) {
+      this.rainMesh.count = q === 'low' ? Math.round(RAIN_COUNT * 0.45) : RAIN_COUNT;
+    }
   }
 
   private applyAtmosphere(): void {
@@ -907,7 +944,9 @@ export class SawariGameEngine {
     const conditionPercent = owned?.damage.overallCondition ?? 100;
     const lateralBias = 0;
 
-    const input = this.gatherControlInput();
+    const input = this.emergency.isStopSequenceActive()
+      ? { throttle: 0, brake: 1, steer: 0, handbrake: true }
+      : this.gatherControlInput();
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
     this.lastPlayerX = phys.position.x;
     this.lastPlayerZ = phys.position.z;
@@ -1005,7 +1044,12 @@ export class SawariGameEngine {
     this.sound.updateEngine(phys.rpmNormalized, true);
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
-    this.cityWorld?.updateStreaming(phys.position.x, phys.position.z, this.camera);
+    this.cityWorld?.updateStreaming(
+      phys.position.x,
+      phys.position.z,
+      this.camera,
+      this.getActiveChunkRadius()
+    );
     this.sunLight.position.copy(phys.position).addScaledVector(this.sunDir, 95);
     this.sunLight.target.position.copy(phys.position);
     if (this.rainMesh.visible) {
@@ -1081,11 +1125,35 @@ export class SawariGameEngine {
       dt,
       phys.position.x,
       phys.position.z,
+      playerHeading,
       phys.speedKmh,
       this.settings.timeOfDay !== 'day',
       this.getEmergencyCallbacks()
     );
     this.lastEmergencyStatus = emergencyUpdate.status;
+    this.emergency.resolveSolidCollisions(this.physics, (_kind, impactSpeed, cx, cz) => {
+      if (nowMs - this.lastEmergencyBumpMs < 360) return;
+      this.lastEmergencyBumpMs = nowMs;
+      const intensity = Math.min(14, Math.max(3.2, impactSpeed));
+      if (owned) {
+        const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, {
+          intensity,
+          zone: 'front',
+          worldPoint: this._v1.set(cx, 0.7, cz),
+          isTraffic: true,
+          trafficVehicleIndex: -1,
+        });
+        owned.damage = updatedDamage;
+        if (this.playerModel) {
+          applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
+        }
+        this.callbacks.onDamageChanged(updatedDamage, intensity);
+      }
+      this.jobs.recordCollisionDuringRide(intensity);
+      this.sound.playCollision(intensity);
+      this.spawnCollisionParticles(this._v1.set(cx, 0.7, cz), 10);
+      this.trauma = Math.min(1, this.trauma + Math.min(0.65, intensity / 18));
+    });
     this.sound.updateSiren(
       emergencyUpdate.sirenActive,
       emergencyUpdate.strobePhaseSec,
@@ -1139,7 +1207,7 @@ export class SawariGameEngine {
     );
     this.doorOpenSmooth = THREE.MathUtils.lerp(
       this.doorOpenSmooth,
-      passengerSync.doorOpenAmount,
+      Math.max(passengerSync.doorOpenAmount, emergencyUpdate.doorOpenAmount),
       1 - Math.exp(-8 * dt)
     );
 
@@ -1165,9 +1233,32 @@ export class SawariGameEngine {
       this.callbacks.onRideCompleted(jobProgress.fare);
     }
 
-    // 6. Chase Camera with Building Wall Pull-in & Trauma Shake
+    // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     if (!this.xrActive) {
-      this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
+      if (emergencyUpdate.stopCamera) {
+        const sc = emergencyUpdate.stopCamera;
+        this._v1.set(sc.camX, sc.camY, sc.camZ);
+        this._v2.set(sc.lookX, sc.lookY, sc.lookZ);
+        for (const b of this.buildingColliders) {
+          if (
+            this._v1.x >= b.minX &&
+            this._v1.x <= b.maxX &&
+            this._v1.z >= b.minZ &&
+            this._v1.z <= b.maxZ &&
+            this._v1.y <= b.height
+          ) {
+            this._v1.lerp(this._v2, 0.45);
+            this._v1.y = Math.max(this._v1.y, 2.2);
+          }
+        }
+        const alpha = 1 - Math.exp(-5.5 * dt);
+        this.camPos.lerp(this._v1, alpha);
+        this.camTarget.lerp(this._v2, alpha);
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camTarget);
+      } else {
+        this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
+      }
     }
 
     // 7. Throttled Telemetry Dispatch (~15Hz)
@@ -1555,6 +1646,15 @@ export class SawariGameEngine {
   private onBlur = () => {
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    this.tiltSteerValue = 0;
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) {
+      this.keysHeld.clear();
+      this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+      this.tiltSteerValue = 0;
+    }
   };
 
   private onResize = () => {
@@ -1565,7 +1665,7 @@ export class SawariGameEngine {
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 1 ? Math.min(82, 62 + (1 - aspect) * 38) : 62;
     this.camera.updateProjectionMatrix();
-    this.applyQualityToRenderer();
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
   };
 
@@ -1578,6 +1678,7 @@ export class SawariGameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
   }
@@ -1588,6 +1689,7 @@ export class SawariGameEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
 

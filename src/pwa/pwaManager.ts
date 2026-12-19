@@ -50,6 +50,8 @@ export class PWAManager {
   private cityStates = new Map<string, CityDownloadState>();
   private activeDownloads = new Map<string, AbortController>();
   private listeners = new Set<() => void>();
+  private updateAvailable = false;
+  private updateSwFn: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
   constructor() {
     for (const city of GLOBAL_CITIES) {
@@ -89,7 +91,14 @@ export class PWAManager {
       });
 
       try {
-        registerSW({ immediate: true });
+        // Never auto-reload mid-game when a new SW build arrives; keep offline cache ready silently.
+        this.updateSwFn = registerSW({
+          immediate: false,
+          onNeedRefresh: () => {
+            this.updateAvailable = true;
+            this.emit();
+          },
+        });
       } catch {
         // Ignore in unsupported contexts
       }
@@ -128,6 +137,16 @@ export class PWAManager {
 
   isOnline(): boolean {
     return this.online;
+  }
+
+  hasUpdateAvailable(): boolean {
+    return this.updateAvailable;
+  }
+
+  applyAvailableUpdate(): void {
+    if (this.updateSwFn) {
+      void this.updateSwFn(true);
+    }
   }
 
   shouldShowBanner(): boolean {

@@ -74,6 +74,7 @@ export class PedestrianManager {
   private textures!: TextureBundle;
   private city!: CityDefinition;
   private buildEpoch = 0;
+  private animFrameTick = 0;
   private _dummy = new THREE.Object3D();
 
   constructor() {
@@ -661,6 +662,7 @@ export class PedestrianManager {
     physics?: PhysicsSimulation,
     trafficColliders?: TrafficColliderBox[]
   ): void {
+    this.animFrameTick = (this.animFrameTick + 1) & 1023;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
       if (w.hitCooldown > 0) w.hitCooldown -= dt;
@@ -755,7 +757,7 @@ export class PedestrianManager {
       physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95);
 
       if (w.rig) {
-        w.rig.root.visible = distToPlayer < 160;
+        w.rig.root.visible = distToPlayer < 135;
         if (w.fallTimer > 0) {
           const tilt = w.fallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (w.fallTimer / 0.45);
           w.rig.root.position.set(w.worldX, 0.16 + Math.abs(tilt) * 0.12, w.worldZ);
@@ -765,10 +767,15 @@ export class PedestrianManager {
           w.rig.root.rotation.set(0, Math.atan2(dx, dz), 0);
         }
 
-        if (w.rig.root.visible) {
-          const animState: HumanAnimState =
-            w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
-          animateHumanRig(w.rig, animState, w.gaitPhase, dt);
+        if (w.rig.root.visible && distToPlayer < 75) {
+          const shouldTick =
+            distToPlayer < 38 || w.fallTimer > 0 || (this.animFrameTick + i) % 2 === 0;
+          if (shouldTick) {
+            const animState: HumanAnimState =
+              w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
+            const animDt = distToPlayer < 38 || w.fallTimer > 0 ? dt : dt * 2;
+            animateHumanRig(w.rig, animState, w.gaitPhase, animDt);
+          }
         }
       }
     }

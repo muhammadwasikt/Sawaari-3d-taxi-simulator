@@ -101,21 +101,55 @@ export function verifyCityGeography(data: CityGeographyData | null | undefined):
   return computeGeographyChecksum(rest) === checksum;
 }
 
+function detectRecommendedDefaults(): GameSettings {
+  const base: GameSettings = {
+    ...DEFAULT_SETTINGS,
+    keyBindings: { ...DEFAULT_SETTINGS.keyBindings },
+  };
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return base;
+  }
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const isLowEnd =
+    (memGb > 0 && memGb <= 3) ||
+    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
+    (memGb > 0 && memGb <= 4 && isTouch);
+  const isMidRange =
+    !isLowEnd &&
+    (isTouch || isSmallScreen || (memGb > 0 && memGb <= 6) || (cores > 0 && cores <= 6));
+
+  if (isLowEnd) {
+    base.graphicsQuality = 'low';
+    base.trafficDensity = 0.45;
+    base.pedestrianDensity = 0.45;
+  } else if (isMidRange) {
+    base.graphicsQuality = 'medium';
+    base.trafficDensity = 0.6;
+    base.pedestrianDensity = 0.6;
+  }
+  return base;
+}
+
 export function loadSettings(): GameSettings {
+  const defaults = detectRecommendedDefaults();
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS, keyBindings: { ...DEFAULT_SETTINGS.keyBindings } };
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
-      ...DEFAULT_SETTINGS,
+      ...defaults,
       ...parsed,
       keyBindings: {
-        ...DEFAULT_SETTINGS.keyBindings,
+        ...defaults.keyBindings,
         ...(parsed.keyBindings ?? {}),
       },
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, keyBindings: { ...DEFAULT_SETTINGS.keyBindings } };
+    return defaults;
   }
 }
 

@@ -341,6 +341,9 @@ export interface EmergencyStatus {
   policeActive: boolean;
   policeDistanceM: number;
   fineAmount: number;
+  policeStopActive?: boolean;
+  policeStopPhase?: 'none' | 'pulling_over' | 'officer_exit' | 'driver_exit' | 'talking' | 'paying_fine' | 'returning';
+  policeStopCaption?: string;
   ambulanceActive: boolean;
   ambulanceState: 'idle' | 'en_route' | 'rescuing' | 'departing';
   ambulanceDistanceM: number;

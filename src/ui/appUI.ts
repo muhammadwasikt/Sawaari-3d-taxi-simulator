@@ -80,10 +80,13 @@ export class SawariUI {
   private conditionValueEl: HTMLElement | null = null;
   private surfaceBadgeEl: HTMLElement | null = null;
   private priorityBadgeEl: HTMLElement | null = null;
+  private walletValueEl: HTMLElement | null = null;
   private rpmArcEl: SVGPathElement | null = null;
   private navCardEl: HTMLElement | null = null;
   private jobBannerEl: HTMLElement | null = null;
   private emergencyBannerEl: HTMLElement | null = null;
+  private stopCaptionEl: HTMLElement | null = null;
+  private toastEl: HTMLElement | null = null;
   private dispatchOfferEl: HTMLElement | null = null;
   private dispatchTimerTextEl: HTMLElement | null = null;
   private dispatchTimerBarEl: HTMLElement | null = null;
@@ -121,7 +124,11 @@ export class SawariUI {
       ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 860);
 
     this.bindRootDelegation();
-    this.pwa.subscribe(() => this.render());
+    this.pwa.subscribe(() => {
+      if (this.gameState !== 'playing') {
+        this.render();
+      }
+    });
     if (typeof window !== 'undefined') {
       const syncTouchLayout = () => {
         if (this.touchManuallyToggled) return;
@@ -170,8 +177,13 @@ export class SawariUI {
 
   setSaveData(save: PlayerSaveData): void {
     this.saveData = save;
-    if (this.gameState === 'playing' && this.priorityBadgeEl) {
-      this.priorityBadgeEl.textContent = `PRIO ${save.driverPriority}`;
+    if (this.gameState === 'playing' && (this.priorityBadgeEl || this.walletValueEl)) {
+      if (this.priorityBadgeEl) {
+        this.priorityBadgeEl.textContent = `PRIO ${save.driverPriority}`;
+      }
+      if (this.walletValueEl) {
+        this.walletValueEl.textContent = this.fmtMoney(save.wallet);
+      }
     } else {
       this.render();
     }
@@ -187,9 +199,20 @@ export class SawariUI {
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toastMessage = '';
-      this.render();
+      if (this.toastEl) {
+        this.toastEl.textContent = '';
+        this.toastEl.classList.add('hidden');
+      } else {
+        this.render();
+      }
     }, 3200);
-    this.render();
+    // Update toast in place without destroying held touch buttons or causing DOM rebuild stutter
+    if (this.toastEl) {
+      this.toastEl.textContent = message;
+      this.toastEl.classList.remove('hidden');
+    } else {
+      this.render();
+    }
   }
 
   togglePause(): void {
@@ -382,21 +405,37 @@ export class SawariUI {
 
   private updateEmergencyBanner(status: TelemetrySnapshot['emergencyStatus']): void {
     if (!this.emergencyBannerEl) return;
-    if (!status || (!status.policeActive && !status.ambulanceActive)) {
+    const anyActive = Boolean(
+      status && (status.policeActive || status.policeStopActive || status.ambulanceActive)
+    );
+    if (!status || !anyActive) {
       if (this.lastEmergencyFingerprint !== 'idle') {
         this.lastEmergencyFingerprint = 'idle';
         this.emergencyBannerEl.classList.add('hidden');
         this.emergencyBannerEl.innerHTML = '';
+        if (this.stopCaptionEl) {
+          this.stopCaptionEl.classList.add('hidden');
+          this.stopCaptionEl.textContent = '';
+        }
       }
       return;
     }
 
-    const fp = `${status.policeActive ? 1 : 0}:${status.policeDistanceM}:${status.fineAmount}:${status.ambulanceActive ? 1 : 0}:${status.ambulanceState}:${status.ambulanceDistanceM}`;
+    const fp = `${status.policeActive ? 1 : 0}:${status.policeStopActive ? 1 : 0}:${status.policeStopPhase ?? 'none'}:${status.policeStopCaption ?? ''}:${status.policeDistanceM}:${status.fineAmount}:${status.ambulanceActive ? 1 : 0}:${status.ambulanceState}:${status.ambulanceDistanceM}`;
     if (fp === this.lastEmergencyFingerprint) return;
     this.lastEmergencyFingerprint = fp;
 
     const badges: string[] = [];
-    if (status.policeActive) {
+    if (status.policeStopActive) {
+      badges.push(
+        `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-amber-400/90 shadow-[0_0_12px_rgba(245,158,11,0.45)] text-[10px] sm:text-xs font-extrabold tracking-wide text-white">
+          <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+          <span>POLICE STOP</span>
+          <span class="text-amber-300 tabular-nums">$${status.fineAmount}</span>
+        </div>`
+      );
+    } else if (status.policeActive) {
       badges.push(
         `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-rose-500/80 shadow-[0_0_12px_rgba(239,68,68,0.45)] text-[10px] sm:text-xs font-extrabold tracking-wide text-white animate-pulse">
           <span class="w-2 h-2 rounded-full bg-rose-500"></span>
@@ -422,6 +461,16 @@ export class SawariUI {
 
     this.emergencyBannerEl.innerHTML = badges.join('');
     this.emergencyBannerEl.classList.remove('hidden');
+
+    if (this.stopCaptionEl) {
+      if (status.policeStopActive && status.policeStopCaption) {
+        this.stopCaptionEl.textContent = status.policeStopCaption;
+        this.stopCaptionEl.classList.remove('hidden');
+      } else {
+        this.stopCaptionEl.classList.add('hidden');
+        this.stopCaptionEl.textContent = '';
+      }
+    }
   }
 
   private updateDispatchOfferBanner(
@@ -606,9 +655,8 @@ export class SawariUI {
 
   render(): void {
     const bannerHtml = this.renderInstallBanner();
-    const toastHtml = this.toastMessage
-      ? `<div class="fixed bottom-56 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg cockpit-bezel border border-amber-400/60 text-xs sm:text-sm font-bold text-amber-200 pointer-events-none max-w-[90vw] text-center">${escapeHtml(this.toastMessage)}</div>`
-      : '';
+    const toastHidden = this.toastMessage ? '' : 'hidden';
+    const toastHtml = `<div id="hud-toast" class="${toastHidden} fixed bottom-56 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg cockpit-bezel border border-amber-400/60 text-xs sm:text-sm font-bold text-amber-200 pointer-events-none max-w-[90vw] text-center">${escapeHtml(this.toastMessage)}</div>`;
 
     let bodyHtml = '';
     if (this.gameState === 'loading') {
@@ -790,7 +838,7 @@ export class SawariUI {
         <div class="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg cockpit-bezel border border-slate-700/85 text-[11px] sm:text-xs">
           <span class="font-bold text-white truncate">${escapeHtml(city.name)}</span>
           <span class="text-slate-500">·</span>
-          <span class="font-bold text-emerald-400 tabular-nums shrink-0">${this.fmtMoney(this.saveData.wallet)}</span>
+          <span id="hud-wallet" class="font-bold text-emerald-400 tabular-nums shrink-0">${this.fmtMoney(this.saveData.wallet)}</span>
           <span class="text-slate-500">·</span>
           <span id="hud-priority" class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-300 font-bold text-[10px] tabular-nums shrink-0">PRIO ${this.saveData.driverPriority}</span>
         </div>
@@ -802,6 +850,9 @@ export class SawariUI {
 
       <!-- Top-Center: Emergency Response Banner (Police Pursuit / Ambulance Rescue) -->
       <div id="hud-emergency-banner" class="hidden fixed ${this.pwa.shouldShowBanner() ? 'top-20 md:top-11' : 'top-14 md:top-3'} left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-wrap items-center justify-center gap-2 max-w-[92vw]"></div>
+
+      <!-- Bottom-Center: Police Stop Dialogue Caption -->
+      <div id="hud-stop-caption" class="hidden fixed bottom-24 sm:bottom-10 left-1/2 -translate-x-1/2 z-30 pointer-events-none max-w-[90vw] px-4 py-2 rounded-xl cockpit-bezel border border-amber-400/70 text-xs sm:text-sm font-bold text-amber-100 text-center shadow-[0_6px_22px_rgba(0,0,0,0.6)]"></div>
 
       <!-- Top-Right: Utility Buttons + Minimap -->
       <div class="sawari-hud-right fixed ${topPad} right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-none">
@@ -1478,10 +1529,13 @@ export class SawariUI {
     this.conditionValueEl = this.root.querySelector('#hud-cond');
     this.surfaceBadgeEl = this.root.querySelector('#hud-surface');
     this.priorityBadgeEl = this.root.querySelector('#hud-priority');
+    this.walletValueEl = this.root.querySelector('#hud-wallet');
     this.rpmArcEl = this.root.querySelector('#hud-rpm-arc');
     this.navCardEl = this.root.querySelector('#hud-nav-card');
     this.jobBannerEl = this.root.querySelector('#hud-active-job');
     this.emergencyBannerEl = this.root.querySelector('#hud-emergency-banner');
+    this.stopCaptionEl = this.root.querySelector('#hud-stop-caption');
+    this.toastEl = this.root.querySelector('#hud-toast');
     this.dispatchOfferEl = this.root.querySelector('#hud-dispatch-offer');
     this.minimapCanvas = this.root.querySelector('#hud-minimap');
     this.steeringWheelEl = this.root.querySelector('#touch-wheel');
@@ -1636,6 +1690,9 @@ export class SawariUI {
     this.renderAbort?.abort();
     this.renderAbort = new AbortController();
     const signal = this.renderAbort.signal;
+    // Reset held touch controls whenever the HUD tears down so pedals can never get stuck on
+    this.engine.setTouchInput({ throttle: 0, brake: 0, steer: 0, handbrake: false });
+    this.wheelDragging = false;
 
     // Touch hold buttons (pedals, steer buttons, handbrake) with pointer capture & multi-touch safety
     let leftHeld = false;
@@ -1684,6 +1741,9 @@ export class SawariUI {
       btn.addEventListener('pointerup', release, { signal });
       btn.addEventListener('pointercancel', release, { signal });
       btn.addEventListener('lostpointercapture', release, { signal });
+      // Window-level fallback in case pointer capture drops on mobile browsers
+      window.addEventListener('pointerup', release, { signal });
+      window.addEventListener('pointercancel', release, { signal });
     });
 
     // Interactive real circular steering wheel using angular delta around wheel center

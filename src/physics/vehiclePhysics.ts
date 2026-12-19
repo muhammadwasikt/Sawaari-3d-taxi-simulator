@@ -278,6 +278,137 @@ export class PhysicsSimulation {
     );
   }
 
+  /**
+   * Solid horizontal SAT/OBB collision between the player taxi and an emergency vehicle
+   * (police cruiser / ambulance). Never launches the taxi skyward.
+   */
+  resolveVehicleObstacleCollision(
+    obsX: number,
+    obsZ: number,
+    obsHeadingRad: number,
+    obsHalfW: number,
+    obsHalfL: number,
+    obsVx = 0,
+    obsVz = 0
+  ): {
+    collided: boolean;
+    impactSpeed: number;
+    pushObsX: number;
+    pushObsZ: number;
+    contactX: number;
+    contactZ: number;
+  } {
+    const empty = {
+      collided: false,
+      impactSpeed: 0,
+      pushObsX: 0,
+      pushObsZ: 0,
+      contactX: 0,
+      contactZ: 0,
+    };
+    if (!this.playerBody || !this.spec) return empty;
+
+    const pt = this.playerBody.translation();
+    const pr = this.playerBody.rotation();
+    const pHalfW = this.spec.chassisWidth * 0.46;
+    const pHalfL = this.spec.chassisLength * 0.47;
+
+    // Fast broadphase radius reject
+    const dx = pt.x - obsX;
+    const dz = pt.z - obsZ;
+    const maxReach = Math.hypot(pHalfW, pHalfL) + Math.hypot(obsHalfW, obsHalfL) + 0.15;
+    if (dx * dx + dz * dz > maxReach * maxReach) return empty;
+
+    this._quat.set(pr.x, pr.y, pr.z, pr.w);
+    this._euler.setFromQuaternion(this._quat, 'YXZ');
+    const pH = this._euler.y;
+
+    const pFx = Math.sin(pH);
+    const pFz = Math.cos(pH);
+    const pRx = Math.cos(pH);
+    const pRz = -Math.sin(pH);
+
+    const oFx = Math.sin(obsHeadingRad);
+    const oFz = Math.cos(obsHeadingRad);
+    const oRx = Math.cos(obsHeadingRad);
+    const oRz = -Math.sin(obsHeadingRad);
+
+    // 4 SAT separating axes on XZ plane
+    const axes: [number, number][] = [
+      [pRx, pRz],
+      [pFx, pFz],
+      [oRx, oRz],
+      [oFx, oFz],
+    ];
+
+    let minOverlap = Infinity;
+    let mtvX = 0;
+    let mtvZ = 0;
+
+    for (let i = 0; i < 4; i++) {
+      const ax = axes[i][0];
+      const az = axes[i][1];
+      const distProj = dx * ax + dz * az;
+      const pProj =
+        Math.abs(pRx * ax + pRz * az) * pHalfW + Math.abs(pFx * ax + pFz * az) * pHalfL;
+      const oProj =
+        Math.abs(oRx * ax + oRz * az) * obsHalfW + Math.abs(oFx * ax + oFz * az) * obsHalfL;
+      const overlap = pProj + oProj - Math.abs(distProj);
+      if (overlap <= 0) return empty;
+      if (overlap < minOverlap) {
+        minOverlap = overlap;
+        const sign = distProj >= 0 ? 1 : -1;
+        mtvX = ax * sign;
+        mtvZ = az * sign;
+      }
+    }
+
+    // Separate both vehicles cleanly (player 55%, emergency vehicle 45%)
+    const pad = 0.03;
+    const sep = minOverlap + pad;
+    const playerShift = sep * 0.55;
+    const obsShift = sep * 0.45;
+
+    this.playerBody.setTranslation(
+      { x: pt.x + mtvX * playerShift, y: Math.min(pt.y, 0.25), z: pt.z + mtvZ * playerShift },
+      true
+    );
+
+    const lv = this.playerBody.linvel();
+    const av = this.playerBody.angvel();
+    const relVx = lv.x - obsVx;
+    const relVz = lv.z - obsVz;
+    const closingSpeed = -(relVx * mtvX + relVz * mtvZ);
+    const impactSpeed = Math.max(0, closingSpeed);
+
+    if (closingSpeed > 0) {
+      const bounce = closingSpeed * 1.18; // restitution ~0.18
+      this.playerBody.setLinvel(
+        {
+          x: lv.x + mtvX * bounce * 0.72,
+          y: Math.min(lv.y, 0.05),
+          z: lv.z + mtvZ * bounce * 0.72,
+        },
+        true
+      );
+    } else {
+      this.playerBody.setLinvel({ x: lv.x, y: Math.min(lv.y, 0.05), z: lv.z }, true);
+    }
+    this.playerBody.setAngvel(
+      { x: av.x * 0.2, y: av.y * 0.55, z: av.z * 0.2 },
+      true
+    );
+
+    return {
+      collided: true,
+      impactSpeed,
+      pushObsX: -mtvX * obsShift,
+      pushObsZ: -mtvZ * obsShift,
+      contactX: (pt.x + obsX) * 0.5,
+      contactZ: (pt.z + obsZ) * 0.5,
+    };
+  }
+
   step(
     dt: number,
     input: VehicleControlInput,
@@ -521,9 +652,15 @@ export class PhysicsSimulation {
           driveForce -= Math.sign(vFwd) * Math.min(Math.abs(vFwd) * 15, brakeScale * 1.15) * bodyMass;
         }
 
-        // Gentle rolling resistance when coasting
+        // Gentle rolling resistance when coasting, snapping tiny creep cleanly to full stop
         if (input.throttle < 0.01 && input.brake < 0.01) {
-          driveForce -= vFwd * 1.4 * surfaceDragMult * bodyMass;
+          if (!input.handbrake && Math.abs(vFwd) < 0.14 && Math.abs(vLat) < 0.14) {
+            body.setLinvel({ x: 0, y: Math.min(lv.y, 0), z: 0 }, true);
+            driveForce = 0;
+          } else {
+            const coastDrag = Math.abs(vFwd) < 2.8 ? 4.2 : 1.7;
+            driveForce -= vFwd * coastDrag * surfaceDragMult * bodyMass;
+          }
         } else if (surfaceType !== 'asphalt') {
           driveForce -= vFwd * 0.4 * (surfaceDragMult - 1) * bodyMass;
         }
