@@ -149,6 +149,8 @@ export default defineConfig(({ mode }) => {
             /^\/privacy\.html$/,
             /^\/terms\.html$/,
             /^\/about\.html$/,
+            /^\/promo\.html$/,
+            /^\/promo\/.*/,
             /^\/ads\.txt$/,
             /^\/robots\.txt$/,
             /^\/sitemap\.xml$/,
