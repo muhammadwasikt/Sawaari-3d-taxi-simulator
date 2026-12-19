@@ -74,8 +74,8 @@ const Scene: React.FC<{ sceneIndex: number; footage: string[]; gameUrl: string }
   </AbsoluteFill>;
 };
 
-export const SawariPromo: React.FC<PromoProps> = ({ footage, gameUrl }) => (
-  <AbsoluteFill style={{ backgroundColor: C.bg, fontFamily: "Arial, Helvetica, sans-serif" }}>
+export const SawariPromo: React.FC<PromoProps> = ({ footage, gameUrl, music }) => (
+  <AbsoluteFill style={{ backgroundColor: C.bg, fontFamily: "Arial, Helvetica, sans-serif" }}>\n    {music ? <Audio src={staticFile(music)} volume={0.28} /> : null}
     {scenes.map((scene, i) => <Sequence key={scene.start} from={scene.start * 30} durationInFrames={(scene.end - scene.start) * 30}>
       <Scene sceneIndex={i} footage={footage} gameUrl={gameUrl} />
     </Sequence>)}
