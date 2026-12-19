@@ -1,0 +1,52 @@
+{
+  "entities": {
+    "FeedbackEntry": {
+      "title": "FeedbackEntry",
+      "description": "Anonymous player feedback submitted from the Sawari game UI to Firestore (no email or PII stored).",
+      "type": "object",
+      "properties": {
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bug", "suggestion", "general"],
+          "description": "Type of player feedback."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000,
+          "description": "Player feedback message text."
+        },
+        "cityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Active city identifier when feedback was submitted."
+        },
+        "vehicleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Active vehicle identifier when feedback was submitted."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned submission timestamp (enforced as request.time)."
+        }
+      },
+      "required": ["rating", "category", "message", "cityId", "vehicleId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackEntry" },
+      "description": "Write-only player feedback inbox readable and manageable solely by the verified app owner."
+    }
+  }
+}

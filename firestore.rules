@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'wasikhatri4@gmail.com';
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['rating', 'category', 'message', 'cityId', 'vehicleId', 'createdAt'])
+        && data.keys().hasOnly(['rating', 'category', 'message', 'cityId', 'vehicleId', 'createdAt'])
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.category is string && data.category in ['bug', 'suggestion', 'general']
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1000
+        && data.cityId is string && data.cityId.size() >= 1 && data.cityId.size() <= 64 && data.cityId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.vehicleId is string && data.vehicleId.size() >= 1 && data.vehicleId.size() <= 64 && data.vehicleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt == request.time;
+    }
+
+    // Anonymous write-only feedback inbox (no email/PII collected); read/list/delete restricted to verified owner.
+    match /feedback/{feedbackId} {
+      allow create: if isValidId(feedbackId) && isValidFeedback(incoming());
+      allow get: if isAdmin() && isValidId(feedbackId);
+      allow list: if isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+  }
+}

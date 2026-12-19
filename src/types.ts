@@ -337,6 +337,15 @@ export interface GameSettings {
   };
 }
 
+export interface EmergencyStatus {
+  policeActive: boolean;
+  policeDistanceM: number;
+  fineAmount: number;
+  ambulanceActive: boolean;
+  ambulanceState: 'idle' | 'en_route' | 'rescuing' | 'departing';
+  ambulanceDistanceM: number;
+}
+
 export interface TelemetrySnapshot {
   speedKmh: number;
   gear: string;
@@ -359,4 +368,5 @@ export interface TelemetrySnapshot {
   fpsEstimate: number;
   xrSupported: boolean;
   xrActive: boolean;
+  emergencyStatus?: EmergencyStatus;
 }

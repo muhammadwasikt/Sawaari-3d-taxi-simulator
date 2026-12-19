@@ -99,6 +99,22 @@ async function bootstrap(): Promise<void> {
         ui.notifyToast('Achievement unlocked!');
       }
     },
+    onAccident: (message) => ui?.notifyToast(message),
+    onPoliceFine: (amount) => {
+      const nextWallet = Math.max(0, saveData.wallet - amount);
+      const nextPriority = Math.max(0, (saveData.driverPriority ?? 50) - 8);
+      saveData = {
+        ...saveData,
+        wallet: nextWallet,
+        driverPriority: nextPriority,
+        lastSavedAt: Date.now(),
+      };
+      void saveManager.writeSave(saveData);
+      engine.refreshPlayerAppearance(saveData);
+      ui?.setSaveData(saveData);
+      ui?.notifyToast(`Police fined you $${amount} for the accident!`);
+    },
+    onEmergencyNotice: (message) => ui?.notifyToast(message),
   });
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {

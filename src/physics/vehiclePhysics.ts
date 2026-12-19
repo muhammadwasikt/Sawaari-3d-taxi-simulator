@@ -17,6 +17,8 @@ export interface CollisionImpactEvent {
   worldPoint: THREE.Vector3;
   isTraffic: boolean;
   trafficVehicleIndex: number;
+  isPedestrian?: boolean;
+  pedestrianIndex?: number;
 }
 
 export class PhysicsSimulation {
@@ -27,6 +29,8 @@ export class PhysicsSimulation {
   private staticColliders: RAPIER.Collider[] = [];
   private trafficBodies: RAPIER.RigidBody[] = [];
   private trafficColliderMap = new Map<number, number>(); // collider handle -> traffic index
+  private pedestrianBodies: RAPIER.RigidBody[] = [];
+  private pedestrianColliderMap = new Map<number, number>(); // collider handle -> pedestrian index
   private initialized = false;
 
   private spec!: VehicleSpec;
@@ -37,7 +41,7 @@ export class PhysicsSimulation {
   private prevWheelCompressions = [0, 0, 0, 0];
   private prevForwardSpeed = 0;
   private prevVel = new THREE.Vector3();
-  private lastImpactTime = 0;
+  private lastImpactTime = -1000;
 
   // Scratch vectors to avoid per-frame GC allocations
   private _pos = new THREE.Vector3();
@@ -227,6 +231,53 @@ export class PhysicsSimulation {
     });
   }
 
+  registerPedestrianColliders(count: number): void {
+    for (const body of this.pedestrianBodies) {
+      this.world.removeRigidBody(body);
+    }
+    this.pedestrianBodies = [];
+    this.pedestrianColliderMap.clear();
+
+    for (let idx = 0; idx < count; idx++) {
+      const desc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -50, 0);
+      const body = this.world.createRigidBody(desc);
+      // Use sensor collider so soft 70kg humans trigger real impact events without
+      // generating infinite-mass kinematic launch impulses against a 1.4-ton taxi.
+      const colDesc = RAPIER.ColliderDesc.cylinder(0.85, 0.42)
+        .setTranslation(0, 0.85, 0)
+        .setSensor(true)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS)
+        .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
+      const col = this.world.createCollider(colDesc, body);
+      this.pedestrianBodies.push(body);
+      this.pedestrianColliderMap.set(col.handle, idx);
+    }
+  }
+
+  syncPedestrianBody(index: number, x: number, y: number, z: number, active: boolean): void {
+    const body = this.pedestrianBodies[index];
+    if (!body) return;
+    if (!active) {
+      body.setNextKinematicTranslation({ x: 0, y: -50, z: 0 });
+    } else {
+      body.setNextKinematicTranslation({ x, y, z });
+    }
+  }
+
+  applyPedestrianImpactDamping(retention = 0.82): void {
+    if (!this.playerBody) return;
+    const lv = this.playerBody.linvel();
+    const av = this.playerBody.angvel();
+    this.playerBody.setLinvel(
+      { x: lv.x * retention, y: Math.min(lv.y, 0.2), z: lv.z * retention },
+      true
+    );
+    this.playerBody.setAngvel(
+      { x: av.x * 0.15, y: av.y * 0.5, z: av.z * 0.15 },
+      true
+    );
+  }
+
   step(
     dt: number,
     input: VehicleControlInput,
@@ -336,7 +387,14 @@ export class PhysicsSimulation {
           { x: this._localVel.x, y: this._localVel.y, z: this._localVel.z },
           { x: -this._up.x, y: -this._up.y, z: -this._up.z }
         );
-        const hit = this.world.castRay(ray, maxRayLen, true, undefined, undefined, this.playerCollider);
+        const hit = this.world.castRay(
+          ray,
+          maxRayLen,
+          true,
+          RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+          undefined,
+          this.playerCollider
+        );
         if (hit) {
           groundedWheels++;
           const compression = THREE.MathUtils.clamp(
@@ -414,11 +472,9 @@ export class PhysicsSimulation {
       // 3. Responsive Speed-Sensitive Steering Rack + Counter-Steer Assist
       // Preserve full turn authority through city speeds (0..40 km/h), smooth taper at highway speed
       const speedSteerFactor = 1.0 - THREE.MathUtils.clamp((speedMs - 11) / 46, 0, 0.46);
-      const steerPull =
-        damagePenaltyFrac > 0.05 && speedMs > 4
-          ? THREE.MathUtils.clamp(lateralDamageBias * 0.075, -0.07, 0.07)
-          : 0;
-      const targetSteer = input.steer * spec.maxSteerAngleRad * speedSteerFactor + steerPull;
+      // Keep straight-road driving perfectly neutral (no involuntary lateral pull from damage)
+      void lateralDamageBias;
+      const targetSteer = input.steer * spec.maxSteerAngleRad * speedSteerFactor;
 
       const isCounterSteering = input.steer !== 0 && input.steer * av.y < -0.15;
       const steerRate =
@@ -428,6 +484,9 @@ export class PhysicsSimulation {
         targetSteer,
         1 - Math.exp(-steerRate * subDt)
       );
+      if (Math.abs(input.steer) <= 0.01 && Math.abs(this.steerAngle) < 0.0005) {
+        this.steerAngle = 0;
+      }
 
       // 4. Longitudinal Drive / Brake / Reverse & Bicycle Yaw Cornering
       if (groundedWheels > 0) {
@@ -511,10 +570,49 @@ export class PhysicsSimulation {
             yawInertia * 12 * subDt
           );
           body.applyTorqueImpulse({ x: 0, y: yawImpulse, z: 0 }, true);
+        } else if (Math.abs(input.steer) <= 0.01 && Math.abs(this.steerAngle) === 0 && Math.abs(av.y) < 0.02) {
+          body.setAngvel({ x: av.x, y: 0, z: av.z }, true);
         }
       }
 
       this.world.step(this.eventQueue);
+
+      // Anti-fly & anti-flip ground stability clamp so no collision can launch the car skyward
+      const pt = body.translation();
+      const plv = body.linvel();
+      const pav = body.angvel();
+      if (pt.y > 0.36 || pt.y < -0.06) {
+        const clampedY = THREE.MathUtils.clamp(pt.y, -0.04, 0.36);
+        body.setTranslation({ x: pt.x, y: clampedY, z: pt.z }, true);
+        const clampedVy = pt.y > 0.36 ? Math.min(plv.y, 0.0) : Math.max(plv.y, 0.0);
+        body.setLinvel({ x: plv.x, y: clampedVy, z: plv.z }, true);
+      } else if (plv.y > 1.8) {
+        body.setLinvel({ x: plv.x, y: 1.8, z: plv.z }, true);
+      }
+
+      if (Math.abs(pav.x) > 2.2 || Math.abs(pav.z) > 2.2 || Math.abs(pav.y) > 3.5) {
+        body.setAngvel(
+          {
+            x: THREE.MathUtils.clamp(pav.x, -2.2, 2.2),
+            y: THREE.MathUtils.clamp(pav.y, -3.5, 3.5),
+            z: THREE.MathUtils.clamp(pav.z, -2.2, 2.2),
+          },
+          true
+        );
+      }
+
+      const pr = body.rotation();
+      this._quat.set(pr.x, pr.y, pr.z, pr.w);
+      this._euler.setFromQuaternion(this._quat, 'YXZ');
+      if (Math.abs(this._euler.x) > 0.14 || Math.abs(this._euler.z) > 0.16) {
+        this._euler.x = THREE.MathUtils.clamp(this._euler.x, -0.14, 0.14);
+        this._euler.z = THREE.MathUtils.clamp(this._euler.z, -0.16, 0.16);
+        this._quat.setFromEuler(this._euler);
+        body.setRotation(
+          { x: this._quat.x, y: this._quat.y, z: this._quat.z, w: this._quat.w },
+          true
+        );
+      }
     }
 
     const impacts: CollisionImpactEvent[] = [];
@@ -524,15 +622,37 @@ export class PhysicsSimulation {
     const deltaSpeed = Math.hypot(dvX, dvZ);
 
     let hitTrafficIdx = -1;
+    let hitPedestrianIdx = -1;
     this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
-      if (h1 === this.playerCollider.handle && this.trafficColliderMap.has(h2)) {
-        hitTrafficIdx = this.trafficColliderMap.get(h2)!;
-      } else if (h2 === this.playerCollider.handle && this.trafficColliderMap.has(h1)) {
-        hitTrafficIdx = this.trafficColliderMap.get(h1)!;
+      if (h1 === this.playerCollider.handle) {
+        if (this.trafficColliderMap.has(h2)) {
+          hitTrafficIdx = this.trafficColliderMap.get(h2)!;
+        } else if (this.pedestrianColliderMap.has(h2)) {
+          hitPedestrianIdx = this.pedestrianColliderMap.get(h2)!;
+        }
+      } else if (h2 === this.playerCollider.handle) {
+        if (this.trafficColliderMap.has(h1)) {
+          hitTrafficIdx = this.trafficColliderMap.get(h1)!;
+        } else if (this.pedestrianColliderMap.has(h1)) {
+          hitPedestrianIdx = this.pedestrianColliderMap.get(h1)!;
+        }
       }
     });
     this.eventQueue.drainContactForceEvents(() => {});
+
+    // Reliable fallback for sensor overlap across substeps (zero launch impulse)
+    if (hitPedestrianIdx < 0) {
+      for (let i = 0; i < this.pedestrianBodies.length; i++) {
+        const pb = this.pedestrianBodies[i];
+        if (!pb || pb.translation().y < -10) continue;
+        const pCol = pb.collider(0);
+        if (pCol && this.world.intersectionPair(this.playerCollider, pCol)) {
+          hitPedestrianIdx = i;
+          break;
+        }
+      }
+    }
 
     const ft = body.translation();
     const fr = body.rotation();
@@ -542,7 +662,8 @@ export class PhysicsSimulation {
     this._right.set(1, 0, 0).applyQuaternion(this._quat);
 
     const nowMs = performance.now();
-    if (deltaSpeed > 2.4 && nowMs - this.lastImpactTime > 220) {
+    const isPedHit = hitPedestrianIdx >= 0;
+    if ((deltaSpeed > 2.4 || (isPedHit && lastSpeedMs > 1.2)) && nowMs - this.lastImpactTime > 220) {
       this.lastImpactTime = nowMs;
       const impVec = this._localVel.set(-dvX, 0, -dvZ);
       const localFwd = impVec.dot(this._fwd);
@@ -554,11 +675,13 @@ export class PhysicsSimulation {
         zone = localRight >= 0 ? 'left' : 'right';
       }
       impacts.push({
-        intensity: deltaSpeed,
+        intensity: isPedHit ? Math.max(4.5, deltaSpeed) : deltaSpeed,
         zone,
         worldPoint: this._pos.clone(),
         isTraffic: hitTrafficIdx >= 0,
         trafficVehicleIndex: hitTrafficIdx,
+        isPedestrian: isPedHit,
+        pedestrianIndex: hitPedestrianIdx,
       });
     }
 

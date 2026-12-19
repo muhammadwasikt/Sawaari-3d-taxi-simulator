@@ -122,6 +122,11 @@ export function buildHumanRigFromGLTF(
     } else if (mat.name === 'human_bag') {
       mat.color.setHex(bagColor);
     }
+    mat.transparent = false;
+    mat.opacity = 1;
+    mat.depthWrite = true;
+    mat.alphaTest = 0;
+    mat.needsUpdate = true;
     mesh.material = mat;
   });
   root.add(modelRoot);

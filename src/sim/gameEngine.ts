@@ -22,6 +22,7 @@ import {
   type RoadGraph,
 } from '../game/navigation';
 import { PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
+import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
@@ -29,6 +30,7 @@ import type {
   CityDefinition,
   CityGeographyData,
   DamageState,
+  EmergencyStatus,
   FareBreakdown,
   GameSettings,
   GameState,
@@ -46,6 +48,9 @@ export interface EngineCallbacks {
   onPriorityDelta: (delta: number, reason: 'accept' | 'decline' | 'expired') => void;
   onLoadingProgress: (percent: number, label: string) => void;
   onPauseRequested: () => void;
+  onAccident?: (message: string) => void;
+  onPoliceFine?: (amount: number) => void;
+  onEmergencyNotice?: (message: string) => void;
 }
 
 class SawariXRScene extends xb.Script {
@@ -100,6 +105,8 @@ export class SawariGameEngine {
   private physics = new PhysicsSimulation();
   private traffic = new TrafficManager();
   private pedestrians = new PedestrianManager();
+  private emergency = new EmergencyManager();
+  private lastEmergencyStatus: EmergencyStatus | undefined;
   readonly jobs = new JobManager();
   readonly sound: SoundEngine;
 
@@ -345,6 +352,7 @@ export class SawariGameEngine {
 
     this.scene.add(this.traffic.group);
     this.scene.add(this.pedestrians.group);
+    this.scene.add(this.emergency.group);
   }
 
   async loadCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
@@ -391,9 +399,13 @@ export class SawariGameEngine {
       this.currentCity,
       this.roadGraph,
       this.textures,
-      this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor
+      this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor,
+      this.physics
     );
 
+    this.emergency.clear();
+    this.lastEmergencyStatus = undefined;
+    this.sound.updateSiren(false, 0, 0);
     await this.spawnPlayerAtStart(true);
     this.jobs.resetShift();
     this.pedestrians.clearPassengerRig();
@@ -467,6 +479,9 @@ export class SawariGameEngine {
     this.camTarget.set(spawnX + fwdX * 6.5, 1.25, spawnZ + fwdZ * 6.5);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
+    this.emergency.clear();
+    this.lastEmergencyStatus = undefined;
+    this.sound.updateSiren(false, 0, 0);
     this.fuelPercent = 100;
   }
 
@@ -508,6 +523,7 @@ export class SawariGameEngine {
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     if (nextState !== 'playing') {
       this.sound.updateEngine(0, false);
+      this.sound.updateSiren(false, 0, 0);
     }
     this.callbacks.onStateChange(nextState);
     if (nextState === 'playing') {
@@ -889,7 +905,7 @@ export class SawariGameEngine {
     );
     this.lastSurfaceType = surfaceType;
     const conditionPercent = owned?.damage.overallCondition ?? 100;
-    const lateralBias = owned ? (owned.damage.left - owned.damage.right) / 100 : 0;
+    const lateralBias = 0;
 
     const input = this.gatherControlInput();
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
@@ -950,9 +966,33 @@ export class SawariGameEngine {
         if (imp.isTraffic && imp.trafficVehicleIndex >= 0) {
           this.traffic.handleTrafficCollision(imp.trafficVehicleIndex, imp.intensity);
         }
+        let effectPoint = imp.worldPoint;
+        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0) {
+          const pedIdx = imp.pedestrianIndex!;
+          const hitPt = this.pedestrians.handlePedestrianImpact(
+            pedIdx,
+            phys.position.x,
+            phys.position.z,
+            phys.forwardSpeedMs,
+            this.physics
+          );
+          if (hitPt) {
+            effectPoint = hitPt;
+            this.handlePedestrianAccidentResponse(
+              pedIdx,
+              effectPoint.x,
+              effectPoint.z,
+              phys.position.x,
+              phys.position.z,
+              this.getPlayerHeadingRad()
+            );
+          }
+          this.physics.applyPedestrianImpactDamping(0.74);
+          this.callbacks.onAccident?.('Accident! Pedestrian hit.');
+        }
         this.jobs.recordCollisionDuringRide(imp.intensity);
         this.sound.playCollision(imp.intensity);
-        this.spawnCollisionParticles(imp.worldPoint, Math.min(22, Math.round(imp.intensity * 1.5)));
+        this.spawnCollisionParticles(effectPoint, Math.min(22, Math.round(imp.intensity * 1.5)));
         this.trauma = Math.min(1, this.trauma + Math.min(0.85, imp.intensity / 18));
         if (imp.intensity > 6.5) {
           this.hitstopTimer = 0.045;
@@ -985,7 +1025,72 @@ export class SawariGameEngine {
       phys.position,
       this.settings.timeOfDay !== 'day'
     );
-    this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, phys.position, phys.speedKmh);
+    this.pedestrians.updateSidewalkWalkers(
+      dt,
+      this.roadGraph,
+      phys.position,
+      phys.speedKmh,
+      this.physics,
+      this.traffic.getTrafficColliders()
+    );
+
+    const overlapHit = this.pedestrians.checkPlayerOverlap(
+      phys.position.x,
+      phys.position.z,
+      playerHeading,
+      spec.chassisWidth * 0.48,
+      spec.chassisLength * 0.48,
+      phys.forwardSpeedMs,
+      this.physics
+    );
+    if (overlapHit && owned) {
+      const pedIntensity = Math.max(4.5, Math.min(16, Math.abs(phys.forwardSpeedMs) * 0.85));
+      const pedImpact = {
+        intensity: pedIntensity,
+        zone: 'front' as const,
+        worldPoint: overlapHit.worldPoint,
+        isTraffic: false,
+        trafficVehicleIndex: -1,
+        isPedestrian: true,
+        pedestrianIndex: overlapHit.pedestrianIndex,
+      };
+      const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, pedImpact);
+      owned.damage = updatedDamage;
+      if (this.playerModel) {
+        applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
+      }
+      this.physics.applyPedestrianImpactDamping(0.76);
+      this.jobs.recordCollisionDuringRide(pedIntensity);
+      this.sound.playCollision(pedIntensity);
+      this.spawnCollisionParticles(overlapHit.worldPoint, 10);
+      this.trauma = Math.min(1, this.trauma + 0.42);
+      this.hitstopTimer = 0.03;
+      this.callbacks.onDamageChanged(updatedDamage, pedIntensity);
+      this.callbacks.onAccident?.('Accident! Pedestrian hit.');
+      this.handlePedestrianAccidentResponse(
+        overlapHit.pedestrianIndex,
+        overlapHit.worldPoint.x,
+        overlapHit.worldPoint.z,
+        phys.position.x,
+        phys.position.z,
+        playerHeading
+      );
+    }
+
+    const emergencyUpdate = this.emergency.update(
+      dt,
+      phys.position.x,
+      phys.position.z,
+      phys.speedKmh,
+      this.settings.timeOfDay !== 'day',
+      this.getEmergencyCallbacks()
+    );
+    this.lastEmergencyStatus = emergencyUpdate.status;
+    this.sound.updateSiren(
+      emergencyUpdate.sirenActive,
+      emergencyUpdate.strobePhaseSec,
+      emergencyUpdate.sirenProximity01
+    );
 
     const autoDispatch = this.jobs.tickAutoDispatch({
       graph: this.roadGraph,
@@ -1029,7 +1134,8 @@ export class SawariGameEngine {
       this.jobs.activeJob,
       dt,
       phys.position,
-      playerHeading
+      playerHeading,
+      this.physics
     );
     this.doorOpenSmooth = THREE.MathUtils.lerp(
       this.doorOpenSmooth,
@@ -1106,8 +1212,54 @@ export class SawariGameEngine {
         fpsEstimate: Math.round(this.fpsEstimate),
         xrSupported: this.xrSupported,
         xrActive: this.xrActive,
+        emergencyStatus: this.lastEmergencyStatus,
       });
     }
+  }
+
+  private getEmergencyCallbacks(): EmergencyCallbacks {
+    return {
+      onPoliceFine: (fine) => {
+        this.sound.playFineAlert();
+        this.sound.updateSiren(false, 0, 0);
+        this.callbacks.onPoliceFine?.(fine);
+      },
+      onPoliceEvaded: () => {
+        this.callbacks.onEmergencyNotice?.('You evaded the police!');
+      },
+      onAmbulanceRescued: (pedestrianIndex) => {
+        this.pedestrians.evacuatePedestrianToAmbulance(pedestrianIndex, this.roadGraph);
+      },
+      onNotice: (message) => {
+        this.callbacks.onEmergencyNotice?.(message);
+      },
+    };
+  }
+
+  private handlePedestrianAccidentResponse(
+    pedestrianIndex: number,
+    accidentX: number,
+    accidentZ: number,
+    playerX: number,
+    playerZ: number,
+    playerHeadingRad: number
+  ): void {
+    this.pedestrians.holdInjuredPedestrian(pedestrianIndex);
+    if (!this.textures || !this.currentCity) return;
+    this.emergency.triggerAccidentResponse(
+      {
+        accidentX,
+        accidentZ,
+        pedestrianIndex,
+        playerX,
+        playerZ,
+        playerHeadingRad,
+        city: this.currentCity,
+        textures: this.textures,
+        isSoftwareGl: this.isSoftwareGl,
+      },
+      this.getEmergencyCallbacks()
+    );
   }
 
   private updateDrivingCamera(
@@ -1441,6 +1593,7 @@ export class SawariGameEngine {
 
     this.traffic.dispose();
     this.pedestrians.dispose();
+    this.emergency.dispose();
     this.cityWorld?.dispose();
     this.playerModel?.dispose();
     this.textures?.dispose();

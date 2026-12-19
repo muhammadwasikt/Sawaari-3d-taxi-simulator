@@ -7,6 +7,8 @@ export class SoundEngine {
   private engineSubOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
+  private sirenOsc: OscillatorNode | null = null;
+  private sirenGain: GainNode | null = null;
   private muted = false;
   private settings: GameSettings;
 
@@ -68,6 +70,16 @@ export class SoundEngine {
 
       this.engineOsc.start();
       this.engineSubOsc.start();
+
+      // Continuous subtle police/ambulance siren oscillator (muted by default)
+      this.sirenOsc = this.ctx.createOscillator();
+      this.sirenOsc.type = 'sine';
+      this.sirenOsc.frequency.value = 660;
+      this.sirenGain = this.ctx.createGain();
+      this.sirenGain.gain.value = 0;
+      this.sirenOsc.connect(this.sirenGain);
+      this.sirenGain.connect(this.masterGain);
+      this.sirenOsc.start();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -89,6 +101,40 @@ export class SoundEngine {
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, t, 0.05);
     this.engineFilter.frequency.setTargetAtTime(160 + rpmNormalized * 520, t, 0.05);
     this.engineGain.gain.setTargetAtTime(0.08 * this.settings.engineVolume, t, 0.06);
+  }
+
+  updateSiren(active: boolean, phaseSec: number, proximity01 = 0.7): void {
+    if (!this.ctx || !this.sirenOsc || !this.sirenGain) return;
+    const t = this.ctx.currentTime;
+    if (!active || this.muted || proximity01 <= 0.05) {
+      this.sirenGain.gain.setTargetAtTime(0, t, 0.08);
+      return;
+    }
+    // Alternating two-tone hi-lo emergency wail
+    const sweep = 0.5 + 0.5 * Math.sin(phaseSec * Math.PI * 2.2);
+    const freq = 590 + sweep * 310;
+    this.sirenOsc.frequency.setTargetAtTime(freq, t, 0.04);
+    this.sirenGain.gain.setTargetAtTime(0.055 * this.settings.sfxVolume * proximity01, t, 0.06);
+  }
+
+  playFineAlert(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const notes = [620, 466, 370];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const start = t + idx * 0.09;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.18 * this.settings.sfxVolume, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.17);
+    });
   }
 
   playCollision(intensity: number): void {
@@ -176,6 +222,7 @@ export class SoundEngine {
     try {
       this.engineOsc?.stop();
       this.engineSubOsc?.stop();
+      this.sirenOsc?.stop();
       void this.ctx?.close();
     } catch {
       // ignore

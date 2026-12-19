@@ -8,7 +8,17 @@ import {
 } from '../3d/humanBuilder';
 import type { TextureBundle } from '../3d/textures';
 import { sampleRouteGuidancePoints, type RoadGraph } from '../game/navigation';
+import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, PassengerJob, RoadNode, RoadSegment } from '../types';
+
+export interface TrafficColliderBox {
+  x: number;
+  z: number;
+  headingRad: number;
+  halfWidth: number;
+  halfLength: number;
+  speedMs: number;
+}
 
 interface SidewalkWalker {
   rig: HumanRig | null;
@@ -21,6 +31,14 @@ interface SidewalkWalker {
   walkSpeed: number;
   gaitPhase: number;
   panicTimer: number;
+  worldX: number;
+  worldZ: number;
+  knockOffsetX: number;
+  knockOffsetZ: number;
+  knockVelX: number;
+  knockVelZ: number;
+  fallTimer: number;
+  hitCooldown: number;
 }
 
 const ROUTE_ARROW_MAX = 48;
@@ -42,6 +60,10 @@ export class PedestrianManager {
   private passengerPhase = 0;
   private passengerDoorTimer = 0;
   private passengerEpoch = 0;
+  private passengerKnockVelX = 0;
+  private passengerKnockVelZ = 0;
+  private passengerFallTimer = 0;
+  private passengerHitCooldown = 0;
 
   private pickupBeacon: THREE.Group;
   private dropoffBeacon: THREE.Group;
@@ -120,7 +142,8 @@ export class PedestrianManager {
     city: CityDefinition,
     graph: RoadGraph,
     textures: TextureBundle,
-    densityScale: number
+    densityScale: number,
+    physics?: PhysicsSimulation
   ): void {
     this.clearWalkers();
     this.city = city;
@@ -149,17 +172,30 @@ export class PedestrianManager {
       const dx = edge.to.x - edge.from.x;
       const dz = edge.to.z - edge.from.z;
       const segLen = Math.hypot(dx, dz) || 1;
+      const initProgress = 0.15 + ((i * 13) % 70) / 100;
+      const nx = dx / segLen;
+      const nz = dz / segLen;
+      const sideSign = i % 2 === 0 ? 1 : -1;
+      const sidewalkDist = edge.segment.width / 2 + 2.3;
       const walker: SidewalkWalker = {
         rig,
         fromNode: edge.from,
         toNode: edge.to,
         segment: edge.segment,
-        sideSign: i % 2 === 0 ? 1 : -1,
-        progress: 0.15 + ((i * 13) % 70) / 100,
+        sideSign,
+        progress: initProgress,
         segLen,
         walkSpeed: 1.35 + ((i * 7) % 5) * 0.12,
         gaitPhase: i * 0.9,
         panicTimer: 0,
+        worldX: edge.from.x + dx * initProgress - nz * sidewalkDist * sideSign,
+        worldZ: edge.from.z + dz * initProgress + nx * sidewalkDist * sideSign,
+        knockOffsetX: 0,
+        knockOffsetZ: 0,
+        knockVelX: 0,
+        knockVelZ: 0,
+        fallTimer: 0,
+        hitCooldown: 0,
       };
       this.walkers.push(walker);
 
@@ -174,6 +210,9 @@ export class PedestrianManager {
         });
       }
     }
+
+    // Reserve one extra collider slot for the active waiting passenger
+    physics?.registerPedestrianColliders(count + 1);
   }
 
   updateRouteGuide(
@@ -225,7 +264,8 @@ export class PedestrianManager {
     job: PassengerJob | null,
     dt: number,
     playerPos: THREE.Vector3,
-    playerHeadingRad: number
+    playerHeadingRad: number,
+    physics?: PhysicsSimulation
   ): {
     doorOpenAmount: number;
     boardingDone: boolean;
@@ -234,6 +274,17 @@ export class PedestrianManager {
     let doorOpenAmount = 0;
     let boardingDone = false;
     let exitingDone = false;
+    const passengerColliderIdx = this.walkers.length;
+
+    if (this.passengerHitCooldown > 0) this.passengerHitCooldown -= dt;
+    if (this.passengerFallTimer > 0) {
+      this.passengerFallTimer = Math.max(0, this.passengerFallTimer - dt);
+      this.passengerPos.x += this.passengerKnockVelX * dt;
+      this.passengerPos.z += this.passengerKnockVelZ * dt;
+      const drag = Math.exp(-4.5 * dt);
+      this.passengerKnockVelX *= drag;
+      this.passengerKnockVelZ *= drag;
+    }
 
     this.pickupBeacon.rotation.y += dt * 1.4;
     this.dropoffBeacon.rotation.y += dt * 1.4;
@@ -244,8 +295,10 @@ export class PedestrianManager {
       this.hideRouteGuide();
       if (this.passengerRig) {
         this.passengerRig.root.visible = false;
+        this.passengerRig.root.rotation.x = 0;
       }
       this.passengerState = 'hidden';
+      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
       return { doorOpenAmount, boardingDone, exitingDone };
     }
 
@@ -259,14 +312,35 @@ export class PedestrianManager {
         if (this.passengerState !== 'waiting') {
           this.passengerPos.set(job.pickupX + 2.2, 0, job.pickupZ + 2.2);
           this.passengerState = 'waiting';
+          this.passengerFallTimer = 0;
+          this.passengerKnockVelX = 0;
+          this.passengerKnockVelZ = 0;
         }
         this.passengerRig.root.visible = true;
         this.passengerRig.root.position.copy(this.passengerPos);
-        this.passengerRig.root.lookAt(playerPos.x, 0, playerPos.z);
-        this.passengerPhase += dt * 2.2;
-        animateHumanRig(this.passengerRig, 'hailing', this.passengerPhase, dt);
+        if (this.passengerFallTimer > 0) {
+          const tilt = this.passengerFallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (this.passengerFallTimer / 0.45);
+          this.passengerRig.root.position.y = Math.abs(tilt) * 0.12;
+          this.passengerRig.root.rotation.x = tilt;
+          animateHumanRig(this.passengerRig, 'idle', this.passengerPhase, dt);
+          physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
+        } else {
+          this.passengerRig.root.rotation.x = 0;
+          this.passengerRig.root.lookAt(playerPos.x, 0, playerPos.z);
+          this.passengerPhase += dt * 2.2;
+          animateHumanRig(this.passengerRig, 'hailing', this.passengerPhase, dt);
+          physics?.syncPedestrianBody(
+            passengerColliderIdx,
+            this.passengerPos.x,
+            0,
+            this.passengerPos.z,
+            true
+          );
+        }
       }
     } else if (job.state === 'BOARDING') {
+      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
+      if (this.passengerRig) this.passengerRig.root.rotation.x = 0;
       this.pickupBeacon.visible = false;
       this.dropoffBeacon.visible = true;
       this.dropoffBeacon.position.set(job.dropoffX, 0, job.dropoffZ);
@@ -328,11 +402,13 @@ export class PedestrianManager {
         boardingDone = true;
       }
     } else if (job.state === 'EN_ROUTE_DROPOFF') {
+      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
       this.pickupBeacon.visible = false;
       this.dropoffBeacon.visible = true;
       this.dropoffBeacon.position.set(job.dropoffX, 0, job.dropoffZ);
       if (this.passengerRig) {
         this.passengerRig.root.visible = true;
+        this.passengerRig.root.rotation.x = 0;
         const seatX =
           playerPos.x - Math.cos(playerHeadingRad) * 0.25 - Math.sin(playerHeadingRad) * 0.45;
         const seatZ =
@@ -342,9 +418,11 @@ export class PedestrianManager {
         animateHumanRig(this.passengerRig, 'seated', 0, dt);
       }
     } else if (job.state === 'EXITING') {
+      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
       this.dropoffBeacon.visible = false;
       this.hideRouteGuide();
       if (this.passengerRig) {
+        this.passengerRig.root.rotation.x = 0;
         if (this.passengerState !== 'exiting' && this.passengerState !== 'exiting_closing') {
           this.passengerState = 'exiting';
           this.passengerDoorTimer = 0;
@@ -433,15 +511,160 @@ export class PedestrianManager {
       this.passengerRig = null;
     }
     this.passengerState = 'hidden';
+    this.passengerFallTimer = 0;
+    this.passengerKnockVelX = 0;
+    this.passengerKnockVelZ = 0;
+  }
+
+  handlePedestrianImpact(
+    pedestrianIndex: number,
+    vehicleX: number,
+    vehicleZ: number,
+    vehicleSpeedMs: number,
+    physics?: PhysicsSimulation
+  ): THREE.Vector3 | null {
+    const pushSpeed = Math.min(9.5, Math.max(3.8, Math.abs(vehicleSpeedMs) * 0.65));
+
+    if (pedestrianIndex === this.walkers.length) {
+      if (this.passengerState !== 'waiting' || this.passengerHitCooldown > 0) return null;
+      let dx = this.passengerPos.x - vehicleX;
+      let dz = this.passengerPos.z - vehicleZ;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      this.passengerPos.x += dx * 1.4;
+      this.passengerPos.z += dz * 1.4;
+      this.passengerKnockVelX = dx * pushSpeed;
+      this.passengerKnockVelZ = dz * pushSpeed;
+      this.passengerFallTimer = 2.4;
+      this.passengerHitCooldown = 2.2;
+      physics?.syncPedestrianBody(pedestrianIndex, 0, -50, 0, false);
+      return this.passengerPos.clone();
+    }
+
+    const w = this.walkers[pedestrianIndex];
+    if (!w || w.hitCooldown > 0) return null;
+    let dx = w.worldX - vehicleX;
+    let dz = w.worldZ - vehicleZ;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    w.knockOffsetX += dx * 1.4;
+    w.knockOffsetZ += dz * 1.4;
+    w.knockVelX = dx * pushSpeed;
+    w.knockVelZ = dz * pushSpeed;
+    w.fallTimer = 2.5;
+    w.panicTimer = 4.5;
+    w.hitCooldown = 2.2;
+    physics?.syncPedestrianBody(pedestrianIndex, 0, -50, 0, false);
+    return new THREE.Vector3(w.worldX + w.knockOffsetX, 0.7, w.worldZ + w.knockOffsetZ);
+  }
+
+  /** Keep the injured pedestrian lying down until the ambulance arrives to rescue them. */
+  holdInjuredPedestrian(pedestrianIndex: number): void {
+    if (pedestrianIndex === this.walkers.length) {
+      this.passengerFallTimer = Math.max(this.passengerFallTimer, 22);
+      this.passengerHitCooldown = Math.max(this.passengerHitCooldown, 22);
+      return;
+    }
+    const w = this.walkers[pedestrianIndex];
+    if (!w) return;
+    w.fallTimer = Math.max(w.fallTimer, 22);
+    w.hitCooldown = Math.max(w.hitCooldown, 22);
+  }
+
+  /** Evacuate the injured pedestrian after ambulance rescue so they clear the accident spot cleanly. */
+  evacuatePedestrianToAmbulance(pedestrianIndex: number, graph?: RoadGraph): void {
+    if (pedestrianIndex === this.walkers.length) {
+      this.passengerFallTimer = 0;
+      this.passengerHitCooldown = 0;
+      this.passengerKnockVelX = 0;
+      this.passengerKnockVelZ = 0;
+      return;
+    }
+    const w = this.walkers[pedestrianIndex];
+    if (!w) return;
+    w.fallTimer = 0;
+    w.hitCooldown = 1.5;
+    w.panicTimer = 0;
+    w.knockOffsetX = 0;
+    w.knockOffsetZ = 0;
+    w.knockVelX = 0;
+    w.knockVelZ = 0;
+    if (graph) {
+      const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
+      if (outgoing.length > 0) {
+        const next = outgoing[(pedestrianIndex + 1) % outgoing.length];
+        const nextNode = graph.nodesById.get(next.toNodeId);
+        if (nextNode) {
+          w.fromNode = w.toNode;
+          w.toNode = nextNode;
+          w.segment = next.segment;
+          w.segLen = next.distance || 1;
+          w.progress = 0.25;
+        }
+      }
+    }
+  }
+
+  /**
+   * Secondary footprint overlap check so slow-moving/grazing vehicle contact
+   * also triggers solid knockback and accident events reliably.
+   */
+  checkPlayerOverlap(
+    playerX: number,
+    playerZ: number,
+    playerHeadingRad: number,
+    halfWidth: number,
+    halfLength: number,
+    forwardSpeedMs: number,
+    physics?: PhysicsSimulation
+  ): { pedestrianIndex: number; worldPoint: THREE.Vector3 } | null {
+    const cos = Math.cos(playerHeadingRad);
+    const sin = Math.sin(playerHeadingRad);
+    const checkBox = (px: number, pz: number): boolean => {
+      const rx = px - playerX;
+      const rz = pz - playerZ;
+      const localRight = rx * cos - rz * sin;
+      const localFwd = rx * sin + rz * cos;
+      return Math.abs(localRight) < halfWidth + 0.36 && Math.abs(localFwd) < halfLength + 0.36;
+    };
+
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i];
+      if (w.hitCooldown > 0 || w.fallTimer > 0) continue;
+      if (checkBox(w.worldX, w.worldZ)) {
+        const pt = this.handlePedestrianImpact(i, playerX, playerZ, forwardSpeedMs, physics);
+        if (pt) return { pedestrianIndex: i, worldPoint: pt };
+      }
+    }
+
+    if (
+      this.passengerState === 'waiting' &&
+      this.passengerFallTimer <= 0 &&
+      this.passengerHitCooldown <= 0 &&
+      checkBox(this.passengerPos.x, this.passengerPos.z)
+    ) {
+      const idx = this.walkers.length;
+      const pt = this.handlePedestrianImpact(idx, playerX, playerZ, forwardSpeedMs, physics);
+      if (pt) return { pedestrianIndex: idx, worldPoint: pt };
+    }
+
+    return null;
   }
 
   updateSidewalkWalkers(
     dt: number,
     graph: RoadGraph,
     playerPos: THREE.Vector3,
-    playerSpeedKmh: number
+    playerSpeedKmh: number,
+    physics?: PhysicsSimulation,
+    trafficColliders?: TrafficColliderBox[]
   ): void {
-    for (const w of this.walkers) {
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i];
+      if (w.hitCooldown > 0) w.hitCooldown -= dt;
+
       const dx = w.toNode.x - w.fromNode.x;
       const dz = w.toNode.z - w.fromNode.z;
       const nx = dx / w.segLen;
@@ -450,41 +673,101 @@ export class PedestrianManager {
       const pz = nx;
       const sidewalkDist = w.segment.width / 2 + 2.3;
 
-      const wx = w.fromNode.x + dx * w.progress + px * sidewalkDist * w.sideSign;
-      const wz = w.fromNode.z + dz * w.progress + pz * sidewalkDist * w.sideSign;
+      if (w.fallTimer > 0) {
+        w.fallTimer = Math.max(0, w.fallTimer - dt);
+        w.knockOffsetX += w.knockVelX * dt;
+        w.knockOffsetZ += w.knockVelZ * dt;
+        const drag = Math.exp(-4.2 * dt);
+        w.knockVelX *= drag;
+        w.knockVelZ *= drag;
+      } else {
+        // Recover knocked offset smoothly back onto sidewalk
+        const rec = 1 - Math.exp(-1.5 * dt);
+        w.knockOffsetX *= 1 - rec;
+        w.knockOffsetZ *= 1 - rec;
 
-      const distToPlayer = Math.hypot(playerPos.x - wx, playerPos.z - wz);
-      if (distToPlayer < 6.5 && playerSpeedKmh > 25) {
-        w.panicTimer = 1.6;
-      } else if (w.panicTimer > 0) {
-        w.panicTimer -= dt;
+        const baseX = w.fromNode.x + dx * w.progress + px * sidewalkDist * w.sideSign;
+        const baseZ = w.fromNode.z + dz * w.progress + pz * sidewalkDist * w.sideSign;
+
+        const distToPlayer = Math.hypot(playerPos.x - (baseX + w.knockOffsetX), playerPos.z - (baseZ + w.knockOffsetZ));
+        if (distToPlayer < 6.5 && playerSpeedKmh > 25) {
+          w.panicTimer = Math.max(w.panicTimer, 1.6);
+        } else if (w.panicTimer > 0) {
+          w.panicTimer -= dt;
+        }
+
+        const speedMult = w.panicTimer > 0 ? 2.1 : 1.0;
+        const travel = w.walkSpeed * speedMult * dt;
+        w.progress += travel / w.segLen;
+
+        if (w.progress >= 0.92) {
+          w.progress = 0.08;
+          const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
+          if (outgoing.length > 0) {
+            const next = outgoing[Math.floor(w.gaitPhase * 10) % outgoing.length];
+            w.fromNode = w.toNode;
+            w.toNode = graph.nodesById.get(next.toNodeId)!;
+            w.segment = next.segment;
+            w.segLen = next.distance || 1;
+          }
+        }
+        w.gaitPhase += travel * 3.4;
       }
 
-      const speedMult = w.panicTimer > 0 ? 2.1 : 1.0;
-      const travel = w.walkSpeed * speedMult * dt;
-      w.progress += travel / w.segLen;
+      const rawX = w.fromNode.x + (w.toNode.x - w.fromNode.x) * w.progress + (-(w.toNode.z - w.fromNode.z) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
+      const rawZ = w.fromNode.z + (w.toNode.z - w.fromNode.z) * w.progress + ((w.toNode.x - w.fromNode.x) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
+      w.worldX = rawX + w.knockOffsetX;
+      w.worldZ = rawZ + w.knockOffsetZ;
 
-      if (w.progress >= 0.92) {
-        w.progress = 0.08;
-        const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
-        if (outgoing.length > 0) {
-          const next = outgoing[Math.floor(w.gaitPhase * 10) % outgoing.length];
-          w.fromNode = w.toNode;
-          w.toNode = graph.nodesById.get(next.toNodeId)!;
-          w.segment = next.segment;
-          w.segLen = next.distance || 1;
+      // Keep pedestrians solidly outside traffic vehicle footprints (no walking through cars)
+      if (trafficColliders && trafficColliders.length > 0) {
+        for (let t = 0; t < trafficColliders.length; t++) {
+          const tc = trafficColliders[t];
+          const rx = w.worldX - tc.x;
+          const rz = w.worldZ - tc.z;
+          if (Math.abs(rx) > tc.halfLength + 1.5 || Math.abs(rz) > tc.halfLength + 1.5) continue;
+          const cos = Math.cos(tc.headingRad);
+          const sin = Math.sin(tc.headingRad);
+          const localRight = rx * cos - rz * sin;
+          const localFwd = rx * sin + rz * cos;
+          const limW = tc.halfWidth + 0.42;
+          const limL = tc.halfLength + 0.42;
+          if (Math.abs(localRight) < limW && Math.abs(localFwd) < limL) {
+            const pushSide = localRight >= 0 ? 1 : -1;
+            const pushDist = limW - Math.abs(localRight) + 0.25;
+            const offX = cos * pushSide * pushDist;
+            const offZ = -sin * pushSide * pushDist;
+            w.knockOffsetX += offX;
+            w.knockOffsetZ += offZ;
+            w.worldX += offX;
+            w.worldZ += offZ;
+            if (tc.speedMs > 2.2 && w.fallTimer <= 0) {
+              w.knockVelX = cos * pushSide * Math.min(7, tc.speedMs * 0.55);
+              w.knockVelZ = -sin * pushSide * Math.min(7, tc.speedMs * 0.55);
+              w.fallTimer = 2.0;
+              w.panicTimer = 3.5;
+            }
+          }
         }
       }
 
-      w.gaitPhase += travel * 3.4;
+      const distToPlayer = Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ);
+      physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95);
 
       if (w.rig) {
         w.rig.root.visible = distToPlayer < 160;
-        w.rig.root.position.set(wx, 0.16, wz);
-        w.rig.root.rotation.y = Math.atan2(dx, dz);
+        if (w.fallTimer > 0) {
+          const tilt = w.fallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (w.fallTimer / 0.45);
+          w.rig.root.position.set(w.worldX, 0.16 + Math.abs(tilt) * 0.12, w.worldZ);
+          w.rig.root.rotation.set(tilt, Math.atan2(dx, dz), 0);
+        } else {
+          w.rig.root.position.set(w.worldX, 0.16, w.worldZ);
+          w.rig.root.rotation.set(0, Math.atan2(dx, dz), 0);
+        }
 
         if (w.rig.root.visible) {
-          const animState: HumanAnimState = w.panicTimer > 0 ? 'running' : 'walking';
+          const animState: HumanAnimState =
+            w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
           animateHumanRig(w.rig, animState, w.gaitPhase, dt);
         }
       }

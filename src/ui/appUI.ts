@@ -13,6 +13,11 @@ import {
   upgradeVehicleInSave,
   xpRequiredForLevel,
 } from '../game/economy';
+import {
+  FEEDBACK_CONSTRAINTS,
+  submitFeedback,
+  type FeedbackCategory,
+} from '../firebase/feedbackService';
 import { sampleRouteGuidancePoints } from '../game/navigation';
 import { persistSettings } from '../game/saveManager';
 import { isTouchDevice, requestLandscapeOrientation, type PWAManager } from '../pwa/pwaManager';
@@ -29,7 +34,7 @@ import type {
   VehicleUpgrades,
 } from '../types';
 
-type ActiveModal = 'none' | 'cities' | 'garage' | 'career' | 'settings' | 'credits';
+type ActiveModal = 'none' | 'cities' | 'garage' | 'career' | 'settings' | 'credits' | 'feedback';
 
 const RPM_ARC_LENGTH = 141.37; // semi-circle radius 45 => pi * 45
 
@@ -49,10 +54,22 @@ export class SawariUI {
   private installNotice = '';
   private showTouchControls: boolean;
   private touchManuallyToggled = false;
+  private feedbackRating = 5;
+  private feedbackCategory: FeedbackCategory = 'general';
+  private feedbackMessage = '';
+  private feedbackSubmitting = false;
+  private feedbackError = '';
+  private feedbackSuccess = false;
 
   // Tilt gyroscope listener ref
   private tiltActive = false;
   private tiltHandler: ((e: DeviceOrientationEvent) => void) | null = null;
+  private needsTiltCalibration = false;
+  private smoothedTiltSteer = 0;
+
+  // Steering wheel interactive drag state
+  private wheelDragging = false;
+  private wheelVisualDeg = 0;
 
   // High-frequency HUD refs (updated without rebuilding DOM!)
   private loadingBarEl: HTMLElement | null = null;
@@ -66,6 +83,7 @@ export class SawariUI {
   private rpmArcEl: SVGPathElement | null = null;
   private navCardEl: HTMLElement | null = null;
   private jobBannerEl: HTMLElement | null = null;
+  private emergencyBannerEl: HTMLElement | null = null;
   private dispatchOfferEl: HTMLElement | null = null;
   private dispatchTimerTextEl: HTMLElement | null = null;
   private dispatchTimerBarEl: HTMLElement | null = null;
@@ -81,6 +99,7 @@ export class SawariUI {
   private renderAbort: AbortController | null = null;
   private lastJobFingerprint = '';
   private lastNavFingerprint = '';
+  private lastEmergencyFingerprint = '';
   private renderedOfferId = '';
 
   constructor(
@@ -246,9 +265,13 @@ export class SawariUI {
     // 30-second Automatic Dispatch Offer Banner (stable button DOM while timer ticks)
     this.updateDispatchOfferBanner(t.pendingDispatchOffer, Boolean(t.activeJob));
 
-    if (this.steeringWheelEl) {
-      const deg = Math.round((-t.steeringAngleRad / 0.56) * 115);
-      this.steeringWheelEl.style.transform = `rotate(${deg}deg)`;
+    // Police pursuit & ambulance rescue banner
+    this.updateEmergencyBanner(t.emergencyStatus);
+
+    if (this.steeringWheelEl && !this.wheelDragging) {
+      const targetDeg = Math.round((-t.steeringAngleRad / 0.56) * 120);
+      this.wheelVisualDeg = targetDeg;
+      this.steeringWheelEl.style.transform = `rotate(${targetDeg}deg)`;
     }
 
     this.drawMinimap(t);
@@ -355,6 +378,50 @@ export class SawariUI {
       </div>
     `;
     this.jobBannerEl.classList.remove('hidden');
+  }
+
+  private updateEmergencyBanner(status: TelemetrySnapshot['emergencyStatus']): void {
+    if (!this.emergencyBannerEl) return;
+    if (!status || (!status.policeActive && !status.ambulanceActive)) {
+      if (this.lastEmergencyFingerprint !== 'idle') {
+        this.lastEmergencyFingerprint = 'idle';
+        this.emergencyBannerEl.classList.add('hidden');
+        this.emergencyBannerEl.innerHTML = '';
+      }
+      return;
+    }
+
+    const fp = `${status.policeActive ? 1 : 0}:${status.policeDistanceM}:${status.fineAmount}:${status.ambulanceActive ? 1 : 0}:${status.ambulanceState}:${status.ambulanceDistanceM}`;
+    if (fp === this.lastEmergencyFingerprint) return;
+    this.lastEmergencyFingerprint = fp;
+
+    const badges: string[] = [];
+    if (status.policeActive) {
+      badges.push(
+        `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-rose-500/80 shadow-[0_0_12px_rgba(239,68,68,0.45)] text-[10px] sm:text-xs font-extrabold tracking-wide text-white animate-pulse">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+          <span>POLICE PURSUIT</span>
+          <span class="text-amber-300 tabular-nums">$${status.fineAmount}</span>
+          <span class="text-slate-300 tabular-nums">${status.policeDistanceM}m</span>
+        </div>`
+      );
+    }
+    if (status.ambulanceActive) {
+      const ambLabel =
+        status.ambulanceState === 'rescuing'
+          ? 'AMBULANCE RESCUING'
+          : `AMBULANCE ${status.ambulanceDistanceM}m`;
+      badges.push(
+        `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-emerald-400/70 text-[10px] sm:text-xs font-extrabold tracking-wide text-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          <span class="tabular-nums">${ambLabel}</span>
+        </div>`
+      );
+    }
+
+    this.emergencyBannerEl.innerHTML = badges.join('');
+    this.emergencyBannerEl.classList.remove('hidden');
   }
 
   private updateDispatchOfferBanner(
@@ -660,6 +727,9 @@ export class SawariUI {
               }
               <div class="flex items-center gap-2">
                 ${xrBtn}
+                <button type="button" data-open-modal="feedback" class="text-xs font-semibold text-amber-300 hover:text-amber-200">
+                  Feedback
+                </button>
                 <button type="button" data-open-modal="credits" class="text-xs text-slate-400 hover:text-slate-200">
                   ${escapeHtml(this.t('credits'))}
                 </button>
@@ -729,6 +799,9 @@ export class SawariUI {
         <div id="hud-active-job" class="hidden rounded-lg cockpit-bezel border border-amber-500/45 px-2.5 py-2"></div>
         <div id="hud-dispatch-offer" data-testid="dispatch-offer-panel" class="hidden rounded-lg cockpit-bezel border border-amber-500/45 px-2.5 py-2"></div>
       </div>
+
+      <!-- Top-Center: Emergency Response Banner (Police Pursuit / Ambulance Rescue) -->
+      <div id="hud-emergency-banner" class="hidden fixed ${this.pwa.shouldShowBanner() ? 'top-20 md:top-11' : 'top-14 md:top-3'} left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-wrap items-center justify-center gap-2 max-w-[92vw]"></div>
 
       <!-- Top-Right: Utility Buttons + Minimap -->
       <div class="sawari-hud-right fixed ${topPad} right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-none">
@@ -801,11 +874,48 @@ export class SawariUI {
 
     if (mode === 'wheel') {
       steeringHtml = `
-        <div class="pointer-events-auto flex flex-col items-center gap-1">
-          <div id="touch-wheel" class="sawari-steer-wheel w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-amber-400/80 cockpit-bezel flex items-center justify-center touch-none" aria-label="Touch steering wheel">
-            <div class="w-16 sm:w-20 h-3 rounded bg-slate-700"></div>
+        <div class="pointer-events-auto flex flex-col items-center gap-1 select-none">
+          <div id="touch-wheel" class="sawari-steer-wheel w-28 h-28 sm:w-32 sm:h-32 rounded-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing will-change-transform drop-shadow-[0_6px_14px_rgba(0,0,0,0.65)]" style="transform: rotate(${Math.round(this.wheelVisualDeg)}deg)" aria-label="Touch steering wheel">
+            <svg viewBox="0 0 120 120" class="w-full h-full pointer-events-none" aria-hidden="true">
+              <defs>
+                <radialGradient id="swRimGrad" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stop-color="#334155"/>
+                  <stop offset="55%" stop-color="#1e293b"/>
+                  <stop offset="100%" stop-color="#090d14"/>
+                </radialGradient>
+                <linearGradient id="swSpokeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#94a3b8"/>
+                  <stop offset="50%" stop-color="#475569"/>
+                  <stop offset="100%" stop-color="#1e293b"/>
+                </linearGradient>
+                <radialGradient id="swHubGrad" cx="40%" cy="32%" r="65%">
+                  <stop offset="0%" stop-color="#334155"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </radialGradient>
+              </defs>
+              <!-- Outer leather rim -->
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#020617" stroke-width="15"/>
+              <circle cx="60" cy="60" r="50" fill="none" stroke="url(#swRimGrad)" stroke-width="12"/>
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#64748b" stroke-opacity="0.35" stroke-width="1.5"/>
+              <!-- Grip bolster stitching accents (9 & 3 o'clock) -->
+              <path d="M 11 49 A 50 50 0 0 0 11 71" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round"/>
+              <path d="M 109 49 A 50 50 0 0 1 109 71" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round"/>
+              <!-- 12 o'clock amber centering marker -->
+              <rect x="57" y="4" width="6" height="12" rx="2" fill="#f59e0b" stroke="#0f172a" stroke-width="1"/>
+              <!-- Three sculpted metallic spokes -->
+              <path d="M 16 55 L 48 52 L 48 66 L 16 65 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
+              <path d="M 104 55 L 72 52 L 72 66 L 104 65 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
+              <path d="M 52 72 L 68 72 L 64 106 L 56 106 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
+              <!-- Inner recessed ring shadow -->
+              <circle cx="60" cy="60" r="44" fill="none" stroke="#020617" stroke-opacity="0.5" stroke-width="2"/>
+              <!-- Center airbag hub pad -->
+              <circle cx="60" cy="60" r="19" fill="url(#swHubGrad)" stroke="#475569" stroke-width="2"/>
+              <circle cx="60" cy="60" r="14" fill="none" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="1.2"/>
+              <!-- Sawari emblem inside hub -->
+              <path d="M 53 63 L 60 51 L 67 63 M 56 59 L 64 59" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </div>
-          <span class="text-[10px] text-slate-300 font-semibold">DRAG WHEEL</span>
+          <span class="text-[10px] text-slate-200 font-semibold tracking-wider hud-text-stroke">TURN WHEEL</span>
         </div>
       `;
     } else if (mode === 'tilt') {
@@ -859,6 +969,9 @@ export class SawariUI {
             <button type="button" data-open-modal="career" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-white">${escapeHtml(this.t('career'))}</button>
             <button type="button" data-open-modal="settings" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-white">${escapeHtml(this.t('settings'))}</button>
           </div>
+          <button type="button" data-open-modal="feedback" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-sm font-semibold text-amber-300">
+            Feedback
+          </button>
           <button type="button" data-action="restart-shift" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-slate-200">
             ${escapeHtml(this.t('restart'))}
           </button>
@@ -924,6 +1037,7 @@ export class SawariUI {
     else if (this.activeModal === 'career') content = this.renderCareerModal();
     else if (this.activeModal === 'settings') content = this.renderSettingsModal();
     else if (this.activeModal === 'credits') content = this.renderCreditsModal();
+    else if (this.activeModal === 'feedback') content = this.renderFeedbackModal();
 
     return `<div data-modal-open="true" class="${wrapperClass}">${content}</div>`;
   }
@@ -1259,6 +1373,77 @@ export class SawariUI {
           <span class="text-slate-200 font-semibold">Simplified Boarding (Accessibility)</span>
           <input type="checkbox" ${s.simplifiedBoarding ? 'checked' : ''} data-setting-check="simplifiedBoarding" class="w-4 h-4 accent-amber-400"/>
         </label>
+
+        <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
+          <span class="text-slate-300 text-xs">Found a bug or have an idea?</span>
+          <button type="button" data-open-modal="feedback" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold">
+            Send Feedback
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderFeedbackModal(): string {
+    const stars = [1, 2, 3, 4, 5]
+      .map(
+        (n) => `<button type="button" data-feedback-star="${n}" aria-label="Rate ${n} star${n > 1 ? 's' : ''}" class="w-9 h-9 rounded-lg border text-lg font-bold transition-colors ${
+          n <= this.feedbackRating
+            ? 'bg-amber-500/25 border-amber-400 text-amber-300'
+            : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-300'
+        }">★</button>`
+      )
+      .join('');
+
+    return `
+      <div class="sawari-modal-dialog w-full max-w-md rounded-xl cockpit-bezel border border-amber-500/40 p-5 flex flex-col gap-3.5 text-sm">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-black text-white">Send Feedback</h2>
+            <p class="text-[11px] text-slate-400">Saved directly to our database — no email required.</p>
+          </div>
+          <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">Close</button>
+        </div>
+
+        ${
+          this.feedbackSuccess
+            ? `<div class="rounded-lg bg-emerald-500/15 border border-emerald-500/40 p-4 text-center flex flex-col gap-2">
+                <div class="text-emerald-300 font-extrabold text-base">Thank you for your feedback!</div>
+                <p class="text-xs text-slate-300">Your message has been saved safely. It helps us improve Sawari.</p>
+                <button type="button" data-close-modal="true" class="mt-1 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Done</button>
+              </div>`
+            : `<form id="sawari-feedback-form" class="flex flex-col gap-3">
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-semibold text-slate-200">Rating</span>
+                  <div class="flex items-center gap-2">${stars}</div>
+                </div>
+
+                <label class="flex flex-col gap-1">
+                  <span class="text-xs font-semibold text-slate-200">Category</span>
+                  <select id="feedback-category" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+                    <option value="general" ${this.feedbackCategory === 'general' ? 'selected' : ''}>General Feedback</option>
+                    <option value="bug" ${this.feedbackCategory === 'bug' ? 'selected' : ''}>Bug Report</option>
+                    <option value="suggestion" ${this.feedbackCategory === 'suggestion' ? 'selected' : ''}>Feature Suggestion</option>
+                  </select>
+                </label>
+
+                <label class="flex flex-col gap-1">
+                  <span class="text-xs font-semibold text-slate-200">Message</span>
+                  <textarea id="feedback-message" rows="4" minlength="${FEEDBACK_CONSTRAINTS.messageMinLength}" maxlength="${FEEDBACK_CONSTRAINTS.messageMaxLength}" required placeholder="Tell us what you liked, or describe a bug..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 resize-none focus:outline-none focus:border-amber-400">${escapeHtml(this.feedbackMessage)}</textarea>
+                  <span id="feedback-char-count" class="text-[10px] text-slate-400 text-right">${this.feedbackMessage.length}/${FEEDBACK_CONSTRAINTS.messageMaxLength}</span>
+                </label>
+
+                ${
+                  this.feedbackError
+                    ? `<div class="rounded bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-xs text-rose-200">${escapeHtml(this.feedbackError)}</div>`
+                    : ''
+                }
+
+                <button type="submit" ${this.feedbackSubmitting ? 'disabled' : ''} class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm">
+                  ${this.feedbackSubmitting ? 'Sending...' : 'Submit Feedback'}
+                </button>
+              </form>`
+        }
       </div>
     `;
   }
@@ -1296,6 +1481,7 @@ export class SawariUI {
     this.rpmArcEl = this.root.querySelector('#hud-rpm-arc');
     this.navCardEl = this.root.querySelector('#hud-nav-card');
     this.jobBannerEl = this.root.querySelector('#hud-active-job');
+    this.emergencyBannerEl = this.root.querySelector('#hud-emergency-banner');
     this.dispatchOfferEl = this.root.querySelector('#hud-dispatch-offer');
     this.minimapCanvas = this.root.querySelector('#hud-minimap');
     this.steeringWheelEl = this.root.querySelector('#touch-wheel');
@@ -1308,6 +1494,7 @@ export class SawariUI {
     };
     this.lastJobFingerprint = '';
     this.lastNavFingerprint = '';
+    this.lastEmergencyFingerprint = '';
     this.renderedOfferId = '';
     activateAdSlotsIn(this.root);
 
@@ -1329,10 +1516,76 @@ export class SawariUI {
       el.addEventListener('click', () => {
         const m = el.dataset.openModal as ActiveModal;
         this.activeModal = m;
+        if (m === 'feedback') {
+          this.feedbackError = '';
+          this.feedbackSuccess = false;
+        }
         this.engine.setGaragePreviewMode(m === 'garage');
         this.render();
       });
     });
+
+    // Feedback modal bindings (rating stars, category, message, submit to Firestore)
+    const fbForm = this.root.querySelector<HTMLFormElement>('#sawari-feedback-form');
+    if (fbForm) {
+      const catEl = fbForm.querySelector<HTMLSelectElement>('#feedback-category');
+      const msgEl = fbForm.querySelector<HTMLTextAreaElement>('#feedback-message');
+      const countEl = fbForm.querySelector<HTMLElement>('#feedback-char-count');
+
+      catEl?.addEventListener('change', () => {
+        this.feedbackCategory = catEl.value as FeedbackCategory;
+      });
+      msgEl?.addEventListener('input', () => {
+        this.feedbackMessage = msgEl.value;
+        if (countEl) {
+          countEl.textContent = `${this.feedbackMessage.length}/${FEEDBACK_CONSTRAINTS.messageMaxLength}`;
+        }
+      });
+      fbForm.querySelectorAll<HTMLElement>('[data-feedback-star]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.feedbackRating = parseInt(btn.dataset.feedbackStar ?? '5', 10) || 5;
+          if (msgEl) this.feedbackMessage = msgEl.value;
+          if (catEl) this.feedbackCategory = catEl.value as FeedbackCategory;
+          this.render();
+        });
+      });
+      fbForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (this.feedbackSubmitting) return;
+        const message = (msgEl?.value ?? this.feedbackMessage).trim();
+        this.feedbackMessage = message;
+        if (catEl) this.feedbackCategory = catEl.value as FeedbackCategory;
+        if (message.length < FEEDBACK_CONSTRAINTS.messageMinLength) {
+          this.feedbackError = `Please write at least ${FEEDBACK_CONSTRAINTS.messageMinLength} characters.`;
+          this.render();
+          return;
+        }
+        this.feedbackSubmitting = true;
+        this.feedbackError = '';
+        this.render();
+        void submitFeedback({
+          rating: this.feedbackRating,
+          category: this.feedbackCategory,
+          message,
+          cityId: this.saveData.selectedCityId,
+          vehicleId: this.saveData.selectedVehicleId,
+        })
+          .then(() => {
+            this.feedbackSubmitting = false;
+            this.feedbackSuccess = true;
+            this.feedbackMessage = '';
+            this.feedbackRating = 5;
+            this.feedbackCategory = 'general';
+            this.notifyToast('Feedback saved! Thank you.');
+            this.render();
+          })
+          .catch(() => {
+            this.feedbackSubmitting = false;
+            this.feedbackError = 'Could not save feedback right now. Please try again.';
+            this.render();
+          });
+      });
+    }
 
     this.root.querySelectorAll<HTMLElement>('[data-close-modal="true"]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1349,6 +1602,14 @@ export class SawariUI {
         (this.settings as unknown as Record<string, unknown>)[key] = sel.value;
         persistSettings(this.settings);
         this.engine.updateSettings(this.settings);
+        if (key === 'steeringMode' && sel.value !== 'tilt') {
+          this.disableTiltListener();
+        }
+        if (key === 'steeringMode' && sel.value !== 'wheel') {
+          this.wheelDragging = false;
+          this.wheelVisualDeg = 0;
+          this.engine.setTouchInput({ steer: 0 });
+        }
         if (key === 'language' || key === 'steeringMode') this.render();
       });
     });
@@ -1425,28 +1686,65 @@ export class SawariUI {
       btn.addEventListener('lostpointercapture', release, { signal });
     });
 
-    // Interactive draggable steering wheel with pointer capture & delta steering
+    // Interactive real circular steering wheel using angular delta around wheel center
     if (this.steeringWheelEl) {
       let dragPointerId: number | null = null;
+      let lastAngleRad = 0;
+      let wheelAngleDeg = this.wheelVisualDeg;
+      let centerX = 0;
+      let centerY = 0;
+      let useLinearFallback = false;
       let startX = 0;
+      const MAX_VISUAL_DEG = 125;
       const wheelEl = this.steeringWheelEl;
-      const updateFromPointer = (e: PointerEvent) => {
-        const dx = (e.clientX - startX) / 56;
-        this.engine.setTouchInput({ steer: Math.max(-1, Math.min(1, -dx)) });
+
+      const applyWheelDeg = (deg: number) => {
+        wheelAngleDeg = Math.max(-MAX_VISUAL_DEG, Math.min(MAX_VISUAL_DEG, deg));
+        this.wheelVisualDeg = wheelAngleDeg;
+        wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
+        // Positive clockwise wheel rotation => RIGHT turn => negative physics steer
+        const normalizedSteer = -(wheelAngleDeg / MAX_VISUAL_DEG);
+        this.engine.setTouchInput({ steer: Math.abs(normalizedSteer) < 0.03 ? 0 : normalizedSteer });
       };
+
+      const normalizeDeltaRad = (delta: number): number => {
+        let d = delta;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        return d;
+      };
+
+      const updateFromPointer = (e: PointerEvent) => {
+        if (useLinearFallback) {
+          const dx = e.clientX - startX;
+          applyWheelDeg(dx * 2.1);
+          return;
+        }
+        const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+        const deltaDeg = (normalizeDeltaRad(angle - lastAngleRad) * 180) / Math.PI;
+        lastAngleRad = angle;
+        applyWheelDeg(wheelAngleDeg + deltaDeg);
+      };
+
       wheelEl.addEventListener(
         'pointerdown',
         (e) => {
           e.preventDefault();
           dragPointerId = e.pointerId;
+          this.wheelDragging = true;
+          const rect = wheelEl.getBoundingClientRect();
+          centerX = rect.left + rect.width * 0.5;
+          centerY = rect.top + rect.height * 0.5;
           startX = e.clientX;
+          const radius = Math.hypot(e.clientX - centerX, e.clientY - centerY);
+          useLinearFallback = radius < 14;
+          lastAngleRad = Math.atan2(e.clientY - centerY, e.clientX - centerX);
           this.engine.sound.unlock();
           try {
             wheelEl.setPointerCapture(e.pointerId);
           } catch {
             // Fallback for synthetic events
           }
-          updateFromPointer(e);
         },
         { signal }
       );
@@ -1460,6 +1758,10 @@ export class SawariUI {
       const endDrag = (e: PointerEvent) => {
         if (dragPointerId === e.pointerId) {
           dragPointerId = null;
+          this.wheelDragging = false;
+          wheelAngleDeg = 0;
+          this.wheelVisualDeg = 0;
+          wheelEl.style.transform = 'rotate(0deg)';
           this.engine.setTouchInput({ steer: 0 });
         }
       };
@@ -1658,6 +1960,40 @@ export class SawariUI {
     this.render();
   }
 
+  private readTiltAxisDeg(e: DeviceOrientationEvent): number | null {
+    const orientAngle =
+      typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number'
+        ? screen.orientation.angle
+        : typeof (window as unknown as { orientation?: number }).orientation === 'number'
+          ? (window as unknown as { orientation?: number }).orientation!
+          : 0;
+
+    // Normalize screen angle to 0, 90, 180, 270
+    const norm = ((Math.round(orientAngle / 90) * 90) % 360 + 360) % 360;
+    if (norm === 90) {
+      return typeof e.beta === 'number' ? e.beta : null; // tilting right => +beta
+    }
+    if (norm === 270) {
+      return typeof e.beta === 'number' ? -e.beta : null; // inverted landscape => flip beta
+    }
+    if (norm === 180) {
+      return typeof e.gamma === 'number' ? -e.gamma : null; // upside-down portrait
+    }
+    // Standard portrait: tilting right => +gamma
+    return typeof e.gamma === 'number' ? e.gamma : null;
+  }
+
+  private disableTiltListener(): void {
+    if (this.tiltHandler) {
+      window.removeEventListener('deviceorientation', this.tiltHandler);
+      this.tiltHandler = null;
+    }
+    this.tiltActive = false;
+    this.needsTiltCalibration = false;
+    this.smoothedTiltSteer = 0;
+    this.engine.setTiltSteer(0);
+  }
+
   private async enableAndCalibrateTilt(): Promise<void> {
     try {
       const DOE = window.DeviceOrientationEvent as unknown as {
@@ -1670,19 +2006,51 @@ export class SawariUI {
           return;
         }
       }
+
+      this.needsTiltCalibration = true;
+      this.smoothedTiltSteer = 0;
+      this.engine.setTiltSteer(0);
+
       if (!this.tiltHandler) {
-        let lastBeta = 0;
         this.tiltHandler = (e: DeviceOrientationEvent) => {
-          const raw = e.beta ?? 0;
-          lastBeta = raw;
-          const adjusted = (raw - this.settings.tiltCalibrationOffset) / 30;
-          this.engine.setTiltSteer(-adjusted * this.settings.steeringSensitivity);
+          if (this.settings.steeringMode !== 'tilt') {
+            this.disableTiltListener();
+            return;
+          }
+          const rawDeg = this.readTiltAxisDeg(e);
+          if (rawDeg === null || !Number.isFinite(rawDeg)) return;
+
+          if (this.needsTiltCalibration) {
+            this.settings.tiltCalibrationOffset = rawDeg;
+            this.needsTiltCalibration = false;
+            this.smoothedTiltSteer = 0;
+            this.engine.setTiltSteer(0);
+            return;
+          }
+
+          let deltaDeg = rawDeg - this.settings.tiltCalibrationOffset;
+          if (deltaDeg > 180) deltaDeg -= 360;
+          if (deltaDeg < -180) deltaDeg += 360;
+
+          // Deadzone prevents micro-shake drift on straight roads
+          const DEADZONE_DEG = 3.2;
+          const MAX_TILT_DEG = 26.0;
+          let targetSteer = 0;
+          if (Math.abs(deltaDeg) > DEADZONE_DEG) {
+            const eff = Math.sign(deltaDeg) * (Math.abs(deltaDeg) - DEADZONE_DEG);
+            const norm = Math.max(-1, Math.min(1, eff / (MAX_TILT_DEG - DEADZONE_DEG)));
+            // Right tilt (+deltaDeg) => negative physics steer (turn RIGHT)
+            targetSteer = Math.max(-1, Math.min(1, -norm * this.settings.steeringSensitivity));
+          }
+
+          this.smoothedTiltSteer += (targetSteer - this.smoothedTiltSteer) * 0.25;
+          if (Math.abs(this.smoothedTiltSteer) < 0.015) this.smoothedTiltSteer = 0;
+          this.engine.setTiltSteer(this.smoothedTiltSteer);
         };
         window.addEventListener('deviceorientation', this.tiltHandler);
         this.tiltActive = true;
-        this.settings.tiltCalibrationOffset = lastBeta;
       } else {
-        this.engine.setTiltSteer(0);
+        this.notifyToast('Tilt steering centered!');
       }
       this.render();
     } catch {

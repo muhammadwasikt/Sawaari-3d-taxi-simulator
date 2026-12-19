@@ -413,6 +413,24 @@ export class TrafficManager {
     return this.agents.map((a) => ({ x: a.x, z: a.z }));
   }
 
+  getTrafficColliders(): {
+    x: number;
+    z: number;
+    headingRad: number;
+    halfWidth: number;
+    halfLength: number;
+    speedMs: number;
+  }[] {
+    return this.agents.map((a) => ({
+      x: a.x,
+      z: a.z,
+      headingRad: a.headingRad,
+      halfWidth: a.spec.chassisWidth * 0.5,
+      halfLength: a.spec.chassisLength * 0.5,
+      speedMs: a.speedMs,
+    }));
+  }
+
   dispose(): void {
     this.buildEpoch++;
     for (const a of this.agents) {
