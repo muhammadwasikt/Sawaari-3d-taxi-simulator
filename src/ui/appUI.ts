@@ -34,7 +34,15 @@ import type {
   VehicleUpgrades,
 } from '../types';
 
-type ActiveModal = 'none' | 'cities' | 'garage' | 'career' | 'settings' | 'credits' | 'feedback';
+type ActiveModal =
+  | 'none'
+  | 'cities'
+  | 'garage'
+  | 'career'
+  | 'settings'
+  | 'credits'
+  | 'feedback'
+  | 'install';
 
 const RPM_ARC_LENGTH = 141.37; // semi-circle radius 45 => pi * 45
 
@@ -693,17 +701,24 @@ export class SawariUI {
     const offlineBadge = !this.pwa.isOnline()
       ? '<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-semibold">Offline Mode</span>'
       : '';
+    const subText = this.pwa.canPromptInstall()
+      ? 'Play offline & launch full screen like a native app'
+      : this.pwa.isIOS()
+        ? 'Tap Install for quick Safari Home Screen steps'
+        : 'Add to Home Screen for instant offline play';
 
     return `
-      <div id="pwa-install-banner" class="sawari-install-banner pointer-events-auto fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-2 px-3 py-1.5 bg-[#080c12] border-b border-amber-500/35 text-xs">
+      <div id="pwa-install-banner" class="sawari-install-banner pointer-events-auto fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-2 px-3 py-1.5 bg-[#080c12]/96 backdrop-blur border-b border-amber-500/45 text-xs shadow-lg">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img src="/icon.svg" alt="Sawari Icon" class="w-6 h-6 rounded shrink-0" />
-          <span class="font-bold text-white tracking-wide truncate">${escapeHtml(this.t('installSawari'))}</span>
-          ${offlineBadge}
-          ${this.installNotice ? `<span class="hidden sm:inline text-slate-300 truncate">${escapeHtml(this.installNotice)}</span>` : ''}
+          <img src="/pwa-192x192.png" alt="Sawari Icon" class="w-6 h-6 rounded shrink-0" />
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-extrabold text-white tracking-wide shrink-0">${escapeHtml(this.t('installSawari'))}</span>
+            <span class="hidden sm:inline text-[11px] text-slate-300 truncate">${escapeHtml(this.installNotice || subText)}</span>
+            ${offlineBadge}
+          </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" data-action="install-pwa" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+          <button type="button" data-action="install-pwa" class="px-3 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-sm">
             ${escapeHtml(this.t('installBtn'))}
           </button>
           <button type="button" data-action="dismiss-banner" aria-label="Dismiss install banner" class="px-2 py-1 rounded text-slate-300 hover:text-white hover:bg-slate-800">
@@ -769,9 +784,9 @@ export class SawariUI {
             </div>
             <div class="flex items-center justify-between pt-1 gap-2">
               ${
-                this.pwa.canPromptInstall() && !this.pwa.isInstalled()
-                  ? `<button type="button" data-action="install-pwa" class="text-xs font-semibold text-amber-400 hover:text-amber-300 underline">${escapeHtml(this.t('installSawari'))}</button>`
-                  : `<span class="text-xs text-emerald-400 font-semibold">${this.pwa.isInstalled() ? 'PWA Installed' : 'Offline Ready'}</span>`
+                !this.pwa.isInstalled()
+                  ? `<button type="button" data-action="install-pwa" class="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/55 text-xs font-bold text-amber-300">${escapeHtml(this.t('installSawari'))}</button>`
+                  : `<span class="text-xs text-emerald-400 font-semibold">PWA Installed</span>`
               }
               <div class="flex items-center gap-2">
                 ${xrBtn}
@@ -1089,8 +1104,58 @@ export class SawariUI {
     else if (this.activeModal === 'settings') content = this.renderSettingsModal();
     else if (this.activeModal === 'credits') content = this.renderCreditsModal();
     else if (this.activeModal === 'feedback') content = this.renderFeedbackModal();
+    else if (this.activeModal === 'install') content = this.renderInstallGuideModal();
 
     return `<div data-modal-open="true" class="${wrapperClass}">${content}</div>`;
+  }
+
+  private renderInstallGuideModal(): string {
+    const isIos = this.pwa.isIOS();
+    const isIframe = this.pwa.isInIframe();
+    const stepsHtml = isIos
+      ? `
+          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <li>Tap the <strong class="text-amber-300">Share</strong> icon in Safari's toolbar.</li>
+            <li>Scroll down and tap <strong class="text-amber-300">Add to Home Screen</strong>.</li>
+            <li>Tap <strong class="text-emerald-400">Add</strong> to install Sawari as a full-screen app.</li>
+          </ol>
+        `
+      : isIframe
+        ? `
+          <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            The direct browser install popup is blocked inside an embedded preview frame.
+          </p>
+          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <li>Open the app URL directly in <strong class="text-amber-300">Chrome / Edge / Safari</strong> (not inside an iframe).</li>
+            <li>Click the <strong class="text-emerald-400">Install</strong> button in the top banner or address bar icon.</li>
+          </ol>
+        `
+        : `
+          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <li>Click the <strong class="text-amber-300">Install App</strong> icon on the right side of the browser address bar (or open the browser menu <strong class="text-amber-300">⋮</strong>).</li>
+            <li>Select <strong class="text-emerald-400">Install Sawari</strong> / <strong class="text-emerald-400">Add to Home screen</strong>.</li>
+            <li>Sawari will launch full-screen with offline city support.</li>
+          </ol>
+        `;
+
+    return `
+      <div class="sawari-modal-dialog w-full max-w-md rounded-xl cockpit-bezel border border-amber-500/45 p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <img src="/pwa-192x192.png" alt="Sawari" class="w-10 h-10 rounded-lg border border-amber-500/40" />
+            <div>
+              <h2 class="text-lg font-black text-white leading-tight">Install Sawari App</h2>
+              <p class="text-[11px] font-semibold text-amber-300">Full-Screen · Offline Ready · Fast Launch</p>
+            </div>
+          </div>
+          <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Close</button>
+        </div>
+        ${stepsHtml}
+        <button type="button" data-close-modal="true" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
+          Got It
+        </button>
+      </div>
+    `;
   }
 
   private renderCitiesModal(): string {
@@ -1926,11 +1991,15 @@ export class SawariUI {
         void this.pwa.triggerInstallPrompt().then((res) => {
           if (res.outcome === 'unavailable') {
             this.installNotice = res.message;
-            this.notifyToast(res.message);
+            this.activeModal = 'install';
+            this.render();
           } else if (res.outcome === 'accepted') {
+            this.activeModal = 'none';
             this.notifyToast('Sawari installed!');
+            this.render();
+          } else {
+            this.render();
           }
-          this.render();
         });
       } else if (action === 'dismiss-banner') {
         this.pwa.dismissBanner();

@@ -36,11 +36,22 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+// Capture beforeinstallprompt immediately when the bundle loads so we never miss an early event
+let earlyDeferredPrompt: BeforeInstallPromptEvent | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    earlyDeferredPrompt = e as BeforeInstallPromptEvent;
+  });
+}
+
 export interface CityDownloadState {
   status: 'bundled' | 'downloaded' | 'not_downloaded' | 'downloading' | 'error';
   progress: number; // 0..100
   errorMessage?: string;
 }
+
+const BANNER_DISMISSED_KEY = 'sawari_pwa_banner_dismissed';
 
 export class PWAManager {
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
@@ -68,15 +79,28 @@ export class PWAManager {
         window.matchMedia('(display-mode: standalone)').matches ||
         (window.navigator as unknown as { standalone?: boolean }).standalone === true;
 
+      try {
+        this.bannerDismissed = window.sessionStorage.getItem(BANNER_DISMISSED_KEY) === '1';
+      } catch {
+        this.bannerDismissed = false;
+      }
+
+      if (earlyDeferredPrompt && !this.deferredPrompt) {
+        this.deferredPrompt = earlyDeferredPrompt;
+        earlyDeferredPrompt = null;
+      }
+
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         this.deferredPrompt = e as BeforeInstallPromptEvent;
+        earlyDeferredPrompt = null;
         this.emit();
       });
 
       window.addEventListener('appinstalled', () => {
         this.installed = true;
         this.deferredPrompt = null;
+        earlyDeferredPrompt = null;
         this.bannerDismissed = true;
         this.emit();
       });
@@ -149,26 +173,69 @@ export class PWAManager {
     }
   }
 
+  isIOS(): boolean {
+    if (typeof window === 'undefined') return false;
+    const ua = window.navigator.userAgent.toLowerCase();
+    return (
+      /iphone|ipad|ipod/.test(ua) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1)
+    );
+  }
+
+  isInIframe(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }
+
   shouldShowBanner(): boolean {
-    return !this.installed && !this.bannerDismissed && this.canPromptInstall();
+    return !this.installed && !this.bannerDismissed;
   }
 
   dismissBanner(): void {
     this.bannerDismissed = true;
+    try {
+      window.sessionStorage.setItem(BANNER_DISMISSED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
     this.emit();
   }
 
   async triggerInstallPrompt(): Promise<{
     outcome: 'accepted' | 'dismissed' | 'unavailable';
+    reason?: 'ios' | 'iframe' | 'manual';
     message: string;
   }> {
     if (this.installed) {
       return { outcome: 'accepted', message: 'Sawari is already installed.' };
     }
+    if (!this.deferredPrompt && earlyDeferredPrompt) {
+      this.deferredPrompt = earlyDeferredPrompt;
+      earlyDeferredPrompt = null;
+    }
     if (!this.deferredPrompt) {
+      if (this.isIOS()) {
+        return {
+          outcome: 'unavailable',
+          reason: 'ios',
+          message: 'Tap Share → Add to Home Screen in Safari to install Sawari.',
+        };
+      }
+      if (this.isInIframe()) {
+        return {
+          outcome: 'unavailable',
+          reason: 'iframe',
+          message: 'Open Sawari in its own browser tab to trigger the direct install popup.',
+        };
+      }
       return {
         outcome: 'unavailable',
-        message: 'Installation prompt is unavailable in this browser.',
+        reason: 'manual',
+        message: 'Use your browser menu (⋮) → Install Sawari / Add to Home screen.',
       };
     }
     await this.deferredPrompt.prompt();
