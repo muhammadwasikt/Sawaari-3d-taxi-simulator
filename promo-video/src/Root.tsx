@@ -3,7 +3,7 @@ import { Composition } from "remotion";
 import { SawariPromo, type PromoProps } from "./SawariPromo";
 
 const defaultProps: PromoProps = {
-  footage: [],
+  footage: [],\n  music: undefined,
   gameUrl: "playsawari.online",
 };
 
