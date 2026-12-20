@@ -67,23 +67,30 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
+define(['./workbox-f0c192c2'], (function (workbox) { 'use strict';
 
-  self.skipWaiting();
-  workbox.clientsClaim();
+  self.addEventListener('message', event => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+      self.skipWaiting();
+    }
+  });
+
   /**
    * The precacheAndRoute() method efficiently caches and responds to
    * requests for URLs in the manifest.
    * See https://goo.gl/S9QRab
    */
   workbox.precacheAndRoute([{
+    "url": "suppress-warnings.js",
+    "revision": "d41d8cd98f00b204e9800998ecf8427e"
+  }, {
     "url": "/index.html",
-    "revision": "0.n1kvnlku1k"
+    "revision": "0.hfc092og9"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/privacy\.html$/, /^\/terms\.html$/, /^\/about\.html$/, /^\/ads\.txt$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/]
+    denylist: [/^\/privacy\.html$/, /^\/terms\.html$/, /^\/about\.html$/, /^\/promo\.html$/, /^\/promo\/.*/, /^\/ads\.txt$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/]
   }));
 
 }));

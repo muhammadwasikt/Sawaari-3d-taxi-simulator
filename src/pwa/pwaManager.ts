@@ -52,6 +52,30 @@ export interface CityDownloadState {
 }
 
 const BANNER_DISMISSED_KEY = 'sawari_pwa_banner_dismissed';
+const INSTALLED_STORAGE_KEY = 'sawari_pwa_installed_v1';
+
+const DISPLAY_MODE_QUERIES = [
+  '(display-mode: standalone)',
+  '(display-mode: fullscreen)',
+  '(display-mode: minimal-ui)',
+  '(display-mode: window-controls-overlay)',
+];
+
+function isRunningAsInstalledApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const anyDisplayMode = DISPLAY_MODE_QUERIES.some((q) => {
+    try {
+      return window.matchMedia(q).matches;
+    } catch {
+      return false;
+    }
+  });
+  const iosStandalone =
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  const androidAppReferrer =
+    typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+  return anyDisplayMode || iosStandalone || androidAppReferrer;
+}
 
 export class PWAManager {
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
@@ -73,11 +97,33 @@ export class PWAManager {
     }
   }
 
+  private setInstalledFlag(value: boolean): void {
+    this.installed = value;
+    try {
+      if (value) {
+        window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+      } else {
+        window.localStorage.removeItem(INSTALLED_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   async init(): Promise<void> {
     if (typeof window !== 'undefined') {
-      this.installed =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      let persistedInstalled = false;
+      try {
+        persistedInstalled = window.localStorage.getItem(INSTALLED_STORAGE_KEY) === '1';
+      } catch {
+        persistedInstalled = false;
+      }
+
+      const runningStandalone = isRunningAsInstalledApp();
+      this.installed = runningStandalone || persistedInstalled;
+      if (runningStandalone) {
+        this.setInstalledFlag(true);
+      }
 
       try {
         this.bannerDismissed = window.sessionStorage.getItem(BANNER_DISMISSED_KEY) === '1';
@@ -88,17 +134,40 @@ export class PWAManager {
       if (earlyDeferredPrompt && !this.deferredPrompt) {
         this.deferredPrompt = earlyDeferredPrompt;
         earlyDeferredPrompt = null;
+        // Browsers only fire beforeinstallprompt when the PWA is NOT currently installed
+        if (!runningStandalone) {
+          this.setInstalledFlag(false);
+        }
+      }
+
+      // Listen for live display-mode transitions (e.g., launching installed app)
+      for (const q of DISPLAY_MODE_QUERIES) {
+        try {
+          const mq = window.matchMedia(q);
+          mq.addEventListener?.('change', () => {
+            if (isRunningAsInstalledApp()) {
+              this.setInstalledFlag(true);
+              this.deferredPrompt = null;
+              this.emit();
+            }
+          });
+        } catch {
+          // ignore unsupported media queries
+        }
       }
 
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         this.deferredPrompt = e as BeforeInstallPromptEvent;
         earlyDeferredPrompt = null;
+        if (!isRunningAsInstalledApp()) {
+          this.setInstalledFlag(false);
+        }
         this.emit();
       });
 
       window.addEventListener('appinstalled', () => {
-        this.installed = true;
+        this.setInstalledFlag(true);
         this.deferredPrompt = null;
         earlyDeferredPrompt = null;
         this.bannerDismissed = true;
@@ -115,9 +184,10 @@ export class PWAManager {
       });
 
       try {
+        // Register SW immediately so Chromium detects installability right away.
         // Never auto-reload mid-game when a new SW build arrives; keep offline cache ready silently.
         this.updateSwFn = registerSW({
-          immediate: false,
+          immediate: true,
           onNeedRefresh: () => {
             this.updateAvailable = true;
             this.emit();
@@ -125,6 +195,22 @@ export class PWAManager {
         });
       } catch {
         // Ignore in unsupported contexts
+      }
+
+      // Check Chromium's getInstalledRelatedApps() so already-installed devices stay clean even in a browser tab
+      const navWithRelated = window.navigator as Navigator & {
+        getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
+      };
+      if (typeof navWithRelated.getInstalledRelatedApps === 'function') {
+        try {
+          const apps = await navWithRelated.getInstalledRelatedApps();
+          if (Array.isArray(apps) && apps.length > 0) {
+            this.setInstalledFlag(true);
+            this.deferredPrompt = null;
+          }
+        } catch {
+          // Unsupported in cross-origin / iframe contexts
+        }
       }
     }
 
@@ -195,6 +281,10 @@ export class PWAManager {
     return !this.installed && !this.bannerDismissed;
   }
 
+  shouldShowInstallButton(): boolean {
+    return !this.installed;
+  }
+
   dismissBanner(): void {
     this.bannerDismissed = true;
     try {
@@ -238,17 +328,29 @@ export class PWAManager {
         message: 'Use your browser menu (⋮) → Install Sawari / Add to Home screen.',
       };
     }
-    await this.deferredPrompt.prompt();
-    const { outcome } = await this.deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      this.installed = true;
-      this.deferredPrompt = null;
-      this.bannerDismissed = true;
+
+    // Consume single-use BeforeInstallPromptEvent before awaiting so repeat clicks never fail silently
+    const promptEvent = this.deferredPrompt;
+    this.deferredPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice;
+      if (outcome === 'accepted') {
+        this.setInstalledFlag(true);
+        this.bannerDismissed = true;
+        this.emit();
+        return { outcome: 'accepted', message: 'Sawari installed successfully.' };
+      }
       this.emit();
-      return { outcome: 'accepted', message: 'Sawari installed successfully.' };
+      return { outcome: 'dismissed', message: 'Installation cancelled.' };
+    } catch {
+      this.emit();
+      return {
+        outcome: 'unavailable',
+        reason: 'manual',
+        message: 'Use your browser menu (⋮) → Install Sawari / Add to Home screen.',
+      };
     }
-    this.emit();
-    return { outcome: 'dismissed', message: 'Installation cancelled.' };
   }
 
   getCityDownloadState(cityId: string): CityDownloadState {

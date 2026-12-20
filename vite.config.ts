@@ -120,6 +120,13 @@ export default defineConfig(({ mode }) => {
           orientation: 'landscape',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
+          related_applications: [
+            {
+              platform: 'webapp',
+              url: '/manifest.webmanifest',
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -158,7 +165,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          suppressWarnings: true,
           type: 'module',
         },
       }),

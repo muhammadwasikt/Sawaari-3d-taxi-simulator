@@ -782,11 +782,11 @@ export class SawariUI {
                 ${escapeHtml(this.t('settings'))}
               </button>
             </div>
-            <div class="flex items-center justify-between pt-1 gap-2">
+            <div class="flex items-center ${this.pwa.shouldShowInstallButton() ? 'justify-between' : 'justify-end'} pt-1 gap-2">
               ${
-                !this.pwa.isInstalled()
+                this.pwa.shouldShowInstallButton()
                   ? `<button type="button" data-action="install-pwa" class="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/55 text-xs font-bold text-amber-300">${escapeHtml(this.t('installSawari'))}</button>`
-                  : `<span class="text-xs text-emerald-400 font-semibold">PWA Installed</span>`
+                  : ''
               }
               <div class="flex items-center gap-2">
                 ${xrBtn}
