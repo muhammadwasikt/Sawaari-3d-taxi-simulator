@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
+import { buildRealisticSedan } from './vehicles/realisticSedan';
 import type { DamageState, VehicleSpec } from '../types';
 
 export interface VehicleWheelRig {
@@ -26,6 +27,7 @@ export interface VehicleModelInstance {
   leftSideGroup: THREE.Group;
   rightSideGroup: THREE.Group;
   passengerDoorPivot: THREE.Group;
+  steeringWheelPivot?: THREE.Group;
   windshieldCrackPlane: THREE.Mesh;
   paintMaterial: THREE.MeshPhysicalMaterial;
   headlightMaterials: THREE.MeshStandardMaterial[];
@@ -57,6 +59,9 @@ export async function loadAndBuildVehicleModel(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
+  if (spec.id === 'classic_sedan' && options.isTaxi) {
+    return buildRealisticSedan(spec, options);
+  }
   const gltf = await assetLoader.loadVehicleGLB(spec.vehicleClass);
   return buildVehicleModelFromGLTF(spec, gltf, options);
 }
@@ -65,6 +70,9 @@ export function buildVehicleModelFromCached(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): VehicleModelInstance | null {
+  if (spec.id === 'classic_sedan' && options.isTaxi) {
+    return buildRealisticSedan(spec, options);
+  }
   const gltf = assetLoader.getCachedVehicleGLB(spec.vehicleClass);
   if (!gltf) return null;
   return buildVehicleModelFromGLTF(spec, gltf, options);

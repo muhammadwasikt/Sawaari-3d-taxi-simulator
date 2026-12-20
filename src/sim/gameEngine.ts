@@ -965,6 +965,11 @@ export class SawariGameEngine {
         w.steerPivot.position.y = w.restLocalY + (phys.wheelOffsetsY[i] ?? 0);
       }
 
+      if (this.playerModel.steeringWheelPivot) {
+        const baseZ = (this.playerModel.steeringWheelPivot.userData.baseRotZ as number | undefined) ?? 0;
+        this.playerModel.steeringWheelPivot.rotation.z = baseZ + phys.steerAngleRad * 4.2;
+      }
+
       // Brake/Reverse/Turn lights
       const blinkPhase = Math.floor(nowMs / 360) % 2 === 0;
       const dmg = owned?.damage ?? {
