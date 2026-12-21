@@ -1,11 +1,16 @@
 # Sawari — Global 3D Taxi Driving Simulator
 
-> Free browser-based 3D taxi-driving simulator with real-time Rapier3D four-wheel suspension physics, AI road traffic, animated passengers, offline PWA support, and optional WebXR immersion.
+> Free browser-based 3D taxi-driving simulator with real-time Rapier3D four-wheel suspension physics, AI road traffic, animated passengers, police stops and ambulance response, offline PWA support, and optional WebXR immersion.
 
 - Play Now: __SAWARI_BASE__/
-- Driver Guide & FAQ: __SAWARI_BASE__/about.html
+- About Sawari: __SAWARI_BASE__/about.html
+- How to Play: __SAWARI_BASE__/how-to-play.html
+- Game Features: __SAWARI_BASE__/features.html
+- FAQ: __SAWARI_BASE__/faq.html
+- Gameplay Video: __SAWARI_BASE__/gameplay.html
 - Privacy Policy: __SAWARI_BASE__/privacy.html
 - Terms of Use: __SAWARI_BASE__/terms.html
+- Developer / Publisher: Muhammad Wasi Imran Khatri
 - Contact: __SAWARI_EMAIL__
 
 ## Overview
@@ -19,8 +24,8 @@ Sawari lets players work taxi shifts across international city districts in desk
 
 ## Playable Taxi Fleet (9 Classes)
 1. **Metro Compact Hatch** (Hatchback, 1.00x fare, 128 km/h, 3 passengers)
-2. **Atlas Classic Sedan** (Sedan, 1.18x fare, 148 km/h, 4 passengers)
-3. **Sawari Metro Tuk-Tuk** (3-Wheel Auto-Rickshaw, 1.12x fare, 84 km/h, 3 passengers)
+2. **Sawari Metro Tuk-Tuk** (3-Wheel Auto-Rickshaw, 1.12x fare, 84 km/h, 3 passengers)
+3. **Atlas Classic Sedan** (Detailed procedural sedan with interior, steering wheel animation, alloy rims, headlights, brake lights, and reverse lights; 1.18x fare, 148 km/h, 4 passengers)
 4. **Apex Modern Hybrid Cab** (Modern Taxi, 1.28x fare, 158 km/h, 4 passengers)
 5. **Horizon Urban SUV** (SUV, 1.38x fare, 156 km/h, 4 passengers)
 6. **Transit Shuttle Van** (Van, 1.55x fare, 138 km/h, 6 passengers)
@@ -31,4 +36,6 @@ Sawari lets players work taxi shifts across international city districts in desk
 ## Key Gameplay Systems
 - **Automatic Dispatch**: 30-second incoming ride offers with +5 Driver Priority for accepting and -5 for declining/expiring.
 - **Earnings Formula**: Drivers keep 85% of gross fare (15% platform fee), plus up to +18% satisfaction tip bonus (>=85% rating) and +10% on-time arrival bonus, minus collision damage penalties.
+- **Police & Emergency Response**: Severe collisions trigger ambulance dispatch and police stop interactions with on-scene officer fines deducted from the player wallet.
 - **Controls**: WASD / Arrow Keys + Space handbrake on desktop; steering buttons, drag wheel, or gyroscope tilt on mobile; optional WebXR VR mode.
+- **Offline Limitations**: First visit requires internet access to load and cache assets. Metro Central works offline once cached; London, Tokyo, and Cairo must be downloaded once while online before offline play. Direct one-click PWA install popups are blocked inside embedded preview iframes and unavailable on iOS Safari (use Share → Add to Home Screen).

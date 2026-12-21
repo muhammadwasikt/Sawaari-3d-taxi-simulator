@@ -21,6 +21,10 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 
 const STATIC_TOKEN_FILES = [
   'about.html',
+  'how-to-play.html',
+  'features.html',
+  'faq.html',
+  'gameplay.html',
   'privacy.html',
   'terms.html',
   'sitemap.xml',
@@ -86,7 +90,7 @@ export default defineConfig(({ mode }) => {
       process.env.VERCEL_PROJECT_PRODUCTION_URL ||
       process.env.VERCEL_URL
   );
-  const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'contact@sawari.game').trim();
+  const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
 
   return {
     plugins: [
@@ -108,6 +112,10 @@ export default defineConfig(({ mode }) => {
           'privacy.html',
           'terms.html',
           'about.html',
+          'how-to-play.html',
+          'features.html',
+          'faq.html',
+          'gameplay.html',
         ],
         manifest: {
           id: '/',
@@ -158,6 +166,10 @@ export default defineConfig(({ mode }) => {
             /^\/privacy\.html$/,
             /^\/terms\.html$/,
             /^\/about\.html$/,
+            /^\/how-to-play\.html$/,
+            /^\/features\.html$/,
+            /^\/faq\.html$/,
+            /^\/gameplay\.html$/,
             /^\/promo\.html$/,
             /^\/promo\/.*/,
             /^\/ads\.txt$/,
