@@ -45,16 +45,17 @@ declare global {
 
 // Fallback capture in case the page was rendered without the inline head script
 let earlyDeferredPrompt: BeforeInstallPromptEvent | null = null;
+const earlyFallbackListener = (e: Event) => {
+  e.preventDefault();
+  const bip = e as BeforeInstallPromptEvent;
+  earlyDeferredPrompt = bip;
+  window.__sawariEarlyBip = bip;
+};
 if (typeof window !== 'undefined') {
   if (window.__sawariEarlyBip) {
     earlyDeferredPrompt = window.__sawariEarlyBip;
   }
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    const bip = e as BeforeInstallPromptEvent;
-    earlyDeferredPrompt = bip;
-    window.__sawariEarlyBip = bip;
-  });
+  window.addEventListener('beforeinstallprompt', earlyFallbackListener);
 }
 
 export interface CityDownloadState {
@@ -202,6 +203,7 @@ export class PWAManager {
         this.emit();
       };
 
+      window.removeEventListener('beforeinstallprompt', earlyFallbackListener);
       window.addEventListener('beforeinstallprompt', handleBip);
       window.addEventListener('sawari:bip-ready', handleBip);
 

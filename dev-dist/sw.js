@@ -67,14 +67,14 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-f0c192c2'], (function (workbox) { 'use strict';
+define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
 
   self.addEventListener('message', event => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
       self.skipWaiting();
     }
   });
-
+  workbox.clientsClaim();
   /**
    * The precacheAndRoute() method efficiently caches and responds to
    * requests for URLs in the manifest.
@@ -85,12 +85,12 @@ define(['./workbox-f0c192c2'], (function (workbox) { 'use strict';
     "revision": "d41d8cd98f00b204e9800998ecf8427e"
   }, {
     "url": "/index.html",
-    "revision": "0.tkf1500h91g"
+    "revision": "0.40b1udm6lig"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/privacy\.html$/, /^\/terms\.html$/, /^\/about\.html$/, /^\/promo\.html$/, /^\/promo\/.*/, /^\/ads\.txt$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/]
+    denylist: [/^\/privacy\.html$/, /^\/terms\.html$/, /^\/about\.html$/, /^\/how-to-play\.html$/, /^\/features\.html$/, /^\/faq\.html$/, /^\/gameplay\.html$/, /^\/promo\.html$/, /^\/promo\/.*/, /^\/ads\.txt$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/]
   }));
 
 }));
