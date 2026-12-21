@@ -30,6 +30,22 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/src/index.css" />
+  <script>
+    window.__sawariEarlyBip = null;
+    window.__sawariEarlyInstalled = false;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__sawariEarlyBip = e;
+      window.dispatchEvent(new CustomEvent('sawari:bip-ready'));
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__sawariEarlyInstalled = true;
+      window.__sawariEarlyBip = null;
+      try {
+        window.localStorage.setItem('sawari_pwa_installed_v1', '1');
+      } catch (err) {}
+    });
+  </script>
   <script type="application/ld+json">
     {
         "@context": "https://schema.org",

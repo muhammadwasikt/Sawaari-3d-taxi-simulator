@@ -1110,33 +1110,50 @@ export class SawariUI {
   }
 
   private renderInstallGuideModal(): string {
+    const canPrompt = this.pwa.canPromptInstall();
     const isIos = this.pwa.isIOS();
     const isIframe = this.pwa.isInIframe();
-    const stepsHtml = isIos
+    const openUrl = typeof window !== 'undefined' ? window.location.href : '/';
+    const stepsHtml = canPrompt
       ? `
-          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
-            <li>Tap the <strong class="text-amber-300">Share</strong> icon in Safari's toolbar.</li>
-            <li>Scroll down and tap <strong class="text-amber-300">Add to Home Screen</strong>.</li>
-            <li>Tap <strong class="text-emerald-400">Add</strong> to install Sawari as a full-screen app.</li>
-          </ol>
-        `
-      : isIframe
-        ? `
           <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
-            The direct browser install popup is blocked inside an embedded preview frame.
+            Your browser's direct install popup is ready! Tap below to install <strong class="text-amber-300">Sawari</strong> onto your device.
           </p>
-          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
-            <li>Open the app URL directly in <strong class="text-amber-300">Chrome / Edge / Safari</strong> (not inside an iframe).</li>
-            <li>Click the <strong class="text-emerald-400">Install</strong> button in the top banner or address bar icon.</li>
-          </ol>
         `
-        : `
-          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
-            <li>Click the <strong class="text-amber-300">Install App</strong> icon on the right side of the browser address bar (or open the browser menu <strong class="text-amber-300">⋮</strong>).</li>
-            <li>Select <strong class="text-emerald-400">Install Sawari</strong> / <strong class="text-emerald-400">Add to Home screen</strong>.</li>
-            <li>Sawari will launch full-screen with offline city support.</li>
-          </ol>
-        `;
+      : isIos
+        ? `
+            <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <li>Tap the <strong class="text-amber-300">Share</strong> icon in Safari's toolbar.</li>
+              <li>Scroll down and tap <strong class="text-amber-300">Add to Home Screen</strong>.</li>
+              <li>Tap <strong class="text-emerald-400">Add</strong> to install Sawari as a full-screen app.</li>
+            </ol>
+          `
+        : isIframe
+          ? `
+            <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              This page is open inside an embedded preview frame, where browsers block the automatic install popup.
+            </p>
+            <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <li>Tap <strong class="text-amber-300">Open in New Tab</strong> below to launch Sawari directly in your browser.</li>
+              <li>Tap <strong class="text-emerald-400">Install</strong> on the new tab to trigger the native install popup.</li>
+            </ol>
+          `
+          : `
+            <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              Your browser did not offer the automatic popup right now (this can happen if it was previously dismissed, in Incognito mode, or on a browser without one-click install).
+            </p>
+            <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <li>Click the <strong class="text-amber-300">Install App</strong> icon on the right side of the browser address bar (or open the browser menu <strong class="text-amber-300">⋮</strong>).</li>
+              <li>Select <strong class="text-emerald-400">Install Sawari</strong> / <strong class="text-emerald-400">Add to Home screen</strong>.</li>
+              <li>Once installed, the banner and install button disappear automatically.</li>
+            </ol>
+          `;
+
+    const primaryActionHtml = canPrompt
+      ? `<button type="button" data-action="install-pwa" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">Install Sawari Now</button>`
+      : isIframe
+        ? `<a href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm text-center block">Open in New Tab</a>`
+        : `<button type="button" data-close-modal="true" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">Got It</button>`;
 
     return `
       <div class="sawari-modal-dialog w-full max-w-md rounded-xl cockpit-bezel border border-amber-500/45 p-5 flex flex-col gap-4">
@@ -1151,9 +1168,7 @@ export class SawariUI {
           <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Close</button>
         </div>
         ${stepsHtml}
-        <button type="button" data-close-modal="true" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
-          Got It
-        </button>
+        ${primaryActionHtml}
       </div>
     `;
   }

@@ -36,12 +36,24 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-// Capture beforeinstallprompt immediately when the bundle loads so we never miss an early event
+declare global {
+  interface Window {
+    __sawariEarlyBip?: BeforeInstallPromptEvent | null;
+    __sawariEarlyInstalled?: boolean;
+  }
+}
+
+// Fallback capture in case the page was rendered without the inline head script
 let earlyDeferredPrompt: BeforeInstallPromptEvent | null = null;
 if (typeof window !== 'undefined') {
+  if (window.__sawariEarlyBip) {
+    earlyDeferredPrompt = window.__sawariEarlyBip;
+  }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
-    earlyDeferredPrompt = e as BeforeInstallPromptEvent;
+    const bip = e as BeforeInstallPromptEvent;
+    earlyDeferredPrompt = bip;
+    window.__sawariEarlyBip = bip;
   });
 }
 
@@ -110,6 +122,21 @@ export class PWAManager {
     }
   }
 
+  private consumeEarlyPrompt(): BeforeInstallPromptEvent | null {
+    if (typeof window !== 'undefined' && window.__sawariEarlyBip) {
+      const bip = window.__sawariEarlyBip;
+      window.__sawariEarlyBip = null;
+      earlyDeferredPrompt = null;
+      return bip;
+    }
+    if (earlyDeferredPrompt) {
+      const bip = earlyDeferredPrompt;
+      earlyDeferredPrompt = null;
+      return bip;
+    }
+    return null;
+  }
+
   async init(): Promise<void> {
     if (typeof window !== 'undefined') {
       let persistedInstalled = false;
@@ -120,8 +147,9 @@ export class PWAManager {
       }
 
       const runningStandalone = isRunningAsInstalledApp();
-      this.installed = runningStandalone || persistedInstalled;
-      if (runningStandalone) {
+      this.installed =
+        runningStandalone || persistedInstalled || window.__sawariEarlyInstalled === true;
+      if (runningStandalone || window.__sawariEarlyInstalled === true) {
         this.setInstalledFlag(true);
       }
 
@@ -131,9 +159,9 @@ export class PWAManager {
         this.bannerDismissed = false;
       }
 
-      if (earlyDeferredPrompt && !this.deferredPrompt) {
-        this.deferredPrompt = earlyDeferredPrompt;
-        earlyDeferredPrompt = null;
+      const captured = this.consumeEarlyPrompt();
+      if (captured && !this.deferredPrompt) {
+        this.deferredPrompt = captured;
         // Browsers only fire beforeinstallprompt when the PWA is NOT currently installed
         if (!runningStandalone) {
           this.setInstalledFlag(false);
@@ -148,6 +176,8 @@ export class PWAManager {
             if (isRunningAsInstalledApp()) {
               this.setInstalledFlag(true);
               this.deferredPrompt = null;
+              window.__sawariEarlyBip = null;
+              earlyDeferredPrompt = null;
               this.emit();
             }
           });
@@ -156,19 +186,30 @@ export class PWAManager {
         }
       }
 
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        this.deferredPrompt = e as BeforeInstallPromptEvent;
-        earlyDeferredPrompt = null;
-        if (!isRunningAsInstalledApp()) {
+      const handleBip = (e?: Event) => {
+        if (e && e.type === 'beforeinstallprompt') {
+          e.preventDefault();
+          this.deferredPrompt = e as BeforeInstallPromptEvent;
+          window.__sawariEarlyBip = null;
+          earlyDeferredPrompt = null;
+        } else {
+          const next = this.consumeEarlyPrompt();
+          if (next) this.deferredPrompt = next;
+        }
+        if (this.deferredPrompt && !isRunningAsInstalledApp()) {
           this.setInstalledFlag(false);
         }
         this.emit();
-      });
+      };
+
+      window.addEventListener('beforeinstallprompt', handleBip);
+      window.addEventListener('sawari:bip-ready', handleBip);
 
       window.addEventListener('appinstalled', () => {
         this.setInstalledFlag(true);
         this.deferredPrompt = null;
+        window.__sawariEarlyBip = null;
+        window.__sawariEarlyInstalled = true;
         earlyDeferredPrompt = null;
         this.bannerDismissed = true;
         this.emit();
@@ -303,9 +344,8 @@ export class PWAManager {
     if (this.installed) {
       return { outcome: 'accepted', message: 'Sawari is already installed.' };
     }
-    if (!this.deferredPrompt && earlyDeferredPrompt) {
-      this.deferredPrompt = earlyDeferredPrompt;
-      earlyDeferredPrompt = null;
+    if (!this.deferredPrompt) {
+      this.deferredPrompt = this.consumeEarlyPrompt();
     }
     if (!this.deferredPrompt) {
       if (this.isIOS()) {
