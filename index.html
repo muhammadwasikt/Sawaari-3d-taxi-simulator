@@ -118,7 +118,25 @@
 
 <body data-state="loading">
   <div id="canvas-mount" data-testid="game-canvas-mount"></div>
-  <div id="ui-root"></div>
+  <div id="ui-root">
+    <main class="fixed inset-0 flex flex-col items-center justify-center bg-[#080c12] px-6 py-8 text-center pointer-events-auto">
+      <div class="w-full max-w-md rounded-xl border border-amber-500/35 bg-[#0f1623] p-6 flex flex-col items-center gap-3 shadow-2xl">
+        <div class="text-xs font-extrabold tracking-[0.22em] text-amber-400 uppercase">Loading 3D Engine</div>
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Sawari — Global 3D Taxi Simulator</h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Drive across Metro Central, London Thames, Tokyo Shibuya, and Cairo Nile Quarter with realistic four-wheel physics, live dispatch rides, traffic AI, police stops, 9 taxi classes, and offline PWA support.
+        </p>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700 mt-1">
+          <div class="h-full w-1/10 bg-amber-400"></div>
+        </div>
+        <nav aria-label="Game information" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-2 border-t border-slate-800 w-full text-xs text-slate-300">
+          <a href="/about.html" class="hover:text-amber-300 font-semibold">Game Guide &amp; FAQ</a>
+          <a href="/privacy.html" class="hover:text-amber-300">Privacy Policy</a>
+          <a href="/terms.html" class="hover:text-amber-300">Terms</a>
+        </nav>
+      </div>
+    </main>
+  </div>
   <script type="module" src="/src/index.ts"></script>
 </body>
 

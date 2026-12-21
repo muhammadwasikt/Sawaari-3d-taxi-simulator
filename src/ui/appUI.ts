@@ -757,6 +757,9 @@ export class SawariUI {
       <div class="sawari-title-screen fixed inset-0 flex flex-col justify-between p-4 sm:p-8 ${topOffset} pointer-events-none">
         <div class="sawari-title-panel compact-title-panel max-w-md flex flex-col gap-4 pointer-events-auto cockpit-bezel border border-amber-500/35 rounded-xl p-5 sm:p-6">
           ${this.renderBrandSvg()}
+          <h1 class="text-[11px] sm:text-xs font-medium text-slate-300 leading-snug -mt-1">
+            Free Global 3D Taxi Simulator — Drive Metro Central, London, Tokyo &amp; Cairo with realistic physics, live dispatch rides, and offline PWA play.
+          </h1>
           <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-300 border-y border-slate-800 py-2">
             <span>City: <strong class="text-white">${escapeHtml(city.name)}</strong> (${city.drivingSide.toUpperCase()})</span>
             <span>Cab: <strong class="text-amber-300">${escapeHtml(vehicle.name)}</strong></span>
