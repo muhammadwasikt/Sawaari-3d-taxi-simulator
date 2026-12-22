@@ -17,6 +17,10 @@ import { PRISTINE_DAMAGE, TRAFFIC_VEHICLE_SPECS } from '../constants';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, EmergencyStatus, VehicleSpec } from '../types';
 
+// Positions in the PEOPLE list: the dark suit reads as an officer, the plain shirt as the driver
+const OFFICER_MODEL = 4;
+const DRIVER_MODEL = 2;
+
 export interface EmergencyCallbacks {
   onPoliceFine: (fineAmount: number) => void;
   onPoliceEvaded: () => void;
@@ -296,9 +300,9 @@ export class EmergencyManager {
       this.officerRig = rig;
       this.group.add(rig.root);
     };
-    const officerSync = buildHumanRig(901, '#1e3a8a', textures);
+    const officerSync = buildHumanRig(OFFICER_MODEL, textures);
     if (officerSync) syncOfficer(officerSync);
-    else void loadAndBuildHumanRig(901, '#1e3a8a', textures).then(syncOfficer);
+    else void loadAndBuildHumanRig(OFFICER_MODEL, textures).then(syncOfficer);
 
     // 2. Taxi Driver Rig (warm Sawari amber jacket)
     const syncDriver = (rig: HumanRig) => {
@@ -310,9 +314,9 @@ export class EmergencyManager {
       this.driverRig = rig;
       this.group.add(rig.root);
     };
-    const driverSync = buildHumanRig(777, '#d97706', textures);
+    const driverSync = buildHumanRig(DRIVER_MODEL, textures);
     if (driverSync) syncDriver(driverSync);
-    else void loadAndBuildHumanRig(777, '#d97706', textures).then(syncDriver);
+    else void loadAndBuildHumanRig(DRIVER_MODEL, textures).then(syncDriver);
 
     // 3. Visible Fine Cash Bundle + Citation Slip prop
     this.createFineBundle();

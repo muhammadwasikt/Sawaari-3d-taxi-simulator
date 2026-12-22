@@ -43,6 +43,7 @@ interface SidewalkWalker {
 }
 
 const ROUTE_ARROW_MAX = 48;
+const PASSENGER_WALK_MS = 1.7;
 /** Middle of the pavement, measured from the edge of the carriageway. */
 const PAVEMENT_OFFSET_M = 2.3;
 const CROSS_ROAD_CHANCE = 0.2;
@@ -173,8 +174,7 @@ export class PedestrianManager {
     const count = Math.max(10, Math.round(24 * densityScale));
     for (let i = 0; i < count; i++) {
       const edge = edges[(i * 3) % edges.length];
-      const outfit = city.pedestrianOutfitColors[i % city.pedestrianOutfitColors.length];
-      const rig = buildHumanRig(i + 10, outfit, textures);
+      const rig = buildHumanRig(i, textures);
       if (rig) {
         this.group.add(rig.root);
       }
@@ -190,7 +190,7 @@ export class PedestrianManager {
         path,
         along,
         headingRad: Math.atan2(pose.dirX, pose.dirZ),
-        walkSpeed: 1.35 + ((i * 7) % 5) * 0.12,
+        walkSpeed: 1.12 + ((i * 7) % 5) * 0.08,
         gaitPhase: i * 0.9,
         panicTimer: 0,
         worldX: pose.x,
@@ -205,7 +205,7 @@ export class PedestrianManager {
       this.walkers.push(walker);
 
       if (!rig) {
-        void loadAndBuildHumanRig(i + 10, outfit, textures).then((loaded) => {
+        void loadAndBuildHumanRig(i, textures).then((loaded) => {
           if (this.buildEpoch !== epoch) {
             loaded.dispose();
             return;
@@ -421,13 +421,13 @@ export class PedestrianManager {
             const dz = doorWorldZ - this.passengerPos.z;
             const dist = Math.hypot(dx, dz);
             if (dist > 0.38) {
-              const step = Math.min(dist, 2.3 * dt);
+              const step = Math.min(dist, PASSENGER_WALK_MS * dt);
               this.passengerPos.x += (dx / dist) * step;
               this.passengerPos.z += (dz / dist) * step;
               this.passengerRig.root.position.copy(this.passengerPos);
               this.passengerRig.root.lookAt(doorWorldX, 0, doorWorldZ);
               this.passengerPhase += step * 4.6;
-              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt);
+              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt, PASSENGER_WALK_MS);
             } else {
               this.passengerState = 'boarding_closing';
               this.passengerDoorTimer = 0;
@@ -502,13 +502,13 @@ export class PedestrianManager {
             const dz = targetZ - this.passengerPos.z;
             const dist = Math.hypot(dx, dz);
             if (dist > 0.45) {
-              const step = Math.min(dist, 2.5 * dt);
+              const step = Math.min(dist, PASSENGER_WALK_MS * dt);
               this.passengerPos.x += (dx / dist) * step;
               this.passengerPos.z += (dz / dist) * step;
               this.passengerRig.root.position.copy(this.passengerPos);
               this.passengerRig.root.lookAt(targetX, 0, targetZ);
               this.passengerPhase += step * 4.5;
-              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt);
+              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt, PASSENGER_WALK_MS);
             } else {
               this.passengerState = 'exiting_closing';
               this.passengerDoorTimer = 0;
@@ -535,16 +535,14 @@ export class PedestrianManager {
 
   private ensurePassengerRig(job: PassengerJob): void {
     if (this.passengerRig) return;
-    const outfit =
-      this.city.pedestrianOutfitColors[job.passengerSeed % this.city.pedestrianOutfitColors.length];
-    const rig = buildHumanRig(job.passengerSeed, outfit, this.textures);
+    const rig = buildHumanRig(job.passengerSeed, this.textures);
     if (rig) {
       this.passengerRig = rig;
       this.group.add(rig.root);
       return;
     }
     const epoch = ++this.passengerEpoch;
-    void loadAndBuildHumanRig(job.passengerSeed, outfit, this.textures).then((loaded) => {
+    void loadAndBuildHumanRig(job.passengerSeed, this.textures).then((loaded) => {
       if (this.passengerEpoch !== epoch || this.passengerRig) {
         loaded.dispose();
         return;
@@ -784,6 +782,7 @@ export class PedestrianManager {
 
       if (w.rig) {
         w.rig.root.visible = distToPlayer < 135;
+        w.rig.setDistance(distToPlayer);
         if (w.fallTimer > 0) {
           const tilt = w.fallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (w.fallTimer / 0.45);
           w.rig.root.position.set(w.worldX, 0.16 + Math.abs(tilt) * 0.12, w.worldZ);
@@ -800,7 +799,8 @@ export class PedestrianManager {
             const animState: HumanAnimState =
               w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
             const animDt = distToPlayer < 38 || w.fallTimer > 0 ? dt : dt * 2;
-            animateHumanRig(w.rig, animState, w.gaitPhase, animDt);
+            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
+            animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.fallTimer > 0 ? 0 : speed);
           }
         }
       }

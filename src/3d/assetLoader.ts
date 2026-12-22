@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { VehicleClass } from '../types';
 
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
@@ -23,7 +24,20 @@ const VEHICLE_GLB_FILES: Record<VehicleClass, string> = {
   scooter: '/assets/models/scooter.glb',
 };
 
-const HUMAN_GLB_URL = '/assets/models/human_rigged.glb';
+/** The first few load before play starts; the rest join in the background. */
+export const PEOPLE = [
+  'man_a',
+  'woman_a',
+  'man_c',
+  'woman_c',
+  'man_b',
+  'woman_b',
+  'man_e',
+  'woman_d',
+  'man_d',
+] as const;
+const FIRST_PEOPLE = 3;
+const personUrl = (seed: number, count: number) => `/assets/people/${PEOPLE[seed % count]}.glb`;
 
 class SawariAssetLoader {
   private loadingManager = new THREE.LoadingManager();
@@ -41,6 +55,7 @@ class SawariAssetLoader {
       this.progressListener?.(itemsLoaded, Math.max(1, itemsTotal), url);
     };
     this.loader = new GLTFLoader(this.loadingManager);
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
   }
 
   setProgressListener(cb: AssetProgressCallback | null): void {
@@ -85,12 +100,12 @@ class SawariAssetLoader {
     return this.resolved.get(this.getVehicleUrl(vehicleClass)) ?? null;
   }
 
-  loadHumanGLB(): Promise<GLTF> {
-    return this.loadGLTF(HUMAN_GLB_URL);
+  loadHumanGLB(seed: number): Promise<GLTF> {
+    return this.loadGLTF(personUrl(seed, PEOPLE.length));
   }
 
-  getCachedHumanGLB(): GLTF | null {
-    return this.resolved.get(HUMAN_GLB_URL) ?? null;
+  getCachedHumanGLB(seed: number): GLTF | null {
+    return this.resolved.get(personUrl(seed, PEOPLE.length)) ?? null;
   }
 
   /**
@@ -116,7 +131,7 @@ class SawariAssetLoader {
       ])
     );
     await Promise.all([
-      this.loadHumanGLB(),
+      ...Array.from({ length: FIRST_PEOPLE }, (_, i) => this.loadHumanGLB(i)),
       ...essentialClasses.map((cls) => this.loadVehicleGLB(cls)),
     ]);
   }

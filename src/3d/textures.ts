@@ -10,10 +10,6 @@ export interface TextureBundle {
   contactShadowMap: THREE.CanvasTexture;
   checkerStripeMap: THREE.CanvasTexture;
   windshieldCrackMap: THREE.CanvasTexture;
-  humanFaceMap: THREE.CanvasTexture;
-  humanShirtWeaveMap: THREE.CanvasTexture;
-  humanPantsWeaveMap: THREE.CanvasTexture;
-  humanFabricBump: THREE.CanvasTexture;
   tireTreadBump: THREE.CanvasTexture;
   policeLiveryMap: THREE.CanvasTexture;
   ambulanceLiveryMap: THREE.CanvasTexture;
@@ -40,10 +36,6 @@ export function createTextureBundle(
   const contactShadowMap = buildContactShadowTexture();
   const checkerStripeMap = buildCheckerStripeTexture(maxAnisotropy);
   const windshieldCrackMap = buildWindshieldCrackTexture();
-  const humanFaceMap = buildHumanFaceTexture(maxAnisotropy);
-  const humanShirtWeaveMap = buildFabricWeaveTexture('#f8fafc', 0.08, maxAnisotropy);
-  const humanPantsWeaveMap = buildFabricWeaveTexture('#e2e8f0', 0.14, maxAnisotropy);
-  const humanFabricBump = buildFabricBumpTexture(maxAnisotropy);
   const tireTreadBump = buildTireTreadBumpTexture(maxAnisotropy);
   const policeLiveryMap = buildPoliceLiveryTexture(maxAnisotropy);
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
@@ -63,10 +55,6 @@ export function createTextureBundle(
     contactShadowMap,
     checkerStripeMap,
     windshieldCrackMap,
-    humanFaceMap,
-    humanShirtWeaveMap,
-    humanPantsWeaveMap,
-    humanFabricBump,
     tireTreadBump,
     policeLiveryMap,
     ambulanceLiveryMap,
@@ -83,10 +71,6 @@ export function createTextureBundle(
       contactShadowMap.dispose();
       checkerStripeMap.dispose();
       windshieldCrackMap.dispose();
-      humanFaceMap.dispose();
-      humanShirtWeaveMap.dispose();
-      humanPantsWeaveMap.dispose();
-      humanFabricBump.dispose();
       tireTreadBump.dispose();
       policeLiveryMap.dispose();
       ambulanceLiveryMap.dispose();
@@ -447,152 +431,6 @@ export function createLicensePlateTexture(plateText: string, bgColor = '#f8fafc'
   ctx.fillText(plateText, 128, 34);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildHumanFaceTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Neutral warm alabaster base multiplied cleanly by mat.color skin tone
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle facial warmth & cheek blush on front hemisphere (center X = 256)
-  for (const cx of [196, 316]) {
-    const blush = ctx.createRadialGradient(cx, 286, 4, cx, 286, 46);
-    blush.addColorStop(0, 'rgba(218, 125, 110, 0.24)');
-    blush.addColorStop(1, 'rgba(218, 125, 110, 0)');
-    ctx.fillStyle = blush;
-    ctx.fillRect(cx - 50, 236, 100, 100);
-  }
-
-  // Subtle eye socket shadow & nose bridge shading
-  const noseShade = ctx.createLinearGradient(242, 212, 270, 294);
-  noseShade.addColorStop(0, 'rgba(130, 90, 72, 0.14)');
-  noseShade.addColorStop(1, 'rgba(130, 90, 72, 0.04)');
-  ctx.fillStyle = noseShade;
-  ctx.beginPath();
-  ctx.ellipse(256, 266, 12, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyebrows & natural eyes (U centered at 0.5, V aligned to mid-head front)
-  for (const [ex, dir] of [[218, -1], [294, 1]] as const) {
-    // Eyebrow
-    ctx.strokeStyle = '#3b261d';
-    ctx.lineWidth = 6.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(ex - 20 * dir, 210);
-    ctx.quadraticCurveTo(ex, 200, ex + 20 * dir, 207);
-    ctx.stroke();
-
-    // Sclera
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(ex, 232, 16, 8.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Iris + pupil
-    ctx.fillStyle = '#332219';
-    ctx.beginPath();
-    ctx.arc(ex, 232, 7.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(ex, 232, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    // Catchlight
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ex + 2.4, 229.5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Upper lash line
-    ctx.strokeStyle = '#1f1612';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.ellipse(ex, 231, 16.5, 8.8, 0, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
-  }
-
-  // Nostrils subtle accent
-  ctx.fillStyle = 'rgba(110, 68, 52, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(249, 286, 4.2, 2.6, -0.2, 0, Math.PI * 2);
-  ctx.ellipse(263, 286, 4.2, 2.6, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Lips
-  ctx.fillStyle = 'rgba(176, 98, 92, 0.65)';
-  ctx.beginPath();
-  ctx.moveTo(234, 322);
-  ctx.quadraticCurveTo(246, 315, 256, 318);
-  ctx.quadraticCurveTo(266, 315, 278, 322);
-  ctx.quadraticCurveTo(256, 333, 234, 322);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(120, 60, 56, 0.45)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(234, 322);
-  ctx.quadraticCurveTo(256, 325, 278, 322);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildFabricWeaveTexture(
-  baseHex: string,
-  contrast: number,
-  anisotropy: number
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 4) {
-    ctx.fillStyle = y % 8 === 0 ? `rgba(0,0,0,${contrast * 0.6})` : `rgba(255,255,255,${contrast * 0.5})`;
-    ctx.fillRect(0, y, 128, 2);
-  }
-  for (let x = 0; x < 128; x += 4) {
-    ctx.fillStyle = x % 8 === 0 ? `rgba(0,0,0,${contrast * 0.5})` : `rgba(255,255,255,${contrast * 0.4})`;
-    ctx.fillRect(x, 0, 2, 128);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildFabricBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#909090';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#c8c8c8';
-  for (let y = 0; y < 128; y += 4) {
-    for (let x = 0; x < 128; x += 4) {
-      if ((x + y) % 8 === 0) ctx.fillRect(x, y, 2, 2);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 5);
-  tex.anisotropy = anisotropy;
   return tex;
 }
 
