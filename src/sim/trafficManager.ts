@@ -40,6 +40,8 @@ interface TrafficAgent {
   leanRad: number;
   braking: boolean;
   damagedTimer: number;
+  /** Seconds before another knock can stop this car again. */
+  shockCooldown: number;
   /** Seconds spent stationary without a red light. */
   stuckSec: number;
   /** Consecutive jams without moving on; a car that stays jammed is moved elsewhere. */
@@ -64,8 +66,14 @@ const TRAFFIC_COLORS = [
 ];
 
 const SIGNAL_PHASE_SEC = 10;
+/** Lorries and buses keep to roads at least this wide. */
+const HEAVY_MIN_ROAD_M = 6.5;
 const COMFORT_BRAKE = 3.4;
 const TURN_SPEED_MS = 5.6;
+
+function isHeavyVehicle(spec: VehicleSpec): boolean {
+  return ['bus', 'firetruck', 'garbage_truck'].includes(spec.vehicleClass);
+}
 
 /** Highest speed from which a car can still slow to `endSpeed` within `distance`. */
 function brakingSpeed(distance: number, endSpeed = 0): number {
@@ -158,8 +166,11 @@ export class TrafficManager {
           : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];
       const plateText = `${city.taxiPlatePrefix}-${100 + i * 7}`;
 
-      const edge = edges[(i * 5) % edges.length];
-      const route = this.planRoute(graph, edge, i);
+      const heavy = isHeavyVehicle(spec);
+      const usable = heavy ? edges.filter((e) => e.segment.width >= HEAVY_MIN_ROAD_M) : edges;
+      const pool = usable.length > 0 ? usable : edges;
+      const edge = pool[(i * 5) % pool.length];
+      const route = this.planRoute(graph, edge, i, heavy);
       const along = route.lane.length * (0.15 + ((i * 19) % 60) / 100);
       const pose = route.lane.poseAt(along);
       const { x, z } = pose;
@@ -204,6 +215,7 @@ export class TrafficManager {
         leanRad: 0,
         braking: false,
         damagedTimer: 0,
+        shockCooldown: 0,
         stuckSec: 0,
         jams: 0,
         pushThroughSec: 0,
@@ -249,11 +261,14 @@ export class TrafficManager {
   private planRoute(
     graph: RoadGraph,
     edge: DirectedEdge,
-    seed: number
+    seed: number,
+    heavy: boolean
   ): Pick<TrafficAgent, 'edge' | 'lane' | 'nextEdge' | 'nextLane' | 'turn' | 'turnSignal'> {
     const node = graph.nodesById.get(edge.toNodeId)!;
     const onward = (graph.adjacency.get(node.id) ?? []).filter((e) => e.toNodeId !== edge.fromNodeId);
-    const choices = onward.length > 0 ? onward : (graph.adjacency.get(node.id) ?? []);
+    const wide = heavy ? onward.filter((e) => e.segment.width >= HEAVY_MIN_ROAD_M) : onward;
+    const choices =
+      wide.length > 0 ? wide : onward.length > 0 ? onward : (graph.adjacency.get(node.id) ?? []);
     const nextEdge = choices[(seed * 7 + 3) % choices.length];
     const lane = this.laneFor(graph, edge);
     const nextLane = this.laneFor(graph, nextEdge);
@@ -280,11 +295,12 @@ export class TrafficManager {
     for (let attempt = 0; attempt < 6; attempt++) {
       this.respawnSeed = (this.respawnSeed * 16807 + 11) % 2147483647;
       const edge = this.edges[this.respawnSeed % this.edges.length];
+      if (isHeavyVehicle(a.spec) && edge.segment.width < HEAVY_MIN_ROAD_M) continue;
       const mid = edge.path.poseAt(edge.distance / 2);
       const d = Math.hypot(mid.x - playerPos.x, mid.z - playerPos.z);
       if (d < 130 || d > 215) continue;
       if (this.agents.some((o) => o !== a && Math.hypot(o.x - mid.x, o.z - mid.z) < 16)) continue;
-      Object.assign(a, this.planRoute(graph, edge, this.respawnSeed));
+      Object.assign(a, this.planRoute(graph, edge, this.respawnSeed, isHeavyVehicle(a.spec)));
       a.inTurn = false;
       a.along = a.lane.length / 2;
       a.targetSpeedMs = (edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;
@@ -306,8 +322,11 @@ export class TrafficManager {
   handleTrafficCollision(index: number, impactSpeed: number): void {
     const agent = this.agents[index];
     if (!agent) return;
-    agent.damagedTimer = 4.5;
-    agent.speedMs = 0;
+    if (agent.shockCooldown <= 0) {
+      agent.damagedTimer = 4.5;
+      agent.shockCooldown = 14;
+      agent.speedMs = 0;
+    }
     const dmg = Math.min(60, Math.round(impactSpeed * 4));
     agent.damage = {
       ...agent.damage,
@@ -348,6 +367,7 @@ export class TrafficManager {
     const blinkPhase = Math.floor(performance.now() / 380) % 2 === 0;
 
     for (const a of this.agents) {
+      a.shockCooldown = Math.max(0, a.shockCooldown - dt);
       if (a.damagedTimer > 0) {
         a.damagedTimer -= dt;
         a.braking = true;
@@ -427,10 +447,7 @@ export class TrafficManager {
       }
 
       a.braking = limit < a.speedMs - 0.4 || limit < 0.3;
-      const isHeavy =
-        a.spec.vehicleClass === 'bus' ||
-        a.spec.vehicleClass === 'firetruck' ||
-        a.spec.vehicleClass === 'garbage_truck';
+      const isHeavy = isHeavyVehicle(a.spec);
       a.speedMs =
         limit > a.speedMs
           ? Math.min(limit, a.speedMs + (isHeavy ? 1.3 : 2.4) * dt)
@@ -446,7 +463,7 @@ export class TrafficManager {
       if (a.inTurn && a.along >= a.turn.length) {
         const carry = a.along - a.turn.length;
         const seed = a.index + Math.floor(this.lightPhaseTimer * 10) + Math.floor(a.x + a.z + 4096);
-        Object.assign(a, this.planRoute(graph, a.nextEdge, seed));
+        Object.assign(a, this.planRoute(graph, a.nextEdge, seed, isHeavy));
         a.inTurn = false;
         a.along = carry;
         a.targetSpeedMs = (a.edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;

@@ -4,7 +4,7 @@ import type { GraphicsQuality } from '../types';
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
 const LAMP_INTENSITY = 95;
-const HEADLIGHT_INTENSITY = 900;
+const HEADLIGHT_INTENSITY = 420;
 const TRAFFIC_BEAM_MAX = 64;
 
 function glowTexture(stretch: boolean): THREE.CanvasTexture {
@@ -147,7 +147,7 @@ export class NightLights {
       const x = taxi.x + sin * nose + cos * side;
       const z = taxi.z + cos * nose - sin * side;
       spot.position.set(x, taxi.y + 0.68, z);
-      spot.target.position.set(x + sin * 20, taxi.y - 0.7, z + cos * 20);
+      spot.target.position.set(x + sin * 20, taxi.y - 0.2, z + cos * 20);
       spot.intensity = HEADLIGHT_INTENSITY * this.darkness * (pair ? 0.55 : 1);
     });
 

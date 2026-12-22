@@ -141,7 +141,9 @@ export function buildMappedCity(
   const kerbMat = plain(0x9b9a95);
   const concreteMat = plain(0x9c9a94, 0.9);
   const steelMat = plain(0x6d7479, 0.5, 0.6);
-  const grassMat = plain(0x52703a, 1);
+  // The fine asphalt grain, tinted green, passes for mown grass
+  const grassMat = track(new THREE.MeshStandardMaterial({ map: textures.asphaltMap, roughness: 1 }));
+  grassMat.color.setRGB(1.15, 1.95, 0.5);
   const waterMat = plain(0x1c3a40, 0.08, 0.1);
   const paint = (color: number) =>
     track(new THREE.MeshStandardMaterial({ color, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -210,7 +212,7 @@ export function buildMappedCity(
       buffer(g, surfaces.paving).floor(rings, LAND_Y, PAVING_TILE_M);
       colliderFor(landCollider, g).floor(rings, LAND_Y, 1);
     }
-    for (const polygon of tile.g ?? []) buffer(g, grassMat).floor(toRings(polygon), LAND_Y + 0.02, 1);
+    for (const polygon of tile.g ?? []) buffer(g, grassMat).floor(toRings(polygon), LAND_Y + 0.02, 3);
     for (const polygon of tile.w ?? []) {
       const rings = toRings(polygon);
       buffer(g, waterMat).floor(rings, WATER_Y, 1);
