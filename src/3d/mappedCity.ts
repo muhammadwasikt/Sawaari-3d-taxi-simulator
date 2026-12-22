@@ -396,6 +396,9 @@ export function buildMappedCity(
       (s) => s.id !== own && graph.paths.get(s.id)!.project(x, z, s.width / 2 - 0.2) !== null
     );
 
+  /** Distance from a signal junction at which its crossing and stop line are behind you. */
+  const clearOf = (node: RoadNode) => (node.hasTrafficLight ? (node.crossingAt ?? 6) + 4.8 : 0);
+
   const furnishEdge = (edge: DirectedEdge) => {
     const { path, segment } = edge;
     const from = graph.nodesById.get(edge.fromNodeId)!;
@@ -403,15 +406,28 @@ export function buildMappedCity(
     const rank = segment.rank ?? 1;
     const start = Math.min(junctionRadius(from), path.length * 0.42);
     const end = path.length - Math.min(junctionRadius(to), path.length * 0.42);
+    // Paint starts behind the crossing, even where close-set signals squeeze the junction radius.
+    // A street too short for that is junction tarmac all the way and gets none.
+    const paintStart = Math.max(start, clearOf(from));
+    const paintEnd = Math.min(end, path.length - clearOf(to));
     /** Painted line that follows the road's own curve, `gap` metres between dashes. */
     const line = (lateral: number, dashLength: number, gap: number, width: number, mat: THREE.Material) => {
       const course = path.offset(lateral);
       const scale = course.length / path.length;
-      for (let d = start * scale + 0.5; d < end * scale - 0.5; d += dashLength + gap) {
+      for (let d = paintStart * scale + 0.5; d < paintEnd * scale - 0.5; d += dashLength + gap) {
         const a = course.poseAt(d);
-        const b = course.poseAt(Math.min(end * scale, d + dashLength));
+        const b = course.poseAt(Math.min(paintEnd * scale, d + dashLength));
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        if (len < 0.3 || onOtherRoad((a.x + b.x) / 2, (a.z + b.z) / 2, segment.id)) continue;
+        const mx = (a.x + b.x) / 2;
+        const mz = (a.z + b.z) / 2;
+        if (len < 0.3 || onOtherRoad(mx, mz, segment.id)) continue;
+        // No kerb beside the lane means open junction tarmac, which carries no lane paint
+        const kerbBeside = (s: number) => {
+          const out = s * (segment.width / 2 + 1.2) - lateral;
+          return !roads.has(mx - a.dirZ * out, mz + a.dirX * out);
+        };
+        const isEdge = Math.abs(lateral) > segment.width / 2 - 0.5;
+        if (isEdge ? !kerbBeside(Math.sign(lateral)) : !kerbBeside(1) && !kerbBeside(-1)) continue;
         const target = buffer(groupAt(a.x, a.z), mat);
         target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y);
       }
@@ -472,28 +488,39 @@ export function buildMappedCity(
     furnishEdge(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
   }
 
+  const crossings: { x: number; z: number; width: number }[] = [];
   const crossing = (node: RoadNode, edge: DirectedEdge) => {
     // `edge` leaves the node
     const { path, segment } = edge;
     if (path.length < 24) return;
     const at = node.crossingAt ?? 6;
     const p = path.poseAt(at + 1.9);
+    const stripes: [number, number][] = [];
+    let wanted = 0;
     for (let lateral = -segment.width / 2 + 0.7; lateral < segment.width / 2 - 0.4; lateral += 0.95) {
+      wanted++;
       const x = p.x - p.dirZ * lateral - p.dirX * 1.5;
       const z = p.z + p.dirX * lateral - p.dirZ * 1.5;
-      if (!roads.has(x, z) || onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) continue;
-      buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
+      if (roads.has(x, z) && !onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) stripes.push([x, z]);
     }
+    // Paint whole crossings only, and never two on top of each other
+    const clash = crossings.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < (c.width + segment.width) / 2 + 1);
+    // Where signals stand close together the stop line would land on the stripes
+    const stopAt = Math.min(path.length * 0.42, junctionRadius(node) - 0.4);
+    const fits = stopAt > at + 3.7;
+    const painted = fits && stripes.length >= wanted * 0.85 && !clash;
+    if (painted) crossings.push({ x: p.x, z: p.z, width: Math.min(segment.width, 6) });
+    for (const [x, z] of painted ? stripes : []) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
     // Stop line across the lanes that arrive here
     const arriving = !segment.oneWay || segment.to === node.id;
     if (!arriving) return;
-    const stop = path.poseAt(Math.min(path.length * 0.42, junctionRadius(node) - 0.4));
+    const stop = path.poseAt(stopAt);
     const inHeading = Math.atan2(-stop.dirX, -stop.dirZ);
     const half = segment.oneWay ? segment.width : segment.width / 2;
     const centre = segment.oneWay ? 0 : -side * (segment.width / 4);
     const lx = stop.x - stop.dirZ * (centre - half / 2 + 0.3);
     const lz = stop.z + stop.dirX * (centre - half / 2 + 0.3);
-    buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y);
+    if (painted) buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y);
 
     // Signal on the driver's kerb side
     const kerb = -side * (segment.width / 2 + 0.55);

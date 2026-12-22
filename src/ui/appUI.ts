@@ -1012,6 +1012,7 @@ export class SawariUI {
       <div class="sawari-touch-steer-zone fixed bottom-3 left-2.5 sm:left-3 z-20">${steeringHtml}</div>
       <div class="sawari-touch-pedal-zone fixed bottom-3 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
         <div class="flex items-center gap-1.5">
+          <button type="button" data-action="return-to-road" aria-label="Put a stuck taxi back on the road" class="sawari-pedal-button w-12 h-9 rounded-lg cockpit-bezel border border-slate-600 active:bg-sky-600 text-sky-300 font-bold text-[10px] touch-none">STUCK?</button>
           <button type="button" data-action="horn" aria-label="Horn" class="sawari-pedal-button w-12 h-9 rounded-lg cockpit-bezel border border-slate-600 active:bg-amber-500 text-amber-300 font-bold text-[10px] touch-none">HORN</button>
           <button type="button" data-hold="handbrake" aria-label="Handbrake" class="sawari-pedal-button w-12 h-9 rounded-lg cockpit-bezel border border-rose-500/60 active:bg-rose-600 text-rose-300 font-bold text-[10px] touch-none">PARK</button>
         </div>
@@ -2105,6 +2106,8 @@ export class SawariUI {
         }
       } else if (action === 'rotate-garage') {
         this.engine.rotateGaragePreview(Math.PI / 3);
+      } else if (action === 'return-to-road') {
+        this.engine.returnToRoad();
       } else if (action === 'horn') {
         this.engine.sound.unlock();
         this.engine.sound.playHorn();

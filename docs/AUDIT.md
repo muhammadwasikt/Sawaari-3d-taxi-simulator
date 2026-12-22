@@ -27,13 +27,15 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 | --- | --- | --- |
 | Phase 1 | 22 of 22 | not measured |
 | Phase 2 | 26 of 26 | about 1,100 draw calls without effects |
-| Phase 3 | 42 of 42 | 474 draw calls with effects |
+| Phase 3 | 43 of 43 | 474 draw calls with effects |
 
 ## Passed
 
-- Type-check, production build and 42 of 42 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
+- Type-check, production build and 43 of 43 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
 - One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
-- Rides driven with real physics by a simple autopilot, without the shortcut: two in a row in Tokyo, London and Cairo, one in New York, within seven simulated minutes. Cairo had no collisions.
+- Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 5:44, Tokyo 10:55, New York 11:41, London 12:40. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
+- The "Stuck?" touch button at 390x844 puts a taxi from the pavement back on the road. It picks the lane that leads along the route.
+- Road markings seen from above at each city's starting point: no crossings on top of each other, and no stop lines on the stripes.
 - Two minutes of traffic at 60 frames per second: every car kept moving in every city, and none jumped sideways.
 - No post, tree or pillar stands on a road in any city.
 - Map credits checked against OSMF's guideline for games and Overture's attribution page. They appear on the title screen, in the credits window and on the About page, with the ODbL notice beside the data.
@@ -41,13 +43,13 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 - Entering and leaving VR in an emulator. The view now travels with the taxi.
 - Damage, cracked windscreen and the opening door after vehicle parts were merged.
 
-Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The last one hit lorries at 30 frames per second and would have hit every car at 60.
+Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The traffic fault hit lorries at 30 frames per second and would have hit every car at 60. The return-to-road function also used to leave the taxi facing away from its route.
 
 ## Failed or incomplete
 
 - **Vehicles are not realistic.** They are the old generated models with better lighting. Four free CC0 sets were tried and looked no better, so none was used. See `docs/VEHICLE_ASSETS.md` for these and for what to buy.
 - Cairo goes over the 500 draw-call target on high quality: 545 by day, 687 from the air.
-- In New York the autopilot did not finish a second ride in time; it mounted the pavement and got stuck against walls. Tight lanes may be hard for players too. The R key returns a stuck taxi to the road; there is no touch button for it yet.
+- The autopilot does not drive cleanly everywhere. Over four rides it got stuck 12 times in New York, 7 in Tokyo, once in London and never in Cairo, and hit something 15, 21, 12 and 1 times. It is a crude driver, but tight lanes may be hard for players too.
 - Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.
 - No specially modelled landmarks. Tall buildings are real outlines and heights with generic facades.
 - The world is flat. Tunnels are left out and slopes are not shown.

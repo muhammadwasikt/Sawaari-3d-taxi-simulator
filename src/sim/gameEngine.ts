@@ -1573,7 +1573,7 @@ export class SawariGameEngine {
     const pos = this.playerModel?.root.position;
     if (!pos) return;
     const heading = this.getPlayerHeadingRad();
-    const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading);
+    const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading, this.jobs.activeRouteNodeIds?.[0]);
     this.physics.resetVehicleUpright(lane?.x ?? pos.x, lane?.z ?? pos.z, lane?.headingRad ?? heading);
   }
 

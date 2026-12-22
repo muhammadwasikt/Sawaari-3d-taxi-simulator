@@ -748,7 +748,9 @@ export function findNearestLanePose(
   graph: RoadGraph,
   x: number,
   z: number,
-  headingRad: number
+  headingRad: number,
+  /** Next junction on the active route; the lane that leads there is preferred. */
+  towardsNodeId?: string
 ): { x: number; z: number; headingRad: number } | null {
   let best: { edge: DirectedEdge; along: number; score: number } | null = null;
   for (const edges of graph.adjacency.values()) {
@@ -757,7 +759,7 @@ export function findNearestLanePose(
       if (!hit) continue;
       const pose = edge.path.poseAt(hit.along);
       const facing = pose.dirX * Math.sin(headingRad) + pose.dirZ * Math.cos(headingRad);
-      const score = hit.distance - facing * 2;
+      const score = hit.distance - facing * 2 - (edge.toNodeId === towardsNodeId ? 5 : 0);
       if (!best || score < best.score) best = { edge, along: hit.along, score };
     }
   }

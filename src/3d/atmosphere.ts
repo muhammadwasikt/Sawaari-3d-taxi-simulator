@@ -20,7 +20,7 @@ interface SkyLook {
   /** Physical sky parameters, or a painted zenith/horizon gradient. */
   sky:
     | { turbidity: number; rayleigh: number; mie: number; mieG: number }
-    | { zenith: string; horizon: string; glow: string; stars: boolean };
+    | { zenith: string; horizon: string; stars: boolean };
 }
 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
@@ -40,8 +40,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       fogFar: rain ? 260 : 480,
       darkness: 1,
       sky: rain
-        ? { zenith: '#0d1016', horizon: '#2a2827', glow: '#4a3a28', stars: false }
-        : { zenith: '#050914', horizon: '#18213a', glow: '#33333f', stars: true },
+        ? { zenith: '#0d1016', horizon: '#20222a', stars: false }
+        : { zenith: '#050914', horizon: '#18213a', stars: true },
     };
   }
   if (rain) {
@@ -60,8 +60,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       fogFar: 380,
       darkness: sunset ? 0.7 : 0.25,
       sky: sunset
-        ? { zenith: '#4f545e', horizon: '#8b8380', glow: '#8b8380', stars: false }
-        : { zenith: '#7d868f', horizon: '#b4bbc1', glow: '#b4bbc1', stars: false },
+        ? { zenith: '#4f545e', horizon: '#8b8380', stars: false }
+        : { zenith: '#7d868f', horizon: '#b4bbc1', stars: false },
     };
   }
   if (time === 'sunset') {
@@ -98,7 +98,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
   };
 }
 
-function gradientSkyTexture(zenith: string, horizon: string, glow: string, stars: boolean): THREE.CanvasTexture {
+function gradientSkyTexture(zenith: string, horizon: string, haze: string, stars: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = stars ? 2048 : 4;
   canvas.height = 1024;
@@ -106,8 +106,8 @@ function gradientSkyTexture(zenith: string, horizon: string, glow: string, stars
   const grad = ctx.createLinearGradient(0, 0, 0, 1024);
   grad.addColorStop(0, zenith);
   grad.addColorStop(0.36, horizon);
-  grad.addColorStop(0.5, glow);
-  grad.addColorStop(0.56, '#15130f');
+  grad.addColorStop(0.47, haze);
+  grad.addColorStop(1, haze);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, 1024);
   if (stars) {
@@ -177,7 +177,8 @@ export class Atmosphere {
       this.dome.material.map = gradientSkyTexture(
         look.sky.zenith,
         look.sky.horizon,
-        look.sky.glow,
+        // The haze that swallows distant towers has to match the sky behind them
+        look.fog,
         look.sky.stars
       );
       this.dome.material.needsUpdate = true;

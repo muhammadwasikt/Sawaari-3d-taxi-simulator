@@ -8,6 +8,7 @@ import {
   detectSurfaceType,
   detectWrongWayOnOneWay,
   findLegalRouteFromPose,
+  findNearestLanePose,
   findShortestRoute,
   sampleRouteGuidancePoints,
 } from './navigation';
@@ -182,4 +183,16 @@ test('save schema migration recovers gracefully from corrupted data', () => {
   assert.equal(migrated.wallet, 0);
   assert.equal(migrated.selectedVehicleId, 'compact_hatch');
   assert.ok(migrated.ownedVehicles['compact_hatch']);
+});
+
+test('findNearestLanePose puts a stuck taxi in the lane that leads along the route', () => {
+  const graph = buildRoadGraph(buildCityGeography('metro_central'));
+  const edge = [...graph.adjacency.values()].flat().find((e) => !e.segment.oneWay && e.distance > 60)!;
+  const mid = edge.path.poseAt(edge.distance / 2);
+  const along = Math.atan2(mid.dirX, mid.dirZ);
+  const facesAlong = (pose: { headingRad: number } | null) => Math.cos(pose!.headingRad - along) > 0.9;
+
+  assert.ok(facesAlong(findNearestLanePose(graph, mid.x, mid.z, along)), 'without a route it keeps the heading');
+  // Facing the wrong way, but the route continues at the far end
+  assert.ok(facesAlong(findNearestLanePose(graph, mid.x, mid.z, along + Math.PI, edge.toNodeId)));
 });
