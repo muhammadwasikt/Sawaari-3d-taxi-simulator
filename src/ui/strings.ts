@@ -190,6 +190,7 @@ const TEXT = {
   loadTip3: ['Stuck? Press R, or the tow button, to get back onto the road.', '¿Atascado? Pulsa R o el botón de grúa para volver a la calle.', 'Coincé ? Appuyez sur R ou sur le bouton dépannage.', 'عالق؟ اضغط R أو زر السحب للعودة إلى الطريق.', '動けないときは R かけん引ボタンで道路に戻れます。'],
   loadTip4: ['Repairs cost money. Wet roads need more distance.', 'Reparar cuesta dinero. Con lluvia, deja más distancia.', 'Les réparations coûtent. Sur route mouillée, gardez vos distances.', 'الإصلاح يكلف المال، والطرق المبتلة تحتاج مسافة أكبر.', '修理にはお金がかかります。濡れた道では車間を広めに。'],
   // Messages
+  update: ['New version ready. Update now', 'Nueva versión lista. Actualizar', 'Nouvelle version prête. Mettre à jour', 'إصدار جديد جاهز. حدّث الآن', '新しいバージョンがあります。更新する'],
   declined: ['Ride declined, priority {n}', 'Viaje rechazado, prioridad {n}', 'Course refusée, priorité {n}', 'رُفضت الرحلة، الأولوية {n}', '依頼を断りました（優先度 {n}）'],
   expired: ['Ride offer expired, priority {n}', 'La oferta caducó, prioridad {n}', 'Offre expirée, priorité {n}', 'انتهى الطلب، الأولوية {n}', '依頼の期限切れ（優先度 {n}）'],
   fined: ['Fined {price} for the accident', 'Multa de {price} por el accidente', 'Amende de {price} pour l’accident', 'غرامة {price} بسبب الحادث', '事故の罰金 {price}'],

@@ -3,14 +3,12 @@ import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { loadSettings, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
-import { isTouchDevice, PWAManager, requestLandscapeOrientation } from './pwa/pwaManager';
+import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
 import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
 import { text, type TextKey } from './ui/strings';
-
-export { isTouchDevice, requestLandscapeOrientation };
 
 function syncCanonicalAndSocialUrls(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -51,9 +49,6 @@ async function bootstrap(): Promise<void> {
 
   engine = new SawariGameEngine(canvasMount, saveData, settings, {
     onStateChange: (state) => {
-      if (state === 'playing' && isTouchDevice()) {
-        void requestLandscapeOrientation(false);
-      }
       ui?.setGameState(state);
     },
     onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),

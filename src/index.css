@@ -21,6 +21,24 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Everything the player sees sits on the stage. Its size drives the layout, not the window's. */
+#stage {
+  position: fixed;
+  inset: 0;
+  container: stage / size;
+}
+
+.turned #stage {
+  inset: auto;
+  top: 0;
+  left: 100%;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  transform: rotate(90deg);
+  transform-origin: 0 0;
+}
+
 #canvas-mount {
   position: fixed;
   inset: 0;

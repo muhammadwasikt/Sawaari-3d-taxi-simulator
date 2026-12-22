@@ -1,7 +1,7 @@
 import { getCityDefinition } from '../data/cities';
 import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbackConstraints';
 import { persistSettings } from '../game/saveManager';
-import { isTouchDevice, requestLandscapeOrientation, type PWAManager } from '../pwa/pwaManager';
+import type { PWAManager } from '../pwa/pwaManager';
 import type { SawariGameEngine } from '../sim/gameEngine';
 import type { GameSettings, GameState, PlayerSaveData, TelemetrySnapshot } from '../types';
 import { activateAdSlotsIn, renderAdSlotHtml } from './adManager';
@@ -25,7 +25,9 @@ import {
   type RideResult,
   type ScreenContext,
 } from './screens';
+import { Landscape } from './landscape';
 import { text, type TextKey } from './strings';
+import { isTurned, toStage } from './viewport';
 
 type ActiveModal =
   | 'none'
@@ -105,6 +107,9 @@ export class SawariUI {
     this.onSaveUpdated = onSaveUpdated;
     this.hud = new Hud(engine, this.context);
     this.firstRide = new FirstRide(() => this.settings.language);
+    new Landscape(() => {
+      if (this.gameState === 'playing') this.engine.setGameState('paused');
+    });
     new MenuKeys(
       () => this.gameState !== 'playing' && this.gameState !== 'loading',
       () => this.goBack(),
@@ -399,9 +404,6 @@ export class SawariUI {
         el.blur();
         this.engine.sound.unlock();
         this.engine.sound.playChime('click');
-        if (isTouchDevice()) {
-          void requestLandscapeOrientation(true);
-        }
         this.engine.setGameState('playing');
       });
     });
@@ -615,7 +617,7 @@ export class SawariUI {
 
       const updateFromPointer = (e: PointerEvent) => {
         if (useLinearFallback) {
-          const dx = e.clientX - startX;
+          const dx = toStage(e.clientX, e.clientY).x - startX;
           applyWheelDeg(dx * 2.1);
           return;
         }
@@ -634,7 +636,7 @@ export class SawariUI {
           const rect = wheelEl.getBoundingClientRect();
           centerX = rect.left + rect.width * 0.5;
           centerY = rect.top + rect.height * 0.5;
-          startX = e.clientX;
+          startX = toStage(e.clientX, e.clientY).x;
           const radius = Math.hypot(e.clientX - centerX, e.clientY - centerY);
           useLinearFallback = radius < 14;
           lastAngleRad = Math.atan2(e.clientY - centerY, e.clientX - centerX);
@@ -720,21 +722,15 @@ export class SawariUI {
             this.render();
           }
         });
-      } else if (action === 'dismiss-banner') {
-        this.pwa.dismissBanner();
+      } else if (action === 'update-game') {
+        this.pwa.applyAvailableUpdate();
       } else if (action === 'pause-game') {
         target.blur();
         this.togglePause();
       } else if (action === 'resume-game') {
-        if (isTouchDevice()) {
-          void requestLandscapeOrientation(true);
-        }
         this.activeModal = 'none';
         this.engine.setGameState('playing');
       } else if (action === 'restart-shift') {
-        if (isTouchDevice()) {
-          void requestLandscapeOrientation(true);
-        }
         this.activeModal = 'none';
         this.engine.jobs.resetShift();
         void this.engine.spawnPlayerAtStart(false);
@@ -795,8 +791,10 @@ export class SawariUI {
   }
 
   private readTiltAxisDeg(e: DeviceOrientationEvent): number | null {
-    const orientAngle =
-      typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number'
+    // On a turned stage the phone is held on its side while the browser still reports upright
+    const orientAngle = isTurned()
+      ? 90
+      : typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number'
         ? screen.orientation.angle
         : typeof (window as unknown as { orientation?: number }).orientation === 'number'
           ? (window as unknown as { orientation?: number }).orientation!

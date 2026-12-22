@@ -67,6 +67,7 @@ export function titleScreen(ctx: ScreenContext, adHtml: string): string {
       ${adHtml}
     </div>
     <div class="title-hud">
+      ${ctx.pwa.hasUpdateAvailable() ? `<button type="button" class="g-chip" data-action="update-game">${icon('refresh', 18)}${t('update')}</button>` : ''}
       ${levelBadge(ctx)}
       <span class="g-chip">${icon('wallet', 18)}${esc(ctx.money(save.wallet))}</span>
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>

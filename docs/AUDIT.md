@@ -15,7 +15,7 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 | Triangles, chase view by day | 133,000 | 370,000 |
 | JavaScript needed to play | 4.60 MB | 3.42 MB |
 | JavaScript, models, photos and map needed to play | 8.45 MB | 7.37 MB |
-| Stored by the installed app | 18.6 MB | 10.7 MB |
+| Stored by the installed app | 18.6 MB | 10.6 MB |
 
 Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 210 (Tokyo) calls; the target is 250.
 
@@ -100,6 +100,27 @@ Every button was pressed once in the built game, 62 at 1000x620 and 68 at 844x39
 Screens were looked at in 1280x720, 1024x768, 844x390 and 390x844, in English, Arabic and Japanese. No control is smaller than 44 px and nothing overlaps while driving. Spanish and French menus were not looked at screen by screen.
 
 Not checked: a real gamepad, a real phone or tablet, and a screen reader. The translations were written without a native speaker. Street names, city names, vehicle descriptions, police dialogue, the credits and the feedback form are English in every language.
+
+## Landscape and installing
+
+[Pictures](audit/landscape.jpg) from an emulated phone held upright.
+
+On phones and tablets the first tap opens full screen and locks the screen in landscape. Where the browser cannot do that, as on iPhones, the whole game is turned by 90 degrees while the phone is upright. Desktop windows and the information pages are unchanged.
+
+| Upright 390x844 touch screen | Lock works | Lock refused | No lock, no full screen |
+| --- | --- | --- | --- |
+| Whole game shown in landscape | yes | yes, turned | yes, turned |
+| Pedal, garage drag and scrolling follow the player's view | yes | yes | yes |
+| Leaving full screen pauses; the next tap restores it | yes | yes | not possible |
+| Turning the phone does not turn the picture twice | not applicable | yes | yes |
+
+The lock and full screen were simulated in the test browser. **A real Android phone and a real iPhone still have to be tried**, including tilt steering, the back gesture and the notch.
+
+Installing: the game no longer holds back Chrome's own install banner, and its own banner and title button are gone. Chrome decides when to show it. One entry under More remains where the browser can install, and steps for iPhones. Chrome's installability check reports no errors and the manifest has none; it now has a description, six screenshot entries and full screen first. The icons were redrawn, because the old ones had jagged edges. The credentials flag on the manifest link was removed: it only matters behind a login. Whether the More entry still works after Chrome's own banner has been shown could not be tested here; if Chrome refuses, the steps are shown instead.
+
+A fault was found on the way: a browser tab in full screen was taken for the installed app, which would have hidden the install entry for good.
+
+When a new version is ready, the title screen offers it. It never interrupts a ride.
 
 ## Failed or incomplete
 

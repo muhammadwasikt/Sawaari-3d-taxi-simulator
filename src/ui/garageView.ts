@@ -5,6 +5,7 @@ import type { SawariGameEngine } from '../sim/gameEngine';
 import type { DamageState, LanguageCode, PlayerSaveData, VehicleSpec, VehicleUpgrades } from '../types';
 import { icon } from './icons';
 import { text, type TextKey } from './strings';
+import { stageRect, toStage } from './viewport';
 
 type Tab = 'stats' | 'upgrades' | 'paint' | 'repair';
 const UPGRADES: (keyof VehicleUpgrades)[] = ['engine', 'handling', 'armor'];
@@ -355,9 +356,11 @@ export class GarageView {
   // ---- Turning and zooming the car -------------------------------------------
 
   private fitStage(): void {
-    const stage = this.el?.querySelector('.gar-stage')?.getBoundingClientRect();
-    const head = this.el?.querySelector('.gar-top')?.getBoundingClientRect();
-    if (!stage || !head) return;
+    const stageEl = this.el?.querySelector('.gar-stage');
+    const headEl = this.el?.querySelector('.gar-top');
+    if (!stageEl || !headEl) return;
+    const stage = stageRect(stageEl);
+    const head = stageRect(headEl);
     const y = head.bottom;
     this.host.engine.getShowroom()?.setFreeArea({ x: stage.left, y, width: stage.width, height: Math.max(80, stage.bottom - y - Math.min(70, stage.height * 0.16)) });
   }
@@ -372,16 +375,17 @@ export class GarageView {
     };
     stage.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button')) return;
-      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      held.set(e.pointerId, toStage(e.clientX, e.clientY));
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointermove', (e) => {
       const last = held.get(e.pointerId);
       if (!last) return;
       const before = held.size === 2 ? spread() : 0;
-      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = toStage(e.clientX, e.clientY);
+      held.set(e.pointerId, now);
       if (held.size === 2) room()?.zoom(before / spread());
-      else room()?.rotate(e.clientX - last.x, e.clientY - last.y);
+      else room()?.rotate(now.x - last.x, now.y - last.y);
     });
     const release = (e: PointerEvent) => held.delete(e.pointerId);
     stage.addEventListener('pointerup', release);

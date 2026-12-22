@@ -1,42 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141b24" />
-      <stop offset="100%" stop-color="#0b0f15" />
-    </linearGradient>
-    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffd23f" />
-      <stop offset="100%" stop-color="#f59e0b" />
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)" />
-  <rect x="38" y="38" width="436" height="436" rx="72" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="8" />
-  <!-- Taxi roof sign -->
-  <rect x="176" y="102" width="160" height="42" rx="12" fill="url(#amber)" />
-  <rect x="192" y="114" width="128" height="18" rx="4" fill="#111827" />
-  <!-- Checkered band -->
-  <g fill="#f59e0b">
-    <rect x="96" y="196" width="32" height="24" />
-    <rect x="160" y="196" width="32" height="24" />
-    <rect x="224" y="196" width="32" height="24" />
-    <rect x="288" y="196" width="32" height="24" />
-    <rect x="352" y="196" width="32" height="24" />
-    <rect x="128" y="220" width="32" height="24" />
-    <rect x="192" y="220" width="32" height="24" />
-    <rect x="256" y="220" width="32" height="24" />
-    <rect x="320" y="220" width="32" height="24" />
-    <rect x="384" y="220" width="32" height="24" />
+  <rect width="512" height="512" fill="#11151b"/>
+  <!-- Everything that matters lies inside the middle 80 %, so round masks cut nothing off -->
+  <g transform="translate(256 262)">
+    <rect x="-58" y="-166" width="116" height="40" rx="9" fill="#fff4d2"/>
+    <rect x="-40" y="-153" width="80" height="14" rx="3" fill="#11151b"/>
+    <path d="M-86 -120h172c14 0 24 7 30 20l34 74c22 8 34 24 34 48v56c0 14-9 22-22 22h-324c-13 0-22-8-22-22v-56c0-24 12-40 34-48l34-74c6-13 16-20 30-20z" fill="#ffb21a"/>
+    <path d="M-78 -98h156c7 0 12 3 15 10l27 60h-240l27-60c3-7 8-10 15-10z" fill="#1c232c"/>
+    <path d="M22 -98h34l-34 70h-34z" fill="#fff" opacity=".13"/>
+    <path d="M-164 8l58 10c8 2 10 8 8 15l-4 11h-52c-10 0-16-6-16-15z" fill="#fffbef"/>
+    <path d="M164 8l-58 10c-8 2-10 8-8 15l4 11h52c10 0 16-6 16-15z" fill="#fffbef"/>
+    <rect x="-80" y="20" width="160" height="34" rx="9" fill="#1c232c"/>
+    <g fill="#11151b">
+      <path d="M-184 66h23v14h-23zM-138 66h23v14h-23zM-92 66h23v14h-23zM-46 66h23v14h-23zM0 66h23v14H0zM46 66h23v14H46zM92 66h23v14H92zM138 66h23v14h-23z"/>
+      <path d="M-161 80h23v14h-23zM-115 80h23v14h-23zM-69 80h23v14h-23zM-23 80H0v14h-23zM23 80h23v14H23zM69 80h23v14H69zM115 80h23v14h-23z"/>
+    </g>
+    <path d="M-166 100h62v34c0 9-6 15-15 15h-32c-9 0-15-6-15-15zM104 100h62v34c0 9-6 15-15 15h-32c-9 0-15-6-15-15z" fill="#2b3340"/>
   </g>
-  <!-- Stylized Taxi Silhouette -->
-  <path d="M120 278 L158 172 C164 156 178 148 196 148 H316 C334 148 348 156 354 172 L392 278 Z" fill="url(#amber)" />
-  <path d="M168 256 L188 182 C192 172 200 168 212 168 H300 C312 168 320 172 324 182 L344 256 Z" fill="#182230" />
-  <rect x="92" y="266" width="328" height="92" rx="22" fill="url(#amber)" />
-  <!-- Headlights -->
-  <rect x="114" y="290" width="52" height="26" rx="8" fill="#fef3c7" />
-  <rect x="346" y="290" width="52" height="26" rx="8" fill="#fef3c7" />
-  <!-- Grille -->
-  <rect x="196" y="290" width="120" height="36" rx="8" fill="#111827" />
-  <!-- Wheels -->
-  <rect x="112" y="346" width="54" height="52" rx="12" fill="#0b0f15" />
-  <rect x="346" y="346" width="54" height="52" rx="12" fill="#0b0f15" />
 </svg>

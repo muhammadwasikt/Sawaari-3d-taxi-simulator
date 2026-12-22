@@ -100,7 +100,6 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
-        useCredentials: true,
         includeAssets: [
           'ads.txt',
           'robots.txt',
@@ -109,14 +108,30 @@ export default defineConfig(({ mode }) => {
         ],
         manifest: {
           id: '/',
-          name: 'Sawari — Global 3D Taxi Simulator',
+          name: 'Sawari: 3D Taxi Game',
           short_name: 'Sawari',
           description:
-            'Realistic global 3D taxi-driving simulator with physics, traffic AI, visible damage, career progression, and offline play.',
-          theme_color: '#0f1419',
-          background_color: '#0f1419',
+            'Drive a taxi through the real streets of New York, London, Tokyo and Cairo. Pick up passengers, follow the route, avoid the police, and spend your fares on nine vehicles, upgrades and paint. Works offline.',
+          lang: 'en',
+          categories: ['games', 'entertainment'],
+          theme_color: '#0b0d11',
+          background_color: '#0b0d11',
           display: 'standalone',
+          display_override: ['fullscreen', 'standalone'],
           orientation: 'landscape',
+          screenshots: (['wide', 'narrow'] as const).flatMap((form_factor) =>
+            [
+              ['drive', 'Follow the route through Tokyo'],
+              ['garage', 'Choose, upgrade and paint your taxi'],
+              ['cities', 'Four cities with real street maps'],
+            ].map(([name, label]) => ({
+              src: `/assets/ui/screens/${name}.webp`,
+              sizes: '1280x720',
+              type: 'image/webp',
+              form_factor,
+              label,
+            }))
+          ),
           start_url: '/',
           scope: '/',
           prefer_related_applications: false,

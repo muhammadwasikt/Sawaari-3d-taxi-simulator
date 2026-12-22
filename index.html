@@ -25,7 +25,7 @@
   <meta name="twitter:description"
     content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support." />
   <meta name="twitter:image" content="__SAWARI_BASE__/social-preview.jpg" />
-  <meta name="theme-color" content="#0f1419" />
+  <meta name="theme-color" content="#0b0d11" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -36,8 +36,8 @@
   <script>
     window.__sawariEarlyBip = null;
     window.__sawariEarlyInstalled = false;
+    // Not cancelled, so the browser shows its own install banner when it sees fit
     window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
       window.__sawariEarlyBip = e;
       window.dispatchEvent(new CustomEvent('sawari:bip-ready'));
     });
@@ -130,6 +130,7 @@
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-K4N7TS9S" height="0" width="0"
       style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
+  <div id="stage">
   <div id="canvas-mount" data-testid="game-canvas-mount"></div>
   <div id="ui-root">
     <main class="g load boot" style="--art:url('/assets/ui/cities/tokyo_shibuya.webp')">
@@ -147,6 +148,7 @@
         </nav>
       </div>
     </main>
+  </div>
   </div>
   <script type="module" src="/src/index.ts"></script>
 </body>

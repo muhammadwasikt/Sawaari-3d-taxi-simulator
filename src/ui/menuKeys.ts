@@ -1,3 +1,5 @@
+import { stageRect } from './viewport';
+
 /** Moves the focus through menus with the arrow keys or a gamepad. */
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), a[href], input, select, textarea';
 
@@ -13,12 +15,12 @@ function moveFocus(dx: number, dy: number): void {
     items[0]?.focus();
     return;
   }
-  const a = from.getBoundingClientRect();
+  const a = stageRect(from);
   let best: HTMLElement | null = null;
   let score = Infinity;
   for (const item of items) {
     if (item === from) continue;
-    const b = item.getBoundingClientRect();
+    const b = stageRect(item);
     const x = b.left + b.width / 2 - (a.left + a.width / 2);
     const y = b.top + b.height / 2 - (a.top + a.height / 2);
     const ahead = x * dx + y * dy;

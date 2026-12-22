@@ -33,6 +33,7 @@ import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
 import { XRSessionController } from '../xr/xrSession';
 import { Showroom } from '../3d/showroom';
+import { stageSize } from '../ui/viewport';
 import type {
   CityDefinition,
   CityGeographyData,
@@ -193,13 +194,14 @@ export class SawariGameEngine {
       antialias: !this.isSoftwareGl && this.settings.graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    const stage = stageSize();
+    this.renderer.setSize(stage.width, stage.height);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera();
     this.cameraRig.add(this.camera);
     this.scene.add(this.cameraRig);
 
-    const initAspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const initAspect = stage.width / Math.max(1, stage.height);
     this.baseFov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
     this.camera.fov = this.baseFov;
     this.camera.near = 0.25;
@@ -1443,8 +1445,7 @@ export class SawariGameEngine {
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {
     this.titleOrbitAngle += dt;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const { width, height } = stageSize();
     const upright = width < height;
     const sway = Math.sin(this.titleOrbitAngle * 0.13);
     const angle = this.getPlayerHeadingRad() + 0.62 * this.titleSide + sway * 0.34;
@@ -1464,7 +1465,8 @@ export class SawariGameEngine {
   }
 
   private updateShowroom(dt: number): void {
-    this.showroom?.update(dt, window.innerWidth, window.innerHeight);
+    const { width, height } = stageSize();
+    this.showroom?.update(dt, width, height);
   }
 
   private spawnCollisionParticles(origin: THREE.Vector3, count: number): void {
@@ -1690,8 +1692,7 @@ export class SawariGameEngine {
   };
 
   private onResize = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { width: w, height: h } = stageSize();
     if (w <= 0 || h <= 0 || !this.camera || !this.renderer) return;
     const aspect = w / h;
     this.camera.aspect = aspect;
@@ -1715,6 +1716,7 @@ export class SawariGameEngine {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
+    window.addEventListener('sawari:stage', this.onResize);
   }
 
   dispose(): void {
@@ -1726,6 +1728,7 @@ export class SawariGameEngine {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
+    window.removeEventListener('sawari:stage', this.onResize);
 
     this.traffic.dispose();
     this.pedestrians.dispose();
