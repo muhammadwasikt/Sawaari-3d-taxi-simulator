@@ -45,7 +45,7 @@ Bugs found by the autopilot and fixed: routes that ended before the passenger's 
 
 ## Failed or incomplete
 
-- **Vehicles are not realistic.** They are the old generated models with better lighting. A free CC0 candidate is known but its host was not reachable. See `docs/VEHICLE_ASSETS.md`.
+- **Vehicles are not realistic.** They are the old generated models with better lighting. Four free CC0 sets were tried and looked no better, so none was used. See `docs/VEHICLE_ASSETS.md` for these and for what to buy.
 - Cairo goes over the 500 draw-call target on high quality: 545 by day, 687 from the air.
 - In New York the autopilot did not finish a second ride in time; it mounted the pavement and got stuck against walls. Tight lanes may be hard for players too. The R key returns a stuck taxi to the road; there is no touch button for it yet.
 - Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.

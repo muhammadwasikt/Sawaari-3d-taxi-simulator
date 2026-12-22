@@ -85,4 +85,4 @@ Baseline is 1,176 to 1,487 draw calls per frame without shadows. Merge or instan
 - That plan keeps old models as a run-time fallback. The old human model was removed from the site to save space; it can be restored by reverting commit 4ba85f8. All vehicle models are unchanged.
 - Building colliders now follow the real outlines instead of boxes.
 - The people pass `scripts/validate-glb-contract.mjs` from `art/realistic-world-asset-prototype` with all seven clips, on an uncompressed copy. The validator does not read Meshopt compression.
-- The CC0 coupe listed in that branch has not been tried: its host was not reachable.
+- The CC0 coupe listed in that branch was tried and rejected on looks. See `docs/VEHICLE_ASSETS.md`.
