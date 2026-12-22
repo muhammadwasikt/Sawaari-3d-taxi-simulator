@@ -190,9 +190,9 @@ const SceneStep1Start: React.FC = () => {
   const frame = useCurrentFrame();
   const showCities = frame >= 98;
   const cityList = [
-    { name: 'London Thames', sub: 'UK · GBP £ · Left-Hand Drive', src: 'captures/city_london.jpg', accent: BRAND.sky },
+    { name: 'London Thames', sub: 'UK · GBP £ · Drives on the left', src: 'captures/city_london.jpg', accent: BRAND.sky },
     { name: 'Tokyo Shibuya', sub: 'Japan · JPY ¥ · Golden Sunset', src: 'captures/city_tokyo.jpg', accent: BRAND.emerald },
-    { name: 'Cairo Nile Quarter', sub: 'Egypt · EGP E£ · Right-Hand Drive', src: 'captures/city_cairo.jpg', accent: BRAND.amberLight },
+    { name: 'Cairo Nile Quarter', sub: 'Egypt · EGP E£ · Drives on the right', src: 'captures/city_cairo.jpg', accent: BRAND.amberLight },
   ];
   const cIdx = Math.min(2, Math.floor(Math.max(0, frame - 98) / 28));
 

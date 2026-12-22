@@ -811,7 +811,7 @@ export function sampleRouteGuidancePoints(params: {
         const entryTheta = Math.atan2(entryX - b.x, entryZ - b.z);
         const exitTheta = Math.atan2(exitX - b.x, exitZ - b.z);
 
-        // Right-hand drive circles counter-clockwise (+theta in XZ); Left-hand drive circles clockwise (-theta)
+        // Right-side traffic circles counter-clockwise (+theta in XZ); left-side traffic circles clockwise (-theta)
         const dirSign = drivingSide === 'right' ? 1 : -1;
         let sweep = exitTheta - entryTheta;
         if (dirSign > 0) {

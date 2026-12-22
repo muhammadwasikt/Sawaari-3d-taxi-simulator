@@ -1250,7 +1250,7 @@ export class SawariUI {
                   <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-amber-300 mt-1">
                     <span class="whitespace-nowrap">${escapeHtml(c.country)}</span>
                     <span aria-hidden="true">·</span>
-                    <span class="whitespace-nowrap">${c.drivingSide === 'left' ? 'Left-Hand Drive' : 'Right-Hand Drive'}</span>
+                    <span class="whitespace-nowrap">${c.drivingSide === 'left' ? 'Drives on the left' : 'Drives on the right'}</span>
                     <span aria-hidden="true">·</span>
                     <span class="whitespace-nowrap font-semibold">${escapeHtml(c.currencyCode)}</span>
                   </div>

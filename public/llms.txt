@@ -14,13 +14,15 @@
 - Contact: __SAWARI_EMAIL__
 
 ## Overview
-Sawari lets players work taxi shifts across international city districts in desktop browsers, mobile touchscreens (portrait and landscape), or WebXR headsets. Routes obey local driving sides (left-hand or right-hand drive), one-way streets, and roundabouts using live A* road pathfinding.
+Sawari lets players work taxi shifts across international city districts in desktop browsers, mobile touchscreens (portrait and landscape), or WebXR headsets. Routes obey local driving sides (left or right), one-way streets, and roundabouts using live A* road pathfinding.
 
 ## Playable Global Cities
-- **Metro Central (United States)** — Right-hand drive, USD (`$`), bundled offline, roundabout plaza, viaduct bridge, petrol stations, and high-density towers.
-- **London Thames (United Kingdom)** — Left-hand drive, GBP (`£`), historic stone avenues, Regent Circus roundabout, and clocktower square.
-- **Tokyo Shibuya (Japan)** — Left-hand drive, JPY (`¥`), multi-lane crossings, elevated overpass, and bright urban signage.
-- **Cairo Nile Quarter (Egypt)** — Right-hand drive, EGP (`E£`), sunlit limestone avenues, corniche boulevard, and Nile bridge span.
+The districts are fictional layouts inspired by these cities; they are not maps of real streets.
+
+- **Metro Central (United States)** — Drives on the right, USD (`$`), bundled offline, roundabout plaza, canal bridge, petrol stations, and high-density towers.
+- **London Thames (United Kingdom)** — Drives on the left, GBP (`£`), historic stone avenues, Regent Circus roundabout, and clocktower square.
+- **Tokyo Shibuya (Japan)** — Drives on the left, JPY (`¥`), multi-lane crossings, canal bridge, vending machines, and bright urban signage.
+- **Cairo Nile Quarter (Egypt)** — Drives on the right, EGP (`E£`), limestone-toned avenues, wide central boulevard, canal bridge, and arched gate.
 
 ## Playable Taxi Fleet (9 Classes)
 1. **Metro Compact Hatch** (Hatchback, 1.00x fare, 128 km/h, 3 passengers)
