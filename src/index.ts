@@ -129,6 +129,9 @@ async function bootstrap(): Promise<void> {
     __sawariTestWarp?: () => boolean;
     __sawariAcceptDispatch?: () => boolean;
   };
+  if (params.get('debug') === '1') {
+    (window as unknown as { __sawariEngine?: SawariGameEngine }).__sawariEngine = engine;
+  }
   win.__sawariDebug = () => engine.getDebugInfo();
   win.__sawariTestWarp = () => engine.warpToActiveJobTargetForTest();
   win.__sawariAcceptDispatch = () => engine.acceptDispatchOffer();

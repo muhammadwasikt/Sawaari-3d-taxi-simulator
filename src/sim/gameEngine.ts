@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Sky } from 'three/addons/objects/Sky.js';
-import * as xb from 'xrblocks';
 import { assetLoader } from '../3d/assetLoader';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import {
@@ -26,6 +25,7 @@ import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManag
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
+import { XRSessionController } from '../xr/xrSession';
 import type {
   CityDefinition,
   CityGeographyData,
@@ -53,32 +53,6 @@ export interface EngineCallbacks {
   onEmergencyNotice?: (message: string) => void;
 }
 
-class SawariXRScene extends xb.Script {
-  private onFrameUpdate: (dt: number, nowMs: number) => void;
-  private onXRChange: (active: boolean) => void;
-
-  constructor(
-    onFrameUpdate: (dt: number, nowMs: number) => void,
-    onXRChange: (active: boolean) => void
-  ) {
-    super();
-    this.onFrameUpdate = onFrameUpdate;
-    this.onXRChange = onXRChange;
-  }
-
-  update(): void {
-    this.onFrameUpdate(xb.getDeltaTime(), performance.now());
-  }
-
-  onXRSessionStarted(): void {
-    this.onXRChange(true);
-  }
-
-  onXRSessionEnded(): void {
-    this.onXRChange(false);
-  }
-}
-
 const PARTICLE_COUNT = 48;
 const RAIN_COUNT = 260;
 
@@ -88,7 +62,9 @@ export class SawariGameEngine {
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
-  private xrSceneScript: SawariXRScene | null = null;
+  /** Identity on screen; carries the headset along with the taxi in VR. */
+  private cameraRig = new THREE.Group();
+  private xr: XRSessionController | null = null;
   private isSoftwareGl: boolean;
   private xrSupported = false;
   private xrActive = false;
@@ -161,7 +137,6 @@ export class SawariGameEngine {
     ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
     window.innerWidth < 900;
   private softwareGlTimerId = 0;
-  private softwareGlLastMs = 0;
   private disposed = false;
 
   // Scratch math helpers (zero allocation in loop)
@@ -201,50 +176,19 @@ export class SawariGameEngine {
   }
 
   async initialize(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
-    this.callbacks.onLoadingProgress(8, 'Starting XR Blocks & 3D renderer...');
+    this.callbacks.onLoadingProgress(8, 'Starting 3D renderer...');
 
-    const options = new xb.Options();
-    options.canvas = this.canvasEl;
-    options.antialias = !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
-    options.camera = { near: 0.25, far: 2000 };
-    options.xrButton.enabled = false;
-    options.enableSimulator = false;
-    options.xrButton.alwaysAutostartSimulator = false;
-    options.controllers.enabled = false;
-    options.controllers.enabledMouse = false;
-    options.reticles.enabled = false;
-    options.xrSessionMode = 'immersive-vr';
-    options.fallbackToVR = true;
-    options.setAppTitle('Sawari — Global 3D Taxi Simulator');
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvasEl,
+      antialias: !this.isSoftwareGl && this.settings.graphicsQuality !== 'low',
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera();
+    this.cameraRig.add(this.camera);
+    this.scene.add(this.cameraRig);
 
-    this.xrSceneScript = new SawariXRScene(
-      (dt, nowMs) => this.handleXRFrame(dt, nowMs),
-      (active) => {
-        this.xrActive = active;
-        this.lastTelemetryMs = 0;
-        if (this.isSoftwareGl) {
-          if (active) {
-            this.stopSoftwareGlLoop();
-          } else {
-            this.renderer.setAnimationLoop(null);
-            this.startSoftwareGlLoop();
-          }
-        }
-      }
-    );
-
-    if (xb.core.lifecycle === 'new') {
-      xb.add(this.xrSceneScript);
-      await xb.init(options);
-    }
-
-    this.renderer = xb.core.renderer as THREE.WebGLRenderer;
-    this.scene = xb.core.scene;
-    this.camera = xb.core.camera;
-    if (this.isSoftwareGl && !this.xrActive) {
-      // Prevent unpaced rAF back-to-back CPU WebGL rendering from starving UI/browser compositor
-      this.renderer.setAnimationLoop(null);
-    }
     const initAspect = window.innerWidth / Math.max(1, window.innerHeight);
     this.camera.fov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
     this.camera.near = 0.25;
@@ -258,15 +202,6 @@ export class SawariGameEngine {
     this.applyQualityToRenderer();
 
     this.setupSceneLightsAndPools();
-
-    // Probe optional WebXR support silently
-    if (typeof navigator !== 'undefined' && 'xr' in navigator && navigator.xr) {
-      try {
-        this.xrSupported = await navigator.xr.isSessionSupported('immersive-vr');
-      } catch {
-        this.xrSupported = false;
-      }
-    }
 
     this.callbacks.onLoadingProgress(18, 'Initializing Rapier3D vehicle physics...');
     await this.physics.init();
@@ -291,10 +226,45 @@ export class SawariGameEngine {
 
     this.callbacks.onLoadingProgress(100, 'Ready to drive.');
     this.lastTimeMs = performance.now();
-    if (this.isSoftwareGl && !this.xrActive) {
+    if (this.isSoftwareGl) {
+      // Unpaced CPU WebGL would starve the UI, so software rendering gets its own loop
       this.startSoftwareGlLoop();
+    } else {
+      this.renderer.setAnimationLoop(this.renderFrame);
     }
+
+    this.xr = new XRSessionController(this.renderer, this.onXRActiveChange);
+    void this.xr.probe().then((supported) => {
+      this.xrSupported = supported;
+      this.lastTelemetryMs = 0;
+    });
   }
+
+  private onXRActiveChange = (active: boolean): void => {
+    this.xrActive = active;
+    this.lastTelemetryMs = 0;
+    if (!active) {
+      this.cameraRig.position.set(0, 0, 0);
+      this.cameraRig.rotation.set(0, 0, 0);
+      // three.js still counts as presenting inside this event; restore the screen camera right after
+      window.setTimeout(this.onResize, 0);
+    }
+    if (this.isSoftwareGl) {
+      if (active) {
+        this.stopSoftwareGlLoop();
+        this.renderer.setAnimationLoop(this.renderFrame);
+      } else {
+        this.renderer.setAnimationLoop(null);
+        this.startSoftwareGlLoop();
+      }
+    }
+  };
+
+  private renderFrame = (): void => {
+    if (this.disposed || this.gameState === 'loading') return;
+    this.advanceFrame(performance.now());
+    this.renderer.render(this.scene, this.camera);
+  };
 
   private setupSceneLightsAndPools(): void {
     // Studio PBR Reflections across hardware & software WebGL so metals/glass match visually
@@ -563,11 +533,11 @@ export class SawariGameEngine {
   }
 
   async toggleXRSession(): Promise<void> {
-    if (!this.xrSupported || !xb.core.webXRSessionManager) return;
+    if (!this.xrSupported || !this.xr) return;
     if (this.xrActive) {
-      await xb.core.webXRSessionManager.endSession();
+      await this.xr.end();
     } else {
-      xb.core.webXRSessionManager.startSession();
+      this.xr.start();
     }
   }
 
@@ -812,16 +782,10 @@ export class SawariGameEngine {
   private startSoftwareGlLoop(): void {
     if (this.disposed || !this.isSoftwareGl || this.xrActive) return;
     this.stopSoftwareGlLoop();
-    this.softwareGlLastMs = performance.now();
 
     const tick = () => {
       if (this.disposed || this.xrActive) return;
-      const now = performance.now();
-      const dtMs = Math.min(120, Math.max(16.67, now - this.softwareGlLastMs));
-      this.softwareGlLastMs = now;
-      if (this.gameState !== 'loading') {
-        xb.core.stepFrame(dtMs);
-      }
+      this.renderFrame();
       this.afterDrawSoftwareGl(() => {
         if (!this.disposed && !this.xrActive) {
           this.softwareGlTimerId = window.requestAnimationFrame(tick);
@@ -864,13 +828,24 @@ export class SawariGameEngine {
     this.softwareGlTimerId = window.setTimeout(poll, 5);
   }
 
-  private handleXRFrame(xbDt: number, nowMs: number): void {
-    if (this.disposed || this.gameState === 'loading') return;
-    const rawDt = Math.max(0.001, xbDt > 0 ? xbDt : (nowMs - this.lastTimeMs) / 1000);
+  private advanceFrame(nowMs: number): void {
+    const rawDt = Math.max(0.001, (nowMs - this.lastTimeMs) / 1000);
     this.lastTimeMs = nowMs;
     const dt = Math.min(rawDt, this.isSoftwareGl ? 0.12 : 0.05);
     this.fpsEstimate = THREE.MathUtils.lerp(this.fpsEstimate, 1 / rawDt, 0.08);
     this.stepSimulation(dt, nowMs);
+    if (this.xrActive && this.playerModel) {
+      // Seat the headset above the bonnet, facing the way the taxi faces
+      const heading = this.getPlayerHeadingRad();
+      const forward = this.getVehicleSpec(this.saveData.selectedVehicleId).chassisLength * 0.25;
+      const p = this.playerModel.root.position;
+      this.cameraRig.position.set(
+        p.x + Math.sin(heading) * forward,
+        p.y,
+        p.z + Math.cos(heading) * forward
+      );
+      this.cameraRig.rotation.y = heading + Math.PI;
+    }
   }
 
   private stepSimulation(dt: number, nowMs: number): void {
@@ -1583,7 +1558,6 @@ export class SawariGameEngine {
         ? Math.round(this.playerModel.passengerDoorPivot.rotation.y * 1000) / 1000
         : 0,
       isSoftwareGl: this.isSoftwareGl,
-      xrBlocksLifecycle: xb.core.lifecycle,
       xrSupported: this.xrSupported,
       xrActive: this.xrActive,
       surfaceType: this.lastSurfaceType,
@@ -1727,6 +1701,8 @@ export class SawariGameEngine {
       (this.sky.material as THREE.Material).dispose();
     }
     this.sound.dispose();
-    void xb.core.dispose();
+    this.xr?.dispose();
+    this.renderer?.setAnimationLoop(null);
+    this.renderer?.dispose();
   }
 }

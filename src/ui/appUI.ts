@@ -13,11 +13,7 @@ import {
   upgradeVehicleInSave,
   xpRequiredForLevel,
 } from '../game/economy';
-import {
-  FEEDBACK_CONSTRAINTS,
-  submitFeedback,
-  type FeedbackCategory,
-} from '../firebase/feedbackService';
+import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbackConstraints';
 import { sampleRouteGuidancePoints } from '../game/navigation';
 import { persistSettings } from '../game/saveManager';
 import { isTouchDevice, requestLandscapeOrientation, type PWAManager } from '../pwa/pwaManager';
@@ -1720,13 +1716,17 @@ export class SawariUI {
         this.feedbackSubmitting = true;
         this.feedbackError = '';
         this.render();
-        void submitFeedback({
-          rating: this.feedbackRating,
-          category: this.feedbackCategory,
-          message,
-          cityId: this.saveData.selectedCityId,
-          vehicleId: this.saveData.selectedVehicleId,
-        })
+        // Firebase is only needed once somebody actually sends feedback
+        void import('../firebase/feedbackService')
+          .then(({ submitFeedback }) =>
+            submitFeedback({
+              rating: this.feedbackRating,
+              category: this.feedbackCategory,
+              message,
+              cityId: this.saveData.selectedCityId,
+              vehicleId: this.saveData.selectedVehicleId,
+            })
+          )
           .then(() => {
             this.feedbackSubmitting = false;
             this.feedbackSuccess = true;

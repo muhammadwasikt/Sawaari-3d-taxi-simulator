@@ -151,7 +151,15 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm,json,glb,gltf}'],
-          globIgnores: ['assets/aistudio/**'],
+          // Headset and feedback code loads on demand; most players never need it.
+          globIgnores: ['assets/xr/**', 'assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html'],
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(xr|feedback)\//,
+              handler: 'CacheFirst',
+              options: { cacheName: 'sawari-on-demand-code', expiration: { maxEntries: 60 } },
+            },
+          ],
           navigateFallback: '/index.html',
           // Only the game itself may fall back to the app shell; unknown URLs must reach the server's 404.
           navigateFallbackAllowlist: [/^\/(index\.html)?(\?.*)?$/],
@@ -165,6 +173,18 @@ export default defineConfig(({ mode }) => {
     ],
     build: {
       target: 'esnext',
+      rollupOptions: {
+        output: {
+          chunkFileNames: (chunk) => {
+            const from = (pattern: RegExp) => chunk.moduleIds.some((id) => pattern.test(id));
+            if (from(/node_modules\/(@?firebase|@grpc)\//)) return 'assets/feedback/[name]-[hash].js';
+            if (from(/node_modules\/(xrblocks|@pmndrs|lit|@lit|lit-html|lit-element|yoga-layout)\/|three\.(webgpu|tsl)/)) {
+              return 'assets/xr/[name]-[hash].js';
+            }
+            return 'assets/[name]-[hash].js';
+          },
+        },
+      },
     },
   };
 });
