@@ -1097,7 +1097,7 @@ export class SawariUI {
   private renderModalOverlay(): string {
     const isGarage = this.activeModal === 'garage';
     const wrapperClass = isGarage
-      ? 'sawari-modal-shell sawari-garage-shell pointer-events-auto fixed inset-x-0 bottom-0 z-40 max-h-[54vh] bg-[#090d14]/96 border-t border-amber-500/45 p-4 overflow-y-auto sawari-scroll'
+      ? 'sawari-modal-shell sawari-garage-shell pointer-events-auto fixed inset-x-0 bottom-0 z-40 max-h-[54vh] bg-[#090d14]/96 border-t border-amber-500/45 flex flex-col overflow-hidden'
       : 'sawari-modal-shell pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#080c12]/85 p-4';
 
     let content = '';
@@ -1168,7 +1168,7 @@ export class SawariUI {
               <p class="text-[11px] font-semibold text-amber-300">Full-Screen · Offline Ready · Fast Launch</p>
             </div>
           </div>
-          <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Close</button>
+          <button type="button" data-close-modal="true" class="shrink-0 whitespace-nowrap px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Close</button>
         </div>
         ${stepsHtml}
         ${primaryActionHtml}
@@ -1178,16 +1178,16 @@ export class SawariUI {
 
   private renderCitiesModal(): string {
     return `
-      <div class="sawari-modal-dialog w-full max-w-2xl max-h-[86vh] rounded-xl cockpit-bezel border border-slate-700 p-5 flex flex-col gap-4 overflow-y-auto sawari-scroll">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-xl font-black text-white">Global Cities</h2>
-            <p class="text-xs text-slate-300">Select a city or download regional road & building packages for offline play.</p>
+      <div class="sawari-modal-dialog sawari-cities-dialog w-full max-w-3xl rounded-xl cockpit-bezel border border-slate-700 p-4 sm:p-5 flex flex-col gap-3 sm:gap-4 overflow-hidden">
+        <div class="flex items-start justify-between gap-3 shrink-0 pb-2.5 border-b border-slate-800/90">
+          <div class="min-w-0">
+            <h2 class="text-lg sm:text-xl font-black text-white leading-tight">Global Cities</h2>
+            <p class="text-xs text-slate-300 mt-0.5 leading-snug">Select a city or download regional packages for offline play.</p>
           </div>
-          <button type="button" data-close-modal="true" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">Close</button>
+          <button type="button" data-close-modal="true" class="shrink-0 whitespace-nowrap px-3 py-1.5 min-h-[2.1rem] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">Close</button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="sawari-cities-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 overflow-y-auto sawari-scroll min-h-0 flex-1 pr-0.5">
           ${GLOBAL_CITIES.map((c) => {
             const dl = this.pwa.getCityDownloadState(c.id);
             const isSelected = this.saveData.selectedCityId === c.id;
@@ -1200,51 +1200,63 @@ export class SawariUI {
                   <div class="w-full h-2 rounded bg-slate-800 overflow-hidden">
                     <div class="h-full bg-amber-400" style="width:${dl.progress}%"></div>
                   </div>
-                  <div class="flex justify-between text-[11px] text-amber-300">
-                    <span>Downloading ${dl.progress}%</span>
-                    <button type="button" data-cancel-city="${c.id}" class="underline">Cancel</button>
+                  <div class="flex items-center justify-between gap-2 text-[11px] text-amber-300">
+                    <span class="whitespace-nowrap">Downloading ${dl.progress}%</span>
+                    <button type="button" data-cancel-city="${c.id}" class="shrink-0 whitespace-nowrap underline font-semibold">Cancel</button>
                   </div>
                 </div>
               `;
             } else if (available) {
               actionHtml = `
                 <div class="flex items-center gap-2">
-                  <button type="button" data-select-city="${c.id}" class="flex-1 py-1.5 rounded-lg ${
+                  <button type="button" data-select-city="${c.id}" class="flex-1 min-w-0 whitespace-nowrap px-3 py-2 min-h-[2.25rem] rounded-lg ${
                     isSelected ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                   } font-bold text-xs">
                     ${isSelected ? 'Active City' : 'Play Here'}
                   </button>
                   ${
                     !c.bundledOffline && !isSelected
-                      ? `<button type="button" data-remove-city="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 text-xs">Remove</button>`
+                      ? `<button type="button" data-remove-city="${c.id}" class="shrink-0 whitespace-nowrap px-3 py-2 min-h-[2.25rem] rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-200 text-xs font-semibold">Remove</button>`
                       : ''
                   }
                 </div>
               `;
             } else {
               actionHtml = `
-                <button type="button" data-download-city="${c.id}" class="w-full py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
+                <button type="button" data-download-city="${c.id}" class="w-full whitespace-nowrap px-3 py-2 min-h-[2.25rem] rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
                   ${escapeHtml(this.t('downloadCity'))} (${c.estimatedSizeKb} KB)
                 </button>
                 ${dl.errorMessage ? `<div class="text-[11px] text-rose-400 mt-1">${escapeHtml(dl.errorMessage)}</div>` : ''}
               `;
             }
 
+            const statusLabel = c.bundledOffline
+              ? 'Bundled Offline'
+              : available
+                ? 'Offline Ready'
+                : 'Not Downloaded';
+
             return `
-              <div class="rounded-xl bg-slate-950 border ${isSelected ? 'border-amber-400' : 'border-slate-800'} p-3.5 flex flex-col justify-between gap-3">
-                <div>
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="font-bold text-white">${escapeHtml(c.name)}</h3>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+              <div class="rounded-xl bg-slate-950 border ${isSelected ? 'border-amber-400' : 'border-slate-800'} p-3 sm:p-3.5 flex flex-col justify-between gap-2.5 min-w-0">
+                <div class="min-w-0">
+                  <div class="flex items-start justify-between gap-2 min-w-0">
+                    <h3 class="text-sm sm:text-base font-bold text-white leading-tight min-w-0">${escapeHtml(c.name)}</h3>
+                    <span class="shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold uppercase leading-none ${
                       available ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                     }">
-                      ${c.bundledOffline ? 'Bundled Offline' : available ? 'Offline Ready' : 'Not Downloaded'}
+                      ${statusLabel}
                     </span>
                   </div>
-                  <div class="text-[11px] text-amber-300 mt-0.5">${escapeHtml(c.country)} · ${escapeHtml(c.regionLabel)} · ${c.currencyCode}</div>
-                  <p class="text-xs text-slate-300 mt-1.5">${escapeHtml(c.description)}</p>
+                  <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-amber-300 mt-1">
+                    <span class="whitespace-nowrap">${escapeHtml(c.country)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="whitespace-nowrap">${c.drivingSide === 'left' ? 'Left-Hand Drive' : 'Right-Hand Drive'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="whitespace-nowrap font-semibold">${escapeHtml(c.currencyCode)}</span>
+                  </div>
+                  <p class="text-xs text-slate-300 mt-1.5 leading-snug">${escapeHtml(c.description)}</p>
                 </div>
-                ${actionHtml}
+                <div class="pt-0.5">${actionHtml}</div>
               </div>
             `;
           }).join('')}
@@ -1260,95 +1272,103 @@ export class SawariUI {
     const repairCost = owned ? calculateRepairCost(owned.damage, selectedSpec) : 0;
 
     return `
-      <div class="sawari-garage-content max-w-5xl mx-auto flex flex-col gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-3">
-            <h2 class="text-lg font-black text-white">Garage & Fleet</h2>
-            <span class="text-xs font-bold text-emerald-400 tabular-nums">Wallet: ${this.fmtMoney(this.saveData.wallet)}</span>
-            <button type="button" data-action="rotate-garage" class="px-2 py-1 rounded bg-slate-800 text-xs text-slate-200 hover:bg-slate-700">Rotate ↻</button>
+      <div class="sawari-garage-content max-w-6xl mx-auto w-full flex flex-col gap-2.5 min-h-0 flex-1">
+        <div class="sawari-garage-header flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-800/90">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-x-2.5 gap-y-0.5 min-w-0">
+            <h2 class="text-sm sm:text-lg font-black text-white whitespace-nowrap leading-tight">Garage & Fleet</h2>
+            <span class="text-[11px] sm:text-xs font-bold text-emerald-400 tabular-nums whitespace-nowrap">Wallet: ${this.fmtMoney(this.saveData.wallet)}</span>
           </div>
-          <button type="button" data-close-modal="true" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Done</button>
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button type="button" data-action="rotate-garage" class="whitespace-nowrap px-2.5 py-1.5 min-h-[2rem] rounded-lg bg-slate-800 text-xs font-semibold text-slate-100 hover:bg-slate-700">Rotate ↻</button>
+            <button type="button" data-close-modal="true" class="whitespace-nowrap px-3 py-1.5 min-h-[2rem] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Done</button>
+          </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          ${VEHICLE_CATALOG.map((v) => {
-            const isOwned = Boolean(this.saveData.ownedVehicles[v.id]);
-            const isActive = this.saveData.selectedVehicleId === v.id;
-            const locked = !isOwned && this.saveData.level < v.unlockLevel;
-            return `
-              <button type="button" data-garage-vehicle="${v.id}" class="text-left p-2 rounded-lg border ${
-                isActive
-                  ? 'bg-amber-500/20 border-amber-400'
-                  : 'bg-slate-900 border-slate-800 hover:border-slate-600'
-              }">
-                <div class="text-xs font-bold text-white truncate">${escapeHtml(v.name)}</div>
-                <div class="text-[10px] uppercase text-slate-400">${v.vehicleClass.replace('_', ' ')} · ${v.topSpeedKmh} km/h</div>
-                <div class="text-[11px] font-bold mt-1 ${isOwned ? 'text-emerald-400' : locked ? 'text-rose-400' : 'text-amber-300'}">
-                  ${isActive ? 'Selected' : isOwned ? 'Owned' : locked ? `Unlock Lv.${v.unlockLevel}` : this.fmtMoney(v.price)}
-                </div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-
-        ${
-          owned
-            ? `
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-900 border border-slate-800 rounded-xl p-3">
-            <!-- Condition & Repair -->
-            <div class="flex flex-col justify-between gap-2">
-              <div class="flex justify-between text-xs">
-                <span class="text-slate-300">Condition</span>
-                <strong class="tabular-nums ${owned.damage.overallCondition > 75 ? 'text-emerald-400' : 'text-amber-400'}">${owned.damage.overallCondition}%</strong>
-              </div>
-              <p class="text-[11px] text-slate-400">${escapeHtml(selectedSpec.description)}</p>
-              <button type="button" data-action="repair-vehicle" ${repairCost === 0 ? 'disabled' : ''} class="py-1.5 px-3 rounded-lg ${
-                repairCost === 0
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-              } font-bold text-xs">
-                ${repairCost === 0 ? 'Pristine (100%)' : `Repair Damage (${this.fmtMoney(repairCost)})`}
-              </button>
-            </div>
-
-            <!-- Performance Upgrades -->
-            <div class="flex flex-col gap-1.5">
-              ${(['engine', 'handling', 'armor'] as (keyof VehicleUpgrades)[]).map((u) => {
-                const lvl = owned.upgrades[u];
-                const cost = calculateUpgradeCost(u, lvl, selectedSpec);
-                return `
-                  <div class="flex items-center justify-between text-xs bg-slate-950 px-2.5 py-1.5 rounded border border-slate-800">
-                    <span class="capitalize text-slate-200">${u} <strong class="text-amber-400">Lv.${lvl}/3</strong></span>
-                    <button type="button" data-upgrade="${u}" ${lvl >= 3 ? 'disabled' : ''} class="px-2 py-0.5 rounded ${
-                      lvl >= 3
-                        ? 'bg-slate-800 text-slate-500'
-                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold'
-                    } text-[11px]">
-                      ${lvl >= 3 ? 'MAX' : this.fmtMoney(cost)}
-                    </button>
+        <div class="sawari-garage-body flex flex-col gap-2.5 overflow-y-auto sawari-scroll min-h-0 flex-1 pr-0.5">
+          <div class="sawari-garage-fleet grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2 shrink-0">
+            ${VEHICLE_CATALOG.map((v) => {
+              const isOwned = Boolean(this.saveData.ownedVehicles[v.id]);
+              const isActive = this.saveData.selectedVehicleId === v.id;
+              const locked = !isOwned && this.saveData.level < v.unlockLevel;
+              return `
+                <button type="button" data-garage-vehicle="${v.id}" class="text-left p-2 rounded-lg border min-w-0 transition-colors ${
+                  isActive
+                    ? 'bg-amber-500/20 border-amber-400'
+                    : 'bg-slate-900 border-slate-800 hover:border-slate-600'
+                }">
+                  <div class="text-xs font-bold text-white truncate">${escapeHtml(v.name)}</div>
+                  <div class="text-[10px] uppercase text-slate-400 truncate">${v.vehicleClass.replace('_', ' ')} · ${v.topSpeedKmh} km/h</div>
+                  <div class="text-[11px] font-bold mt-1 whitespace-nowrap ${isOwned ? 'text-emerald-400' : locked ? 'text-rose-400' : 'text-amber-300'}">
+                    ${isActive ? 'Selected' : isOwned ? 'Owned' : locked ? `Unlock Lv.${v.unlockLevel}` : this.fmtMoney(v.price)}
                   </div>
-                `;
-              }).join('')}
-            </div>
-
-            <!-- Paint Customization -->
-            <div class="flex flex-col gap-2">
-              <span class="text-xs text-slate-300 font-semibold">Taxi Paint & Finish</span>
-              <div class="flex flex-wrap gap-2">
-                ${PAINT_SWATCHES.map(
-                  (sw) => `
-                  <button type="button" data-paint="${sw.hex}" aria-label="Paint ${sw.name}" title="${sw.name}"
-                    class="w-7 h-7 rounded-full border-2 ${owned.paintHex === sw.hex ? 'border-white scale-110' : 'border-slate-700'}"
-                    style="background-color:${sw.hex}"></button>
-                `
-                ).join('')}
-              </div>
-              <div class="text-[11px] text-slate-400 mt-auto">Fare Bonus: <strong class="text-amber-300">${selectedSpec.baseFareMultiplier.toFixed(2)}x</strong> · Seats: <strong class="text-white">${selectedSpec.passengerCapacity}</strong></div>
-            </div>
+                </button>
+              `;
+            }).join('')}
           </div>
-        `
-            : ''
-        }
+
+          ${
+            owned
+              ? `
+            <div class="sawari-garage-details grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-900/95 border border-slate-800 rounded-xl p-2.5 sm:p-3 shrink-0">
+              <!-- Condition & Repair -->
+              <div class="flex flex-col justify-between gap-2 min-w-0">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="text-slate-300 whitespace-nowrap">Condition</span>
+                  <strong class="tabular-nums whitespace-nowrap ${owned.damage.overallCondition > 75 ? 'text-emerald-400' : 'text-amber-400'}">${owned.damage.overallCondition}%</strong>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(selectedSpec.description)}</p>
+                <button type="button" data-action="repair-vehicle" ${repairCost === 0 ? 'disabled' : ''} class="w-full whitespace-nowrap py-2 px-3 min-h-[2.2rem] rounded-lg ${
+                  repairCost === 0
+                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                } font-bold text-xs">
+                  ${repairCost === 0 ? 'Pristine (100%)' : `Repair (${this.fmtMoney(repairCost)})`}
+                </button>
+              </div>
+
+              <!-- Performance Upgrades -->
+              <div class="flex flex-col gap-1.5 min-w-0">
+                ${(['engine', 'handling', 'armor'] as (keyof VehicleUpgrades)[]).map((u) => {
+                  const lvl = owned.upgrades[u];
+                  const cost = calculateUpgradeCost(u, lvl, selectedSpec);
+                  return `
+                    <div class="flex items-center justify-between gap-2 text-xs bg-slate-950 px-2.5 py-1.5 rounded border border-slate-800">
+                      <span class="capitalize text-slate-200 whitespace-nowrap">${u} <strong class="text-amber-400 tabular-nums">Lv.${lvl}/3</strong></span>
+                      <button type="button" data-upgrade="${u}" ${lvl >= 3 ? 'disabled' : ''} class="shrink-0 whitespace-nowrap px-2.5 py-1 min-h-[1.75rem] rounded ${
+                        lvl >= 3
+                          ? 'bg-slate-800 text-slate-500'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold'
+                      } text-[11px] tabular-nums">
+                        ${lvl >= 3 ? 'MAX' : this.fmtMoney(cost)}
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- Paint Customization -->
+              <div class="flex flex-col gap-2 min-w-0">
+                <span class="text-xs text-slate-300 font-semibold whitespace-nowrap">Taxi Paint & Finish</span>
+                <div class="flex flex-wrap gap-2">
+                  ${PAINT_SWATCHES.map(
+                    (sw) => `
+                    <button type="button" data-paint="${sw.hex}" aria-label="Paint ${sw.name}" title="${sw.name}"
+                      class="w-7 h-7 rounded-full border-2 shrink-0 ${owned.paintHex === sw.hex ? 'border-white scale-110' : 'border-slate-700'}"
+                      style="background-color:${sw.hex}"></button>
+                  `
+                  ).join('')}
+                </div>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 mt-auto">
+                  <span class="whitespace-nowrap">Fare Bonus: <strong class="text-amber-300">${selectedSpec.baseFareMultiplier.toFixed(2)}x</strong></span>
+                  <span aria-hidden="true">·</span>
+                  <span class="whitespace-nowrap">Seats: <strong class="text-white">${selectedSpec.passengerCapacity}</strong></span>
+                </div>
+              </div>
+            </div>
+          `
+              : ''
+          }
+        </div>
       </div>
     `;
   }

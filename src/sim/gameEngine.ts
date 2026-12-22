@@ -1428,14 +1428,32 @@ export class SawariGameEngine {
   }
 
   private updateGarageOrbitCamera(dt: number, pos: THREE.Vector3): void {
-    const r = 5.4;
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const isLandscapeSplit = w > h && w <= 1100 && h <= 600;
+    const isPortraitBottom = h > w;
+
+    const r = isLandscapeSplit ? 6.4 : isPortraitBottom ? 8.2 : 6.7;
     this._v1.set(
       pos.x + Math.cos(this.garageOrbitAngle) * r,
-      pos.y + 1.9,
+      pos.y + (isLandscapeSplit ? 1.85 : isPortraitBottom ? 2.15 : 2.1),
       pos.z + Math.sin(this.garageOrbitAngle) * r
     );
     this.camera.position.lerp(this._v1, 1 - Math.exp(-8 * dt));
-    this.camera.lookAt(pos.x, pos.y + 0.75, pos.z);
+
+    const targetY = pos.y + (isLandscapeSplit ? 0.68 : isPortraitBottom ? -1.05 : -0.65);
+    if (isLandscapeSplit) {
+      // Shift lookAt toward camera's right so the car renders dead-center in the LEFT open preview half
+      const toCarX = pos.x - this.camera.position.x;
+      const toCarZ = pos.z - this.camera.position.z;
+      const len = Math.hypot(toCarX, toCarZ) || 1;
+      const rightX = -toCarZ / len;
+      const rightZ = toCarX / len;
+      const shift = Math.min(2.9, Math.max(2.1, r * 0.42));
+      this.camera.lookAt(pos.x + rightX * shift, targetY, pos.z + rightZ * shift);
+    } else {
+      this.camera.lookAt(pos.x, targetY, pos.z);
+    }
   }
 
   private spawnCollisionParticles(origin: THREE.Vector3, count: number): void {
