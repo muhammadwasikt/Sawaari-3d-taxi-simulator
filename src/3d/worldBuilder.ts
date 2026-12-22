@@ -5,10 +5,12 @@ import type {
   CityGeographyData,
   CityLandmark,
 } from '../types';
+import { mergeStaticMeshes } from './mergeStatic';
+import { createSurfaceMaterials } from './surfaceMaterials';
 import type { TextureBundle } from './textures';
+import { ASPHALT_TILE_M, PAVING_TILE_M, withFacadeUv, withSurfaceUv } from './worldUv';
 
 export interface TrafficLightVisual {
-  nodeId: string;
   nsGreenMat: THREE.MeshBasicMaterial;
   nsRedMat: THREE.MeshBasicMaterial;
   ewGreenMat: THREE.MeshBasicMaterial;
@@ -43,7 +45,9 @@ export interface CityWorldResult {
   buildingColliders: BuildingColliderBox[];
   staticColliders: StaticColliderSpec[];
   trafficLights: TrafficLightVisual[];
-  streetLampBulbsMat: THREE.MeshStandardMaterial;
+  /** World positions of street lamp heads, for the pooled night lights. */
+  lampHeads: THREE.Vector3[];
+  setConditions: (conditions: { wet: boolean; darkness: number }) => void;
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
   dispose: () => void;
 }
@@ -53,7 +57,6 @@ interface ChunkEntry {
   cx: number;
   cz: number;
   group: THREE.Group;
-  lods: THREE.LOD[];
 }
 
 const CHUNK_SIZE = 120;
@@ -73,25 +76,18 @@ export function buildCityWorld(
   const buildingColliders: BuildingColliderBox[] = [];
   const staticColliders: StaticColliderSpec[] = [];
   const trafficLights: TrafficLightVisual[] = [];
+  const lampHeads: THREE.Vector3[] = [];
+  const surfaces = track(createSurfaceMaterials(textures));
+  const asphaltMat = surfaces.asphalt;
+  const pavingMat = surfaces.paving;
   const SIDEWALK_TOP_Y = 0.16;
 
   // 1. Extended Ground Terrain & City Plaza Base
   const groundSize = geo.boundsRadius * 4.5;
   const groundGeo = track(new THREE.PlaneGeometry(groundSize, groundSize));
   groundGeo.rotateX(-Math.PI / 2);
-  const groundMat = track(
-    new THREE.MeshStandardMaterial({
-      color: city.palette.sidewalk,
-      map: textures.sidewalkMap,
-      bumpMap: textures.sidewalkBump,
-      bumpScale: 0.025,
-      roughness: 0.9,
-      metalness: 0.02,
-    })
-  );
-  textures.sidewalkMap.repeat.set(60, 60);
-  textures.sidewalkBump.repeat.set(60, 60);
-  const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+  withSurfaceUv(groundGeo, PAVING_TILE_M);
+  const groundMesh = new THREE.Mesh(groundGeo, pavingMat);
   groundMesh.position.y = -0.015;
   groundMesh.receiveShadow = true;
   worldGroup.add(groundMesh);
@@ -111,16 +107,6 @@ export function buildCityWorld(
   worldGroup.add(distantGround);
 
   // 2. Roads, Intersection Pads, Roundabout, Bridge Canal & Road Markings
-  const asphaltMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: textures.asphaltMap,
-      bumpMap: textures.asphaltBump,
-      bumpScale: 0.015,
-      roughness: 0.85,
-      metalness: 0.04,
-    })
-  );
   const laneWhiteMat = track(
     new THREE.MeshBasicMaterial({
       color: 0xf1f5f9,
@@ -155,17 +141,6 @@ export function buildCityWorld(
 
   const bridgeSet = new Set(geo.bridgeSegmentIds ?? []);
 
-  const sidewalkDeckMat = track(
-    new THREE.MeshStandardMaterial({
-      color: city.palette.sidewalk,
-      map: textures.sidewalkMap,
-      bumpMap: textures.sidewalkBump,
-      bumpScale: 0.025,
-      roughness: 0.88,
-      metalness: 0.03,
-    })
-  );
-
   for (const seg of geo.segments) {
     const a = nodesById.get(seg.from);
     const b = nodesById.get(seg.to);
@@ -178,7 +153,7 @@ export function buildCityWorld(
     const cz = (a.z + b.z) / 2;
     const isBridgeSeg = bridgeSet.has(seg.id);
 
-    const roadGeo = track(new THREE.BoxGeometry(seg.width, 0.04, len));
+    const roadGeo = track(withSurfaceUv(new THREE.BoxGeometry(seg.width, 0.04, len), ASPHALT_TILE_M));
     const roadMesh = new THREE.Mesh(roadGeo, asphaltMat);
     roadMesh.position.set(cx, 0.0, cz);
     roadMesh.rotation.y = angle;
@@ -199,7 +174,9 @@ export function buildCityWorld(
       const roadNz = -Math.sin(angle);
 
       const roadCurbGeo = track(new THREE.BoxGeometry(0.38, 0.18, curbLen));
-      const sidewalkDeckGeo = track(new THREE.BoxGeometry(5.1, SIDEWALK_TOP_Y, curbLen));
+      const sidewalkDeckGeo = track(
+        withSurfaceUv(new THREE.BoxGeometry(5.1, SIDEWALK_TOP_Y, curbLen), PAVING_TILE_M)
+      );
 
       for (const side of [-1, 1]) {
         const curbOff = seg.width / 2 + 0.19;
@@ -228,7 +205,7 @@ export function buildCityWorld(
         const swOff = seg.width / 2 + 0.38 + 2.55;
         const swX = curbCx + roadNx * side * swOff;
         const swZ = curbCz + roadNz * side * swOff;
-        const swMesh = new THREE.Mesh(sidewalkDeckGeo, sidewalkDeckMat);
+        const swMesh = new THREE.Mesh(sidewalkDeckGeo, pavingMat);
         swMesh.position.set(swX, SIDEWALK_TOP_Y * 0.5, swZ);
         swMesh.rotation.y = angle;
         swMesh.receiveShadow = true;
@@ -366,10 +343,19 @@ export function buildCityWorld(
   const housingMat = track(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 }));
   const turfMat = track(new THREE.MeshStandardMaterial({ color: city.palette.foliageColor, roughness: 0.88 }));
 
+  // Every junction runs on the same clock, so four lamp materials serve the whole city
+  const signalLamps: TrafficLightVisual = {
+    nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
+    nsRedMat: track(new THREE.MeshBasicMaterial({ color: 0x3f1515 })),
+    ewGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x14331d })),
+    ewRedMat: track(new THREE.MeshBasicMaterial({ color: 0xef4444 })),
+  };
+  const { nsGreenMat, nsRedMat, ewGreenMat, ewRedMat } = signalLamps;
+
   for (const node of geo.nodes) {
     if (node.isRoundabout) {
       const rPad = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(13.5, 13.5, 0.045, 28)),
+        track(withSurfaceUv(new THREE.CylinderGeometry(13.5, 13.5, 0.045, 28), ASPHALT_TILE_M)),
         asphaltMat
       );
       rPad.position.set(node.x, 0.004, node.z);
@@ -419,7 +405,7 @@ export function buildCityWorld(
         restitution: 0.18,
       });
     } else {
-      const padGeo = track(new THREE.BoxGeometry(16.2, 0.044, 16.2));
+      const padGeo = track(withSurfaceUv(new THREE.BoxGeometry(16.2, 0.044, 16.2), ASPHALT_TILE_M));
       const pad = new THREE.Mesh(padGeo, asphaltMat);
       pad.position.set(node.x, 0.002, node.z);
       pad.receiveShadow = true;
@@ -427,11 +413,6 @@ export function buildCityWorld(
     }
 
     if (node.hasTrafficLight) {
-      const nsGreenMat = track(new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-      const nsRedMat = track(new THREE.MeshBasicMaterial({ color: 0x3f1515 }));
-      const ewGreenMat = track(new THREE.MeshBasicMaterial({ color: 0x14331d }));
-      const ewRedMat = track(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-
       const tlX = node.x + 8.8;
       const tlZ = node.z + 8.8;
       const tlGroup = new THREE.Group();
@@ -469,15 +450,10 @@ export function buildCityWorld(
         restitution: 0.18,
       });
 
-      trafficLights.push({
-        nodeId: node.id,
-        nsGreenMat,
-        nsRedMat,
-        ewGreenMat,
-        ewRedMat,
-      });
     }
   }
+
+  trafficLights.push(signalLamps);
 
   // 3. Streamed City Chunks with LODs for Architectural Diversity
   const chunks = new Map<string, ChunkEntry>();
@@ -489,37 +465,18 @@ export function buildCityWorld(
     if (!entry) {
       const group = new THREE.Group();
       worldGroup.add(group);
-      entry = { key, cx, cz, group, lods: [] };
+      entry = { key, cx, cz, group };
       chunks.set(key, entry);
     }
     return entry;
   };
 
-  const buildingMaterials = textures.buildingFacades.map((tex) =>
-    track(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: tex,
-        bumpMap: textures.buildingBump,
-        bumpScale: 0.045,
-        roughness: 0.72,
-        metalness: 0.14,
-      })
-    )
-  );
+  const buildingMaterials = surfaces.facades;
   const roofMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 }));
   const brickHouseMat = track(new THREE.MeshStandardMaterial({ color: 0xb4846c, roughness: 0.82 }));
   const gableRoofMat = track(new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.86 }));
   const storefrontMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 }));
-  const shopGlassMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x162436,
-      emissive: 0xfde68a,
-      emissiveIntensity: 0.14,
-      roughness: 0.18,
-      metalness: 0.72,
-    })
-  );
+  const shopGlassMat = surfaces.shopGlass;
   const trimStoneMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 }));
   const awningMat = track(new THREE.MeshStandardMaterial({ color: city.palette.accentColor, roughness: 0.65 }));
   const fuelCanopyMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.4 }));
@@ -540,7 +497,7 @@ export function buildCityWorld(
     if (b.category === 'parking') {
       // Open-air Parking Area with striped bays & perimeter concrete wheel stops
       const lotSurface = new THREE.Mesh(
-        track(new THREE.BoxGeometry(b.width, 0.1, b.depth)),
+        track(withSurfaceUv(new THREE.BoxGeometry(b.width, 0.1, b.depth), ASPHALT_TILE_M)),
         asphaltMat
       );
       lotSurface.position.y = 0.05;
@@ -905,7 +862,14 @@ export function buildCityWorld(
     const upperH = Math.max(4, b.height - podiumH);
     const mat = buildingMaterials[b.styleSeed % buildingMaterials.length];
     const upper = new THREE.Mesh(
-      track(new THREE.BoxGeometry(b.width * 0.94, upperH, b.depth * 0.94)),
+      track(
+        withFacadeUv(
+          new THREE.BoxGeometry(b.width * 0.94, upperH, b.depth * 0.94),
+          b.width * 0.94,
+          upperH,
+          b.depth * 0.94
+        )
+      ),
       mat
     );
     upper.position.y = 0.18 + podiumH + upperH / 2;
@@ -977,19 +941,8 @@ export function buildCityWorld(
       detailGroup.add(tank);
     }
 
-    // LOD container: detailed geometry < 155m, simplified single box beyond 155m
-    const lowDetailMesh = new THREE.Mesh(
-      track(new THREE.BoxGeometry(b.width * 0.94, b.height, b.depth * 0.94)),
-      mat
-    );
-    lowDetailMesh.position.y = b.height / 2 + 0.18;
-
-    const lod = new THREE.LOD();
-    lod.position.set(b.x, 0, b.z);
-    lod.addLevel(detailGroup, 0);
-    lod.addLevel(lowDetailMesh, 155);
-    chunk.group.add(lod);
-    chunk.lods.push(lod);
+    detailGroup.position.set(b.x, 0, b.z);
+    chunk.group.add(detailGroup);
 
     buildingColliders.push({
       minX: b.x - b.width / 2 - 0.5,
@@ -1034,15 +987,6 @@ export function buildCityWorld(
   }
 
   // 5. InstancedMesh Trees, Streetlamps, Road Signs & Sidewalk Furniture
-  const streetLampBulbsMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xfef9c3,
-      emissive: 0xfde047,
-      emissiveIntensity: 0.25,
-      roughness: 0.3,
-    })
-  );
-
   const propPositions: { x: number; z: number; angle: number; kind: 'tree' | 'lamp' | 'sign' | 'bench' }[] = [];
   for (const seg of geo.segments) {
     if (bridgeSet.has(seg.id)) continue;
@@ -1185,7 +1129,7 @@ export function buildCityWorld(
     const bulbGeo = track(new THREE.BoxGeometry(0.58, 0.14, 0.28));
     const lampPoles = new THREE.InstancedMesh(lampPoleGeo, poleMat, lampPositions.length);
     const lampArms = new THREE.InstancedMesh(lampArmGeo, poleMat, lampPositions.length);
-    const lampBulbs = new THREE.InstancedMesh(bulbGeo, streetLampBulbsMat, lampPositions.length);
+    const lampBulbs = new THREE.InstancedMesh(bulbGeo, surfaces.lampBulbs, lampPositions.length);
 
     lampPositions.forEach((p, i) => {
       const sideSin = Math.cos(p.angle);
@@ -1203,6 +1147,7 @@ export function buildCityWorld(
       dummy.position.set(p.x - sideSin * 1.38, SIDEWALK_TOP_Y + 5.38, p.z - sideCos * 1.38);
       dummy.updateMatrix();
       lampBulbs.setMatrixAt(i, dummy.matrix);
+      lampHeads.push(dummy.position.clone());
 
       staticColliders.push({
         kind: 'cylinder',
@@ -1437,17 +1382,16 @@ export function buildCityWorld(
     }
   }
 
-  const updateStreaming = (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius = 2) => {
+  // Collapse the thousands of small static parts into one mesh per material and area
+  mergeStaticMeshes(roadGroup).forEach(track);
+  for (const chunk of chunks.values()) mergeStaticMeshes(chunk.group).forEach(track);
+
+  const updateStreaming = (playerX: number, playerZ: number, _camera?: THREE.Camera, chunkRadius = 2) => {
     const pcx = Math.floor(playerX / CHUNK_SIZE);
     const pcz = Math.floor(playerZ / CHUNK_SIZE);
     for (const chunk of chunks.values()) {
       const dist = Math.max(Math.abs(chunk.cx - pcx), Math.abs(chunk.cz - pcz));
       chunk.group.visible = dist <= chunkRadius;
-      if (chunk.group.visible && camera) {
-        for (const lod of chunk.lods) {
-          lod.update(camera);
-        }
-      }
     }
   };
 
@@ -1456,7 +1400,8 @@ export function buildCityWorld(
     buildingColliders,
     staticColliders,
     trafficLights,
-    streetLampBulbsMat,
+    lampHeads,
+    setConditions: surfaces.setConditions,
     updateStreaming,
     dispose() {
       disposables.forEach((d) => d.dispose());

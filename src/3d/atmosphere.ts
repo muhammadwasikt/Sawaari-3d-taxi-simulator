@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
+
+interface SkyLook {
+  /** Sun height above the horizon, degrees. */
+  sunElevation: number;
+  sunColor: number;
+  sunIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  envIntensity: number;
+  exposure: number;
+  fog: string;
+  fogNear: number;
+  fogFar: number;
+  /** 0 in daylight, 1 at night: drives street lamps, windows and headlights. */
+  darkness: number;
+  /** Physical sky parameters, or a painted zenith/horizon gradient. */
+  sky:
+    | { turbidity: number; rayleigh: number; mie: number; mieG: number }
+    | { zenith: string; horizon: string; glow: string; stars: boolean };
+}
+
+function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
+  const rain = weather === 'rain';
+  if (time === 'night') {
+    return {
+      sunElevation: 50,
+      sunColor: 0x9fb8e8,
+      sunIntensity: rain ? 0.1 : 0.22,
+      hemiSky: 0x5a6a8c,
+      hemiGround: 0x4a3c2c,
+      hemiIntensity: 1.1,
+      envIntensity: 1.6,
+      exposure: 1.25,
+      fog: rain ? '#171b22' : '#141a26',
+      fogNear: rain ? 25 : 60,
+      fogFar: rain ? 260 : 480,
+      darkness: 1,
+      sky: rain
+        ? { zenith: '#0d1016', horizon: '#2a2827', glow: '#4a3a28', stars: false }
+        : { zenith: '#050914', horizon: '#18213a', glow: '#33333f', stars: true },
+    };
+  }
+  if (rain) {
+    const sunset = time === 'sunset';
+    return {
+      sunElevation: 48,
+      sunColor: 0xdfe6ee,
+      sunIntensity: sunset ? 0.25 : 0.45,
+      hemiSky: 0xc4ced8,
+      hemiGround: 0x4b4a48,
+      hemiIntensity: 0.35,
+      envIntensity: sunset ? 0.6 : 0.95,
+      exposure: 0.95,
+      fog: sunset ? '#77706f' : '#9aa3ab',
+      fogNear: 30,
+      fogFar: 380,
+      darkness: sunset ? 0.7 : 0.25,
+      sky: sunset
+        ? { zenith: '#4f545e', horizon: '#8b8380', glow: '#8b8380', stars: false }
+        : { zenith: '#7d868f', horizon: '#b4bbc1', glow: '#b4bbc1', stars: false },
+    };
+  }
+  if (time === 'sunset') {
+    return {
+      sunElevation: 7,
+      sunColor: 0xffa261,
+      sunIntensity: 3.4,
+      hemiSky: 0xc7b3c4,
+      hemiGround: 0x3a2d2a,
+      hemiIntensity: 0.55,
+      envIntensity: 0.42,
+      exposure: 0.92,
+      fog: '#c79a83',
+      fogNear: 70,
+      fogFar: 620,
+      darkness: 0.5,
+      sky: { turbidity: 7, rayleigh: 2.4, mie: 0.006, mieG: 0.84 },
+    };
+  }
+  return {
+    sunElevation: 42,
+    sunColor: 0xfff1dc,
+    sunIntensity: 4.2,
+    hemiSky: 0xe6ebf2,
+    hemiGround: 0x6b6258,
+    hemiIntensity: 0.5,
+    envIntensity: 0.2,
+    exposure: 0.78,
+    fog: palette.fogColor,
+    fogNear: 110,
+    fogFar: 900,
+    darkness: 0,
+    sky: { turbidity: 3.2, rayleigh: 1.2, mie: 0.004, mieG: 0.8 },
+  };
+}
+
+function gradientSkyTexture(zenith: string, horizon: string, glow: string, stars: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = stars ? 2048 : 4;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+  grad.addColorStop(0, zenith);
+  grad.addColorStop(0.36, horizon);
+  grad.addColorStop(0.5, glow);
+  grad.addColorStop(0.56, '#15130f');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, 1024);
+  if (stars) {
+    let s = 99;
+    const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 420; i++) {
+      const y = rand() * 380;
+      ctx.fillStyle = `rgba(225,232,255,${(1 - y / 420) * (0.15 + rand() * 0.55)})`;
+      const r = rand() > 0.94 ? 1.6 : 0.9;
+      ctx.fillRect(rand() * 2048, y, r, r);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Sky, sun, ambient light and reflections, all derived from the same time of day and weather. */
+export class Atmosphere {
+  readonly sun = new THREE.DirectionalLight(0xffffff, 1);
+  readonly sunDirection = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
+  darkness = 0;
+
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
+  private sky = new Sky();
+  private dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private pmrem: THREE.PMREMGenerator;
+  private environment: THREE.WebGLRenderTarget | null = null;
+
+  constructor(
+    private renderer: THREE.WebGLRenderer,
+    private scene: THREE.Scene
+  ) {
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.sky.scale.setScalar(1800);
+    this.sky.frustumCulled = false;
+    this.dome = new THREE.Mesh(
+      new THREE.SphereGeometry(900, 32, 24),
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    this.dome.frustumCulled = false;
+    this.dome.renderOrder = -1;
+    scene.add(this.sky, this.dome, this.hemi, this.sun, this.sun.target);
+  }
+
+  apply(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): void {
+    const look = skyLook(time, weather, palette);
+    this.darkness = look.darkness;
+    this.sunDirection.setFromSphericalCoords(
+      1,
+      THREE.MathUtils.degToRad(90 - look.sunElevation),
+      THREE.MathUtils.degToRad(148)
+    );
+
+    const physical = 'turbidity' in look.sky;
+    this.sky.visible = physical;
+    this.dome.visible = !physical;
+    if ('turbidity' in look.sky) {
+      const u = this.sky.material.uniforms;
+      u.turbidity.value = look.sky.turbidity;
+      u.rayleigh.value = look.sky.rayleigh;
+      u.mieCoefficient.value = look.sky.mie;
+      u.mieDirectionalG.value = look.sky.mieG;
+      u.sunPosition.value.copy(this.sunDirection);
+    } else {
+      this.dome.material.map?.dispose();
+      this.dome.material.map = gradientSkyTexture(
+        look.sky.zenith,
+        look.sky.horizon,
+        look.sky.glow,
+        look.sky.stars
+      );
+      this.dome.material.needsUpdate = true;
+    }
+
+    this.scene.background = null;
+    this.scene.fog = new THREE.Fog(look.fog, look.fogNear, look.fogFar);
+    this.renderer.toneMappingExposure = look.exposure;
+    this.sun.color.setHex(look.sunColor);
+    this.sun.intensity = look.sunIntensity;
+    this.hemi.color.setHex(look.hemiSky);
+    this.hemi.groundColor.setHex(look.hemiGround);
+    this.hemi.intensity = look.hemiIntensity;
+    this.scene.environmentIntensity = look.envIntensity;
+    this.captureReflections(palette, look.darkness);
+  }
+
+  /** Reflect the outdoor sky above and the street below, instead of an indoor studio. */
+  private captureReflections(palette: CityPalette, darkness: number): void {
+    const probe = new THREE.Scene();
+    const source = this.sky.visible ? this.sky : this.dome;
+    const home = source.parent;
+    const homePosition = source.position.clone();
+    source.position.set(0, 0, 0);
+    probe.add(source);
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(850, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(palette.sidewalk).multiplyScalar(0.55 * (1 - darkness * 0.92)),
+      })
+    );
+    ground.position.y = -2;
+    probe.add(ground);
+    const next = this.pmrem.fromScene(probe, 0.01, 1, 2000);
+    home?.add(source);
+    source.position.copy(homePosition);
+    ground.geometry.dispose();
+    ground.material.dispose();
+    this.scene.environment = next.texture;
+    this.environment?.dispose();
+    this.environment = next;
+  }
+
+  /** Keeps the sky and the shadow area centred on the taxi. */
+  follow(x: number, y: number, z: number): void {
+    this.sky.position.set(x, 0, z);
+    this.dome.position.set(x, 0, z);
+    this.sun.target.position.set(x, y, z);
+    this.sun.position.set(x, y, z).addScaledVector(this.sunDirection, 120);
+  }
+
+  dispose(): void {
+    this.scene.remove(this.sky, this.dome, this.hemi, this.sun, this.sun.target);
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.dome.geometry.dispose();
+    this.dome.material.map?.dispose();
+    this.dome.material.dispose();
+    this.environment?.dispose();
+    this.pmrem.dispose();
+    this.sun.dispose();
+  }
+}

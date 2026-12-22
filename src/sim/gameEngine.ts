@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { assetLoader } from '../3d/assetLoader';
+import { Atmosphere } from '../3d/atmosphere';
+import { NightLights } from '../3d/nightLights';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import {
   applyVehicleDamageVisuals,
@@ -69,10 +69,8 @@ export class SawariGameEngine {
   private xrSupported = false;
   private xrActive = false;
 
-  private sunLight!: THREE.DirectionalLight;
-  private hemiLight!: THREE.HemisphereLight;
-  private sky!: Sky;
-  private sunDir = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
+  private atmosphere!: Atmosphere;
+  private nightLights!: NightLights;
   private textures: TextureBundle | null = null;
   private cityWorld: CityWorldResult | null = null;
   private playerModel: VehicleModelInstance | null = null;
@@ -198,7 +196,6 @@ export class SawariGameEngine {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
     this.applyQualityToRenderer();
 
     this.setupSceneLightsAndPools();
@@ -267,43 +264,25 @@ export class SawariGameEngine {
   };
 
   private setupSceneLightsAndPools(): void {
-    // Studio PBR Reflections across hardware & software WebGL so metals/glass match visually
-    if (!this.scene.environment) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    }
-    this.scene.environmentIntensity = 0.58;
-
-    this.sky = new Sky();
-    this.sky.scale.setScalar(1800);
-    this.sky.frustumCulled = false;
-    this.scene.add(this.sky);
-
-    this.hemiLight = new THREE.HemisphereLight(0xa5ccf5, 0x3d352e, 0.58);
-    this.scene.add(this.hemiLight);
-
-    this.sunLight = new THREE.DirectionalLight(0xfff0d4, 1.75);
-    this.sunLight.position.copy(this.sunDir).multiplyScalar(95);
-    this.sunLight.castShadow =
-      !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
+    this.atmosphere = new Atmosphere(this.renderer, this.scene);
+    this.nightLights = new NightLights(this.scene);
+    const sun = this.atmosphere.sun;
+    sun.castShadow = !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
     const shadowSize = this.isSoftwareGl
       ? 512
       : this.isMobileHardware || this.settings.graphicsQuality !== 'high'
         ? 1024
         : 2048;
-    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     const d = 52;
-    this.sunLight.shadow.camera.left = -d;
-    this.sunLight.shadow.camera.right = d;
-    this.sunLight.shadow.camera.top = d;
-    this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 220;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
-    this.scene.add(this.sunLight);
-    this.scene.add(this.sunLight.target);
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    sun.shadow.camera.near = 5;
+    sun.shadow.camera.far = 260;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
 
     // Pooled particle mesh (sparks/smoke)
     const pGeo = new THREE.SphereGeometry(0.14, 6, 6);
@@ -366,6 +345,7 @@ export class SawariGameEngine {
       this.currentGeo.boundsRadius,
       this.cityWorld.staticColliders
     );
+    this.nightLights.setLampHeads(this.cityWorld.lampHeads);
     this.applyAtmosphere();
 
     this.traffic.build(
@@ -563,6 +543,11 @@ export class SawariGameEngine {
     this.settings.cameraMode = order[(idx + 1) % order.length];
   }
 
+  /** Headlights come on at dusk, at night and in rain. */
+  private get lightsOn(): boolean {
+    return this.atmosphere.darkness > 0.2;
+  }
+
   private getPlayerHeadingRad(): number {
     if (!this.playerModel) return 0;
     this._euler.setFromQuaternion(this.playerModel.root.quaternion, 'YXZ');
@@ -653,8 +638,9 @@ export class SawariGameEngine {
       q === 'high' && !this.isMobileHardware
         ? THREE.PCFSoftShadowMap
         : THREE.PCFShadowMap;
-    if (this.sunLight) {
-      this.sunLight.castShadow = allowShadows;
+    if (this.atmosphere) {
+      this.atmosphere.sun.castShadow = allowShadows;
+      this.nightLights.configure(q, this.atmosphere.darkness, this.isSoftwareGl);
     }
 
     if (this.camera) {
@@ -672,79 +658,12 @@ export class SawariGameEngine {
 
   private applyAtmosphere(): void {
     if (!this.scene || !this.currentCity) return;
-    const tod = this.settings.timeOfDay;
-    const pal = this.currentCity.palette;
-    const skyUniforms = this.sky?.material?.uniforms;
-
-    if (tod === 'day') {
-      const phi = THREE.MathUtils.degToRad(90 - 28);
-      const theta = THREE.MathUtils.degToRad(148);
-      this.sunDir.setFromSphericalCoords(1, phi, theta).normalize();
-
-      if (this.sky && skyUniforms) {
-        this.sky.visible = true;
-        skyUniforms.turbidity.value = 4.5;
-        skyUniforms.rayleigh.value = 1.6;
-        skyUniforms.mieCoefficient.value = 0.005;
-        skyUniforms.mieDirectionalG.value = 0.82;
-        skyUniforms.sunPosition.value.copy(this.sunDir);
-      }
-
-      this.scene.background = new THREE.Color(pal.skyHorizon);
-      this.scene.fog = new THREE.Fog(pal.fogColor, 75, 280);
-      this.scene.environmentIntensity = 0.42;
-      if (this.renderer) this.renderer.toneMappingExposure = 0.90;
-      this.sunLight.color.setHex(0xfff0d4);
-      this.sunLight.intensity = 1.75;
-      this.hemiLight.color.setHex(0xa5ccf5);
-      this.hemiLight.groundColor.setHex(0x3d352e);
-      this.hemiLight.intensity = 0.58;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 0.2;
-    } else if (tod === 'sunset') {
-      const phi = THREE.MathUtils.degToRad(90 - 6);
-      const theta = THREE.MathUtils.degToRad(148);
-      this.sunDir.setFromSphericalCoords(1, phi, theta).normalize();
-
-      if (this.sky && skyUniforms) {
-        this.sky.visible = true;
-        skyUniforms.turbidity.value = 9.5;
-        skyUniforms.rayleigh.value = 2.8;
-        skyUniforms.mieCoefficient.value = 0.008;
-        skyUniforms.mieDirectionalG.value = 0.86;
-        skyUniforms.sunPosition.value.copy(this.sunDir);
-      }
-
-      this.scene.background = new THREE.Color('#c97b63');
-      this.scene.fog = new THREE.Fog('#b56c5c', 60, 220);
-      this.scene.environmentIntensity = 0.36;
-      if (this.renderer) this.renderer.toneMappingExposure = 0.94;
-      this.sunLight.color.setHex(0xff9e5e);
-      this.sunLight.intensity = 1.65;
-      this.hemiLight.color.setHex(0xffc99e);
-      this.hemiLight.groundColor.setHex(0x2d2433);
-      this.hemiLight.intensity = 0.52;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 1.4;
-    } else {
-      this.sunDir.set(0.35, 0.72, 0.58).normalize();
-      if (this.sky) {
-        this.sky.visible = false;
-      }
-
-      const nightSky = new THREE.Color('#0c1424');
-      this.scene.background = nightSky;
-      this.scene.fog = new THREE.Fog('#0c1424', 45, 190);
-      this.scene.environmentIntensity = 0.28;
-      if (this.renderer) this.renderer.toneMappingExposure = 1.05;
-      this.sunLight.color.setHex(0x8bb4f8);
-      this.sunLight.intensity = 0.55;
-      this.hemiLight.color.setHex(0x334155);
-      this.hemiLight.groundColor.setHex(0x0f172a);
-      this.hemiLight.intensity = 0.45;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 2.6;
-    }
-
-    this.sunLight.position.set(this.lastPlayerX, 0, this.lastPlayerZ).addScaledVector(this.sunDir, 95);
-    this.sunLight.target.position.set(this.lastPlayerX, 0, this.lastPlayerZ);
+    const { timeOfDay, weather, graphicsQuality } = this.settings;
+    this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
+    this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
+    const { darkness } = this.atmosphere;
+    this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
+    this.nightLights.configure(graphicsQuality, darkness, this.isSoftwareGl);
 
     if (this.rainMesh) {
       this.rainMesh.visible = this.settings.weather === 'rain';
@@ -848,9 +767,27 @@ export class SawariGameEngine {
     }
   }
 
+  private updateNightLights(dt: number, spec: VehicleSpec): void {
+    const p = this.playerModel?.root.position;
+    if (!p) return;
+    this.nightLights.update(
+      dt,
+      {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        headingRad: this.getPlayerHeadingRad(),
+        halfLength: spec.chassisLength / 2,
+        halfWidth: spec.chassisWidth / 2,
+      },
+      this.traffic.getTrafficColliders()
+    );
+  }
+
   private stepSimulation(dt: number, nowMs: number): void {
     if (!this.roadGraph || !this.currentCity) return;
     const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    this.updateNightLights(dt, spec);
     const owned = this.saveData.ownedVehicles[spec.id];
 
     // Update pooled particles & camera shake even during hitstop
@@ -890,7 +827,7 @@ export class SawariGameEngine {
         this.physics,
         this.cityWorld?.trafficLights ?? [],
         playerPos,
-        this.settings.timeOfDay !== 'day'
+        this.lightsOn
       );
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
       this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera);
@@ -958,7 +895,7 @@ export class SawariGameEngine {
       updateVehicleLights(this.playerModel, {
         braking: input.brake > 0.05 || input.handbrake,
         reversing: phys.forwardSpeedMs < -0.4,
-        headlightsOn: this.settings.timeOfDay !== 'day',
+        headlightsOn: this.lightsOn,
         leftSignal: input.steer > 0.35,
         rightSignal: input.steer < -0.35,
         blinkPhase,
@@ -1030,8 +967,7 @@ export class SawariGameEngine {
       this.camera,
       this.getActiveChunkRadius()
     );
-    this.sunLight.position.copy(phys.position).addScaledVector(this.sunDir, 95);
-    this.sunLight.target.position.copy(phys.position);
+    this.atmosphere.follow(phys.position.x, 0, phys.position.z);
     if (this.rainMesh.visible) {
       this.updateRain(dt, phys.position);
     }
@@ -1047,7 +983,7 @@ export class SawariGameEngine {
       this.physics,
       this.cityWorld?.trafficLights ?? [],
       phys.position,
-      this.settings.timeOfDay !== 'day'
+      this.lightsOn
     );
     this.pedestrians.updateSidewalkWalkers(
       dt,
@@ -1107,7 +1043,7 @@ export class SawariGameEngine {
       phys.position.z,
       playerHeading,
       phys.speedKmh,
-      this.settings.timeOfDay !== 'day',
+      this.lightsOn,
       this.getEmergencyCallbacks()
     );
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -1696,10 +1632,8 @@ export class SawariGameEngine {
     this.cityWorld?.dispose();
     this.playerModel?.dispose();
     this.textures?.dispose();
-    if (this.sky) {
-      this.sky.geometry.dispose();
-      (this.sky.material as THREE.Material).dispose();
-    }
+    this.atmosphere?.dispose();
+    this.nightLights?.dispose();
     this.sound.dispose();
     this.xr?.dispose();
     this.renderer?.setAnimationLoop(null);

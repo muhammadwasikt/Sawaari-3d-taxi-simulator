@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS } from './worldUv';
 
 export interface TextureBundle {
   asphaltMap: THREE.CanvasTexture;
   asphaltBump: THREE.CanvasTexture;
+  puddleRoughness: THREE.CanvasTexture;
   sidewalkMap: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
-  buildingBump: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   checkerStripeMap: THREE.CanvasTexture;
   windshieldCrackMap: THREE.CanvasTexture;
@@ -19,7 +20,7 @@ export interface TextureBundle {
   firetruckLiveryMap: THREE.CanvasTexture;
   garbageLiveryMap: THREE.CanvasTexture;
   tokyoGantrySignMap: THREE.CanvasTexture;
-  buildingFacades: THREE.CanvasTexture[];
+  buildingFacades: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture }[];
   dispose: () => void;
 }
 
@@ -29,11 +30,13 @@ export function createTextureBundle(
   sidewalkHex: string,
   buildingTones: string[]
 ): TextureBundle {
-  const asphaltMap = buildAsphaltTexture(asphaltHex, maxAnisotropy);
-  const asphaltBump = buildNoiseBumpTexture(256, maxAnisotropy);
-  const sidewalkMap = buildSidewalkTexture(sidewalkHex, maxAnisotropy);
-  const sidewalkBump = buildSidewalkBumpTexture(maxAnisotropy);
-  const buildingBump = buildBuildingFacadeBumpTexture(maxAnisotropy);
+  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy);
+  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy);
+  const asphaltMap = asphalt.map;
+  const asphaltBump = asphalt.bump;
+  const puddleRoughness = asphalt.puddles;
+  const sidewalkMap = paving.map;
+  const sidewalkBump = paving.bump;
   const contactShadowMap = buildContactShadowTexture();
   const checkerStripeMap = buildCheckerStripeTexture(maxAnisotropy);
   const windshieldCrackMap = buildWindshieldCrackTexture();
@@ -48,15 +51,15 @@ export function createTextureBundle(
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
   const buildingFacades = buildingTones.map((tone, idx) =>
-    buildBuildingFacadeTexture(tone, idx, maxAnisotropy)
+    buildFacadeTextures(tone, idx, maxAnisotropy)
   );
 
   return {
     asphaltMap,
     asphaltBump,
+    puddleRoughness,
     sidewalkMap,
     sidewalkBump,
-    buildingBump,
     contactShadowMap,
     checkerStripeMap,
     windshieldCrackMap,
@@ -76,7 +79,7 @@ export function createTextureBundle(
       asphaltBump.dispose();
       sidewalkMap.dispose();
       sidewalkBump.dispose();
-      buildingBump.dispose();
+      puddleRoughness.dispose();
       contactShadowMap.dispose();
       checkerStripeMap.dispose();
       windshieldCrackMap.dispose();
@@ -90,129 +93,183 @@ export function createTextureBundle(
       firetruckLiveryMap.dispose();
       garbageLiveryMap.dispose();
       tokyoGantrySignMap.dispose();
-      buildingFacades.forEach((t) => t.dispose());
+      buildingFacades.forEach((f) => {
+        f.map.dispose();
+        f.lights.dispose();
+      });
     },
   };
 }
 
-function buildAsphaltTexture(baseHex: string, anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle aggregate grain
-  for (let i = 0; i < 6000; i++) {
-    const x = (i * 73) % 512;
-    const y = ((i * 197) % 512);
-    const v = (i % 3 === 0) ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
-    ctx.fillStyle = v;
-    ctx.fillRect(x, y, 2, 2);
+/** Seamless value noise in 0..1, sampled at `cells` lattice points per tile. */
+function tileableNoise(size: number, cells: number, seed: number): Float32Array {
+  const lattice = new Float32Array(cells * cells);
+  let s = (seed * 7919 + 17) % 2147483647;
+  for (let i = 0; i < lattice.length; i++) {
+    s = (s * 16807) % 2147483647;
+    lattice[i] = s / 2147483647;
   }
-  // Subtle tire wear tracks
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ctx.fillRect(105, 0, 48, 512);
-  ctx.fillRect(359, 0, 48, 512);
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const fy = (y / size) * cells;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    const sy = ty * ty * (3 - 2 * ty);
+    const r0 = (y0 % cells) * cells;
+    const r1 = ((y0 + 1) % cells) * cells;
+    for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cells;
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      const sx = tx * tx * (3 - 2 * tx);
+      const c0 = x0 % cells;
+      const c1 = (x0 + 1) % cells;
+      const top = lattice[r0 + c0] + (lattice[r0 + c1] - lattice[r0 + c0]) * sx;
+      const bottom = lattice[r1 + c0] + (lattice[r1 + c1] - lattice[r1 + c0]) * sx;
+      out[y * size + x] = top + (bottom - top) * sy;
+    }
+  }
+  return out;
+}
 
+function tilingTexture(
+  canvas: HTMLCanvasElement,
+  anisotropy: number,
+  isColor: boolean
+): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = anisotropy;
   return tex;
 }
 
-function buildNoiseBumpTexture(size: number, anisotropy: number): THREE.CanvasTexture {
+function paintPixels(
+  size: number,
+  shade: (index: number) => [number, number, number]
+): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(size, size);
-  let seed = 1337;
-  for (let i = 0; i < img.data.length; i += 4) {
-    seed = (seed * 16807) % 2147483647;
-    const val = 100 + (seed % 70);
-    img.data[i] = val;
-    img.data[i + 1] = val;
-    img.data[i + 2] = val;
-    img.data[i + 3] = 255;
+  for (let i = 0; i < size * size; i++) {
+    const [r, g, b] = shade(i);
+    img.data[i * 4] = r;
+    img.data[i * 4 + 1] = g;
+    img.data[i * 4 + 2] = b;
+    img.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
+  return canvas;
 }
 
-function buildSidewalkTexture(baseHex: string, anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
 
-  // Subtle stone paver variation
-  for (let y = 0; y < 256; y += 64) {
-    for (let x = 0; x < 256; x += 64) {
-      const shade = ((x * 7 + y * 13) % 3 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
-      ctx.fillStyle = shade;
-      ctx.fillRect(x + 2, y + 2, 60, 60);
+/** One tile is 8 m of road: stone aggregate, faint patches and hairline cracks. */
+function buildAsphaltTextures(
+  baseHex: string,
+  anisotropy: number
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; puddles: THREE.CanvasTexture } {
+  const size = 1024;
+  const [r, g, b] = hexToRgb(baseHex);
+  const grain = tileableNoise(size, 512, 3);
+  const stones = tileableNoise(size, 256, 11);
+  const patches = tileableNoise(size, 6, 5);
+  const stains = tileableNoise(size, 17, 23);
+  const map = paintPixels(size, (i) => {
+    const k =
+      1.18 + (grain[i] - 0.5) * 0.5 + (stones[i] - 0.5) * 0.42 + (patches[i] - 0.5) * 0.3 + (stains[i] - 0.5) * 0.16;
+    return [r * k + 6, g * k + 5, b * k + 3];
+  });
+  const ctx = map.getContext('2d')!;
+  ctx.lineCap = 'round';
+  let seed = 4242;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let c = 0; c < 7; c++) {
+    let x = 120 + rand() * (size - 240);
+    let y = 120 + rand() * (size - 240);
+    let dir = rand() * Math.PI * 2;
+    ctx.strokeStyle = `rgba(8,8,10,${0.22 + rand() * 0.2})`;
+    ctx.lineWidth = 1 + rand() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 16; s++) {
+      dir += (rand() - 0.5) * 0.9;
+      x = Math.min(size - 8, Math.max(8, x + Math.cos(dir) * 15));
+      y = Math.min(size - 8, Math.max(8, y + Math.sin(dir) * 15));
+      ctx.lineTo(x, y);
     }
-  }
-
-  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-  ctx.lineWidth = 3;
-  for (let x = 0; x <= 256; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 256);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= 256; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
     ctx.stroke();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  tex.anisotropy = anisotropy;
-  return tex;
+  const half = 512;
+  const grainHalf = tileableNoise(half, 256, 3);
+  const stonesHalf = tileableNoise(half, 128, 11);
+  const bump = paintPixels(half, (i) => {
+    const v = 90 + grainHalf[i] * 80 + stonesHalf[i] * 80;
+    return [v, v, v];
+  });
+
+  // Green channel is roughness: smooth standing water in the low spots, damp stone elsewhere
+  const low = tileableNoise(256, 5, 77);
+  const mid = tileableNoise(256, 13, 78);
+  const fine = tileableNoise(256, 48, 79);
+  const puddles = paintPixels(256, (i) => {
+    const depth = low[i] * 0.62 + mid[i] * 0.3 + fine[i] * 0.08;
+    const t = Math.min(1, Math.max(0, (depth - 0.42) / 0.14));
+    const rough = 0.05 + t * t * (3 - 2 * t) * 0.42;
+    return [0, rough * 255, 0];
+  });
+
+  return {
+    map: tilingTexture(map, anisotropy, true),
+    bump: tilingTexture(bump, anisotropy, false),
+    puddles: tilingTexture(puddles, anisotropy, false),
+  };
 }
 
-function buildSidewalkBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#c8c8c8';
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = '#383838';
-  ctx.lineWidth = 5;
-  for (let i = 0; i <= 256; i += 64) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  tex.anisotropy = anisotropy;
-  return tex;
+/** One tile is 2.4 m of pavement: 8 x 8 staggered 30 cm slabs. */
+function buildPavingTextures(
+  baseHex: string,
+  anisotropy: number
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const size = 1024;
+  const slab = size / 8;
+  const [r, g, b] = hexToRgb(baseHex);
+  const grain = tileableNoise(size, 512, 31);
+  const dirt = tileableNoise(size, 9, 37);
+  const slabTone = (x: number, y: number) => {
+    const row = Math.floor(y / slab);
+    const col = Math.floor(((x + (row % 2) * slab * 0.5) % size) / slab);
+    return (((row * 73 + col * 151 + row * col * 19) % 97) / 97 - 0.5) * 0.13;
+  };
+  const jointDistance = (x: number, y: number) => {
+    const row = Math.floor(y / slab);
+    const lx = (x + (row % 2) * slab * 0.5) % slab;
+    const ly = y % slab;
+    return Math.min(lx, slab - lx, ly, slab - ly);
+  };
+  const map = paintPixels(size, (i) => {
+    const x = i % size;
+    const y = Math.floor(i / size);
+    const joint = jointDistance(x, y) < 2 ? 0.62 : 1;
+    const k = (0.94 + slabTone(x, y) + (grain[i] - 0.5) * 0.2 + (dirt[i] - 0.5) * 0.16) * joint;
+    return [r * k, g * k, b * k];
+  });
+  const bump = paintPixels(size, (i) => {
+    const d = jointDistance(i % size, Math.floor(i / size));
+    const v = d < 2 ? 70 : Math.min(200, 160 + d * 6) + grain[i] * 26;
+    return [v, v, v];
+  });
+  return {
+    map: tilingTexture(map, anisotropy, true),
+    bump: tilingTexture(bump, anisotropy, false),
+  };
 }
 
 function buildContactShadowTexture(): THREE.CanvasTexture {
@@ -284,110 +341,93 @@ function buildWindshieldCrackTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function buildBuildingFacadeTexture(
+/** One tile is 8 floors by 4 window bays. Lit windows live in a separate map so they can be off by day. */
+function buildFacadeTextures(
   toneHex: string,
   seed: number,
   anisotropy: number
-): THREE.CanvasTexture {
+): { map: THREE.CanvasTexture; lights: THREE.CanvasTexture } {
+  const bay = 128;
+  const width = bay * FACADE_TILE_BAYS;
+  const height = bay * FACADE_TILE_FLOORS;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = toneHex;
-  ctx.fillRect(0, 0, 256, 512);
+  const lightCanvas = document.createElement('canvas');
+  lightCanvas.width = width;
+  lightCanvas.height = height;
+  const lit = lightCanvas.getContext('2d')!;
+  lit.fillStyle = '#000';
+  lit.fillRect(0, 0, width, height);
 
-  // Architectural masonry / concrete grain
-  for (let i = 0; i < 2400; i++) {
-    const x = (i * 97) % 256;
-    const y = (i * 193) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(x, y, 2, 2);
-  }
+  let s = seed * 7919 + 13;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [r, g, b] = hexToRgb(toneHex);
+  const grain = tileableNoise(512, 256, seed + 1);
+  const weather = tileableNoise(512, 7, seed + 2);
+  const wall = paintPixels(512, (i) => {
+    const k = 1 + (grain[i] - 0.5) * 0.14 + (weather[i] - 0.5) * 0.16;
+    return [r * k, g * k, b * k];
+  });
+  for (let y = 0; y < height; y += 512) for (let x = 0; x < width; x += 512) ctx.drawImage(wall, x, y);
 
-  // Structural vertical pilasters & horizontal floor spandrels
-  ctx.fillStyle = 'rgba(0,0,0,0.14)';
-  for (let x = 0; x < 256; x += 64) {
-    ctx.fillRect(x, 0, 6, 512);
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  for (let x = 6; x < 256; x += 64) {
-    ctx.fillRect(x, 0, 2, 512);
-  }
-  for (let y = 0; y < 512; y += 48) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.fillRect(0, y, 256, 5);
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    ctx.fillRect(0, y + 5, 256, 2);
-  }
+  const style = seed % 3; // 0 punched windows, 1 ribbon windows, 2 tall French windows
+  const winW = style === 1 ? 118 : style === 2 ? 58 : 76;
+  const winH = style === 1 ? 72 : style === 2 ? 96 : 74;
+  for (let row = 0; row < FACADE_TILE_FLOORS; row++) {
+    const top = row * bay;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, top + bay - 4, width, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, top + bay - 7, width, 3);
+    for (let col = 0; col < FACADE_TILE_BAYS; col++) {
+      const x = col * bay + (bay - winW) / 2;
+      const y = top + (bay - winH) / 2 - 4;
+      // Reveal shadow, frame, glass
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(x - 4, y - 5, winW + 8, winH + 8);
+      ctx.fillStyle = style === 1 ? '#4a5058' : '#c9ccce';
+      ctx.fillRect(x - 1, y - 1, winW + 2, winH + 2);
+      const glass = ctx.createLinearGradient(x, y, x + winW * 0.35, y + winH);
+      const shade = 22 + rand() * 26;
+      glass.addColorStop(0, `rgb(${shade + 34},${shade + 46},${shade + 58})`);
+      glass.addColorStop(1, `rgb(${shade},${shade + 6},${shade + 13})`);
+      ctx.fillStyle = glass;
+      ctx.fillRect(x + 3, y + 3, winW - 6, winH - 6);
+      const curtain = rand();
+      if (curtain > 0.45) {
+        ctx.fillStyle = `rgba(214,208,196,${0.25 + rand() * 0.4})`;
+        const drop = curtain > 0.8 ? winH - 6 : (winH - 6) * (0.2 + rand() * 0.4);
+        if (style === 2) ctx.fillRect(x + 3, y + 3, winW * 0.24, winH - 6);
+        else ctx.fillRect(x + 3, y + 3, winW - 6, drop);
+      }
+      ctx.fillStyle = style === 1 ? '#4a5058' : '#c9ccce';
+      ctx.fillRect(x + winW / 2 - 1.5, y, 3, winH);
+      if (style === 0) ctx.fillRect(x, y + winH * 0.32, winW, 2.5);
+      // Sill with a rain streak below it
+      ctx.fillStyle = 'rgba(225,225,220,0.7)';
+      ctx.fillRect(x - 5, y + winH + 1, winW + 10, 4);
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      ctx.fillRect(x + rand() * winW * 0.7, y + winH + 5, 10 + rand() * 16, bay - winH - 24);
 
-  // Recessed multi-pane architectural windows with sills & blinds
-  const cols = 4;
-  const rows = 10;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const wx = 13 + c * 64;
-      const wy = 11 + r * 48;
-      const lit = ((r * 7 + c * 13 + seed * 3) % 5) === 0;
-      // Outer recessed shadow frame
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(wx - 3, wy - 3, 44, 34);
-      // Stone sill underneath
-      ctx.fillStyle = 'rgba(226,232,240,0.35)';
-      ctx.fillRect(wx - 4, wy + 30, 46, 3);
-      // Window glass pane
-      ctx.fillStyle = lit ? '#f8d57e' : '#1e324a';
-      ctx.fillRect(wx, wy, 38, 28);
-      // Top interior blind/curtain shadow
-      ctx.fillStyle = lit ? 'rgba(180,120,40,0.35)' : 'rgba(10,18,30,0.45)';
-      ctx.fillRect(wx, wy, 38, 8);
-      // Center vertical mullion
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(wx + 18, wy, 2, 28);
-      // Subtle glass specular streak
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.lineTo(wx + 16, wy);
-      ctx.lineTo(wx, wy + 19);
-      ctx.closePath();
-      ctx.fill();
+      if (rand() < 0.42) {
+        const warmth = rand();
+        const level = 0.45 + rand() * 0.55;
+        const color = warmth > 0.25 ? [255, 206, 138] : [214, 228, 255];
+        lit.fillStyle = `rgb(${color.map((c) => Math.round(c * level)).join(',')})`;
+        lit.fillRect(x + 3, y + 3, winW - 6, winH - 6);
+        lit.fillStyle = 'rgba(0,0,0,0.55)';
+        lit.fillRect(x + 3, y + 3, winW - 6, winH * rand() * 0.45);
+        lit.fillStyle = '#000';
+        lit.fillRect(x + winW / 2 - 1.5, y, 3, winH);
+      }
     }
   }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildBuildingFacadeBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#b8b8b8';
-  ctx.fillRect(0, 0, 256, 512);
-  for (let y = 0; y < 512; y += 48) {
-    ctx.fillStyle = '#dcdcdc';
-    ctx.fillRect(0, y, 256, 6);
-  }
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 4; c++) {
-      const wx = 13 + c * 64;
-      const wy = 11 + r * 48;
-      ctx.fillStyle = '#404040';
-      ctx.fillRect(wx, wy, 38, 28);
-      ctx.fillStyle = '#eaeaea';
-      ctx.fillRect(wx - 4, wy + 30, 46, 3);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
+  return {
+    map: tilingTexture(canvas, anisotropy, true),
+    lights: tilingTexture(lightCanvas, anisotropy, true),
+  };
 }
 
 export function createLicensePlateTexture(plateText: string, bgColor = '#f8fafc'): THREE.CanvasTexture {
