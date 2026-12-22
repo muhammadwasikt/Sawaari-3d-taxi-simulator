@@ -250,6 +250,26 @@ export class SoundEngine {
     }
   }
 
+  /** Till bell and a rising chord, for buying and upgrading. */
+  playPurchase(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    [1568, 2093, 523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.value = frequency;
+      const start = t + (i < 2 ? i * 0.07 : 0.16 + (i - 2) * 0.05);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.11 * this.settings.sfxVolume + 0.0001, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + (i < 2 ? 0.5 : 0.75));
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(start);
+      osc.stop(start + 0.8);
+    });
+  }
+
   playChime(kind: 'pickup' | 'fare' | 'click'): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;

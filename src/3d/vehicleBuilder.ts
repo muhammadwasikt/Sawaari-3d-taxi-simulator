@@ -399,7 +399,7 @@ export function buildVehicleModelFromGLTF(
     ['livery', LIVERIES[spec.vehicleClass] && options.textures[LIVERIES[spec.vehicleClass]!], true],
   ];
   for (const [name, map, shown] of decals) {
-    const material = map && track(new THREE.MeshStandardMaterial({ name, map, roughness: 0.4, metalness: 0.05 }));
+    const material = map && track(new THREE.MeshStandardMaterial({ name, map, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     chassisGroup.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || (mesh.material as THREE.Material).name !== name) return;

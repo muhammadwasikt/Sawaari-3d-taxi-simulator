@@ -60,6 +60,27 @@ The other twelve still have their earlier shapes. Traffic paint is now mostly wh
 
 Known differences from the description: the yellow rickshaw should have rectangular lamps but shares the round ones, the hatchback's side glass runs further back than on a small city car, and body panels are still simpler than on a real car.
 
+## Garage
+
+[Pictures](audit/garage.jpg): computer, phone upright, phone sideways, and Arabic.
+
+Faults found before: one click bought a vehicle without asking, looking at a vehicle was not possible without buying it, and changing vehicles moved the taxi to the start of the city even with a passenger on board. All three are fixed.
+
+Checked by clicking through the built game, starting with 5,000 credits at level 3:
+
+| Step | Result |
+| --- | --- |
+| Look at owned, unowned and locked vehicles | Shown in 3D, wallet unchanged |
+| Buy, then cancel | Nothing charged |
+| Buy with a double click on the final button | Charged once, one entry in the wallet history |
+| Too little money, or level too low | No buy button; the missing amount or the level is shown |
+| Drive the new vehicle | Taxi stays where it was |
+| Change vehicle during a ride | Refused with a message, ride and position unchanged |
+| Repair, upgrade and paint | Applied and saved |
+| Reload the page | Save identical |
+
+No console errors, no control smaller than 44 px, and no sideways scrolling at 1280x720, 1024x768, 844x390 and 390x844. Vehicle names and descriptions are in English in every language. Pinch zoom and swipe were not tried on a real phone.
+
 ## Failed or incomplete
 
 - **Vehicles look much closer to real cars, but not photorealistic.** They are the game's own designs. The owner decided against buying a set; see `docs/VEHICLE_ASSETS.md`.

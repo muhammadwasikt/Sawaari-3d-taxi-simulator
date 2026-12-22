@@ -70,7 +70,7 @@ export function createPaint(color: THREE.ColorRepresentation, light: boolean): T
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaintLocal;\nvarying float vPaintHeight;')
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvPaintLocal = position;\nvPaintHeight = (modelMatrix * vec4(position, 1.0)).y;'
+        '#include <begin_vertex>\nvPaintLocal = position;\nvPaintHeight = abs((modelMatrix * vec4(position, 1.0)).y);'
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(

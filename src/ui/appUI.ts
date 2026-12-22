@@ -1,16 +1,10 @@
 import {
   ACHIEVEMENTS,
-  PAINT_SWATCHES,
   UI_TRANSLATIONS,
   VEHICLE_CATALOG,
 } from '../constants';
 import { getCityDefinition, GLOBAL_CITIES } from '../data/cities';
 import {
-  calculateRepairCost,
-  calculateUpgradeCost,
-  purchaseVehicleInSave,
-  repairVehicleInSave,
-  upgradeVehicleInSave,
   xpRequiredForLevel,
 } from '../game/economy';
 import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbackConstraints';
@@ -19,6 +13,7 @@ import { persistSettings } from '../game/saveManager';
 import { isTouchDevice, requestLandscapeOrientation, type PWAManager } from '../pwa/pwaManager';
 import type { SawariGameEngine } from '../sim/gameEngine';
 import { activateAdSlotsIn, renderAdSlotHtml } from './adManager';
+import { GarageView } from './garageView';
 import type {
   DispatchOfferView,
   FareBreakdown,
@@ -27,7 +22,6 @@ import type {
   PlayerSaveData,
   TelemetrySnapshot,
   TurnManeuver,
-  VehicleUpgrades,
 } from '../types';
 
 type ActiveModal =
@@ -52,6 +46,8 @@ export class SawariUI {
   private saveData: PlayerSaveData;
   private settings: GameSettings;
   private onSaveUpdated: (save: PlayerSaveData) => void;
+
+  private garage: GarageView;
 
   private gameState: GameState = 'loading';
   private activeModal: ActiveModal = 'none';
@@ -126,6 +122,18 @@ export class SawariUI {
     this.saveData = saveData;
     this.settings = settings;
     this.onSaveUpdated = onSaveUpdated;
+    this.garage = new GarageView({
+      engine,
+      getSave: () => this.saveData,
+      commit: (save) => this.onSaveUpdated(save),
+      language: () => this.settings.language,
+      money: (credits) => this.fmtMoney(credits),
+      toast: (message) => this.notifyToast(message),
+      close: () => {
+        this.activeModal = 'none';
+        this.render();
+      },
+    });
     this.showTouchControls =
       typeof window !== 'undefined' &&
       ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 860);
@@ -177,7 +185,6 @@ export class SawariUI {
     this.gameState = state;
     if (state === 'playing') {
       this.activeModal = 'none';
-      this.engine.setGaragePreviewMode(false);
     }
     this.render();
   }
@@ -227,7 +234,6 @@ export class SawariUI {
       this.engine.setGameState('paused');
     } else if (this.gameState === 'paused') {
       this.activeModal = 'none';
-      this.engine.setGaragePreviewMode(false);
       this.engine.setGameState('playing');
     }
   }
@@ -661,6 +667,8 @@ export class SawariUI {
   }
 
   render(): void {
+    if (this.activeModal === 'garage') this.garage.open();
+    else this.garage.close();
     const bannerHtml = this.renderInstallBanner();
     const toastHidden = this.toastMessage ? '' : 'hidden';
     const toastHtml = `<div id="hud-toast" class="${toastHidden} fixed bottom-56 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg cockpit-bezel border border-amber-400/60 text-xs sm:text-sm font-bold text-amber-200 pointer-events-none max-w-[90vw] text-center">${escapeHtml(this.toastMessage)}</div>`;
@@ -682,8 +690,7 @@ export class SawariUI {
 
     this.root.innerHTML = `
       <div class="relative w-full h-full pointer-events-none">
-        ${bannerHtml}
-        ${bodyHtml}
+        ${this.garage.isOpen ? '' : bannerHtml + bodyHtml}
         ${modalHtml}
         ${toastHtml}
       </div>
@@ -1096,14 +1103,12 @@ export class SawariUI {
   }
 
   private renderModalOverlay(): string {
-    const isGarage = this.activeModal === 'garage';
-    const wrapperClass = isGarage
-      ? 'sawari-modal-shell sawari-garage-shell pointer-events-auto fixed inset-x-0 bottom-0 z-40 max-h-[54vh] bg-[#090d14]/96 border-t border-amber-500/45 flex flex-col overflow-hidden'
-      : 'sawari-modal-shell pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#080c12]/85 p-4';
+    if (this.activeModal === 'garage') return '';
+    const wrapperClass =
+      'sawari-modal-shell pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#080c12]/85 p-4';
 
     let content = '';
     if (this.activeModal === 'cities') content = this.renderCitiesModal();
-    else if (this.activeModal === 'garage') content = this.renderGarageModal();
     else if (this.activeModal === 'career') content = this.renderCareerModal();
     else if (this.activeModal === 'settings') content = this.renderSettingsModal();
     else if (this.activeModal === 'credits') content = this.renderCreditsModal();
@@ -1261,114 +1266,6 @@ export class SawariUI {
               </div>
             `;
           }).join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderGarageModal(): string {
-    const selectedSpec =
-      VEHICLE_CATALOG.find((v) => v.id === this.saveData.selectedVehicleId) ?? VEHICLE_CATALOG[0];
-    const owned = this.saveData.ownedVehicles[selectedSpec.id];
-    const repairCost = owned ? calculateRepairCost(owned.damage, selectedSpec) : 0;
-
-    return `
-      <div class="sawari-garage-content max-w-6xl mx-auto w-full flex flex-col gap-2.5 min-h-0 flex-1">
-        <div class="sawari-garage-header flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-800/90">
-          <div class="flex flex-col sm:flex-row sm:items-center gap-x-2.5 gap-y-0.5 min-w-0">
-            <h2 class="text-sm sm:text-lg font-black text-white whitespace-nowrap leading-tight">Garage & Fleet</h2>
-            <span class="text-[11px] sm:text-xs font-bold text-emerald-400 tabular-nums whitespace-nowrap">Wallet: ${this.fmtMoney(this.saveData.wallet)}</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button type="button" data-action="rotate-garage" class="whitespace-nowrap px-2.5 py-1.5 min-h-[2rem] rounded-lg bg-slate-800 text-xs font-semibold text-slate-100 hover:bg-slate-700">Rotate ↻</button>
-            <button type="button" data-close-modal="true" class="whitespace-nowrap px-3 py-1.5 min-h-[2rem] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Done</button>
-          </div>
-        </div>
-
-        <div class="sawari-garage-body flex flex-col gap-2.5 overflow-y-auto sawari-scroll min-h-0 flex-1 pr-0.5">
-          <div class="sawari-garage-fleet grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2 shrink-0">
-            ${VEHICLE_CATALOG.map((v) => {
-              const isOwned = Boolean(this.saveData.ownedVehicles[v.id]);
-              const isActive = this.saveData.selectedVehicleId === v.id;
-              const locked = !isOwned && this.saveData.level < v.unlockLevel;
-              return `
-                <button type="button" data-garage-vehicle="${v.id}" class="text-left p-2 rounded-lg border min-w-0 transition-colors ${
-                  isActive
-                    ? 'bg-amber-500/20 border-amber-400'
-                    : 'bg-slate-900 border-slate-800 hover:border-slate-600'
-                }">
-                  <div class="text-xs font-bold text-white truncate">${escapeHtml(v.name)}</div>
-                  <div class="text-[10px] uppercase text-slate-400 truncate">${v.vehicleClass.replace('_', ' ')} · ${v.topSpeedKmh} km/h</div>
-                  <div class="text-[11px] font-bold mt-1 whitespace-nowrap ${isOwned ? 'text-emerald-400' : locked ? 'text-rose-400' : 'text-amber-300'}">
-                    ${isActive ? 'Selected' : isOwned ? 'Owned' : locked ? `Unlock Lv.${v.unlockLevel}` : this.fmtMoney(v.price)}
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-
-          ${
-            owned
-              ? `
-            <div class="sawari-garage-details grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-900/95 border border-slate-800 rounded-xl p-2.5 sm:p-3 shrink-0">
-              <!-- Condition & Repair -->
-              <div class="flex flex-col justify-between gap-2 min-w-0">
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="text-slate-300 whitespace-nowrap">Condition</span>
-                  <strong class="tabular-nums whitespace-nowrap ${owned.damage.overallCondition > 75 ? 'text-emerald-400' : 'text-amber-400'}">${owned.damage.overallCondition}%</strong>
-                </div>
-                <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(selectedSpec.description)}</p>
-                <button type="button" data-action="repair-vehicle" ${repairCost === 0 ? 'disabled' : ''} class="w-full whitespace-nowrap py-2 px-3 min-h-[2.2rem] rounded-lg ${
-                  repairCost === 0
-                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                } font-bold text-xs">
-                  ${repairCost === 0 ? 'Pristine (100%)' : `Repair (${this.fmtMoney(repairCost)})`}
-                </button>
-              </div>
-
-              <!-- Performance Upgrades -->
-              <div class="flex flex-col gap-1.5 min-w-0">
-                ${(['engine', 'handling', 'armor'] as (keyof VehicleUpgrades)[]).map((u) => {
-                  const lvl = owned.upgrades[u];
-                  const cost = calculateUpgradeCost(u, lvl, selectedSpec);
-                  return `
-                    <div class="flex items-center justify-between gap-2 text-xs bg-slate-950 px-2.5 py-1.5 rounded border border-slate-800">
-                      <span class="capitalize text-slate-200 whitespace-nowrap">${u} <strong class="text-amber-400 tabular-nums">Lv.${lvl}/3</strong></span>
-                      <button type="button" data-upgrade="${u}" ${lvl >= 3 ? 'disabled' : ''} class="shrink-0 whitespace-nowrap px-2.5 py-1 min-h-[1.75rem] rounded ${
-                        lvl >= 3
-                          ? 'bg-slate-800 text-slate-500'
-                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold'
-                      } text-[11px] tabular-nums">
-                        ${lvl >= 3 ? 'MAX' : this.fmtMoney(cost)}
-                      </button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-
-              <!-- Paint Customization -->
-              <div class="flex flex-col gap-2 min-w-0">
-                <span class="text-xs text-slate-300 font-semibold whitespace-nowrap">Taxi Paint & Finish</span>
-                <div class="flex flex-wrap gap-2">
-                  ${PAINT_SWATCHES.map(
-                    (sw) => `
-                    <button type="button" data-paint="${sw.hex}" aria-label="Paint ${sw.name}" title="${sw.name}"
-                      class="w-7 h-7 rounded-full border-2 shrink-0 ${owned.paintHex === sw.hex ? 'border-white scale-110' : 'border-slate-700'}"
-                      style="background-color:${sw.hex}"></button>
-                  `
-                  ).join('')}
-                </div>
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 mt-auto">
-                  <span class="whitespace-nowrap">Fare Bonus: <strong class="text-amber-300">${selectedSpec.baseFareMultiplier.toFixed(2)}x</strong></span>
-                  <span aria-hidden="true">·</span>
-                  <span class="whitespace-nowrap">Seats: <strong class="text-white">${selectedSpec.passengerCapacity}</strong></span>
-                </div>
-              </div>
-            </div>
-          `
-              : ''
-          }
         </div>
       </div>
     `;
@@ -1679,7 +1576,6 @@ export class SawariUI {
           this.feedbackError = '';
           this.feedbackSuccess = false;
         }
-        this.engine.setGaragePreviewMode(m === 'garage');
         this.render();
       });
     });
@@ -1753,7 +1649,6 @@ export class SawariUI {
     this.root.querySelectorAll<HTMLElement>('[data-close-modal="true"]').forEach((el) => {
       el.addEventListener('click', () => {
         this.activeModal = 'none';
-        this.engine.setGaragePreviewMode(false);
         this.render();
       });
     });
@@ -1942,7 +1837,7 @@ export class SawariUI {
   private bindRootDelegation(): void {
     this.root.addEventListener('click', (e) => {
       const target = (e.target as HTMLElement).closest<HTMLElement>(
-        '[data-action], [data-accept-job], [data-select-city], [data-download-city], [data-cancel-city], [data-remove-city], [data-garage-vehicle], [data-upgrade], [data-paint]'
+        '[data-action], [data-accept-job], [data-select-city], [data-download-city], [data-cancel-city], [data-remove-city]'
       );
       if (!target) return;
 
@@ -1966,56 +1861,6 @@ export class SawariUI {
       }
       if (target.dataset.removeCity) {
         void this.pwa.removeCity(target.dataset.removeCity);
-        return;
-      }
-
-      if (target.dataset.garageVehicle) {
-        const spec = VEHICLE_CATALOG.find((v) => v.id === target.dataset.garageVehicle);
-        if (spec) {
-          const res = purchaseVehicleInSave(this.saveData, spec);
-          if (res.ok) {
-            this.onSaveUpdated(res.updated);
-            this.engine.refreshPlayerAppearance(res.updated);
-            this.engine.sound.playChime('pickup');
-          } else if (res.reason) {
-            this.notifyToast(res.reason);
-          }
-        }
-        return;
-      }
-
-      if (target.dataset.upgrade) {
-        const spec = VEHICLE_CATALOG.find((v) => v.id === this.saveData.selectedVehicleId);
-        if (spec) {
-          const res = upgradeVehicleInSave(
-            this.saveData,
-            spec,
-            target.dataset.upgrade as keyof VehicleUpgrades
-          );
-          if (res.ok) {
-            this.onSaveUpdated(res.updated);
-            this.engine.refreshPlayerAppearance(res.updated);
-            this.engine.sound.playChime('pickup');
-          } else if (res.reason) {
-            this.notifyToast(res.reason);
-          }
-        }
-        return;
-      }
-
-      if (target.dataset.paint) {
-        const owned = this.saveData.ownedVehicles[this.saveData.selectedVehicleId];
-        if (owned) {
-          const next: PlayerSaveData = {
-            ...this.saveData,
-            ownedVehicles: {
-              ...this.saveData.ownedVehicles,
-              [owned.id]: { ...owned, paintHex: target.dataset.paint },
-            },
-          };
-          this.onSaveUpdated(next);
-          this.engine.refreshPlayerAppearance(next);
-        }
         return;
       }
 
@@ -2055,20 +1900,17 @@ export class SawariUI {
           void requestLandscapeOrientation(true);
         }
         this.activeModal = 'none';
-        this.engine.setGaragePreviewMode(false);
         this.engine.setGameState('playing');
       } else if (action === 'restart-shift') {
         if (isTouchDevice()) {
           void requestLandscapeOrientation(true);
         }
         this.activeModal = 'none';
-        this.engine.setGaragePreviewMode(false);
         this.engine.jobs.resetShift();
         void this.engine.spawnPlayerAtStart(false);
         this.engine.setGameState('playing');
       } else if (action === 'back-to-title') {
         this.activeModal = 'none';
-        this.engine.setGaragePreviewMode(false);
         this.engine.setGameState('title');
       } else if (action === 'continue-after-fare') {
         this.lastFare = null;
@@ -2091,21 +1933,6 @@ export class SawariUI {
       } else if (action === 'refresh-jobs') {
         this.engine.refreshJobOffers();
         this.lastJobFingerprint = '';
-      } else if (action === 'repair-vehicle') {
-        const spec = VEHICLE_CATALOG.find((v) => v.id === this.saveData.selectedVehicleId);
-        if (spec) {
-          const res = repairVehicleInSave(this.saveData, spec);
-          if (res.ok) {
-            this.onSaveUpdated(res.updated);
-            this.engine.refreshPlayerAppearance(res.updated);
-            this.engine.sound.playChime('fare');
-            this.notifyToast('Vehicle repaired to 100%!');
-          } else if (res.reason) {
-            this.notifyToast(res.reason);
-          }
-        }
-      } else if (action === 'rotate-garage') {
-        this.engine.rotateGaragePreview(Math.PI / 3);
       } else if (action === 'return-to-road') {
         this.engine.returnToRoad();
       } else if (action === 'horn') {

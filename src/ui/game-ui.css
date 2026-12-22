@@ -1,0 +1,147 @@
+/* Look of the game's menus: asphalt dark, taxi amber, checker trim, condensed sign lettering. */
+@font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-800-italic.woff2') format('woff2'); font-weight: 800; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-ext-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-ext-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+
+.g {
+  --ink: #f4f1ea;
+  --ink-2: #b5bac3;
+  --amber: #ffb21a;
+  --amber-hot: #ffc84d;
+  --mint: #4fd6a0;
+  --rose: #ff7a70;
+  --panel: rgb(14 17 22 / 0.86);
+  --panel-2: rgb(38 43 52 / 0.72);
+  --line: rgb(255 255 255 / 0.12);
+  --display: 'Sawari Display', 'Arial Narrow', 'Noto Sans Arabic', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --st: max(12px, env(safe-area-inset-top));
+  --sr: max(16px, env(safe-area-inset-right));
+  --sb: max(12px, env(safe-area-inset-bottom));
+  --sl: max(16px, env(safe-area-inset-left));
+  color: var(--ink);
+  font: 500 15px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+.g *, .g *::before { box-sizing: border-box; }
+.g h1, .g h2, .g h3, .g p { margin: 0; }
+.g button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.g button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.g button:disabled { cursor: default; }
+.g-num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+
+.g-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 22px; border: 0; border-radius: 4px;
+  font: 700 20px/1 var(--display) !important; letter-spacing: 0.01em; white-space: nowrap;
+  background: var(--panel-2); transition: background-color 0.14s, transform 0.14s, filter 0.14s;
+}
+.g-btn:hover:not(:disabled) { background: rgb(66 73 86 / 0.86); }
+.g-btn:active:not(:disabled) { transform: translateY(2px); }
+.g-btn-main { background: var(--amber); color: #17130a !important; }
+.g-btn-main:hover:not(:disabled) { background: var(--amber-hot); }
+.g-btn:disabled { background: rgb(38 43 52 / 0.55); color: var(--ink-2) !important; }
+.g-icon-btn { width: 48px; height: 48px; padding: 0; flex: none; }
+.g-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; background: var(--panel); border-radius: 4px; font: 700 20px/1 var(--display); white-space: nowrap; }
+.g-chip svg { color: var(--amber); }
+/* Taxi checker, the game's one ornament */
+.g-checker { height: 8px; background: repeating-conic-gradient(var(--amber) 0 25%, #14161a 0 50%) 0 0 / 8px 8px; }
+
+/* ---- Garage ------------------------------------------------------------- */
+.gar { position: fixed; inset: 0; z-index: 9; pointer-events: none; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(320px, 380px); animation: g-in 0.22s ease-out; }
+.gar > * { pointer-events: auto; }
+.gar-top { grid-area: 1 / 1 / 2 / 3; display: flex; align-items: center; gap: 14px; padding: var(--st) var(--sr) 10px var(--sl); }
+.gar-top h2 { font: italic 800 34px/1 var(--display); margin-inline-end: auto; }
+.gar-stage { grid-area: 1 / 1 / 3 / 2; position: relative; cursor: grab; touch-action: none; z-index: -1; }
+.gar-stage:active { cursor: grabbing; }
+.gar-name { position: absolute; inset-inline-start: var(--sl); bottom: 14px; pointer-events: none; max-width: 80%; }
+.gar-name h3 { font: italic 800 clamp(30px, 4.2vw, 54px)/0.95 var(--display); text-wrap: balance; }
+.gar-name p { color: var(--ink-2); max-width: 46ch; margin-top: 8px; }
+.gar-tag { display: inline-flex; align-items: center; gap: 6px; font: 700 18px/1 var(--display); color: var(--amber); margin-bottom: 8px; }
+.gar-arrow { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; }
+.gar-prev { left: var(--sl); }
+.gar-next { right: 16px; }
+.gar-side { grid-area: 2 / 2 / 3 / 3; display: flex; flex-direction: column; min-height: 0; margin-inline-end: var(--sr); background: var(--panel); border-radius: 6px; overflow: hidden; }
+.gar-tabs { display: flex; flex: none; }
+.gar-tabs button { flex: 1; min-height: 48px; border: 0; padding: 0 4px; background: rgb(255 255 255 / 0.05); color: var(--ink-2); font: 700 16px/1 var(--display); white-space: nowrap; border-bottom: 3px solid transparent; }
+.gar-tabs button:hover { color: var(--ink); }
+.gar-tabs button[aria-selected='true'] { color: var(--ink); background: transparent; border-color: var(--amber); }
+.gar-panel { padding: 18px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
+.gar-panel .note { color: var(--ink-2); font-size: 14px; }
+.gar-stat { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: baseline; }
+.gar-stat b { font: 700 20px/1 var(--display); }
+.gar-stat .up { color: var(--mint); }
+.gar-stat .down { color: var(--rose); }
+.gar-bar { grid-column: 1 / 3; position: relative; height: 7px; background: rgb(255 255 255 / 0.12); overflow: hidden; border-radius: 2px; }
+.gar-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--ink); transition: width 0.3s ease-out; }
+.gar-bar i.up { background: var(--mint); }
+.gar-bar i.down { background: var(--rose); }
+.gar-facts { display: flex; gap: 22px; padding-top: 4px; }
+.gar-facts div { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.gar-facts b { font: 700 22px/1 var(--display); color: var(--ink); }
+.gar-up { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.gar-up:last-child { border: 0; }
+.gar-up h4 { margin: 0; font: 700 21px/1.1 var(--display); }
+.gar-up .g-btn { grid-row: 1 / 3; grid-column: 2; padding: 0 14px; font-size: 18px !important; }
+.gar-up .gain { color: var(--mint); font-size: 14px; }
+.gar-paints { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; }
+.gar-paints button { aspect-ratio: 1; min-height: 48px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 0.18); display: grid; place-items: center; }
+.gar-paints button[aria-pressed='true'] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--amber); }
+.gar-paints svg { color: #fff; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000); }
+.gar-foot { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: center; gap: 16px; padding: 12px var(--sr) var(--sb) var(--sl); min-width: 0; }
+.gar-strip { display: flex; gap: 8px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; padding: 4px; scroll-snap-type: x proximity; }
+.gar-strip::-webkit-scrollbar { display: none; }
+.gar-strip button { position: relative; flex: 0 0 132px; height: 84px; border: 0; padding: 0; background: var(--panel); border-radius: 4px; overflow: hidden; scroll-snap-align: center; border-bottom: 4px solid transparent; }
+.gar-strip button:hover { background: rgb(40 46 56 / 0.92); }
+.gar-strip button[aria-current='true'] { border-color: var(--amber); background: rgb(48 54 64 / 0.95); }
+.gar-strip img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.gar-strip .locked img { filter: grayscale(1) brightness(0.5); }
+.gar-strip span { position: absolute; inset-inline-end: 6px; top: 6px; display: inline-flex; align-items: center; gap: 3px; font: 700 15px/1 var(--display); text-shadow: 0 1px 3px #000; }
+.gar-strip .mine span { color: var(--mint); }
+.gar-act { flex: 0 0 min(380px, 30vw); display: flex; }
+.gar-act .g-btn { flex: 1; min-height: 60px; font-size: 24px !important; white-space: normal; line-height: 1.05 !important; }
+.gar-act .status { flex: 1; min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--panel); border-radius: 4px; font: 700 21px/1.05 var(--display); text-align: center; padding: 4px 12px; }
+.gar-act .status.short { color: var(--rose); }
+.gar-ask { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(6 8 11 / 0.62); z-index: 5; padding: 16px; animation: g-in 0.14s; }
+.gar-ask form { width: min(440px, 100%); background: #14181f; border-radius: 6px; overflow: hidden; }
+.gar-ask .in { padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.gar-ask h3 { font: italic 800 32px/1 var(--display); }
+.gar-ask dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 8px; color: var(--ink-2); }
+.gar-ask dd { margin: 0; font: 700 21px/1 var(--display); color: var(--ink); text-align: end; }
+.gar-ask dd.total { color: var(--amber); }
+.gar-ask .row { display: flex; gap: 10px; }
+.gar-ask .row .g-btn { flex: 1; }
+@keyframes g-in { from { opacity: 0; } }
+
+/* Portrait: car on top, panel below it, action always in reach of the thumb */
+@media (max-width: 760px) and (orientation: portrait) {
+  .gar { grid-template: auto 34dvh minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  .gar-top { grid-area: 1 / 1; gap: 8px; }
+  .gar-top h2 { font-size: 26px; }
+  .gar-top .g-chip { height: 36px; padding: 0 10px; font-size: 18px; }
+  .gar-stage { grid-area: 1 / 1 / 3 / 2; }
+  .gar-name { bottom: 8px; max-width: none; inset-inline-end: 16px; }
+  .gar-name p { display: none; }
+  .gar-side { grid-area: 3 / 1; margin: 0 var(--sr) 0 var(--sl); }
+  .gar-foot { grid-area: 4 / 1; flex-direction: column; align-items: stretch; gap: 8px; }
+  .gar-strip button { flex-basis: 104px; height: 66px; }
+  .gar-act { flex: none; }
+}
+/* Landscape phone */
+@media (max-height: 500px) {
+  .gar { grid-template-columns: minmax(0, 1fr) minmax(270px, 38vw); }
+  .gar-top { padding-block: max(6px, env(safe-area-inset-top)) 4px; }
+  .gar-top h2 { font-size: 24px; }
+  .gar-top .g-chip { height: 34px; font-size: 18px; padding: 0 10px; }
+  .gar-name { bottom: 4px; }
+  .gar-name h3 { font-size: 26px; }
+  .gar-name p { display: none; }
+  .gar-panel { padding: 12px; gap: 9px; }
+  .gar-foot { padding-block: 6px max(6px, env(safe-area-inset-bottom)); gap: 10px; }
+  .gar-strip button { flex-basis: 88px; height: 54px; }
+  .gar-act { flex-basis: calc(38vw - 12px); }
+  .gar-act .g-btn, .gar-act .status { min-height: 52px; font-size: 20px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g *, .gar { animation: none !important; transition: none !important; }
+}

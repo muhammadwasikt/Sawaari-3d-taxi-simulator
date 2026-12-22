@@ -32,6 +32,7 @@ import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
 import { XRSessionController } from '../xr/xrSession';
+import { Showroom } from '../3d/showroom';
 import type {
   CityDefinition,
   CityGeographyData,
@@ -104,7 +105,7 @@ export class SawariGameEngine {
   private saveData: PlayerSaveData;
   private callbacks: EngineCallbacks;
   private garagePreviewActive = false;
-  private garageOrbitAngle = 0.65;
+  private showroom: Showroom | null = null;
 
   // Input state
   private keysHeld = new Set<string>();
@@ -275,6 +276,13 @@ export class SawariGameEngine {
   };
 
   private drawScene(): void {
+    if (this.garagePreviewActive && this.showroom && !this.xrActive) {
+      const exposure = this.renderer.toneMappingExposure;
+      this.renderer.toneMappingExposure = 0.95;
+      this.renderer.render(this.showroom.scene, this.showroom.camera);
+      this.renderer.toneMappingExposure = exposure;
+      return;
+    }
     if (this.post && !this.xrActive) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -396,18 +404,36 @@ export class SawariGameEngine {
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
+    const pose = findSpawnPose(this.roadGraph);
+    if (!(await this.placePlayerVehicle(pose, rebuildModel))) return;
+    // Snap chase camera cleanly behind player facing forward
+    const fwdX = Math.sin(pose.headingRad);
+    const fwdZ = Math.cos(pose.headingRad);
+    this.camPos.set(pose.x - fwdX * 7.0, 2.95, pose.z - fwdZ * 7.0);
+    this.camTarget.set(pose.x + fwdX * 6.5, 1.25, pose.z + fwdZ * 6.5);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camTarget);
+    this.emergency.clear();
+    this.lastEmergencyStatus = undefined;
+    this.sound.updateSiren(false, 0, 0);
+    this.fuelPercent = 100;
+  }
+
+  /** Puts the selected vehicle on the road. Returns false when a newer request replaced this one. */
+  private async placePlayerVehicle(
+    { x: spawnX, z: spawnZ, headingRad }: { x: number; z: number; headingRad: number },
+    rebuildModel: boolean
+  ): Promise<boolean> {
     const epoch = ++this.playerSpawnEpoch;
     const vehicleId = this.saveData.selectedVehicleId;
     const spec = this.getVehicleSpec(vehicleId);
     const owned = this.saveData.ownedVehicles[vehicleId];
 
-    const { x: spawnX, z: spawnZ, headingRad } = findSpawnPose(this.roadGraph);
-
     if (rebuildModel || !this.playerModel) {
       const modelOptions = {
         paintHex: owned?.paintHex ?? spec.defaultPaintHex,
         isTaxi: true,
-        plateText: `${this.currentCity.taxiPlatePrefix}-742`,
+        plateText: this.getPlateText(),
         textures: this.textures!,
         isSoftwareGl: this.isSoftwareGl,
       };
@@ -416,7 +442,7 @@ export class SawariGameEngine {
         (await loadAndBuildVehicleModel(spec, modelOptions));
       if (this.disposed || this.playerSpawnEpoch !== epoch) {
         built.dispose();
-        return;
+        return false;
       }
       if (this.playerModel) {
         this.scene.remove(this.playerModel.root);
@@ -447,17 +473,12 @@ export class SawariGameEngine {
       }
     }
 
-    // Snap chase camera cleanly behind player facing forward
-    const fwdX = Math.sin(headingRad);
-    const fwdZ = Math.cos(headingRad);
-    this.camPos.set(spawnX - fwdX * 7.0, 2.95, spawnZ - fwdZ * 7.0);
-    this.camTarget.set(spawnX + fwdX * 6.5, 1.25, spawnZ + fwdZ * 6.5);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camTarget);
-    this.emergency.clear();
-    this.lastEmergencyStatus = undefined;
-    this.sound.updateSiren(false, 0, 0);
-    this.fuelPercent = 100;
+    return true;
+  }
+
+  /** True from accepting a ride until the passenger has paid. */
+  isRideActive(): boolean {
+    return this.jobs.activeJob !== null;
   }
 
   refreshPlayerAppearance(saveData: PlayerSaveData): void {
@@ -468,7 +489,10 @@ export class SawariGameEngine {
     const owned = saveData.ownedVehicles[newId];
 
     if (prevId !== newId) {
-      void this.spawnPlayerAtStart(true);
+      // A new car takes the place of the old one, wherever the player is
+      const at = this.playerModel?.root.position;
+      if (at) void this.placePlayerVehicle({ x: at.x, z: at.z, headingRad: this.getPlayerHeadingRad() }, true);
+      else void this.spawnPlayerAtStart(true);
     } else if (this.playerModel && owned) {
       this.playerModel.paintMaterial.color.set(owned.paintHex);
       applyVehicleDamageVisuals(this.playerModel, owned.damage, spec);
@@ -537,10 +561,19 @@ export class SawariGameEngine {
 
   setGaragePreviewMode(active: boolean): void {
     this.garagePreviewActive = active;
+    if (active && !this.showroom && this.textures) this.showroom = new Showroom(this.renderer, this.textures, this.isSoftwareGl);
+    if (!active && this.showroom) {
+      this.showroom.dispose();
+      this.showroom = null;
+    }
   }
 
-  rotateGaragePreview(deltaRad: number): void {
-    this.garageOrbitAngle += deltaRad;
+  getShowroom(): Showroom | null {
+    return this.showroom;
+  }
+
+  getPlateText(): string {
+    return `${this.currentCity.taxiPlatePrefix}-742`;
   }
 
   setTouchInput(partial: Partial<VehicleControlInput>): void {
@@ -843,18 +876,13 @@ export class SawariGameEngine {
 
     // Pause / Ride summary stops physics simulation
     if (this.gameState === 'paused' || this.gameState === 'ride_summary') {
-      if (this.garagePreviewActive && !this.xrActive) {
-        this.updateGarageOrbitCamera(dt, playerPos);
-      }
+      if (this.garagePreviewActive) this.updateShowroom(dt);
       return;
     }
 
     // Garage 3D preview mode (available from Title or Pause menu)
     if (this.garagePreviewActive) {
-      this.garageOrbitAngle += dt * 0.35;
-      if (!this.xrActive) {
-        this.updateGarageOrbitCamera(dt, playerPos);
-      }
+      this.updateShowroom(dt);
       return;
     }
 
@@ -1417,33 +1445,8 @@ export class SawariGameEngine {
     this.camera.lookAt(this.camTarget);
   }
 
-  private updateGarageOrbitCamera(dt: number, pos: THREE.Vector3): void {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const isLandscapeSplit = w > h && w <= 1100 && h <= 600;
-    const isPortraitBottom = h > w;
-
-    const r = isLandscapeSplit ? 6.4 : isPortraitBottom ? 8.2 : 6.7;
-    this._v1.set(
-      pos.x + Math.cos(this.garageOrbitAngle) * r,
-      pos.y + (isLandscapeSplit ? 1.85 : isPortraitBottom ? 2.15 : 2.1),
-      pos.z + Math.sin(this.garageOrbitAngle) * r
-    );
-    this.camera.position.lerp(this._v1, 1 - Math.exp(-8 * dt));
-
-    const targetY = pos.y + (isLandscapeSplit ? 0.68 : isPortraitBottom ? -1.05 : -0.65);
-    if (isLandscapeSplit) {
-      // Shift lookAt toward camera's right so the car renders dead-center in the LEFT open preview half
-      const toCarX = pos.x - this.camera.position.x;
-      const toCarZ = pos.z - this.camera.position.z;
-      const len = Math.hypot(toCarX, toCarZ) || 1;
-      const rightX = -toCarZ / len;
-      const rightZ = toCarX / len;
-      const shift = Math.min(2.9, Math.max(2.1, r * 0.42));
-      this.camera.lookAt(pos.x + rightX * shift, targetY, pos.z + rightZ * shift);
-    } else {
-      this.camera.lookAt(pos.x, targetY, pos.z);
-    }
+  private updateShowroom(dt: number): void {
+    this.showroom?.update(dt, window.innerWidth, window.innerHeight);
   }
 
   private spawnCollisionParticles(origin: THREE.Vector3, count: number): void {
@@ -1712,6 +1715,7 @@ export class SawariGameEngine {
     this.playerModel?.dispose();
     this.textures?.dispose();
     this.atmosphere?.dispose();
+    this.showroom?.dispose();
     this.nightLights?.dispose();
     this.postWanted = false;
     this.post?.dispose();
