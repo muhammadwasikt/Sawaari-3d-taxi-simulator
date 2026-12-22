@@ -1,0 +1,293 @@
+import * as THREE from 'three';
+
+/** Everyday shop words, never real brands. */
+interface RegionStyle {
+  shopWords: string[];
+  signWords: string[];
+  signColors: [string, string][];
+  shutterChance: number;
+}
+
+const JAPAN: RegionStyle = {
+  shopWords: ['カフェ', '薬局', 'ラーメン', '本屋', '花屋', 'パン工房', '定食屋', '眼鏡店'],
+  signWords: ['居酒屋', '焼肉', 'カラオケ', '歯科', '喫茶', '美容室', '書店', '寿司', '整体院', '英会話', 'ホテル', '不動産', '占い', '古着', '鍋料理', '麺処'],
+  signColors: [['#c81e1e', '#fff'], ['#f5f5f0', '#b91c1c'], ['#0f4c9c', '#fff'], ['#111', '#facc15'], ['#0a7d4b', '#fff'], ['#f7c600', '#1a1a1a'], ['#f8f8f8', '#1d3f8f'], ['#d9480f', '#fff']],
+  shutterChance: 0.2,
+};
+const ENGLISH: RegionStyle = {
+  shopWords: ['CAFE', 'PHARMACY', 'DELI', 'BOOKS', 'FLOWERS', 'BAKERY', 'OPTICIAN', 'TAILOR'],
+  signWords: ['HOTEL', 'DINER', 'BAR', 'GYM', 'DENTIST', 'SALON', 'PARKING', 'THEATRE', 'CAFE', 'BOOKS', 'MUSIC', 'PIZZA', 'NOODLES', 'REPAIRS', 'OPTICS', 'GALLERY'],
+  signColors: [['#17324d', '#fff'], ['#7f1d1d', '#fff'], ['#14532d', '#f8f3dc'], ['#1a1a1a', '#f5d76e'], ['#f3efe4', '#222'], ['#3b2a20', '#f2e3c6'], ['#0f5c6e', '#fff'], ['#4a1d5c', '#fff']],
+  shutterChance: 0.12,
+};
+const EGYPT: RegionStyle = {
+  shopWords: ['مقهى', 'صيدلية', 'مخبز', 'مكتبة', 'زهور', 'عصير', 'أقمشة', 'مطعم'],
+  signWords: ['فندق', 'مطعم', 'عيادة', 'محامي', 'صيدلية', 'مكتبة', 'كشري', 'عصير', 'بصريات', 'ملابس', 'حلويات', 'مقهى', 'أحذية', 'هدايا', 'سياحة', 'مخبز'],
+  signColors: [['#0b6e4f', '#fff'], ['#b45309', '#fff'], ['#b91c1c', '#fff'], ['#f6efdc', '#7c2d12'], ['#0f4c81', '#fff'], ['#1f2937', '#fcd34d'], ['#f8f8f8', '#0b6e4f'], ['#7c2d12', '#fff']],
+  shutterChance: 0.35,
+};
+
+export const SHOP_BAYS = 8;
+export const SIGN_COLUMNS = 8;
+export const SIGN_ROWS = 2;
+
+export interface CityDetailTextures {
+  /** Row 0 (top): shops. Row 1: homes and offices at street level. */
+  street: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
+  /** Atlas of upright signs, SIGN_COLUMNS x SIGN_ROWS. */
+  signs: THREE.CanvasTexture;
+  glass: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
+  leaves: THREE.CanvasTexture;
+  dispose(): void;
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return [canvas, canvas.getContext('2d')!];
+}
+
+function toTexture(canvas: HTMLCanvasElement, anisotropy: number): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function random(seed: number): () => number {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, size: number): void {
+  ctx.font = `700 ${size}px "Noto Sans JP", "Noto Sans Arabic", system-ui, sans-serif`;
+  const width = ctx.measureText(text).width;
+  if (width > maxWidth) ctx.font = ctx.font.replace(`${size}px`, `${Math.floor((size * maxWidth) / width)}px`);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+}
+
+function streetLevel(style: RegionStyle, anisotropy: number): CityDetailTextures['street'] {
+  const bay = 256;
+  const [canvas, ctx] = makeCanvas(bay * SHOP_BAYS, bay * 2);
+  const [lightCanvas, lit] = makeCanvas(bay * SHOP_BAYS, bay * 2);
+  lit.fillStyle = '#000';
+  lit.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
+  const rand = random(4711);
+
+  const interior = (x: number, y: number, w: number, h: number) => {
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#59544a');
+    g.addColorStop(1, '#25231f');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    const glow = lit.createLinearGradient(0, y, 0, y + h);
+    glow.addColorStop(0, '#ffe2b0');
+    glow.addColorStop(1, '#8a6a42');
+    lit.fillStyle = glow;
+    lit.fillRect(x, y, w, h);
+    // Shelves and goods, dark against the lit room
+    for (let i = 0; i < 16; i++) {
+      const gx = x + rand() * (w - 16);
+      const gh = 8 + rand() * h * 0.28;
+      const color = `hsl(${rand() * 360} ${25 + rand() * 40}% ${25 + rand() * 40}%)`;
+      ctx.fillStyle = color;
+      ctx.fillRect(gx, y + h - gh, 6 + rand() * 18, gh);
+      lit.fillStyle = color;
+      lit.fillRect(gx, y + h - gh, 6 + rand() * 18, gh);
+    }
+    ctx.fillStyle = 'rgba(190,215,235,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w * 0.55, y);
+    ctx.lineTo(x + w * 0.2, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.fill();
+  };
+
+  for (let i = 0; i < SHOP_BAYS; i++) {
+    const x = i * bay;
+    // --- shop
+    const [board, ink] = style.signColors[i % style.signColors.length];
+    ctx.fillStyle = ['#8c8a84', '#b9b4aa', '#6d6a66', '#a49b8c'][i % 4];
+    ctx.fillRect(x, 0, bay, bay);
+    ctx.fillStyle = board;
+    ctx.fillRect(x + 6, 14, bay - 12, 56);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(x + 6, 70, bay - 12, 7);
+    ctx.fillStyle = ink;
+    fitText(ctx, style.shopWords[i], x + bay / 2, 43, bay - 40, 40);
+    lit.globalAlpha = 0.75;
+    lit.fillStyle = board;
+    lit.fillRect(x + 6, 14, bay - 12, 56);
+    lit.fillStyle = ink;
+    fitText(lit, style.shopWords[i], x + bay / 2, 43, bay - 40, 40);
+    lit.globalAlpha = 1;
+    if (rand() < style.shutterChance) {
+      ctx.fillStyle = '#8f959a';
+      ctx.fillRect(x + 14, 84, bay - 28, bay - 88);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let y = 88; y < bay; y += 9) ctx.fillRect(x + 14, y, bay - 28, 2);
+    } else {
+      const doorLeft = i % 2 === 0;
+      const doorW = 74;
+      const winX = doorLeft ? x + 18 + doorW + 8 : x + 18;
+      interior(winX, 88, bay - 36 - doorW - 8, bay - 88 - 26);
+      interior(doorLeft ? x + 18 : x + bay - 18 - doorW, 88, doorW, bay - 90);
+      ctx.strokeStyle = '#2b2e31';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(winX, 88, bay - 36 - doorW - 8, bay - 88 - 26);
+      ctx.strokeRect(doorLeft ? x + 18 : x + bay - 18 - doorW, 88, doorW, bay - 90);
+    }
+    // --- homes / offices
+    const y0 = bay;
+    ctx.fillStyle = ['#a8a196', '#c2bcb0', '#8f8c88', '#b3a591'][(i * 3) % 4];
+    ctx.fillRect(x, y0, bay, bay);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let y = 0; y < bay; y += 32) ctx.fillRect(x, y0 + y, bay, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x, y0 + bay - 20, bay, 20);
+    if (i % 3 === 0) {
+      ctx.fillStyle = '#4b4239';
+      ctx.fillRect(x + 88, y0 + 74, 80, bay - 74);
+      ctx.fillStyle = '#c9c2b4';
+      ctx.fillRect(x + 152, y0 + 160, 5, 18);
+      ctx.fillStyle = '#8a8f92';
+      ctx.fillRect(x + 72, y0 + 56, 112, 9);
+      lit.fillStyle = '#d8b783';
+      lit.fillRect(x + 120, y0 + 66, 16, 6);
+    } else if (i % 3 === 1) {
+      ctx.fillStyle = '#7f858a';
+      ctx.fillRect(x + 26, y0 + 60, bay - 52, bay - 64);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      for (let y = 66; y < bay; y += 14) ctx.fillRect(x + 26, y0 + y, bay - 52, 2);
+    } else {
+      for (const wx of [30, 140]) {
+        ctx.fillStyle = '#e1ddd4';
+        ctx.fillRect(x + wx - 5, y0 + 65, 96, 108);
+        ctx.fillStyle = '#39434b';
+        ctx.fillRect(x + wx, y0 + 70, 86, 98);
+        ctx.fillStyle = '#5a6a75';
+        ctx.fillRect(x + wx, y0 + 70, 86, 30);
+        ctx.fillStyle = '#e1ddd4';
+        ctx.fillRect(x + wx + 41, y0 + 70, 4, 98);
+      }
+      lit.fillStyle = '#b98f58';
+      lit.fillRect(x + 30, y0 + 70, 86, 98);
+    }
+  }
+  return { map: toTexture(canvas, anisotropy), lights: toTexture(lightCanvas, anisotropy) };
+}
+
+function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number): THREE.CanvasTexture {
+  const w = 128;
+  const h = 512;
+  const [canvas, ctx] = makeCanvas(w * SIGN_COLUMNS, h * SIGN_ROWS);
+  for (let i = 0; i < SIGN_COLUMNS * SIGN_ROWS; i++) {
+    const x = (i % SIGN_COLUMNS) * w;
+    const y = Math.floor(i / SIGN_COLUMNS) * h;
+    const [board, ink] = style.signColors[(i * 3 + Math.floor(i / 8)) % style.signColors.length];
+    ctx.fillStyle = board;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(x + 8, y + 8, w - 16, h - 16);
+    ctx.fillStyle = ink;
+    const word = style.signWords[i % style.signWords.length];
+    if (vertical) {
+      const letters = [...word];
+      const step = Math.min(104, (h - 70) / letters.length);
+      letters.forEach((c, k) =>
+        fitText(ctx, c === 'ー' ? '｜' : c, x + w / 2, y + h / 2 + (k - (letters.length - 1) / 2) * step, w - 30, Math.min(86, step * 0.92))
+      );
+    } else {
+      ctx.save();
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate(-Math.PI / 2);
+      fitText(ctx, word, 0, 0, h - 80, 84);
+      ctx.restore();
+    }
+  }
+  const tex = toTexture(canvas, anisotropy);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Curtain wall for modern towers: 8 floors by 4 bays, like the other facades. */
+function curtainWall(anisotropy: number): CityDetailTextures['glass'] {
+  const [canvas, ctx] = makeCanvas(512, 1024);
+  const [lightCanvas, lit] = makeCanvas(512, 1024);
+  lit.fillStyle = '#000';
+  lit.fillRect(0, 0, 512, 1024);
+  const rand = random(977);
+  for (let row = 0; row < 8; row++) {
+    const officeLit = rand() < 0.62;
+    for (let col = 0; col < 8; col++) {
+      const x = col * 64;
+      const y = row * 128;
+      const v = 58 + rand() * 26;
+      const g = ctx.createLinearGradient(x, y, x + 40, y + 128);
+      g.addColorStop(0, `rgb(${v + 22},${v + 40},${v + 54})`);
+      g.addColorStop(1, `rgb(${v - 14},${v},${v + 12})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, 64, 128);
+      if (officeLit && rand() < 0.75) {
+        const l = 0.5 + rand() * 0.5;
+        lit.fillStyle = `rgb(${235 * l},${228 * l},${205 * l})`;
+        lit.fillRect(x + 3, y + 30, 58, 72);
+        lit.fillStyle = `rgba(255,255,255,${0.4 * l})`;
+        lit.fillRect(x + 3, y + 30, 58, 7);
+      }
+      ctx.fillStyle = '#9aa3aa';
+      ctx.fillRect(x, y, 3, 128);
+    }
+    ctx.fillStyle = '#5e666d';
+    ctx.fillRect(0, row * 128 + 104, 512, 24);
+    ctx.fillStyle = '#a9b1b7';
+    ctx.fillRect(0, row * 128 + 102, 512, 3);
+  }
+  return { map: toTexture(canvas, anisotropy), lights: toTexture(lightCanvas, anisotropy) };
+}
+
+function leafCluster(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  const rand = random(31);
+  // Leaves hang on a few twigs, so gaps show between them and the edge is ragged
+  for (let t = 0; t < 26; t++) {
+    const a = rand() * Math.PI * 2;
+    const reach = 45 + rand() * 72;
+    for (let i = 0; i < 13; i++) {
+      const r = (i / 13) * reach + 6;
+      const x = 128 + Math.cos(a) * r + (rand() - 0.5) * 24;
+      const y = 128 + Math.sin(a) * r + (rand() - 0.5) * 24;
+      ctx.fillStyle = `hsl(0 0% ${58 + rand() * 40}%)`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 9 + rand() * 4, 4.2 + rand() * 1.6, a + (rand() - 0.5) * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createCityDetailTextures(cityId: string, anisotropy: number): CityDetailTextures {
+  const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
+  const street = streetLevel(style, anisotropy);
+  const signs = uprightSigns(style, style === JAPAN, anisotropy);
+  const glass = curtainWall(anisotropy);
+  const leaves = leafCluster();
+  return {
+    street,
+    signs,
+    glass,
+    leaves,
+    dispose() {
+      for (const t of [street.map, street.lights, signs, glass.map, glass.lights, leaves]) t.dispose();
+    },
+  };
+}

@@ -42,6 +42,9 @@ type ActiveModal =
 
 const RPM_ARC_LENGTH = 141.37; // semi-circle radius 45 => pi * 45
 
+const MAP_CREDIT_HTML =
+  'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-300">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-300">Overture Maps Foundation</a>';
+
 export class SawariUI {
   private root: HTMLElement;
   private engine: SawariGameEngine;
@@ -808,6 +811,7 @@ export class SawariUI {
           ${renderAdSlotHtml('menu')}
         </div>
 
+        <div class="w-full text-center text-[10px] text-slate-300 hud-text-stroke">${MAP_CREDIT_HTML}</div>
         <div class="sawari-title-footer w-full text-center text-[11px] sm:text-xs text-slate-200 hud-text-stroke tracking-wide">
           WASD / Arrows Drive · Space Handbrake · C Camera · H Horn · Esc Pause
         </div>
@@ -1606,9 +1610,10 @@ export class SawariUI {
           <button type="button" data-close-modal="true" class="px-3 py-1 rounded bg-slate-800 text-white font-bold">Close</button>
         </div>
         <p><strong class="text-white">SAWARI</strong> — Global 3D Taxi Simulator</p>
-        <p><strong>Framework & Rendering:</strong> XR Blocks (0.25.0) + Three.js GLB PBR pipeline with bundled multi-class vehicle & rigged skeletal character models.</p>
+        <p><strong>Framework & Rendering:</strong> Three.js, with XR Blocks for headsets, GLB PBR pipeline with bundled multi-class vehicle & rigged skeletal character models.</p>
         <p><strong>Physics:</strong> Rapier3D WASM SIMD raycast vehicle suspension, surface grip, and collision impulses.</p>
-        <p><strong>Navigation & Cities:</strong> Dynamic A* street routing, turn-by-turn guidance, and downloadable offline city districts.</p>
+        <p><strong>Navigation & Cities:</strong> A* street routing and turn-by-turn guidance on real streets.</p>
+        <p><strong>Map data:</strong> ${MAP_CREDIT_HTML}. Includes building data from Microsoft, Google Open Buildings, USGS and <a href="https://doi.org/10.5281/zenodo.8174931" target="_blank" rel="noopener noreferrer" class="text-amber-300 hover:underline">doi:10.5281/zenodo.8174931</a> (CC BY 4.0). The game's <a href="/assets/cities/README.txt" target="_blank" class="text-amber-300 hover:underline">city files</a> are available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" class="text-amber-300 hover:underline">Open Database License</a>. Shop names, signs, facades, some heights and road widths are invented.</p>
         <p><strong>Audio:</strong> Zero-dependency Web Audio API procedural synthesizer.</p>
         <div class="pt-2 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
           <a href="/about.html" class="text-amber-300 hover:underline">Driver Guide</a>

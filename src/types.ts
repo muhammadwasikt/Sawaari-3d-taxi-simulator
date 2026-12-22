@@ -97,6 +97,8 @@ export interface RoadNode {
   radius?: number;
   /** Compass-style angle (atan2(dx, dz)) of the street that shares the first signal phase. */
   signalAxisRad?: number;
+  /** Where the pedestrian crossing starts, metres from the centre. */
+  crossingAt?: number;
 }
 
 export type RoadClass = 'avenue' | 'street' | 'oneway' | 'boulevard' | 'bridge' | 'roundabout';
@@ -114,6 +116,8 @@ export interface RoadSegment {
   elevated?: boolean;
   /** Centreline as [x0, z0, x1, z1, ...] from `from` to `to`; a straight line when absent. */
   points?: number[];
+  /** 1 (back street) to 6 (trunk road); only set for mapped cities. */
+  rank?: number;
 }
 
 export type BuildingCategory =
@@ -172,6 +176,33 @@ export interface CityGeographyData {
   buildings: BuildingFootprint[];
   landmarks: CityLandmark[];
   checksum: string;
+  /** Present when the city is built from real map data instead of the generator. */
+  map?: CityMapFile;
+}
+
+/** Polygon rings as [x0, z0, x1, z1, ...] in decimetres; the first ring is the outline, the rest are holes. */
+export type MapPolygon = number[][];
+
+/** Compact city file written by scripts/build-city-data.mjs. Lengths are decimetres. */
+export interface CityMapFile {
+  format: 1;
+  city: string;
+  release: string;
+  licence: string;
+  /** Half the width of the playable square, metres. */
+  half: number;
+  /** Ground tile size, metres. */
+  tile: number;
+  names: string[];
+  /** x, z, radius, has signals, main street angle, label */
+  nodes: [number, number, number, 0 | 1, number, string][];
+  /** from, to, rank 1-6, width, one-way, km/h, name index, centreline */
+  roads: [number, number, number, number, 0 | 1, number, number, number[]][];
+  /** width, centreline */
+  viaducts: [number, number[]][];
+  tiles: { t: [number, number]; r: MapPolygon[]; l: MapPolygon[]; w?: MapPolygon[]; g?: MapPolygon[] }[];
+  /** use, seed, height, underside, stands on the ground, outline */
+  buildings: [number, number, number, number, 0 | 1, number[]][];
 }
 
 export interface CityDefinition {

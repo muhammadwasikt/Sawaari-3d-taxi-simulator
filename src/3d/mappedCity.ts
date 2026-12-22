@@ -1,0 +1,764 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
+import { junctionRadius, laneOffset } from '../game/roadPath';
+import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '../types';
+import { createCityDetailTextures, SHOP_BAYS, SIGN_COLUMNS, SIGN_ROWS } from './cityTextures';
+import { MeshBuffer } from './meshBuffer';
+import { createSurfaceMaterials } from './surfaceMaterials';
+import type { TextureBundle } from './textures';
+import type { CityWorldResult, StaticColliderSpec, TrafficLightVisual } from './worldBuilder';
+import { ASPHALT_TILE_M, FACADE_TILE_BAYS, FACADE_TILE_FLOORS, FLOOR_HEIGHT_M, PAVING_TILE_M } from './worldUv';
+
+const GROUP_M = 250;
+const ROAD_Y = 0.02;
+const LAND_Y = 0.14;
+const PAINT_Y = 0.032;
+const WATER_Y = -0.7;
+const STREET_FLOOR_M = 4;
+const SHOP_BAY_M = 4;
+const DETAIL_RANGE = { near: 1, far: 2 };
+const BAY_M = 3.2;
+
+type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof';
+const KINDS: Kind[] = ['plain', 'work', 'home', 'transport', 'civic', 'roof'];
+
+interface Building {
+  kind: Kind;
+  seed: number;
+  height: number;
+  underside: number;
+  grounded: boolean;
+  ring: THREE.Vector2[];
+}
+
+interface Group {
+  gx: number;
+  gz: number;
+  root: THREE.Group;
+  /** Street furniture; hidden when far away. */
+  detail: THREE.Group;
+  buffers: Map<THREE.Material, MeshBuffer>;
+}
+
+/** One-metre occupancy grid, for "is this point road / building?" checks. */
+class Mask {
+  private readonly size: number;
+  private readonly data: Uint8ClampedArray;
+
+  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>) {
+    this.size = half * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = this.size;
+    canvas.height = this.size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#fff';
+    for (const rings of polygons) {
+      ctx.beginPath();
+      for (const ring of rings) {
+        ring.forEach((p, i) => (i ? ctx.lineTo(p.x + half, p.y + half) : ctx.moveTo(p.x + half, p.y + half)));
+        ctx.closePath();
+      }
+      ctx.fill('evenodd');
+    }
+    const rgba = ctx.getImageData(0, 0, this.size, this.size).data;
+    this.data = new Uint8ClampedArray(this.size * this.size);
+    for (let i = 0; i < this.data.length; i++) this.data[i] = rgba[i * 4 + 3];
+  }
+
+  has(x: number, z: number): boolean {
+    const px = Math.floor(x + this.half);
+    const pz = Math.floor(z + this.half);
+    if (px < 0 || pz < 0 || px >= this.size || pz >= this.size) return false;
+    return this.data[pz * this.size + px] > 127;
+  }
+}
+
+function toRing(flat: number[]): THREE.Vector2[] {
+  const out: THREE.Vector2[] = [];
+  for (let i = 0; i < flat.length; i += 2) out.push(new THREE.Vector2(flat[i] / 10, flat[i + 1] / 10));
+  return out;
+}
+const toRings = (polygon: MapPolygon) => polygon.map(toRing);
+
+function* ringEdges(rings: THREE.Vector2[][]): Generator<[THREE.Vector2, THREE.Vector2]> {
+  for (const ring of rings) for (let i = 0; i < ring.length; i++) yield [ring[i], ring[(i + 1) % ring.length]];
+}
+
+function insideRing(ring: THREE.Vector2[], x: number, z: number): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i];
+    const b = ring[j];
+    if (a.y > z !== b.y > z && x < ((b.x - a.x) * (z - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
+/** Builds a city from real footprints, roads, water and parks. */
+export function buildMappedCity(
+  city: CityDefinition,
+  geo: CityGeographyData,
+  textures: TextureBundle,
+  maxAnisotropy: number
+): CityWorldResult {
+  const map = geo.map!;
+  const graph = buildRoadGraph(geo);
+  const disposables: { dispose: () => void }[] = [];
+  const track = <T extends { dispose: () => void }>(item: T): T => {
+    disposables.push(item);
+    return item;
+  };
+  const world = new THREE.Group();
+  const staticColliders: StaticColliderSpec[] = [];
+  const lampHeads: THREE.Vector3[] = [];
+  const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
+  const detail = track(createCityDetailTextures(city.id, maxAnisotropy));
+
+  // ---- Materials ----------------------------------------------------------
+  const glow = (map: THREE.Texture, lights: THREE.Texture, extra: THREE.MeshStandardMaterialParameters = {}) =>
+    track(
+      new THREE.MeshStandardMaterial({
+        map,
+        emissiveMap: lights,
+        emissive: 0xffffff,
+        emissiveIntensity: 0,
+        vertexColors: true,
+        roughness: 0.7,
+        ...extra,
+      })
+    );
+  const streetMat = glow(detail.street.map, detail.street.lights, { roughness: 0.55 });
+  const glassMat = glow(detail.glass.map, detail.glass.lights, { roughness: 0.12, metalness: 0.45 });
+  const signMat = track(
+    new THREE.MeshStandardMaterial({
+      map: detail.signs, emissiveMap: detail.signs, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.5,
+    })
+  );
+  const roofMat = track(new THREE.MeshStandardMaterial({ color: 0xb9b6ae, vertexColors: true, roughness: 0.95 }));
+  const plain = (color: number, roughness = 0.85, metalness = 0) =>
+    track(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+  const kerbMat = plain(0x9b9a95);
+  const concreteMat = plain(0x9c9a94, 0.9);
+  const steelMat = plain(0x6d7479, 0.5, 0.6);
+  const grassMat = plain(0x52703a, 1);
+  const waterMat = plain(0x1c3a40, 0.08, 0.1);
+  const paint = (color: number) =>
+    track(new THREE.MeshStandardMaterial({ color, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const whitePaint = paint(0xdfe0dc);
+  const yellowPaint = paint(0xd9a520);
+
+  // ---- Groups -------------------------------------------------------------
+  const groups = new Map<string, Group>();
+  const groupAt = (x: number, z: number): Group => {
+    const gx = Math.floor(x / GROUP_M);
+    const gz = Math.floor(z / GROUP_M);
+    const key = `${gx}_${gz}`;
+    let g = groups.get(key);
+    if (!g) {
+      const root = new THREE.Group();
+      const detailRoot = new THREE.Group();
+      root.add(detailRoot);
+      world.add(root);
+      g = { gx, gz, root, detail: detailRoot, buffers: new Map() };
+      groups.set(key, g);
+    }
+    return g;
+  };
+  const buffer = (g: Group, material: THREE.Material): MeshBuffer => {
+    let b = g.buffers.get(material);
+    if (!b) {
+      b = new MeshBuffer((material as THREE.MeshStandardMaterial).vertexColors === true);
+      g.buffers.set(material, b);
+    }
+    return b;
+  };
+
+  // ---- Ground: roads, kerbs, pavements, parks, water ----------------------
+  const landCollider = new Map<Group, MeshBuffer>();
+  const solidCollider = new Map<Group, MeshBuffer>();
+  const colliderFor = (m: Map<Group, MeshBuffer>, g: Group) => {
+    if (!m.has(g)) m.set(g, new MeshBuffer());
+    return m.get(g)!;
+  };
+  const roadPolygons: THREE.Vector2[][][] = [];
+  const tileM = map.tile;
+  const onTileBorder = (a: THREE.Vector2, b: THREE.Vector2) => {
+    const near = (v: number) => Math.abs(v / tileM - Math.round(v / tileM)) * tileM < 0.06;
+    return (a.x === b.x && near(a.x)) || (a.y === b.y && near(a.y));
+  };
+  for (const tile of map.tiles) {
+    const g = groupAt((tile.t[0] + 0.5) * tileM, (tile.t[1] + 0.5) * tileM);
+    for (const polygon of tile.r) {
+      const rings = toRings(polygon);
+      roadPolygons.push(rings);
+      buffer(g, surfaces.asphalt).floor(rings, ROAD_Y, ASPHALT_TILE_M);
+      const kerb = buffer(g, kerbMat);
+      for (const [a, b] of ringEdges(rings)) {
+        const len = a.distanceTo(b);
+        if (len < 0.05 || onTileBorder(a, b)) continue;
+        kerb.wall(a.x, a.y, b.x, b.y, ROAD_Y - 0.02, LAND_Y + 0.012, 0, len, 0, 1);
+        colliderFor(landCollider, g).wall(a.x, a.y, b.x, b.y, 0, LAND_Y, 0, 1, 0, 1);
+        // Stone edge along the top of the kerb, on the pavement side
+        const dx = (b.x - a.x) / len;
+        const dz = (b.y - a.y) / len;
+        kerb.strip(a.x + dz * 0.1, a.y - dx * 0.1, dx, dz, len, 0.2, LAND_Y + 0.012);
+      }
+    }
+    for (const polygon of tile.l) {
+      const rings = toRings(polygon);
+      buffer(g, surfaces.paving).floor(rings, LAND_Y, PAVING_TILE_M);
+      colliderFor(landCollider, g).floor(rings, LAND_Y, 1);
+    }
+    for (const polygon of tile.g ?? []) buffer(g, grassMat).floor(toRings(polygon), LAND_Y + 0.02, 1);
+    for (const polygon of tile.w ?? []) {
+      const rings = toRings(polygon);
+      buffer(g, waterMat).floor(rings, WATER_Y, 1);
+      for (const [a, b] of ringEdges(rings)) {
+        if (onTileBorder(a, b)) continue;
+        // Embankment with a parapet on both faces
+        buffer(g, concreteMat).wall(a.x, a.y, b.x, b.y, WATER_Y, 1.05, 0, 1, 0, 1);
+        buffer(g, concreteMat).wall(b.x, b.y, a.x, a.y, 0, 1.05, 0, 1, 0, 1);
+        colliderFor(solidCollider, g).wall(a.x, a.y, b.x, b.y, 0, 3, 0, 1, 0, 1);
+      }
+    }
+  }
+  const maskHalf = Math.ceil(geo.boundsRadius + 70);
+  const roads = new Mask(maskHalf, roadPolygons);
+
+  // Haze-coloured land out to the horizon, below the detailed ground
+  const apron = new THREE.Mesh(
+    track(new THREE.RingGeometry(560, 2600, 48).rotateX(-Math.PI / 2)),
+    plain(0x8b8982, 1)
+  );
+  apron.position.y = -0.9;
+  world.add(apron);
+
+  // ---- Buildings ----------------------------------------------------------
+  const buildings: Building[] = map.buildings.map(([kind, seed, height, underside, grounded, ring]) => ({
+    kind: KINDS[kind] ?? 'plain',
+    seed,
+    height: height / 10,
+    underside: underside / 10,
+    grounded: grounded === 1,
+    ring: toRing(ring),
+  }));
+  const solidMask = new Mask(
+    maskHalf,
+    (function* () {
+      for (const b of buildings) if (b.grounded && b.kind !== 'roof') yield [b.ring];
+    })()
+  );
+  const acUnits: THREE.Matrix4[] = [];
+  const scratch = new THREE.Object3D();
+  const place = (x: number, y: number, z: number, rotY = 0, sx = 1, sy = 1, sz = 1): THREE.Matrix4 => {
+    scratch.position.set(x, y, z);
+    scratch.rotation.set(0, rotY, 0);
+    scratch.scale.set(sx, sy, sz);
+    scratch.updateMatrix();
+    return scratch.matrix.clone();
+  };
+
+  for (const b of buildings) {
+    const { ring, seed } = b;
+    const g = groupAt(ring[0].x, ring[0].y);
+    const tint = 0.82 + ((seed * 37) % 100) / 290;
+    const tall = b.height > 42;
+    const facade =
+      (tall && b.kind !== 'home' && seed % 4 !== 0) || (b.kind === 'work' && b.height > 24 && seed % 3 === 0)
+        ? glassMat
+        : surfaces.facades[seed % surfaces.facades.length];
+    const wall = buffer(g, facade);
+    const street = buffer(g, streetMat);
+    const base = b.grounded ? Math.max(LAND_Y - 0.04, b.underside) : b.underside;
+    const hasStreetFloor = b.grounded && b.kind !== 'roof' && b.height > 5.2 && b.underside < 1;
+    const upperFrom = hasStreetFloor ? base + STREET_FLOOR_M : base;
+    const upperHeight = b.height - upperFrom;
+    const floors = Math.max(1, Math.round(upperHeight / FLOOR_HEIGHT_M));
+    const v1 = (floors * FLOOR_HEIGHT_M) / (FLOOR_HEIGHT_M * FACADE_TILE_FLOORS);
+    let signsLeft = b.kind === 'home' ? 0 : b.height > 11 ? 2 : 0;
+
+    ring.forEach((a, i) => {
+      // Rings run so that the outside is on the left; walls face right, hence end to start
+      const from = ring[(i + 1) % ring.length];
+      const len = from.distanceTo(a);
+      if (len < 0.05) return;
+      const blank = len < 1.7;
+      const bays = Math.max(1, Math.round(len / BAY_M));
+      const u0 = blank ? 0.004 : ((seed + i) % FACADE_TILE_BAYS) / FACADE_TILE_BAYS;
+      const u1 = blank ? 0.012 : u0 + bays / FACADE_TILE_BAYS;
+      wall.wall(from.x, from.y, a.x, a.y, upperFrom, b.height, u0, u1, 0, v1, tint);
+      if (b.grounded) {
+        colliderFor(solidCollider, g).wall(from.x, from.y, a.x, a.y, 0, Math.min(12, b.height), 0, 1, 0, 1);
+      }
+
+      const nx = -(a.y - from.y) / len;
+      const nz = (a.x - from.x) / len;
+      const mx = (a.x + from.x) / 2;
+      const mz = (a.y + from.y) / 2;
+      let facesRoad = false;
+      for (let d = 1.5; d <= 9 && !facesRoad; d += 1.5) facesRoad = roads.has(mx + nx * d, mz + nz * d);
+      if (hasStreetFloor) {
+        const shop = facesRoad && b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8));
+        const units = Math.max(1, Math.round(len / SHOP_BAY_M));
+        const s0 = blank ? 0.002 : ((seed * 5 + i * 3) % SHOP_BAYS) / SHOP_BAYS;
+        const s1 = blank ? 0.004 : s0 + units / SHOP_BAYS;
+        street.wall(from.x, from.y, a.x, a.y, base, upperFrom, s0, s1, shop ? 0.5 : 0, shop ? 1 : 0.5, shop ? 1 : tint);
+      }
+
+      // Upright signs that stick out over the pavement
+      if (facesRoad && signsLeft > 0 && len > 4 && seed % 10 < (city.id === 'tokyo_shibuya' ? 7 : 2)) {
+        signsLeft--;
+        const h = Math.min(6.4, (b.height - 5) * 0.7);
+        const y = 4.9;
+        const along = 0.7 / len;
+        const sx = from.x + (a.x - from.x) * along;
+        const sz = from.y + (a.y - from.y) * along;
+        const w = h / 4;
+        const cell = (seed + signsLeft * 5) % (SIGN_COLUMNS * SIGN_ROWS);
+        const cu = (cell % SIGN_COLUMNS) / SIGN_COLUMNS;
+        const cv = 1 - (Math.floor(cell / SIGN_COLUMNS) + 1) / SIGN_ROWS;
+        const sign = buffer(g, signMat);
+        const tx = (a.x - from.x) / len;
+        const tz = (a.y - from.y) / len;
+        const ox = sx + nx * (w + 0.25);
+        const oz = sz + nz * (w + 0.25);
+        const ix = sx + nx * 0.25;
+        const iz = sz + nz * 0.25;
+        const cw = 1 / SIGN_COLUMNS;
+        const ch = 1 / SIGN_ROWS;
+        sign.wall(ix, iz, ox, oz, y, y + h, cu, cu + cw, cv, cv + ch);
+        sign.wall(ox + tx * 0.22, oz + tz * 0.22, ix + tx * 0.22, iz + tz * 0.22, y, y + h, cu, cu + cw, cv, cv + ch);
+        // Narrow outer edge, coloured like the board
+        sign.wall(ox, oz, ox + tx * 0.22, oz + tz * 0.22, y, y + h, cu + cw * 0.02, cu + cw * 0.04, cv, cv + ch);
+      }
+    });
+
+    const roofTone = 0.45 + ((seed * 53) % 100) / 170;
+    buffer(g, roofMat).floor([ring], b.height, ASPHALT_TILE_M, roofTone);
+    if (!b.grounded || b.underside > 1) {
+      // Underside of raised volumes
+      const under = buffer(g, concreteMat);
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(ring, [])) {
+        const ids = [i, j, k].map((q) => under.vertex(ring[q].x, b.underside, ring[q].y, 0, -1, 0, 0, 0));
+        const [p, q, r] = [ring[i], ring[j], ring[k]];
+        const down = (q.y - p.y) * (r.x - p.x) - (q.x - p.x) * (r.y - p.y) < 0;
+        under.triangle(ids[0], ids[down ? 1 : 2], ids[down ? 2 : 1]);
+      }
+    }
+
+    // Rooftop plant
+    if (b.kind !== 'roof' && b.height > 7) {
+      const cx = ring.reduce((s, p) => s + p.x, 0) / ring.length;
+      const cz = ring.reduce((s, p) => s + p.y, 0) / ring.length;
+      const count = Math.min(5, 1 + (seed % 4));
+      for (let k = 0; k < count; k++) {
+        const corner = ring[(seed + k * 3) % ring.length];
+        const t = 0.35 + ((seed * (k + 3)) % 40) / 100;
+        const x = corner.x + (cx - corner.x) * t;
+        const z = corner.y + (cz - corner.y) * t;
+        if (!insideRing(ring, x, z)) continue;
+        const s = 0.8 + ((seed + k) % 5) * 0.28;
+        const edge = ring[1].clone().sub(ring[0]);
+        acUnits.push(place(x, b.height + 0.55 * s, z, -Math.atan2(edge.y, edge.x), 1.5 * s, 1.1 * s, 1.0 * s));
+      }
+    }
+  }
+
+  // ---- Road markings, signals and street furniture ------------------------
+  const lampPosts: THREE.Matrix4[] = [];
+  const trees: THREE.Matrix4[] = [];
+  const poles: { x: number; z: number; seg: string }[] = [];
+  const signalPosts: THREE.Matrix4[] = [];
+  const free = (x: number, z: number) => !roads.has(x, z) && !solidMask.has(x, z);
+  const centreIsYellow = city.id === 'metro_central';
+  const side = graph.drivingSide === 'right' ? 1 : -1;
+  const lampMats: TrafficLightVisual = {
+    nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
+    nsRedMat: track(new THREE.MeshBasicMaterial({ color: 0x3f1515 })),
+    ewGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x14331d })),
+    ewRedMat: track(new THREE.MeshBasicMaterial({ color: 0xef4444 })),
+  };
+  const lampParts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const addLamp = (mat: THREE.Material, x: number, y: number, z: number, headingRad: number) => {
+    const geometry = new THREE.CircleGeometry(0.15, 14);
+    geometry.rotateY(headingRad + Math.PI);
+    geometry.translate(x, y, z);
+    lampParts.set(mat, [...(lampParts.get(mat) ?? []), geometry]);
+  };
+
+  const furnishEdge = (edge: DirectedEdge) => {
+    const { path, segment } = edge;
+    const from = graph.nodesById.get(edge.fromNodeId)!;
+    const to = graph.nodesById.get(edge.toNodeId)!;
+    const rank = segment.rank ?? 1;
+    const start = Math.min(junctionRadius(from), path.length * 0.42);
+    const end = path.length - Math.min(junctionRadius(to), path.length * 0.42);
+    /** Painted line that follows the road's own curve, `gap` metres between dashes. */
+    const line = (lateral: number, dashLength: number, gap: number, width: number, mat: THREE.Material) => {
+      const course = path.offset(lateral);
+      const scale = course.length / path.length;
+      for (let d = start * scale + 0.5; d < end * scale - 0.5; d += dashLength + gap) {
+        const a = course.poseAt(d);
+        const b = course.poseAt(Math.min(end * scale, d + dashLength));
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 0.3) continue;
+        const target = buffer(groupAt(a.x, a.z), mat);
+        target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y);
+      }
+    };
+    if (rank >= 2) {
+      const centre = centreIsYellow && !segment.oneWay ? yellowPaint : whitePaint;
+      const lines: number[] = [];
+      if (!segment.oneWay) lines.push(0);
+      const perSide = segment.oneWay ? segment.lanes : segment.lanes;
+      if (segment.oneWay) for (let l = 1; l < perSide; l++) lines.push(-segment.width / 2 + (segment.width / perSide) * l);
+      else for (let l = 1; l < perSide; l++) lines.push((segment.width / 2 / perSide) * l, (-segment.width / 2 / perSide) * l);
+      for (const lateral of lines) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
+      if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, whitePaint);
+    }
+
+    // Lamps and trees along both pavements
+    const spacing = rank >= 3 ? 26 : 34;
+    let k = 0;
+    for (let d = start + 5; d < end - 3; d += spacing / 2, k++) {
+      const p = path.poseAt(d);
+      const s = k % 2 === 0 ? 1 : -1;
+      const off = segment.width / 2 + 0.75;
+      const x = p.x - p.dirZ * off * s;
+      const z = p.z + p.dirX * off * s;
+      if (!free(x, z)) continue;
+      // Local +X of the post points over the road
+      const toRoad = Math.atan2(p.dirX * s, p.dirZ * s);
+      lampPosts.push(place(x, LAND_Y, z, toRoad));
+      const reach = rank >= 3 ? 1.9 : 1.2;
+      lampHeads.push(new THREE.Vector3(x + p.dirZ * s * reach, LAND_Y + 6.3, z - p.dirX * s * reach));
+      staticColliders.push({ kind: 'cylinder', x, y: 3, z, radius: 0.16, halfHeight: 3, friction: 0.25, restitution: 0.2 });
+    }
+    if (rank >= 3) {
+      for (let d = start + 9; d < end - 4; d += 9) {
+        for (const s of [-1, 1]) {
+          const p = path.poseAt(d + (s > 0 ? 4 : 0));
+          const off = segment.width / 2 + 1.15;
+          const x = p.x - p.dirZ * off * s;
+          const z = p.z + p.dirX * off * s;
+          if (!free(x, z) || !free(x + p.dirZ * -s * 1.4, z + p.dirX * s * 1.4)) continue;
+          if (lampHeads.some((h) => Math.abs(h.x - x) < 3.2 && Math.abs(h.z - z) < 3.2)) continue;
+          const size = 0.85 + ((Math.abs(Math.round(x * 7 + z * 3)) % 10) / 10) * 0.45;
+          trees.push(place(x, LAND_Y, z, (x * 3.1 + z) % 6.28, size, size, size));
+          staticColliders.push({ kind: 'cylinder', x, y: 1.5, z, radius: 0.2, halfHeight: 1.5, friction: 0.35, restitution: 0.2 });
+        }
+      }
+    } else if (city.id === 'tokyo_shibuya') {
+      for (let d = start + 2; d < end; d += 24) {
+        const p = path.poseAt(d);
+        const off = segment.width / 2 + 0.35;
+        const x = p.x + p.dirZ * off;
+        const z = p.z - p.dirX * off;
+        if (free(x, z)) poles.push({ x, z, seg: segment.id });
+      }
+    }
+  };
+  for (const segment of graph.segments) {
+    furnishEdge(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
+  }
+
+  const crossing = (node: RoadNode, edge: DirectedEdge) => {
+    // `edge` leaves the node
+    const { path, segment } = edge;
+    if (path.length < 24) return;
+    const at = node.crossingAt ?? 6;
+    const p = path.poseAt(at + 1.9);
+    for (let lateral = -segment.width / 2 + 0.7; lateral < segment.width / 2 - 0.4; lateral += 0.95) {
+      const x = p.x - p.dirZ * lateral - p.dirX * 1.5;
+      const z = p.z + p.dirX * lateral - p.dirZ * 1.5;
+      if (roads.has(x, z)) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
+    }
+    // Stop line across the lanes that arrive here
+    const arriving = !segment.oneWay || segment.to === node.id;
+    if (!arriving) return;
+    const stop = path.poseAt(Math.min(path.length * 0.42, junctionRadius(node) - 0.4));
+    const inHeading = Math.atan2(-stop.dirX, -stop.dirZ);
+    const half = segment.oneWay ? segment.width : segment.width / 2;
+    const centre = segment.oneWay ? 0 : -side * (segment.width / 4);
+    const lx = stop.x - stop.dirZ * (centre - half / 2 + 0.3);
+    const lz = stop.z + stop.dirX * (centre - half / 2 + 0.3);
+    buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y);
+
+    // Signal on the driver's kerb side
+    const kerb = -side * (segment.width / 2 + 0.55);
+    const px = stop.x - stop.dirZ * kerb;
+    const pz = stop.z + stop.dirX * kerb;
+    if (solidMask.has(px, pz)) return;
+    signalPosts.push(place(px, LAND_Y, pz, inHeading));
+    staticColliders.push({ kind: 'cylinder', x: px, y: 2.6, z: pz, radius: 0.16, halfHeight: 2.6, friction: 0.25, restitution: 0.2 });
+    const axis = node.signalAxisRad ?? 0;
+    const first = Math.abs(stop.dirX * Math.sin(axis) + stop.dirZ * Math.cos(axis)) >= Math.SQRT1_2;
+    // Lamp faces look back at arriving drivers; the arm reaches over the lane
+    const reach = 1.7 * side;
+    const right = { x: -Math.cos(inHeading), z: Math.sin(inHeading) };
+    const hx = px - right.x * reach + stop.dirX * 0.17;
+    const hz = pz - right.z * reach + stop.dirZ * 0.17;
+    addLamp(first ? lampMats.nsRedMat : lampMats.ewRedMat, hx + right.x * 0.36 * side, LAND_Y + 5, hz + right.z * 0.36 * side, inHeading);
+    addLamp(first ? lampMats.nsGreenMat : lampMats.ewGreenMat, hx - right.x * 0.36 * side, LAND_Y + 5, hz - right.z * 0.36 * side, inHeading);
+  };
+  for (const node of geo.nodes) {
+    if (!node.hasTrafficLight) continue;
+    for (const segment of graph.segments) {
+      if (segment.from === node.id) {
+        crossing(node, graph.adjacency.get(node.id)!.find((e) => e.segment === segment)!);
+      } else if (segment.to === node.id) {
+        const arriving = graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!;
+        crossing(node, { ...arriving, fromNodeId: node.id, toNodeId: segment.from, path: arriving.path.reversed() });
+      }
+    }
+  }
+
+  // Park trees
+  for (const tile of map.tiles) {
+    for (const polygon of tile.g ?? []) {
+      const ring = toRing(polygon[0]);
+      const box = new THREE.Box2().setFromPoints(ring);
+      let i = 0;
+      for (let x = box.min.x + 3; x < box.max.x; x += 9) {
+        for (let z = box.min.y + 3; z < box.max.y; z += 9, i++) {
+          const jx = x + ((i * 37) % 50) / 10 - 2.5;
+          const jz = z + ((i * 53) % 50) / 10 - 2.5;
+          if (i % 3 === 2 || !insideRing(ring, jx, jz) || !free(jx, jz)) continue;
+          const s = 1 + ((i * 29) % 10) / 14;
+          trees.push(place(jx, LAND_Y, jz, i, s, s, s));
+          staticColliders.push({ kind: 'cylinder', x: jx, y: 1.5, z: jz, radius: 0.22, halfHeight: 1.5, friction: 0.35, restitution: 0.2 });
+        }
+      }
+    }
+  }
+
+  // ---- Elevated expressway ------------------------------------------------
+  for (const [width, line] of map.viaducts) {
+    const half = width / 20;
+    const deckY = 11;
+    const pts = toRing(line);
+    let untilPier = 12;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const len = a.distanceTo(b);
+      if (len < 0.1) continue;
+      const dx = (b.x - a.x) / len;
+      const dz = (b.y - a.y) / len;
+      const g = groupAt((a.x + b.x) / 2, (a.y + b.y) / 2);
+      const c = buffer(g, concreteMat);
+      const edge = (s: number, p: THREE.Vector2): [number, number] => [p.x - dz * half * s, p.y + dx * half * s];
+      const [r0, r1, l0, l1] = [edge(1, a), edge(1, b), edge(-1, a), edge(-1, b)];
+      c.wall(...r0, ...r1, deckY - 1.6, deckY + 1.1, 0, 1, 0, 1);
+      c.wall(...l1, ...l0, deckY - 1.6, deckY + 1.1, 0, 1, 0, 1);
+      const deck = [r0, r1, l1, l0].map(([x, z]) => new THREE.Vector2(x, z));
+      buffer(g, surfaces.asphalt).floor([deck], deckY, ASPHALT_TILE_M);
+      const under = [r0, r1, l1, l0].map(([x, z]) => c.vertex(x, deckY - 1.6, z, 0, -1, 0, 0, 0));
+      c.triangle(under[0], under[1], under[2]);
+      c.triangle(under[0], under[2], under[3]);
+      for (let d = untilPier; d < len; d += 32) {
+        untilPier = d + 32 - len;
+        for (const s of [0, 0.6, -0.6, 1.1, -1.1]) {
+          const x = a.x + dx * d - dz * half * s;
+          const z = a.y + dz * d + dx * half * s;
+          if (roads.has(x, z) || roads.has(x + 1, z + 1) || roads.has(x - 1, z - 1) || solidMask.has(x, z)) continue;
+          for (let q = 0; q < 10; q++) {
+            const t0 = (q / 10) * Math.PI * 2;
+            const t1 = ((q + 1) / 10) * Math.PI * 2;
+            c.wall(x + Math.sin(t0) * 0.95, z + Math.cos(t0) * 0.95, x + Math.sin(t1) * 0.95, z + Math.cos(t1) * 0.95, 0, deckY - 1.6, 0, 1, 0, 1);
+          }
+          staticColliders.push({ kind: 'cylinder', x, y: 4, z, radius: 1, halfHeight: 4, friction: 0.3, restitution: 0.15 });
+          break;
+        }
+      }
+    }
+  }
+
+  // ---- Overhead wires -----------------------------------------------------
+  if (poles.length > 0) {
+    const wires: number[] = [];
+    for (let i = 1; i < poles.length; i++) {
+      const [a, b] = [poles[i - 1], poles[i]];
+      if (a.seg !== b.seg || Math.hypot(a.x - b.x, a.z - b.z) > 40) continue;
+      for (const [h, o] of [[8.4, 0.5], [8.4, -0.5], [7.4, 0], [6.7, 0.15]]) {
+        const sag = (t: number) => LAND_Y + h - 0.55 * 4 * t * (1 - t);
+        for (let s = 0; s < 6; s++) {
+          const [t0, t1] = [s / 6, (s + 1) / 6];
+          wires.push(a.x + (b.x - a.x) * t0 + o, sag(t0), a.z + (b.z - a.z) * t0, a.x + (b.x - a.x) * t1 + o, sag(t1), a.z + (b.z - a.z) * t1);
+        }
+      }
+    }
+    const geometry = track(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+    world.add(new THREE.LineSegments(geometry, track(new THREE.LineBasicMaterial({ color: 0x1d1f21 }))));
+  }
+
+  // ---- Instanced props, split by group so distant ones can be hidden ------
+  const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color) => {
+    track(geometry);
+    const perGroup = new Map<Group, number[]>();
+    matrices.forEach((m, i) => {
+      const g = groupAt(m.elements[12], m.elements[14]);
+      perGroup.set(g, [...(perGroup.get(g) ?? []), i]);
+    });
+    for (const [g, ids] of perGroup) {
+      const mesh = track(new THREE.InstancedMesh(geometry, material, ids.length));
+      ids.forEach((id, i) => {
+        mesh.setMatrixAt(i, matrices[id]);
+        if (colors) mesh.setColorAt(i, colors(id));
+      });
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      g.detail.add(mesh);
+    }
+  };
+  const merge = (parts: THREE.BufferGeometry[]) => {
+    const merged = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+    parts.forEach((p) => p.dispose());
+    return merged;
+  };
+  instanced(
+    merge([
+      new THREE.CylinderGeometry(0.06, 0.11, 6.3, 8).translate(0, 3.15, 0),
+      new THREE.CylinderGeometry(0.035, 0.045, 1.9, 6).rotateZ(Math.PI / 2).translate(0.9, 6.35, 0),
+      new THREE.BoxGeometry(0.7, 0.1, 0.26).translate(1.75, 6.36, 0),
+    ]),
+    steelMat, lampPosts, true
+  );
+  instanced(new THREE.BoxGeometry(0.62, 0.04, 0.2).translate(1.75, 6.29, 0), surfaces.lampBulbs, lampPosts, false);
+  instanced(
+    merge([
+      new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8).translate(0, 2.7, 0),
+      new THREE.BoxGeometry(1.7, 0.09, 0.09).translate(0.85 * side, 5.25, 0),
+      new THREE.BoxGeometry(1.15, 0.46, 0.3).translate(1.7 * side, 5, 0),
+    ]),
+    steelMat, signalPosts, true
+  );
+  instanced(new THREE.BoxGeometry(1, 1, 1), kerbMat, acUnits, false);
+  instanced(
+    merge([
+      new THREE.CylinderGeometry(0.13, 0.18, 9.2, 8).translate(0, 4.6, 0),
+      new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0),
+      new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10).translate(0.42, 7.2, 0),
+    ]),
+    concreteMat, poles.map((p) => place(p.x, LAND_Y, p.z)), true
+  );
+  for (const p of poles) staticColliders.push({ kind: 'cylinder', x: p.x, y: 3, z: p.z, radius: 0.2, halfHeight: 3, friction: 0.25, restitution: 0.2 });
+
+  const barkMat = plain(0x5a4a3b, 0.95);
+  const leafMat = track(
+    new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 })
+  );
+  const palms = city.id === 'cairo_nile';
+  instanced(new THREE.CylinderGeometry(palms ? 0.16 : 0.09, palms ? 0.22 : 0.17, palms ? 6.4 : 3.6, 8).translate(0, palms ? 3.2 : 1.8, 0), barkMat, trees, true);
+  const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(1.7);
+  instanced(palms ? palmCrown() : leafyCrown(), leafMat, trees, true, (i) =>
+    foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012)
+  );
+
+  // ---- Finish -------------------------------------------------------------
+  for (const [mat, parts] of lampParts) {
+    const geometry = track(mergeGeometries(parts)!);
+    parts.forEach((p) => p.dispose());
+    world.add(new THREE.Mesh(geometry, mat));
+  }
+  const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, whitePaint, yellowPaint, kerbMat]);
+  for (const g of groups.values()) {
+    for (const [material, b] of g.buffers) {
+      if (b.isEmpty) continue;
+      const mesh = new THREE.Mesh(track(b.build()), material);
+      mesh.receiveShadow = true;
+      mesh.castShadow = !flat.has(material);
+      const isPaint = material === whitePaint || material === yellowPaint;
+      (isPaint ? g.detail : g.root).add(mesh);
+    }
+    g.buffers.clear();
+  }
+  for (const [m, friction, restitution] of [[landCollider, 0.4, 0.05], [solidCollider, 0.25, 0.15]] as const) {
+    for (const b of m.values()) {
+      if (!b.isEmpty) staticColliders.push({ kind: 'trimesh', x: 0, y: 0, z: 0, ...b.toCollider(), friction, restitution });
+    }
+  }
+
+  return {
+    worldGroup: world,
+    buildingColliders: [],
+    staticColliders,
+    trafficLights: [lampMats],
+    lampHeads,
+    isRoad: (x, z) => roads.has(x, z),
+    isInsideBuilding: (x, z) => solidMask.has(x, z),
+    setConditions(conditions) {
+      surfaces.setConditions(conditions);
+      const { darkness } = conditions;
+      streetMat.emissiveIntensity = darkness * 0.95;
+      glassMat.emissiveIntensity = darkness * 0.7;
+      signMat.emissiveIntensity = 0.08 + darkness * 1.15;
+      for (const p of [whitePaint, yellowPaint]) p.roughness = conditions.wet ? 0.3 : 0.7;
+    },
+    updateStreaming(playerX, playerZ, _camera, radius = DETAIL_RANGE.far) {
+      const range = radius <= 1 ? DETAIL_RANGE.near : DETAIL_RANGE.far;
+      const gx = Math.floor(playerX / GROUP_M);
+      const gz = Math.floor(playerZ / GROUP_M);
+      for (const g of groups.values()) {
+        g.detail.visible = Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= range;
+      }
+    },
+    dispose() {
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}
+
+/** Cross-shaped cards in a loose ball; normals point outward so the crown shades like a volume. */
+function leafyCrown(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const count = 46;
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * (i + 0.5)) / count;
+    const shell = 0.72 + ((i * 29) % 11) / 30;
+    const r = Math.sqrt(1 - y * y) * shell;
+    const a = i * 2.39996;
+    const card = new THREE.PlaneGeometry(1.35, 1.35);
+    card.rotateZ(i * 1.7);
+    card.rotateX(-0.9 * y + ((i % 5) - 2) * 0.22);
+    card.rotateY(Math.PI / 2 - a + ((i % 7) - 3) * 0.2);
+    card.translate(Math.cos(a) * r * 1.45, y * shell * 1.2, Math.sin(a) * r * 1.45);
+    parts.push(card);
+  }
+  const crown = mergeGeometries(parts)!;
+  parts.forEach((p) => p.dispose());
+  const pos = crown.getAttribute('position');
+  const normal = crown.getAttribute('normal') as THREE.BufferAttribute;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    n.fromBufferAttribute(pos, i).add(new THREE.Vector3(0, 0.5, 0)).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  return crown.translate(0, 4.3, 0);
+}
+
+function palmCrown(): THREE.BufferGeometry {
+  const b = new MeshBuffer();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const [dx, dz] = [Math.cos(a), Math.sin(a)];
+    const lift = i % 2 ? 0.9 : 0.35;
+    let prev: [number, number] | null = null;
+    for (let s = 0; s <= 5; s++) {
+      const t = s / 5;
+      const out = t * 2.7;
+      const y = 6.3 + lift * Math.sin(t * Math.PI * 0.75) * 1.5 - t * t * 1.5;
+      const w = 0.42 * Math.sin(Math.PI * (0.12 + t * 0.85));
+      const l = b.vertex(dx * out - dz * w, y - 0.08, dz * out + dx * w, dx * 0.3, 0.95, dz * 0.3, 0.3, 0.2 + t * 0.6);
+      const r = b.vertex(dx * out + dz * w, y - 0.08, dz * out - dx * w, dx * 0.3, 0.95, dz * 0.3, 0.7, 0.2 + t * 0.6);
+      if (prev) {
+        b.triangle(prev[0], l, prev[1]);
+        b.triangle(prev[1], l, r);
+      }
+      prev = [l, r];
+    }
+  }
+  return b.build();
+}

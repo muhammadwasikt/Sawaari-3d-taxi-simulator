@@ -11,6 +11,7 @@ import {
   updateVehicleLights,
   type VehicleModelInstance,
 } from '../3d/vehicleBuilder';
+import { buildMappedCity } from '../3d/mappedCity';
 import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '../3d/worldBuilder';
 import { SoundEngine } from '../audio/soundEngine';
 import { VEHICLE_CATALOG } from '../constants';
@@ -344,7 +345,9 @@ export class SawariGameEngine {
       this.currentCity.palette.buildingTones
     );
 
-    this.cityWorld = buildCityWorld(this.currentCity, this.currentGeo, this.textures);
+    this.cityWorld = this.currentGeo.map
+      ? buildMappedCity(this.currentCity, this.currentGeo, this.textures, maxAniso)
+      : buildCityWorld(this.currentCity, this.currentGeo, this.textures);
     this.buildingColliders = this.cityWorld.buildingColliders;
     this.scene.add(this.cityWorld.worldGroup);
 
@@ -870,12 +873,16 @@ export class SawariGameEngine {
     if (this.gameState !== 'playing') return;
 
     // 1. Surface & Physics Step
-    const surfaceType = detectSurfaceType(
-      this.roadGraph,
-      this.lastPlayerX,
-      this.lastPlayerZ,
-      this.settings.weather === 'rain'
-    );
+    const raining = this.settings.weather === 'rain';
+    const onRoad = this.cityWorld?.isRoad?.(this.lastPlayerX, this.lastPlayerZ);
+    const surfaceType: SurfaceType =
+      onRoad === undefined
+        ? detectSurfaceType(this.roadGraph, this.lastPlayerX, this.lastPlayerZ, raining)
+        : !onRoad
+          ? 'shoulder'
+          : raining
+            ? 'wet'
+            : 'asphalt';
     this.lastSurfaceType = surfaceType;
     const conditionPercent = owned?.damage.overallCondition ?? 100;
     const lateralBias = 0;
@@ -1328,6 +1335,23 @@ export class SawariGameEngine {
       pos.y + baseHeight,
       pos.z - this._fwd.z * desiredBack
     );
+
+    // Bring the camera in front of any wall between it and the taxi
+    const inside = this.cityWorld?.isInsideBuilding;
+    if (inside) {
+      let clear = 1;
+      for (let t = 0.3; t <= 1.001; t += 0.07) {
+        if (inside(pos.x + (this._v1.x - pos.x) * t, pos.z + (this._v1.z - pos.z) * t)) {
+          clear = Math.max(0.24, t - 0.12);
+          break;
+        }
+      }
+      if (clear < 1) {
+        this._v1.x = pos.x + (this._v1.x - pos.x) * clear;
+        this._v1.z = pos.z + (this._v1.z - pos.z) * clear;
+        this._v1.y += (1 - clear) * 1.6;
+      }
+    }
 
     // Wall pull-in against building AABBs so camera never clips inside buildings
     for (const b of this.buildingColliders) {

@@ -1,5 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
-import { buildCityGeography, getCityDefinition, GLOBAL_CITIES } from '../data/cities';
+import { buildCityGeography, getCityDefinition, GLOBAL_CITIES, MAPPED_CITY_IDS } from '../data/cities';
+import { CITY_MAP_VERSION, fetchCityMap } from '../data/cityMap';
 import { saveManager, verifyCityGeography } from '../game/saveManager';
 import type { CityGeographyData } from '../types';
 
@@ -412,9 +413,26 @@ export class PWAManager {
   async getCityGeography(cityId: string): Promise<CityGeographyData | null> {
     const city = getCityDefinition(cityId);
     if (city.bundledOffline) {
+      return MAPPED_CITY_IDS.has(cityId) ? await this.loadMapOrFallback(cityId) : buildCityGeography(cityId);
+    }
+    const stored = await saveManager.loadCityGeography(cityId);
+    if (stored && MAPPED_CITY_IDS.has(cityId) && stored.version < CITY_MAP_VERSION) {
+      // Downloaded before real maps existed: upgrade it, or keep playing the old layout offline
+      const upgraded = await fetchCityMap(cityId).catch(() => null);
+      if (!upgraded) return stored;
+      await saveManager.saveCityGeography(upgraded);
+      return upgraded;
+    }
+    return stored;
+  }
+
+  private async loadMapOrFallback(cityId: string): Promise<CityGeographyData> {
+    try {
+      return await fetchCityMap(cityId);
+    } catch (err) {
+      console.warn('Using the generated layout:', err);
       return buildCityGeography(cityId);
     }
-    return await saveManager.loadCityGeography(cityId);
   }
 
   async downloadCity(cityId: string): Promise<boolean> {
@@ -451,7 +469,9 @@ export class PWAManager {
       this.emit();
 
       await delayTick(60, controller.signal);
-      const geo = buildCityGeography(cityId);
+      const geo = MAPPED_CITY_IDS.has(cityId)
+        ? await fetchCityMap(cityId, controller.signal)
+        : buildCityGeography(cityId);
 
       // Verify manifest/icon cache readiness in Cache Storage if available
       if (typeof caches !== 'undefined') {

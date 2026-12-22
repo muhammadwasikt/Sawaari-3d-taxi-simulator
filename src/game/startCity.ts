@@ -27,8 +27,13 @@ export async function resolveStartCity(
   }
 
   const saved = await source.getCityGeography(savedCityId);
-  const result = saved
-    ? { cityId: savedCityId, geography: saved }
-    : { cityId: FALLBACK_CITY_ID, geography: await source.getCityGeography(FALLBACK_CITY_ID) };
+  let result = { cityId: savedCityId, geography: saved };
+  if (!saved) {
+    await source.downloadCity(FALLBACK_CITY_ID);
+    result = {
+      cityId: FALLBACK_CITY_ID,
+      geography: await source.getCityGeography(FALLBACK_CITY_ID),
+    };
+  }
   return requested ? { ...result, unavailableCityId: requested } : result;
 }

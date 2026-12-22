@@ -3,7 +3,7 @@ import type { GraphicsQuality } from '../types';
 
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
-const LAMP_INTENSITY = 170;
+const LAMP_INTENSITY = 95;
 const HEADLIGHT_INTENSITY = 900;
 const TRAFFIC_BEAM_MAX = 64;
 
@@ -66,7 +66,7 @@ export class NightLights {
       this.group.add(spot, spot.target);
     }
     for (let i = 0; i < LAMP_POOL_MAX; i++) {
-      const light = new THREE.PointLight(0xffc98a, 0, 26, 1.8);
+      const light = new THREE.PointLight(0xffd7a8, 0, 26, 1.8);
       this.lamps.push({ light, head: null });
       this.group.add(light);
     }

@@ -26,7 +26,7 @@ export interface BuildingColliderBox {
 }
 
 export interface StaticColliderSpec {
-  kind: 'box' | 'cylinder';
+  kind: 'box' | 'cylinder' | 'trimesh';
   x: number;
   y: number;
   z: number;
@@ -36,6 +36,8 @@ export interface StaticColliderSpec {
   rotY?: number;
   radius?: number;
   halfHeight?: number;
+  vertices?: Float32Array;
+  indices?: Uint32Array;
   friction?: number;
   restitution?: number;
 }
@@ -47,6 +49,9 @@ export interface CityWorldResult {
   trafficLights: TrafficLightVisual[];
   /** World positions of street lamp heads, for the pooled night lights. */
   lampHeads: THREE.Vector3[];
+  /** Exact ground checks; only mapped cities provide them. */
+  isRoad?: (x: number, z: number) => boolean;
+  isInsideBuilding?: (x: number, z: number) => boolean;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
   dispose: () => void;

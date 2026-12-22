@@ -89,7 +89,13 @@ export class PhysicsSimulation {
       const upAxis = new THREE.Vector3(0, 1, 0);
       for (const s of staticSpecs) {
         let desc: RAPIER.ColliderDesc;
-        if (s.kind === 'cylinder') {
+        if (s.kind === 'trimesh') {
+          desc = RAPIER.ColliderDesc.trimesh(
+            s.vertices!,
+            s.indices!,
+            RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES
+          );
+        } else if (s.kind === 'cylinder') {
           desc = RAPIER.ColliderDesc.cylinder(
             Math.max(0.05, s.halfHeight ?? 1),
             Math.max(0.08, s.radius ?? 0.25)

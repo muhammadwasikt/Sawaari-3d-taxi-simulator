@@ -16,7 +16,10 @@ export interface SurfaceMaterials {
 }
 
 /** Shared street materials whose look follows the weather and the time of day. */
-export function createSurfaceMaterials(textures: TextureBundle): SurfaceMaterials {
+export function createSurfaceMaterials(
+  textures: TextureBundle,
+  options: { tintedFacades?: boolean } = {}
+): SurfaceMaterials {
   const asphalt = new THREE.MeshStandardMaterial({
     map: textures.asphaltMap,
     bumpMap: textures.asphaltBump,
@@ -34,6 +37,7 @@ export function createSurfaceMaterials(textures: TextureBundle): SurfaceMaterial
       new THREE.MeshStandardMaterial({
         map,
         emissiveMap: lights,
+        vertexColors: options.tintedFacades ?? false,
         emissive: 0xffffff,
         emissiveIntensity: 0,
         roughness: 0.74,
