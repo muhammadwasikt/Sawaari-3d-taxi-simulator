@@ -99,7 +99,7 @@ const headrest = (x, y, z) => box(0.25, 0.17, 0.1, 0.045, { at: [x, y + 0.7, z -
 /** Seats, dashboard and a generic driver, simple because they are seen through tinted glass. */
 export function interior(c) {
   const out = [];
-  const x = c.cabin.baseHalf * 0.43;
+  const x = c.rickshaw ? 0 : c.cabin.baseHalf * 0.43;
   const y = c.seatY;
   const [front, ...rest] = c.seats;
   const length = c.cabin.cowl - c.cabin.rearBase;
@@ -107,15 +107,16 @@ export function interior(c) {
   out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.8, 0.04, length * (c.bus ? 0.95 : 0.78)), { at: [0, floor, (c.cabin.cowl + c.cabin.rearBase) / 2] })]);
   const dashZ = Math.min(c.cabin.cowl - 0.22, front + 0.86);
   const dashY = c.wheelY - 0.07;
-  out.push(['cabin', join(
+  if (c.rickshaw) out.push(['cabin', box(0.8, 0.16, 0.2, 0.05, { at: [0, dashY - 0.06, c.cabin.cowl - 0.2] })]);
+  else out.push(['cabin', join(
     box(c.cabin.baseHalf * 1.8, 0.24, 0.42, 0.09, { at: [0, dashY - 0.05, dashZ] }),
     box(0.34, 0.09, 0.2, 0.04, { at: [x, dashY + 0.08, dashZ - 0.08] }),
     box(0.22, 0.26, 0.9, 0.05, { at: [0, y - 0.02, front + 0.3] })
   )]);
-  out.push(['blackGloss', box(0.26, 0.15, 0.02, 0.008, { at: [0, dashY + 0.12, dashZ - 0.2], turn: [-0.15, 0, 0] })]);
-  out.push(['seat', join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
+  if (!c.rickshaw) out.push(['blackGloss', box(0.26, 0.15, 0.02, 0.008, { at: [0, dashY + 0.12, dashZ - 0.2], turn: [-0.15, 0, 0] })]);
+  out.push(['seat', c.rickshaw ? seat(0, y, front, 0.62) : join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
   for (const z of rest) {
-    out.push(['seat', join(seat(0, y, z, c.cabin.baseHalf * 1.55), headrest(x, y, z), headrest(-x, y, z))]);
+    out.push(['seat', c.rickshaw ? seat(0, y, z, 1.1) : join(seat(0, y, z, c.cabin.baseHalf * 1.55), headrest(x, y, z), headrest(-x, y, z))]);
   }
   // Rear shelf or load floor closes the view into the boot
   const shelfZ = rest.length ? rest.at(-1) - 0.42 : front - 0.5;

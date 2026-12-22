@@ -20,6 +20,7 @@
   "hair": { "color": [0.02, 0.014, 0.01], "metal": 0, "rough": 0.7 },
   "shirt": { "color": [0.16, 0.24, 0.36], "metal": 0, "rough": 0.85 },
   "white": { "color": [0.72, 0.73, 0.72], "metal": 0, "rough": 0.4 },
+  "canopy": { "color": [0.72, 0.46, 0.03], "metal": 0, "rough": 0.6 },
   "red": { "color": [0.45, 0.02, 0.02], "metal": 0, "rough": 0.35 },
   "farGlass": { "color": [0.02, 0.026, 0.032], "metal": 0.2, "rough": 0.08 },
   "farHeadlamp": { "color": [0.7, 0.72, 0.74], "metal": 0, "rough": 0.2, "glow": [1, 0.93, 0.8] },

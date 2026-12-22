@@ -8,18 +8,18 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 
 | | Before | After |
 | --- | --- | --- |
-| Draw calls, chase view by day | 1,818 | 474 |
-| Draw calls, chase view at night | 1,538 | 492 |
-| Draw calls, high aerial view | 2,552 | 491 |
-| Draw calls, close-up of the taxi | 2,243 | 400 |
-| Triangles, chase view by day | 133,000 | 335,000 |
-| JavaScript needed to play | 4.60 MB | 3.50 MB |
-| JavaScript, models, photos and map needed to play | 8.45 MB | 8.41 MB |
-| Stored by the installed app | 18.6 MB | 13.2 MB |
+| Draw calls, chase view by day | 1,818 | 440 |
+| Draw calls, chase view at night | 1,538 | 458 |
+| Draw calls, high aerial view | 2,552 | 457 |
+| Draw calls, close-up of the taxi | 2,243 | 366 |
+| Triangles, chase view by day | 133,000 | 365,000 |
+| JavaScript needed to play | 4.60 MB | 3.42 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 7.11 MB |
+| Stored by the installed app | 18.6 MB | 10.2 MB |
 
-Sizes are uncompressed. Low quality draws 223 calls in Tokyo and 164 in London (target 250), measured at night in rain.
+Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 211 (Tokyo) calls; the target is 250.
 
-Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg).
+Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg), [the vehicles before (left) and after (right)](audit/cars.jpg).
 
 ### After each phase
 
@@ -28,10 +28,11 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 | Phase 1 | 22 of 22 | not measured |
 | Phase 2 | 26 of 26 | about 1,100 draw calls without effects |
 | Phase 3 | 43 of 43 | 474 draw calls with effects |
+| New vehicles | 45 of 45 | 440 draw calls with effects |
 
 ## Passed
 
-- Type-check, production build and 43 of 43 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
+- Type-check, production build and 45 of 45 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, the body's movement on its springs, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
 - One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
 - Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 5:44, Tokyo 10:55, New York 11:41, London 12:40. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
 - The "Stuck?" touch button at 390x844 puts a taxi from the pavement back on the road. It picks the lane that leads along the route.
@@ -41,14 +42,15 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 - Map credits checked against OSMF's guideline for games and Overture's attribution page. They appear on the title screen, in the credits window and on the About page, with the ODbL notice beside the data.
 - Reload with the network off, and a 404 for an unknown address while the service worker is active.
 - Entering and leaving VR in an emulator. The view now travels with the taxi.
-- Damage, cracked windscreen and the opening door after vehicle parts were merged.
+- All nine vehicles a player can own, built as the player's car: paint colour, dents, cracked windscreen and wheels. The opening rear door, damage and repair were also checked in pictures, on the starting car.
+- Steering wheels, wheel spin, brake lamps, indicators, body pitch and roll, field of view, and engine, tyre and wind levels while driving, read from the running game. The rides of the autopilot are identical before and after, so handling, grip and collisions did not change. **Nobody has listened to the new sounds.**
 
 Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The traffic fault hit lorries at 30 frames per second and would have hit every car at 60. The return-to-road function also used to leave the taxi facing away from its route.
 
 ## Failed or incomplete
 
-- **Vehicles are not realistic.** They are the old generated models with better lighting. Four free CC0 sets were tried and looked no better, so none was used. See `docs/VEHICLE_ASSETS.md` for these and for what to buy.
-- Cairo goes over the 500 draw-call target on high quality: 545 by day, 687 from the air.
+- **Vehicles look much closer to real cars, but not photorealistic.** They are the game's own designs. The owner decided against buying a set; see `docs/VEHICLE_ASSETS.md`.
+- New York goes over the 500 draw-call target from the air on high quality: 540. All other measured views are under it, Cairo included (335 by day, 405 from the air).
 - The autopilot does not drive cleanly everywhere. Over four rides it got stuck 12 times in New York, 7 in Tokyo, once in London and never in Cairo, and hit something 15, 21, 12 and 1 times. It is a crude driver, but tight lanes may be hard for players too.
 - Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.
 - No specially modelled landmarks. Tall buildings are real outlines and heights with generic facades.
@@ -64,7 +66,8 @@ Bugs found by the autopilot and fixed: routes that ended before the passenger's 
 
 ## What still looks unreal
 
-- Vehicles, above all in close-up.
+- Vehicles in close-up: body shapes are simple and rounded, the same nose returns on several classes, and panels have no fine detail such as badges, seals or lettering. The cabin and driver are plain shapes, the driver does not move, and mirrors show no real reflection.
+- Lorries, the ambulance and the bus are plainer than the cars; their large panels are nearly empty.
 - Facades repeat, and walls are flat: windows, balconies and shopfronts have no depth.
 - The square around Shibuya station is an empty paved area without tracks or station details.
 - Leaves at the edge of tree crowns stick out as flat pieces.

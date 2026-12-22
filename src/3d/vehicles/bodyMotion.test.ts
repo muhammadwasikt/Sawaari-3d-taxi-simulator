@@ -11,8 +11,8 @@ const drive = (fps: number, seconds: number, speedAt: (t: number) => number, hea
 test('the nose dips under braking and lifts under power, then the body settles', () => {
   for (const fps of [15, 30, 60, 144]) {
     // Positive pitch turns +Z (the nose) down
-    assert.ok(drive(fps, 1.2, (t) => 20 - 6 * t).pitch > 0.01, `dips at ${fps} fps`);
-    assert.ok(drive(fps, 1.2, (t) => 4 * t).pitch < -0.006, `lifts at ${fps} fps`);
+    assert.ok(drive(fps, 1.2, (t) => 20 - 6 * t).pitch > 0.008, `dips at ${fps} fps`);
+    assert.ok(drive(fps, 1.2, (t) => 4 * t).pitch < -0.005, `lifts at ${fps} fps`);
     const settled = drive(fps, 6, (t) => Math.min(12, 4 * t));
     assert.ok(Math.abs(settled.pitch) < 0.001 && Math.abs(settled.heave) < 0.001, `settles at ${fps} fps`);
   }
@@ -26,6 +26,6 @@ test('the body leans out of a bend and never beyond its limits', () => {
   crash.update(0.016, 30, 0);
   for (let i = 0; i < 60; i++) {
     crash.update(0.016, i % 2 ? 30 : -30, i);
-    assert.ok(Math.abs(crash.pitch) <= 0.035 && Math.abs(crash.roll) <= 0.04 && Math.abs(crash.heave) <= 0.03);
+    assert.ok(Math.abs(crash.pitch) <= 0.026 && Math.abs(crash.roll) <= 0.032 && Math.abs(crash.heave) <= 0.03);
   }
 });

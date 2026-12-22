@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the four-wheeled vehicles in public/assets/models. Everything is generated
+ * Builds the vehicles in public/assets/models. Everything is generated
  * here; no outside model or texture is used.
  *
  * Usage: node scripts/build-cars.mjs [out-dir] [class ...]
@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { CLASSES, PAINT } from './cars/classes.mjs';
 import { createBody, createGreenhouse } from './cars/shell.mjs';
 import { clamp, cut, empty, flip, join, lerp, offset, poly, refine, rim, rrect, shade, solid, take } from './cars/mesh.mjs';
+import { BIKES, buildBike } from './cars/bikes.mjs';
 import { ball, box, interior, mirror, rod, steeringWheel, wheel } from './cars/parts.mjs';
 
 const need = createRequire(path.join(process.env.TOOLS_DIR ?? process.cwd(), 'package.json'));
@@ -57,6 +58,12 @@ function buildCar(id, c) {
     nodes.get(name).meshes.get('trim').at(-1).colour = colour;
   };
 
+  node('chassis', null);
+  if (BIKES[id]) {
+    const z = c.wheelbase / 2;
+    return finish(buildBike(c, { put, trim }), [['wheel_fl', 0, 1], ['wheel_rl', 0, -1]], 0, z, null);
+  }
+
   const L = c.length / 2;
   const half = c.width / 2;
   const axle = c.wheelbase / 2;
@@ -66,9 +73,9 @@ function buildCar(id, c) {
   const total = body.plan.total;
   const tailS = (p) => total - Math.abs(p.s);
   const isWall = (p) => p.h <= 1.0001;
-  const arch = (p) => Math.min(Math.hypot(p.z - axle, p.y - c.wheelRadius), Math.hypot(p.z + axle, p.y - c.wheelRadius)) - c.archRadius;
+  const frontArch = !c.rickshaw;
+  const arch = (p) => Math.min(frontArch ? Math.hypot(p.z - axle, p.y - c.wheelRadius) : Infinity, Math.hypot(p.z + axle, p.y - c.wheelRadius)) - c.archRadius;
 
-  node('chassis', null);
   node('bumper_front', 'chassis', [0, 0.45, L - 0.15]);
   node('bumper_rear', 'chassis', [0, 0.45, -L + 0.15]);
   node('left_side');
@@ -85,6 +92,9 @@ function buildCar(id, c) {
   if (bed) shell = cut(shell, bed)[1];
   const archCut = (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? arch(p) : 1);
   shell = cut(shell, archCut)[1];
+  // An auto-rickshaw is open at the sides, front to passenger bench
+  const stepIn = c.rickshaw ? (p) => (Math.abs(p.x) > half * 0.4 && p.h < 1.9 ? rrect((c.door.front + c.door.split) / 2, 1.2, (c.door.front - c.door.split) / 2, 0.82, 0.12)(p.z, p.y) : 1) : null;
+  if (stepIn) shell = cut(shell, stepIn)[1];
   const uncut = shell;
 
   // Dark surface behind the panels, seen only through the joints
@@ -197,7 +207,7 @@ function buildCar(id, c) {
   // Bonnet
   let hood;
   [hood, shell] = take(shell, (p) => Math.max(1.07 - p.h, c.cowl + 0.04 - p.z), JOINT);
-  if (!c.bus && !c.box) put('hood', 'paint_body', hood);
+  if (!c.bus && !c.box && !c.rickshaw) put('hood', 'paint_body', hood);
   else shell = join(shell, hood);
   // Drain panel between bonnet and windscreen
   let cowlPanel;
@@ -245,12 +255,12 @@ function buildCar(id, c) {
   const onFlank = (d, sign) => (p) => (Math.sign(p.s) === sign && Math.abs(p.x) > half * 0.5 && (p.h <= 1.09 || p.h > 2) ? d(p) : 1);
   const frontDoor = doorShape(c.door.front, c.door.split);
   const rearDoor = doorShape(c.door.split, c.door.rear);
-  const opening = c.box || c.bus ? null : c.twoDoor ? frontDoor : rearDoor;
+  const opening = c.box || c.bus || c.rickshaw ? null : c.twoDoor ? frontDoor : rearDoor;
   const hingeZ = c.twoDoor ? c.door.front : c.door.split;
   const hinge = [-(body.flank(hingeZ, c.rearBumperY)[0] - 0.03), 0, hingeZ - 0.01];
   if (opening) node('door_rr', 'right_side', hinge);
   let doorSkin = null;
-  if (!c.box) for (const sign of [1, -1]) for (const d of c.twoDoor ? [frontDoor] : [frontDoor, rearDoor]) {
+  if (!c.box && !c.rickshaw) for (const sign of [1, -1]) for (const d of c.twoDoor ? [frontDoor] : [frontDoor, rearDoor]) {
     const [panel, rest] = take(shell, onFlank(d, sign), JOINT);
     if (sign < 0 && d === opening) {
       doorSkin = panel;
@@ -272,7 +282,7 @@ function buildCar(id, c) {
   trim('chassis', 'underbody', flip(solid(new THREE.PlaneGeometry(c.width * 0.86, c.length * 0.93), { at: [0, floorLow, 0], turn: [-Math.PI / 2, 0, 0] })));
 
   // Wheel arches: a painted lip that turns inwards and a dark tub
-  for (const zc of [axle, -axle]) for (const sign of [1, -1]) {
+  for (const zc of frontArch ? [axle, -axle] : [-axle]) for (const sign of [1, -1]) {
     const lip = empty(), tub = empty();
     const N = 30;
     for (let i = 0; i <= N; i++) {
@@ -316,14 +326,16 @@ function buildCar(id, c) {
   const sideGlass = (p) => (isWall(p)
     ? round(Math.max(frontCorner + 0.055 - Math.abs(p.s), Math.abs(p.s) - endOfGlass), Math.max(above(p, 0.03), (p.h - 0.88) * height), 0.045)
     : 1);
+  const openSide = c.rickshaw ? (p) => (isWall(p) && p.h < 0.86 && p.z > c.dloEnd ? Math.max(frontCorner + 0.05 - Math.abs(p.s), 0.035 - Math.abs(p.z - c.pillars[0])) : 1) : null;
   let house = cut(cabin.mesh, (p) => (isWall(p) ? p.y - (body.topAt(p.x, p.z) - 0.04) : 1))[1];
+  if (openSide) house = cut(house, openSide)[1];
   const housePlain = house;
   let doorTop = null;
   const doorUpper = opening && ((p) => (p.s < 0 && isWall(p) ? Math.max(opening({ ...p, y: Math.max(p.y, g.base + 0.06) }), (p.h - 0.925) * height, frontCorner + 0.03 - Math.abs(p.s)) : 1));
   if (doorUpper) [doorTop, house] = take(house, doorUpper, JOINT);
   const glaze = (mesh, target) => {
     let rest = mesh;
-    for (const [d, pillars] of [[windscreen, []], [rearGlass, c.twinRear ? ['x'] : []], [sideGlass, c.extraPillar ? [...c.pillars, c.door.rear] : c.pillars]]) {
+    for (const [d, pillars] of [[windscreen, []], [rearGlass, c.twinRear ? ['x'] : []], ...(c.rickshaw ? [] : [[sideGlass, c.extraPillar ? [...c.pillars, c.door.rear] : c.pillars]])]) {
       let area;
       [area, rest] = cut(rest, d);
       const [pane, surround] = cut(area, (p) => {
@@ -342,9 +354,12 @@ function buildCar(id, c) {
     return rest;
   };
   const roofPaint = glaze(house, 'chassis');
-  put('roof_cap', 'paint_body', roofPaint);
+  if (c.rickshaw) {
+    trim('chassis', 'canopy', roofPaint);
+    put('roof_cap', 'paint_body', cut(roofPaint, (p) => p.y - g.base - 0.02)[0]);
+  } else put('roof_cap', 'paint_body', roofPaint);
   let lining = housePlain;
-  for (const d of [windscreen, rearGlass, sideGlass, ...(doorUpper ? [doorUpper] : [])]) lining = cut(lining, d)[1];
+  for (const d of [windscreen, rearGlass, ...(c.rickshaw ? [] : [sideGlass]), ...(doorUpper ? [doorUpper] : [])]) lining = cut(lining, d)[1];
   trim('chassis', 'headliner', flip(offset(lining, -0.03)));
   if (doorTop) {
     const frame = glaze(doorTop, 'door_rr');
@@ -357,7 +372,7 @@ function buildCar(id, c) {
   for (const [colour, mesh] of cab.parts) trim('chassis', colour, mesh);
   nodes.set('steering_wheel', { at: cab.wheelAt, turn: [0.42, 0, 0], parent: 'chassis', meshes: new Map() });
   const [su, sv] = swatch('cabin');
-  nodes.get('steering_wheel').meshes.set('trim', [{ mesh: steeringWheel(), uv: () => [su, sv] }]);
+  nodes.get('steering_wheel').meshes.set('trim', [{ mesh: c.rickshaw ? join(rod([-0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0, 0, 0], [0, -0.35, 0.1], 0.02)) : steeringWheel(), uv: () => [su, sv] }]);
 
   // Mirrors sit at the foot of the windscreen pillar
   const mirrorCol = cabin.plan.points.find((p) => p.s > frontCorner + 0.12);
@@ -370,7 +385,7 @@ function buildCar(id, c) {
     trim(name, 'blackMatte', f(m.arm));
   }
   // Pull handles near the rear edge of each door
-  if (!c.box && !c.bus) {
+  if (!c.box && !c.bus && !c.rickshaw) {
     const y = c.top[Math.floor(c.top.length / 2)][1] - 0.13;
     for (const sign of [1, -1]) for (const [zEdge, isRear] of c.twoDoor ? [[c.door.split, false]] : [[c.door.split, false], [c.door.rear, true]]) {
       const z = zEdge + 0.16;
@@ -400,8 +415,8 @@ function buildCar(id, c) {
   // Exhaust and aerial
   if (!c.box && !c.bus) {
     const e = body.end(half * 0.56, lowEdge + 0.09, false);
-    trim('bumper_rear', 'chrome', solid(new THREE.CylinderGeometry(0.032, 0.032, 0.12, 14, 1, true), { at: [-e[0], lowEdge + 0.03, e[2] + 0.03], turn: [Math.PI / 2, 0, 0], scale: [1.3, 1, 1] }));
-    trim('bumper_rear', 'underbody', solid(new THREE.CircleGeometry(0.031, 14), { at: [-e[0], lowEdge + 0.03, e[2] + 0.02], turn: [0, Math.PI, 0], scale: [1.3, 1, 1] }));
+    trim('bumper_rear', 'chrome', solid(new THREE.CylinderGeometry(0.032, 0.032, 0.12, 14, 1, true), { at: [-e[0], c.bottom[0][1] + 0.012, e[2] + 0.05], turn: [Math.PI / 2, 0, 0], scale: [1.3, 1, 1] }));
+    trim('bumper_rear', 'underbody', solid(new THREE.CircleGeometry(0.031, 14), { at: [-e[0], c.bottom[0][1] + 0.012, e[2] + 0.03], turn: [0, Math.PI, 0], scale: [1.3, 1, 1] }));
   }
   // Number plates: empty nodes, the game writes the text
   const pf = body.end(0, c.plateFront, true), pr = body.end(0, c.plateRear, false);
@@ -422,8 +437,8 @@ function buildCar(id, c) {
     }
   };
   const crease = lerp(lowEdge, c.top[Math.floor(c.top.length / 2)][1], 0.56);
-  if (['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe'].includes(id)) {
-    decal('taxi_stripe', c.door.rear + 0.06, c.door.front - 0.04, crease - 0.04, crease + 0.04);
+  if (['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk'].includes(id)) {
+    if (!c.rickshaw) decal('taxi_stripe', c.door.rear + 0.06, c.door.front - 0.04, crease - 0.04, crease + 0.04);
     const y = cabin.roof(0.1) + g.crown + (c.rack ? 0.1 : 0);
     const z = lerp(g.header, g.rearHeader, 0.36);
     const n = node('taxi_sign_group', 'chassis', [0, 0, 0]);
@@ -474,6 +489,29 @@ function buildCar(id, c) {
       const placed = { v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [z, y + 1.02, -L - 0.07 - x, nz, ny, -nx, s, h]), t: mesh.t };
       trim('chassis', colour, placed);
     }
+  }
+  if (c.rickshaw) {
+    // Front fork, mudguard and the rails that carry the roof
+    const z = axle;
+    trim('chassis', 'blackMatte', join(
+      rod([0.1, c.wheelRadius, z], [0.09, 0.5, z - 0.04], 0.022), rod([-0.1, c.wheelRadius, z], [-0.09, 0.5, z - 0.04], 0.022),
+      ...[1, -1].flatMap((s) => [
+        rod([s * 0.61, 0.8, c.pillars[0]], [s * 0.6, g.base + height - 0.06, c.pillars[0]], 0.02),
+        rod([s * 0.6, 0.82, c.pillars[0] - 0.05], [s * 0.6, 0.84, g.rearBase + 0.2], 0.018),
+      ])
+    ));
+    const guard = empty();
+    for (let i = 0; i <= 14; i++) {
+      const a = lerp(0.15, Math.PI - 0.1, i / 14), r = c.wheelRadius + 0.05;
+      for (const [x, d] of [[-0.1, 0.03], [-0.05, 0], [0.05, 0], [0.1, 0.03]]) guard.v.push([x, c.wheelRadius + Math.sin(a) * (r - d), z + Math.cos(a) * (r - d), 0, 0, 0, 0, 0]);
+      if (i) for (let k = 0; k < 3; k++) {
+        const p = (i - 1) * 4 + k, q = p + 4;
+        guard.t.push([p, q + 1, p + 1], [p, q, q + 1]);
+      }
+    }
+    shade(guard);
+    if (guard.v[21][4] < 0) Object.assign(guard, flip(guard));
+    trim('chassis', 'plastic', join(guard, flip(offset(guard, -0.004))));
   }
   if (c.bed) {
     const { front: f, half: w } = c.bed, r = -L + 0.1, y = 0.72, t = c.top[0][1];
@@ -528,17 +566,22 @@ function buildCar(id, c) {
     }
   }
 
-  // ---- Wheels ------------------------------------------------------------------
   const wx = half - c.wheelWidth / 2 - 0.03;
-  for (const [name, sx, sz] of [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]]) {
-    nodes.set(name, { at: [sx * wx, c.wheelRadius, sz * axle], turn: [0, sx > 0 ? 0 : Math.PI, 0], parent: null, meshes: new Map(), share: 'wheel' });
+  const corners = c.rickshaw
+    ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]]
+    : [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]];
+  return finish(wheelParts, corners, wx, axle, lowEdge);
+
+  /** Adds the wheels, then the distant version: two materials and no moving parts. */
+  function finish(wheelParts, corners, wx, axle, lowEdge) {
+  for (const [name, sx, sz] of corners) {
+    nodes.set(name, { at: [sx * wx, c.wheelRadius, sz * axle], turn: [0, sx < 0 ? Math.PI : 0, 0], parent: null, meshes: new Map(), share: 'wheel' });
   }
   nodes.get('wheel_fl').meshes.set('trim', wheelParts.map(([colour, mesh]) => {
     const [u, v] = swatch(colour);
     return { mesh, uv: () => [u, v] };
   }));
 
-  // ---- Distant version: two materials, no moving parts ---------------------------
   const far = { paint: [], trim: [] };
   for (const [name, n] of nodes) {
     if (name.startsWith('wheel_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack') continue;
@@ -548,16 +591,16 @@ function buildCar(id, c) {
       else if (material === 'lens') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
       else if (material === 'trim') {
         const colour = PALETTE[Math.floor(uv(mesh.v[0])[0] * PALETTE.length)];
-        if (['blackGloss', 'plastic', 'white'].includes(colour)) far.trim.push([colour, mesh]);
+        if (['blackGloss', 'plastic', 'white', 'canopy'].includes(colour) || BIKES[id]) far.trim.push([colour, mesh]);
       }
     }
   }
-  for (const sx of [1, -1]) for (const sz of [1, -1]) {
+  for (const [, sx, sz] of corners) {
     const at = [sx * wx, c.wheelRadius, sz * axle];
     far.trim.push(['rubber', solid(new THREE.CylinderGeometry(c.wheelRadius, c.wheelRadius, c.wheelWidth, 14), { at, turn: [0, 0, Math.PI / 2] })]);
     far.trim.push(['alloy', solid(new THREE.CircleGeometry(c.wheelRadius * 0.62, 12), { at: [at[0] + sx * (c.wheelWidth / 2 + 0.004), at[1], at[2]], turn: [0, (sx * Math.PI) / 2, 0] })]);
   }
-  far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * 0.9), { at: [0, lowEdge + 0.2, 0] })]);
+  if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * (c.rickshaw ? 0.5 : 0.9)), { at: [0, lowEdge + 0.2, c.rickshaw ? -0.45 : 0] })]);
   node('far', null);
   put('far', 'far_paint', simplify(join(...far.paint), 0.015));
   const byColour = new Map();
@@ -567,6 +610,7 @@ function buildCar(id, c) {
     put('far', 'far_trim', simplify(join(...list), 0.02, 500), () => [u, v]);
   }
   return nodes;
+  }
 }
 
 /** Fewer triangles where the surface is flat, moving nothing further than `error` metres. */
@@ -676,7 +720,7 @@ async function write(id, c, file) {
       if (index.length === 0) continue;
       if (process.env.VERBOSE) console.log('  ', name, mat, index.length / 3);
       if (name === 'far') farTriangles += index.length / 3;
-      else triangles += (index.length / 3) * (name === 'wheel_fl' ? 4 : 1);
+      else triangles += (index.length / 3) * (name === 'wheel_fl' ? (BIKES[id] ? 2 : c.rickshaw ? 3 : 4) : 1);
       const acc = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
       const prim = doc.createPrimitive().setMaterial(material(mat)).setIndices(acc('SCALAR', v.length > 65535 ? new Uint32Array(index) : new Uint16Array(index)))
         .setAttribute('POSITION', acc('VEC3', new Float32Array(v.flatMap((p) => [0, 1, 2].map((k) => Math.round((p[k] - local[k]) * 8192) / 8192)))))
@@ -689,7 +733,7 @@ async function write(id, c, file) {
       else gn.addChild(doc.createNode(`${name}_${mat}`).setMesh(mesh));
     }
   }
-  for (const name of ['wheel_fr', 'wheel_rl', 'wheel_rr']) for (const [mat, mesh] of shared) made.get(name).addChild(doc.createNode(`${name}_${mat}`).setMesh(mesh));
+  for (const name of ['wheel_fr', 'wheel_rl', 'wheel_rr'].filter((n) => made.has(n))) for (const [mat, mesh] of shared) made.get(name).addChild(doc.createNode(`${name}_${mat}`).setMesh(mesh));
 
   await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }));
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
@@ -700,4 +744,4 @@ async function write(id, c, file) {
 
 const [, , outDir = 'public/assets/models', ...only] = process.argv;
 fs.mkdirSync(outDir, { recursive: true });
-for (const [id, c] of Object.entries(CLASSES)) if (!only.length || only.includes(id)) await write(id, c, path.join(outDir, `${id}.glb`));
+for (const [id, c] of Object.entries({ ...CLASSES, ...BIKES })) if (!only.length || only.includes(id)) await write(id, c, path.join(outDir, `${id}.glb`));
