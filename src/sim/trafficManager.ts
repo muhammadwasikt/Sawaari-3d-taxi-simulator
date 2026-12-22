@@ -473,6 +473,7 @@ export class TrafficManager {
         if (a.model.root.visible) {
           a.model.root.position.set(a.x, 0, a.z);
           a.model.root.rotation.set(0, a.headingRad, a.leanRad);
+          for (const w of a.model.wheels) w.steerPivot.visible = pDist < 80;
 
           if (pDist < 95) {
             a.wheelSpin += (a.speedMs / a.spec.wheelRadius) * dt;

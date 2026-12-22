@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { VehicleClass } from '../types';
+import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } from './vehicles/externalModels';
 
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
@@ -66,16 +67,21 @@ class SawariAssetLoader {
     return { loaded: this.loadedItems, total: this.totalItems };
   }
 
-  loadGLTF(url: string): Promise<GLTF> {
+  loadGLTF(url: string, external?: ExternalVehicleModel): Promise<GLTF> {
     const existing = this.cache.get(url);
     if (existing) return existing;
 
     const promise = new Promise<GLTF>((resolve, reject) => {
       this.loader.load(
         url,
-        (gltf) => {
-          this.resolved.set(url, gltf);
-          resolve(gltf);
+        (loaded) => {
+          try {
+            const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
+            this.resolved.set(url, gltf);
+            resolve(gltf);
+          } catch (err) {
+            reject(err);
+          }
         },
         undefined,
         (err) => {
@@ -89,11 +95,13 @@ class SawariAssetLoader {
   }
 
   getVehicleUrl(vehicleClass: VehicleClass): string {
+    const external = EXTERNAL_VEHICLES[vehicleClass];
+    if (external) return `/assets/vehicles/${external.url}`;
     return VEHICLE_GLB_FILES[vehicleClass] ?? VEHICLE_GLB_FILES.sedan;
   }
 
   loadVehicleGLB(vehicleClass: VehicleClass): Promise<GLTF> {
-    return this.loadGLTF(this.getVehicleUrl(vehicleClass));
+    return this.loadGLTF(this.getVehicleUrl(vehicleClass), EXTERNAL_VEHICLES[vehicleClass]);
   }
 
   getCachedVehicleGLB(vehicleClass: VehicleClass): GLTF | null {

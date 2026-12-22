@@ -2,9 +2,50 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/** Draws the scene once, multisampled, and keeps its depth for the passes that follow. */
+class ScenePass extends Pass {
+  readonly target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: 4,
+    depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
+  });
+  private copy = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { source: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D source; varying vec2 vUv; void main() { gl_FragColor = texture2D(source, vUv); }',
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+
+  constructor(private scene: THREE.Scene, private camera: THREE.Camera) {
+    super();
+    this.needsSwap = false;
+  }
+
+  setSize(width: number, height: number): void {
+    this.target.setSize(width, height);
+  }
+
+  render(renderer: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, this.camera);
+    (this.copy.material as THREE.ShaderMaterial).uniforms.source.value = this.target.texture;
+    renderer.setRenderTarget(read);
+    this.copy.render(renderer);
+  }
+
+  dispose(): void {
+    this.target.depthTexture?.dispose();
+    this.target.dispose();
+    (this.copy.material as THREE.Material).dispose();
+    this.copy.dispose();
+  }
+}
 
 /** Contact shading, light bloom and edge smoothing for capable screens. Loaded only when enabled. */
 export class PostPipeline {
@@ -20,9 +61,12 @@ export class PostPipeline {
   ) {
     const size = renderer.getSize(new THREE.Vector2());
     this.composer = new EffectComposer(renderer);
-    this.composer.addPass(new RenderPass(scene, camera));
+    const scenePass = new ScenePass(scene, camera);
+    this.composer.addPass(scenePass);
     if (withAmbientOcclusion) {
       this.ao = new GTAOPass(scene, camera, size.x, size.y);
+      // Normals come from the depth already drawn, so the scene is not rendered a second time
+      this.ao.setGBuffer(scenePass.target.depthTexture!, undefined);
       this.ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12 });
       this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
       this.ao.blendIntensity = 0.85;
@@ -31,7 +75,6 @@ export class PostPipeline {
     this.bloom = new UnrealBloomPass(size, 0.2, 0.5, 1);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    this.composer.addPass(new SMAAPass());
     this.resize(renderer);
   }
 

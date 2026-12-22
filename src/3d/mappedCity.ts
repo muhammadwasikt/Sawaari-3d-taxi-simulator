@@ -129,7 +129,7 @@ export function buildMappedCity(
       })
     );
   const streetMat = glow(detail.street.map, detail.street.lights, { roughness: 0.55 });
-  const glassMat = glow(detail.glass.map, detail.glass.lights, { roughness: 0.12, metalness: 0.45 });
+  const glassMat = glow(detail.glass.map, detail.glass.lights, { roughness: 0.14, metalness: 0.28, color: 0xe6e2dc });
   const signMat = track(
     new THREE.MeshStandardMaterial({
       map: detail.signs, emissiveMap: detail.signs, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.5,
@@ -709,6 +709,8 @@ export function buildMappedCity(
       const gx = Math.floor(playerX / GROUP_M);
       const gz = Math.floor(playerZ / GROUP_M);
       for (const g of groups.values()) {
+        // Weak devices also skip the far skyline
+        g.root.visible = radius > 1 || Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= 2;
         g.detail.visible = Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= range;
       }
     },

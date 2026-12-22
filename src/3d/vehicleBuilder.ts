@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
+import { mergeStaticMeshes } from './mergeStatic';
 import { buildRealisticSedan } from './vehicles/realisticSedan';
 import type { DamageState, VehicleSpec } from '../types';
 
@@ -60,10 +61,10 @@ export async function loadAndBuildVehicleModel(
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
   if (spec.id === 'classic_sedan' && options.isTaxi) {
-    return buildRealisticSedan(spec, options);
+    return mergeVehicleParts(buildRealisticSedan(spec, options));
   }
   const gltf = await assetLoader.loadVehicleGLB(spec.vehicleClass);
-  return buildVehicleModelFromGLTF(spec, gltf, options);
+  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options));
 }
 
 export function buildVehicleModelFromCached(
@@ -71,11 +72,52 @@ export function buildVehicleModelFromCached(
   options: BuildVehicleOptions
 ): VehicleModelInstance | null {
   if (spec.id === 'classic_sedan' && options.isTaxi) {
-    return buildRealisticSedan(spec, options);
+    return mergeVehicleParts(buildRealisticSedan(spec, options));
   }
   const gltf = assetLoader.getCachedVehicleGLB(spec.vehicleClass);
   if (!gltf) return null;
-  return buildVehicleModelFromGLTF(spec, gltf, options);
+  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options));
+}
+
+/**
+ * Joins the fixed parts of a car by material. Doors, bumpers, side panels, the
+ * bonnet, wheels, the steering wheel and dentable panels keep their own nodes,
+ * so animation and damage work exactly as before.
+ */
+function mergeVehicleParts(model: VehicleModelInstance): VehicleModelInstance {
+  const moving = new Set<THREE.Object3D>([
+    model.frontBumper,
+    model.rearBumper,
+    model.leftSideGroup,
+    model.rightSideGroup,
+    model.passengerDoorPivot,
+    model.windshieldCrackPlane,
+    model.contactShadow,
+    ...model.deformableMeshes.map((d) => d.mesh),
+    ...model.wheels.map((w) => w.spinMesh),
+  ]);
+  if (model.hoodMesh) moving.add(model.hoodMesh);
+  if (model.steeringWheelPivot) moving.add(model.steeringWheelPivot);
+  // Detail groups that switch themselves off with distance stay as they are
+  model.root.traverse((o) => (o as THREE.LOD).isLOD && moving.add(o));
+
+  const owned: THREE.BufferGeometry[] = [];
+  const mergeInside = (part: THREE.Object3D): void => {
+    const inner = new Set(moving);
+    inner.delete(part);
+    owned.push(...mergeStaticMeshes(part, inner));
+  };
+  mergeInside(model.chassisGroup);
+  for (const part of moving) {
+    const single = (part as THREE.Mesh).isMesh || (part as THREE.LOD).isLOD;
+    if (!single && part.visible) mergeInside(part);
+  }
+  const dispose = model.dispose;
+  model.dispose = () => {
+    dispose();
+    owned.forEach((g) => g.dispose());
+  };
+  return model;
 }
 
 export function buildVehicleModelFromGLTF(
@@ -109,6 +151,11 @@ export function buildVehicleModelFromGLTF(
       const std = src as THREE.MeshStandardMaterial;
       mat = new THREE.MeshPhysicalMaterial({
         color: paintColor,
+        map: std.map,
+        normalMap: std.normalMap,
+        roughnessMap: std.roughnessMap,
+        metalnessMap: std.metalnessMap,
+        aoMap: std.aoMap,
         metalness: std.metalness ?? 0.44,
         roughness: std.roughness ?? 0.24,
         clearcoat: options.isSoftwareGl ? 0.45 : 0.95,
