@@ -2,6 +2,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { applyCompletedRideToSave } from './game/economy';
 import { loadSettings, saveManager } from './game/saveManager';
 import { isTouchDevice, PWAManager, requestLandscapeOrientation } from './pwa/pwaManager';
+import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
 import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
@@ -10,12 +11,8 @@ export { isTouchDevice, requestLandscapeOrientation };
 
 function syncCanonicalAndSocialUrls(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const configuredOrigin = MONETIZATION_CONFIG.siteUrl.replace(/\/+$/, '');
-  const activeOrigin = /^https?:\/\//i.test(configuredOrigin)
-    ? configuredOrigin
-    : window.location.origin;
-  const canonicalUrl = `${activeOrigin}${window.location.pathname}`;
-  const iconUrl = `${activeOrigin}/pwa-512x512.png`;
+  const canonicalUrl = homeCanonicalUrl(MONETIZATION_CONFIG.siteUrl, window.location.origin);
+  const iconUrl = `${canonicalUrl}pwa-512x512.png`;
 
   const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (canonicalEl) canonicalEl.href = canonicalUrl;
