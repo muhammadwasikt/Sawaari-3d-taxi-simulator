@@ -8,6 +8,7 @@ import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
 import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
+import { text, type TextKey } from './ui/strings';
 
 export { isTouchDevice, requestLandscapeOrientation };
 
@@ -46,6 +47,7 @@ async function bootstrap(): Promise<void> {
 
   let ui!: SawariUI;
   let engine!: SawariGameEngine;
+  const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(settings.language, key, values));
 
   engine = new SawariGameEngine(canvasMount, saveData, settings, {
     onStateChange: (state) => {
@@ -55,7 +57,7 @@ async function bootstrap(): Promise<void> {
       ui?.setGameState(state);
     },
     onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),
-    onLoadingProgress: (pct, label) => ui?.setLoadingProgress(pct, label),
+    onLoadingProgress: (pct) => ui?.setLoadingProgress(pct),
     onPauseRequested: () => ui?.togglePause(),
     onDamageChanged: (damage) => {
       const owned = saveData.ownedVehicles[saveData.selectedVehicleId];
@@ -70,26 +72,20 @@ async function bootstrap(): Promise<void> {
       void saveManager.writeSave(saveData);
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
-      if (reason === 'accept') {
-        ui?.notifyToast(`Dispatch accepted (+${delta} Priority · ${nextPriority})`);
-      } else if (reason === 'decline') {
-        ui?.notifyToast(`Dispatch declined (${delta} Priority · ${nextPriority})`);
-      } else if (reason === 'expired') {
-        ui?.notifyToast(`Dispatch expired (${delta} Priority · ${nextPriority})`);
-      }
+      // An accepted ride shows itself in the trip card
+      if (reason === 'decline') say('declined', { n: nextPriority });
+      else if (reason === 'expired') say('expired', { n: nextPriority });
     },
     onRideCompleted: (fare) => {
+      const xpBefore = saveData.xp;
       const { updated, newlyUnlocked } = applyCompletedRideToSave(saveData, fare);
       saveData = updated;
       void saveManager.writeSave(saveData);
       engine.refreshPlayerAppearance(saveData);
       ui.setSaveData(saveData);
-      ui.showFareSummary(fare);
-      if (newlyUnlocked.length > 0) {
-        ui.notifyToast('Achievement unlocked!');
-      }
+      ui.showRideResult({ fare, xpBefore, missions: newlyUnlocked });
     },
-    onAccident: (message) => ui?.notifyToast(message),
+    onAccident: () => say('hitPerson'),
     onPoliceFine: (amount) => {
       const nextWallet = Math.max(0, saveData.wallet - amount);
       const nextPriority = Math.max(0, (saveData.driverPriority ?? 50) - 8);
@@ -102,7 +98,8 @@ async function bootstrap(): Promise<void> {
       void saveManager.writeSave(saveData);
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
-      ui?.notifyToast(`Police fined you $${amount} for the accident!`);
+      const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
+      say('fined', { price: `${currencySymbol}${Math.round(amount * currencyRate).toLocaleString()}` });
     },
     onEmergencyNotice: (message) => ui?.notifyToast(message),
   });
@@ -132,7 +129,7 @@ async function bootstrap(): Promise<void> {
   const autostart = params.get('autostart') === '1';
   engine.setGameState(autostart ? 'playing' : 'title');
   if (start.unavailableCityId) {
-    ui.notifyToast(`${getCityDefinition(start.unavailableCityId).name} could not be downloaded. Check your connection.`);
+    say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
   }
 }
 

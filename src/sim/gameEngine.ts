@@ -116,6 +116,7 @@ export class SawariGameEngine {
   private camPos = new THREE.Vector3(0, 5, -10);
   private camTarget = new THREE.Vector3(0, 1, 0);
   private titleOrbitAngle = 0;
+  private titleSide: 1 | -1 = 1;
   private hitstopTimer = 0;
   private trauma = 0;
   private doorOpenSmooth = 0;
@@ -517,6 +518,7 @@ export class SawariGameEngine {
 
   setGameState(nextState: GameState): void {
     this.gameState = nextState;
+    if (nextState !== 'title' && this.camera?.view) this.camera.clearViewOffset();
     document.body.dataset.state = nextState;
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -900,14 +902,7 @@ export class SawariGameEngine {
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
       this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera);
 
-      if (!this.xrActive) {
-        this.titleOrbitAngle += dt * 0.16;
-        const radius = 14.5;
-        const tx = playerPos.x + Math.cos(this.titleOrbitAngle) * radius;
-        const tz = playerPos.z + Math.sin(this.titleOrbitAngle) * radius;
-        this.camera.position.set(tx, 5.2 + Math.sin(this.titleOrbitAngle * 0.7) * 1.1, tz);
-        this.camera.lookAt(playerPos.x, 1.35, playerPos.z);
-      }
+      if (!this.xrActive) this.updateTitleCamera(dt, playerPos, spec);
       return;
     }
 
@@ -1445,6 +1440,29 @@ export class SawariGameEngine {
     this.camera.lookAt(this.camTarget);
   }
 
+  /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
+  private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {
+    this.titleOrbitAngle += dt;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const upright = width < height;
+    const sway = Math.sin(this.titleOrbitAngle * 0.13);
+    const angle = this.getPlayerHeadingRad() + 0.62 * this.titleSide + sway * 0.34;
+    let distance = (upright ? 8.4 : 5.4) + spec.chassisLength * 0.35;
+    const inside = this.cityWorld?.isInsideBuilding;
+    while (inside && distance > 5 && inside(pos.x + Math.sin(angle) * distance, pos.z + Math.cos(angle) * distance)) distance -= 0.4;
+    this.camera.position.set(pos.x + Math.sin(angle) * distance, pos.y + 1.25 + sway * 0.15, pos.z + Math.cos(angle) * distance);
+    this.camera.lookAt(pos.x, pos.y + (upright ? 0.9 : 1.05), pos.z);
+    const x = upright ? 0 : -width * 0.17 * this.titleSide;
+    const y = upright ? height * 0.13 : -height * 0.05;
+    this.camera.setViewOffset(width, height, x, y, width, height);
+  }
+
+  /** 1 when the menu is on the left, -1 when it is on the right. */
+  setTitleSide(side: 1 | -1): void {
+    this.titleSide = side;
+  }
+
   private updateShowroom(dt: number): void {
     this.showroom?.update(dt, window.innerWidth, window.innerHeight);
   }
@@ -1611,7 +1629,8 @@ export class SawariGameEngine {
     if (this.gameState === 'title') {
       if (e.code === 'Enter' || e.code === 'Space') {
         const activeModal = document.querySelector('[data-modal-open="true"]');
-        if (!activeModal) {
+        // A focused menu entry handles the key itself
+        if (!activeModal && !document.activeElement?.closest('button, a')) {
           e.preventDefault();
           const startBtn = document.querySelector<HTMLElement>('[data-start="true"]');
           startBtn?.click();

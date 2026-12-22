@@ -14,8 +14,8 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 | Draw calls, close-up of the taxi | 2,243 | 366 |
 | Triangles, chase view by day | 133,000 | 370,000 |
 | JavaScript needed to play | 4.60 MB | 3.42 MB |
-| JavaScript, models, photos and map needed to play | 8.45 MB | 7.29 MB |
-| Stored by the installed app | 18.6 MB | 10.3 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 7.37 MB |
+| Stored by the installed app | 18.6 MB | 10.7 MB |
 
 Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 210 (Tokyo) calls; the target is 250.
 
@@ -29,10 +29,11 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 | Phase 2 | 26 of 26 | about 1,100 draw calls without effects |
 | Phase 3 | 43 of 43 | 474 draw calls with effects |
 | New vehicles | 45 of 45 | 440 draw calls with effects |
+| Garage and menus | 52 of 52 | not affected |
 
 ## Passed
 
-- Type-check, production build and 45 of 45 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, the body's movement on its springs, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
+- Type-check, production build and 52 of 52 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, the body's movement on its springs, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
 - One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
 - Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 6:07, Tokyo 11:00, New York 12:44, London 13:39. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
 - The "Stuck?" touch button at 390x844 puts a taxi from the pavement back on the road. It picks the lane that leads along the route.
@@ -80,6 +81,25 @@ Checked by clicking through the built game, starting with 5,000 credits at level
 | Reload the page | Save identical |
 
 No console errors, no control smaller than 44 px, and no sideways scrolling at 1280x720, 1024x768, 844x390 and 390x844. Vehicle names and descriptions are in English in every language. Pinch zoom and swipe were not tried on a real phone.
+
+## Menus and driving display
+
+[Computer](audit/ui-computer.jpg), [phone and Arabic](audit/ui-phone.jpg).
+
+Every screen was redrawn in one style: loading, title, cities, career, settings, more, credits, feedback, install, driving, pause and ride result. New are a picture for each city, missions with progress, a ride result that counts up with stars and unlocks, four hints during the first ride, menu sounds, and moving through menus with the arrow keys or a gamepad.
+
+Faults found and fixed on the way:
+
+- The career screen compared total XP with the needs of one level, so its progress was wrong.
+- Escape inside a menu opened from the pause screen started the game again.
+- Enter on any title entry started driving instead of opening that entry.
+- Changing cities was possible with a passenger on board. It is now refused with a message.
+
+Every button was pressed once in the built game, 62 at 1000x620 and 68 at 844x390 with touch. All did something except four, as intended: three settings that were already selected, and sending an empty feedback form. Buttons that load another city or change graphics quality were left out of this run. No console errors.
+
+Screens were looked at in 1280x720, 1024x768, 844x390 and 390x844, in English, Arabic and Japanese. No control is smaller than 44 px and nothing overlaps while driving. Spanish and French menus were not looked at screen by screen.
+
+Not checked: a real gamepad, a real phone or tablet, and a screen reader. The translations were written without a native speaker. Street names, city names, vehicle descriptions, police dialogue, the credits and the feedback form are English in every language.
 
 ## Failed or incomplete
 

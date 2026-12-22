@@ -57,8 +57,8 @@ export function renderAdSlotHtml(placement: 'menu' | 'summary'): string {
 
   const clientId = MONETIZATION_CONFIG.adsenseClientId;
   return `
-    <div class="pointer-events-auto w-full rounded-lg border border-slate-800 bg-slate-950/90 p-2 text-center overflow-hidden" aria-label="Sponsored Advertisement">
-      <div class="text-[9px] uppercase tracking-widest text-slate-500 mb-1">Advertisement</div>
+    <div class="ad" aria-label="Sponsored Advertisement">
+      <div>Advertisement</div>
       <ins
         class="adsbygoogle"
         style="display:block;min-height:50px"
