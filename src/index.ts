@@ -1,6 +1,8 @@
 import { MONETIZATION_CONFIG } from './config/monetization';
+import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { loadSettings, saveManager } from './game/saveManager';
+import { resolveStartCity } from './game/startCity';
 import { isTouchDevice, PWAManager, requestLandscapeOrientation } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
@@ -39,17 +41,8 @@ async function bootstrap(): Promise<void> {
   await pwa.init();
 
   const params = new URLSearchParams(window.location.search);
-  const queryCity = params.get('city');
-  if (queryCity) {
-    saveData = { ...saveData, selectedCityId: queryCity };
-  }
-
-  // Ensure selected city is actually available offline; fallback only if unselected/corrupted
-  let initialCityGeo = await pwa.getCityGeography(saveData.selectedCityId);
-  if (!initialCityGeo) {
-    saveData = { ...saveData, selectedCityId: 'tokyo_shibuya' };
-    initialCityGeo = await pwa.getCityGeography('tokyo_shibuya');
-  }
+  const start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  saveData = { ...saveData, selectedCityId: start.cityId };
 
   let ui!: SawariUI;
   let engine!: SawariGameEngine;
@@ -122,7 +115,7 @@ async function bootstrap(): Promise<void> {
 
   ui.setGameState('loading');
 
-  await engine.initialize(saveData.selectedCityId, initialCityGeo ?? undefined);
+  await engine.initialize(start.cityId, start.geography ?? undefined);
 
   const win = window as unknown as {
     __sawariDebug?: () => Record<string, unknown>;
@@ -138,6 +131,9 @@ async function bootstrap(): Promise<void> {
 
   const autostart = params.get('autostart') === '1';
   engine.setGameState(autostart ? 'playing' : 'title');
+  if (start.unavailableCityId) {
+    ui.notifyToast(`${getCityDefinition(start.unavailableCityId).name} could not be downloaded. Check your connection.`);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
