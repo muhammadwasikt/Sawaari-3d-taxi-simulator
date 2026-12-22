@@ -93,6 +93,10 @@ export interface RoadNode {
   hasTrafficLight: boolean;
   isRoundabout?: boolean;
   label?: string;
+  /** How far the junction surface reaches from its centre, metres. */
+  radius?: number;
+  /** Compass-style angle (atan2(dx, dz)) of the street that shares the first signal phase. */
+  signalAxisRad?: number;
 }
 
 export type RoadClass = 'avenue' | 'street' | 'oneway' | 'boulevard' | 'bridge' | 'roundabout';
@@ -108,6 +112,8 @@ export interface RoadSegment {
   oneWay: boolean;
   name: string;
   elevated?: boolean;
+  /** Centreline as [x0, z0, x1, z1, ...] from `from` to `to`; a straight line when absent. */
+  points?: number[];
 }
 
 export type BuildingCategory =
@@ -206,10 +212,18 @@ export interface PassengerJob {
   pickupNodeId: string;
   pickupX: number;
   pickupZ: number;
+  /** Where the passenger stands on the pavement. */
+  pickupKerbX: number;
+  pickupKerbZ: number;
+  /** Direction a taxi faces when it stops here legally. */
+  pickupHeadingRad: number;
   pickupLabel: string;
   dropoffNodeId: string;
   dropoffX: number;
   dropoffZ: number;
+  dropoffKerbX: number;
+  dropoffKerbZ: number;
+  dropoffHeadingRad: number;
   dropoffLabel: string;
   routeNodeIds: string[];
   estimatedDistanceM: number;

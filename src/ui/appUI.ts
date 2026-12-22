@@ -572,8 +572,7 @@ export class SawariUI {
     ctx.fillStyle = '#090e16';
     ctx.fillRect(0, 0, w, h);
 
-    const { city, geo, graph } = this.engine.getCityContext();
-    const nodesById = new Map(geo.nodes.map((n) => [n.id, n]));
+    const { city, graph } = this.engine.getCityContext();
     const scale = 0.42;
     const cx = w / 2;
     const cy = h / 2;
@@ -585,16 +584,17 @@ export class SawariUI {
 
     // Roads
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    for (const seg of geo.segments) {
-      const a = nodesById.get(seg.from);
-      const b = nodesById.get(seg.to);
-      if (!a || !b) continue;
-      const p1 = toMap(a.x, a.z);
-      const p2 = toMap(b.x, b.z);
+    ctx.lineJoin = 'round';
+    for (const seg of graph.segments) {
+      const path = graph.paths.get(seg.id);
+      if (!path?.project(t.playerX, t.playerZ, w / scale)) continue;
+      ctx.lineWidth = Math.max(1.5, seg.width * scale * 0.8);
       ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
+      for (let i = 0; i < path.points.length; i += 2) {
+        const p = toMap(path.points[i], path.points[i + 1]);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
       ctx.stroke();
     }
 

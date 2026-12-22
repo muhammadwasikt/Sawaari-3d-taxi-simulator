@@ -7,9 +7,10 @@ import {
   type HumanRig,
 } from '../3d/humanBuilder';
 import type { TextureBundle } from '../3d/textures';
-import { sampleRouteGuidancePoints, type RoadGraph } from '../game/navigation';
+import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '../game/navigation';
+import { junctionRadius, RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
-import type { CityDefinition, PassengerJob, RoadNode, RoadSegment } from '../types';
+import type { CityDefinition, PassengerJob } from '../types';
 
 export interface TrafficColliderBox {
   x: number;
@@ -22,12 +23,12 @@ export interface TrafficColliderBox {
 
 interface SidewalkWalker {
   rig: HumanRig | null;
-  fromNode: RoadNode;
-  toNode: RoadNode;
-  segment: RoadSegment;
+  edge: DirectedEdge;
   sideSign: number;
-  progress: number;
-  segLen: number;
+  /** Pavement line being walked, including the corner that leads onto it. */
+  path: RoadPath;
+  along: number;
+  headingRad: number;
   walkSpeed: number;
   gaitPhase: number;
   panicTimer: number;
@@ -42,10 +43,24 @@ interface SidewalkWalker {
 }
 
 const ROUTE_ARROW_MAX = 48;
+/** Middle of the pavement, measured from the edge of the carriageway. */
+const PAVEMENT_OFFSET_M = 2.3;
+const CROSS_ROAD_CHANCE = 0.2;
+
+function pavementPath(graph: RoadGraph, edge: DirectedEdge, sideSign: number): RoadPath {
+  const limit = edge.distance * 0.4;
+  const start = Math.min(limit, junctionRadius(graph.nodesById.get(edge.fromNodeId)!) + 1);
+  const end = Math.min(limit, junctionRadius(graph.nodesById.get(edge.toNodeId)!) + 1);
+  return edge.path
+    .slice(start, edge.distance - end)
+    .offset((edge.segment.width / 2 + PAVEMENT_OFFSET_M) * sideSign);
+}
 
 export class PedestrianManager {
   readonly group = new THREE.Group();
   private walkers: SidewalkWalker[] = [];
+  private edges: DirectedEdge[] = [];
+  private relocateSeed = 5;
 
   private passengerRig: HumanRig | null = null;
   private passengerState:
@@ -151,14 +166,8 @@ export class PedestrianManager {
     this.textures = textures;
     const epoch = ++this.buildEpoch;
 
-    const edges: { from: RoadNode; to: RoadNode; segment: RoadSegment }[] = [];
-    for (const [fromId, list] of graph.adjacency.entries()) {
-      const fromNode = graph.nodesById.get(fromId)!;
-      for (const e of list) {
-        const toNode = graph.nodesById.get(e.toNodeId)!;
-        edges.push({ from: fromNode, to: toNode, segment: e.segment });
-      }
-    }
+    this.edges = [...graph.adjacency.values()].flat().filter((e) => e.distance > 20);
+    const edges = this.edges;
     if (edges.length === 0) return;
 
     const count = Math.max(10, Math.round(24 * densityScale));
@@ -170,27 +179,22 @@ export class PedestrianManager {
         this.group.add(rig.root);
       }
 
-      const dx = edge.to.x - edge.from.x;
-      const dz = edge.to.z - edge.from.z;
-      const segLen = Math.hypot(dx, dz) || 1;
-      const initProgress = 0.15 + ((i * 13) % 70) / 100;
-      const nx = dx / segLen;
-      const nz = dz / segLen;
       const sideSign = i % 2 === 0 ? 1 : -1;
-      const sidewalkDist = edge.segment.width / 2 + 2.3;
+      const path = pavementPath(graph, edge, sideSign);
+      const along = path.length * (0.1 + ((i * 13) % 80) / 100);
+      const pose = path.poseAt(along);
       const walker: SidewalkWalker = {
         rig,
-        fromNode: edge.from,
-        toNode: edge.to,
-        segment: edge.segment,
+        edge,
         sideSign,
-        progress: initProgress,
-        segLen,
+        path,
+        along,
+        headingRad: Math.atan2(pose.dirX, pose.dirZ),
         walkSpeed: 1.35 + ((i * 7) % 5) * 0.12,
         gaitPhase: i * 0.9,
         panicTimer: 0,
-        worldX: edge.from.x + dx * initProgress - nz * sidewalkDist * sideSign,
-        worldZ: edge.from.z + dz * initProgress + nx * sidewalkDist * sideSign,
+        worldX: pose.x,
+        worldZ: pose.z,
         knockOffsetX: 0,
         knockOffsetZ: 0,
         knockVelX: 0,
@@ -214,6 +218,52 @@ export class PedestrianManager {
 
     // Reserve one extra collider slot for the active waiting passenger
     physics?.registerPedestrianColliders(count + 1);
+  }
+
+  getWalkers(): readonly SidewalkWalker[] {
+    return this.walkers;
+  }
+
+  /** Continue round the corner, or sometimes across the road, onto the next pavement. */
+  private walkOnto(w: SidewalkWalker, graph: RoadGraph): void {
+    const here = w.path.poseAt(w.path.length);
+    const options: { edge: DirectedEdge; sideSign: number; path: RoadPath; gap: number }[] = [];
+    for (const edge of graph.adjacency.get(w.edge.toNodeId) ?? []) {
+      for (const sideSign of [1, -1]) {
+        const path = pavementPath(graph, edge, sideSign);
+        const start = path.poseAt(0);
+        const gap = Math.hypot(start.x - here.x, start.z - here.z);
+        // Turning straight back along the same pavement looks odd unless there is no other way
+        const back = edge.segment === w.edge.segment ? 60 : 0;
+        options.push({ edge, sideSign, path, gap: gap + back });
+      }
+    }
+    if (options.length === 0) return;
+    options.sort((a, b) => a.gap - b.gap);
+    const crossing = (w.gaitPhase * 0.37) % 1 < CROSS_ROAD_CHANCE;
+    const next = options[crossing ? Math.min(1, options.length - 1) : 0];
+    w.edge = next.edge;
+    w.sideSign = next.sideSign;
+    w.path = new RoadPath([here.x, here.z, ...next.path.points]);
+    w.along = 0;
+  }
+
+  private relocate(w: SidewalkWalker, graph: RoadGraph, playerPos: THREE.Vector3): void {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      this.relocateSeed = (this.relocateSeed * 16807 + 13) % 2147483647;
+      const edge = this.edges[this.relocateSeed % this.edges.length];
+      const mid = edge.path.poseAt(edge.distance / 2);
+      const d = Math.hypot(mid.x - playerPos.x, mid.z - playerPos.z);
+      if (d < 70 || d > 125) continue;
+      w.edge = edge;
+      w.path = pavementPath(graph, edge, w.sideSign);
+      w.along = w.path.length * ((this.relocateSeed % 89) / 100);
+      const pose = w.path.poseAt(w.along);
+      w.headingRad = Math.atan2(pose.dirX, pose.dirZ);
+      w.knockOffsetX = 0;
+      w.knockOffsetZ = 0;
+      return;
+    }
   }
 
   updateRouteGuide(
@@ -311,7 +361,7 @@ export class PedestrianManager {
       this.ensurePassengerRig(job);
       if (this.passengerRig) {
         if (this.passengerState !== 'waiting') {
-          this.passengerPos.set(job.pickupX + 2.2, 0, job.pickupZ + 2.2);
+          this.passengerPos.set(job.pickupKerbX, 0, job.pickupKerbZ);
           this.passengerState = 'waiting';
           this.passengerFallTimer = 0;
           this.passengerKnockVelX = 0;
@@ -433,8 +483,8 @@ export class PedestrianManager {
             playerPos.z + Math.sin(playerHeadingRad) * 1.45 - Math.cos(playerHeadingRad) * 0.3
           );
         }
-        const targetX = job.dropoffX + 2.5;
-        const targetZ = job.dropoffZ + 2.5;
+        const targetX = job.dropoffKerbX;
+        const targetZ = job.dropoffKerbZ;
 
         if (this.passengerState === 'exiting') {
           doorOpenAmount = 1;
@@ -593,18 +643,8 @@ export class PedestrianManager {
     w.knockVelX = 0;
     w.knockVelZ = 0;
     if (graph) {
-      const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
-      if (outgoing.length > 0) {
-        const next = outgoing[(pedestrianIndex + 1) % outgoing.length];
-        const nextNode = graph.nodesById.get(next.toNodeId);
-        if (nextNode) {
-          w.fromNode = w.toNode;
-          w.toNode = nextNode;
-          w.segment = next.segment;
-          w.segLen = next.distance || 1;
-          w.progress = 0.25;
-        }
-      }
+      w.along = w.path.length;
+      this.walkOnto(w, graph);
     }
   }
 
@@ -667,14 +707,6 @@ export class PedestrianManager {
       const w = this.walkers[i];
       if (w.hitCooldown > 0) w.hitCooldown -= dt;
 
-      const dx = w.toNode.x - w.fromNode.x;
-      const dz = w.toNode.z - w.fromNode.z;
-      const nx = dx / w.segLen;
-      const nz = dz / w.segLen;
-      const px = -nz;
-      const pz = nx;
-      const sidewalkDist = w.segment.width / 2 + 2.3;
-
       if (w.fallTimer > 0) {
         w.fallTimer = Math.max(0, w.fallTimer - dt);
         w.knockOffsetX += w.knockVelX * dt;
@@ -688,8 +720,9 @@ export class PedestrianManager {
         w.knockOffsetX *= 1 - rec;
         w.knockOffsetZ *= 1 - rec;
 
-        const baseX = w.fromNode.x + dx * w.progress + px * sidewalkDist * w.sideSign;
-        const baseZ = w.fromNode.z + dz * w.progress + pz * sidewalkDist * w.sideSign;
+        const base = w.path.poseAt(w.along);
+        const baseX = base.x;
+        const baseZ = base.z;
 
         const distToPlayer = Math.hypot(playerPos.x - (baseX + w.knockOffsetX), playerPos.z - (baseZ + w.knockOffsetZ));
         if (distToPlayer < 6.5 && playerSpeedKmh > 25) {
@@ -700,26 +733,19 @@ export class PedestrianManager {
 
         const speedMult = w.panicTimer > 0 ? 2.1 : 1.0;
         const travel = w.walkSpeed * speedMult * dt;
-        w.progress += travel / w.segLen;
-
-        if (w.progress >= 0.92) {
-          w.progress = 0.08;
-          const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
-          if (outgoing.length > 0) {
-            const next = outgoing[Math.floor(w.gaitPhase * 10) % outgoing.length];
-            w.fromNode = w.toNode;
-            w.toNode = graph.nodesById.get(next.toNodeId)!;
-            w.segment = next.segment;
-            w.segLen = next.distance || 1;
-          }
-        }
+        w.along += travel;
+        if (w.along >= w.path.length) this.walkOnto(w, graph);
+        if (distToPlayer > 160) this.relocate(w, graph, playerPos);
         w.gaitPhase += travel * 3.4;
       }
 
-      const rawX = w.fromNode.x + (w.toNode.x - w.fromNode.x) * w.progress + (-(w.toNode.z - w.fromNode.z) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
-      const rawZ = w.fromNode.z + (w.toNode.z - w.fromNode.z) * w.progress + ((w.toNode.x - w.fromNode.x) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
-      w.worldX = rawX + w.knockOffsetX;
-      w.worldZ = rawZ + w.knockOffsetZ;
+      const pose = w.path.poseAt(w.along);
+      let turn = Math.atan2(pose.dirX, pose.dirZ) - w.headingRad;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      w.headingRad += turn * Math.min(1, dt * 6);
+      w.worldX = pose.x + w.knockOffsetX;
+      w.worldZ = pose.z + w.knockOffsetZ;
 
       // Keep pedestrians solidly outside traffic vehicle footprints (no walking through cars)
       if (trafficColliders && trafficColliders.length > 0) {
@@ -761,10 +787,10 @@ export class PedestrianManager {
         if (w.fallTimer > 0) {
           const tilt = w.fallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (w.fallTimer / 0.45);
           w.rig.root.position.set(w.worldX, 0.16 + Math.abs(tilt) * 0.12, w.worldZ);
-          w.rig.root.rotation.set(tilt, Math.atan2(dx, dz), 0);
+          w.rig.root.rotation.set(tilt, w.headingRad, 0);
         } else {
           w.rig.root.position.set(w.worldX, 0.16, w.worldZ);
-          w.rig.root.rotation.set(0, Math.atan2(dx, dz), 0);
+          w.rig.root.rotation.set(0, w.headingRad, 0);
         }
 
         if (w.rig.root.visible && distToPlayer < 75) {

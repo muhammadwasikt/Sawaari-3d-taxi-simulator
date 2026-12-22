@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assetLoader } from '../3d/assetLoader';
 import { Atmosphere } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
+import type { PostPipeline } from '../3d/postPipeline';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import {
   applyVehicleDamageVisuals,
@@ -16,8 +17,8 @@ import { VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
 import {
   buildRoadGraph,
-  computeLaneCenterOffset,
   detectSurfaceType,
+  findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
 import { PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
@@ -71,6 +72,8 @@ export class SawariGameEngine {
 
   private atmosphere!: Atmosphere;
   private nightLights!: NightLights;
+  private post: PostPipeline | null = null;
+  private postWanted = false;
   private textures: TextureBundle | null = null;
   private cityWorld: CityWorldResult | null = null;
   private playerModel: VehicleModelInstance | null = null;
@@ -260,8 +263,13 @@ export class SawariGameEngine {
   private renderFrame = (): void => {
     if (this.disposed || this.gameState === 'loading') return;
     this.advanceFrame(performance.now());
-    this.renderer.render(this.scene, this.camera);
+    this.drawScene();
   };
+
+  private drawScene(): void {
+    if (this.post && !this.xrActive) this.post.render(0);
+    else this.renderer.render(this.scene, this.camera);
+  }
 
   private setupSceneLightsAndPools(): void {
     this.atmosphere = new Atmosphere(this.renderer, this.scene);
@@ -380,15 +388,7 @@ export class SawariGameEngine {
     const spec = this.getVehicleSpec(vehicleId);
     const owned = this.saveData.ownedVehicles[vehicleId];
 
-    // Spawn on central avenue facing clear open road
-    const centerNode = this.roadGraph.nodesById.get('n_2_2') ?? this.currentGeo.nodes[0];
-    const nextNode = this.roadGraph.nodesById.get('n_3_2') ?? this.currentGeo.nodes[1];
-    const dx = nextNode.x - centerNode.x;
-    const dz = nextNode.z - centerNode.z;
-    const lane = computeLaneCenterOffset(dx, dz, 15, this.currentCity.drivingSide, false);
-    const spawnX = centerNode.x + dx * 0.25 + lane.offsetX;
-    const spawnZ = centerNode.z + dz * 0.25 + lane.offsetZ;
-    const headingRad = Math.atan2(dx, dz);
+    const { x: spawnX, z: spawnZ, headingRad } = findSpawnPose(this.roadGraph);
 
     if (rebuildModel || !this.playerModel) {
       const modelOptions = {
@@ -627,6 +627,28 @@ export class SawariGameEngine {
     return this.settings.graphicsQuality === 'low' ? 1 : 2;
   }
 
+  /** Effects run on high and ultra only; ambient occlusion also needs a desktop-class GPU. */
+  private syncPostPipeline(): void {
+    const q = this.settings.graphicsQuality;
+    this.postWanted = !this.isSoftwareGl && (q === 'high' || q === 'ultra');
+    if (!this.postWanted) {
+      this.post?.dispose();
+      this.post = null;
+      return;
+    }
+    if (this.post) {
+      this.post.resize(this.renderer);
+      return;
+    }
+    void import('../3d/postPipeline')
+      .then(({ PostPipeline }) => {
+        if (!this.postWanted || this.post || this.disposed) return;
+        this.post = new PostPipeline(this.renderer, this.scene, this.camera, !this.isMobileHardware);
+        this.post.setDarkness(this.atmosphere?.darkness ?? 0);
+      })
+      .catch((err) => console.warn('Visual effects are unavailable:', err));
+  }
+
   private applyQualityToRenderer(): void {
     if (!this.renderer) return;
     const q = this.settings.graphicsQuality;
@@ -654,6 +676,7 @@ export class SawariGameEngine {
     if (this.rainMesh) {
       this.rainMesh.count = q === 'low' ? Math.round(RAIN_COUNT * 0.45) : RAIN_COUNT;
     }
+    this.syncPostPipeline();
   }
 
   private applyAtmosphere(): void {
@@ -664,6 +687,7 @@ export class SawariGameEngine {
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
     this.nightLights.configure(graphicsQuality, darkness, this.isSoftwareGl);
+    this.post?.setDarkness(darkness);
 
     if (this.rainMesh) {
       this.rainMesh.visible = this.settings.weather === 'rain';
@@ -822,12 +846,12 @@ export class SawariGameEngine {
     if (this.gameState === 'title') {
       this.traffic.update(
         dt,
-        this.currentCity,
         this.roadGraph,
         this.physics,
         this.cityWorld?.trafficLights ?? [],
         playerPos,
-        this.lightsOn
+        this.lightsOn,
+        this.pedestrians.getWalkers()
       );
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
       this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera);
@@ -978,12 +1002,12 @@ export class SawariGameEngine {
 
     this.traffic.update(
       dt,
-      this.currentCity,
       this.roadGraph,
       this.physics,
       this.cityWorld?.trafficLights ?? [],
       phys.position,
-      this.lightsOn
+      this.lightsOn,
+      this.pedestrians.getWalkers()
     );
     this.pedestrians.updateSidewalkWalkers(
       dt,
@@ -1455,16 +1479,7 @@ export class SawariGameEngine {
     const isPickup = job.state === 'EN_ROUTE_PICKUP';
     const targetX = isPickup ? job.pickupX : job.dropoffX;
     const targetZ = isPickup ? job.pickupZ : job.dropoffZ;
-    // Align heading along connected road segment toward curb stop
-    const node = this.roadGraph.nodesById.get(isPickup ? job.pickupNodeId : job.dropoffNodeId);
-    let headingRad = 0;
-    if (node) {
-      const adj = this.roadGraph.adjacency.get(node.id)?.[0];
-      const next = adj ? this.roadGraph.nodesById.get(adj.toNodeId) : undefined;
-      if (next) {
-        headingRad = Math.atan2(next.x - node.x, next.z - node.z);
-      }
-    }
+    const headingRad = isPickup ? job.pickupHeadingRad : job.dropoffHeadingRad;
     this.physics.resetVehicleUpright(targetX, targetZ, headingRad);
     this.lastPlayerX = targetX;
     this.lastPlayerZ = targetZ;
@@ -1600,6 +1615,7 @@ export class SawariGameEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
+    this.post?.resize(this.renderer);
   };
 
   private onOrientationChange = () => {
@@ -1634,6 +1650,8 @@ export class SawariGameEngine {
     this.textures?.dispose();
     this.atmosphere?.dispose();
     this.nightLights?.dispose();
+    this.postWanted = false;
+    this.post?.dispose();
     this.sound.dispose();
     this.xr?.dispose();
     this.renderer?.setAnimationLoop(null);

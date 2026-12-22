@@ -9,6 +9,7 @@ import { calculateFareBreakdown } from '../game/economy';
 import {
   computeTurnByTurnGuidance,
   findLegalRouteFromPose,
+  findKerbStop,
   findNearestRoadNode,
   findShortestRoute,
   type RoadGraph,
@@ -198,6 +199,8 @@ export class JobManager {
     const dist = route
       ? route.totalDistance
       : Math.hypot(dropoff.x - pickup.x, dropoff.z - pickup.z);
+    const from = findKerbStop(graph, pickup.id);
+    const to = findKerbStop(graph, dropoff.id);
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
     const seed = this.jobCounter * 5 + indexOffset * 3;
@@ -209,12 +212,18 @@ export class JobManager {
       passengerName,
       passengerSeed: seed,
       pickupNodeId: pickup.id,
-      pickupX: pickup.x + 5.2,
-      pickupZ: pickup.z + 5.2,
+      pickupX: from.x,
+      pickupZ: from.z,
+      pickupKerbX: from.kerbX,
+      pickupKerbZ: from.kerbZ,
+      pickupHeadingRad: from.headingRad,
       pickupLabel: pickup.label ?? pickup.id,
       dropoffNodeId: dropoff.id,
-      dropoffX: dropoff.x + 5.2,
-      dropoffZ: dropoff.z + 5.2,
+      dropoffX: to.x,
+      dropoffZ: to.z,
+      dropoffKerbX: to.kerbX,
+      dropoffKerbZ: to.kerbZ,
+      dropoffHeadingRad: to.headingRad,
       dropoffLabel: dropoff.label ?? dropoff.id,
       routeNodeIds: route ? route.nodeIds : [pickup.id, dropoff.id],
       estimatedDistanceM: Math.round(dist),
