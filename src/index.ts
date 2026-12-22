@@ -14,16 +14,16 @@ export { isTouchDevice, requestLandscapeOrientation };
 function syncCanonicalAndSocialUrls(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const canonicalUrl = homeCanonicalUrl(MONETIZATION_CONFIG.siteUrl, window.location.origin);
-  const iconUrl = `${canonicalUrl}pwa-512x512.png`;
+  const imageUrl = `${canonicalUrl}social-preview.jpg`;
 
   const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (canonicalEl) canonicalEl.href = canonicalUrl;
   const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
   if (ogUrl) ogUrl.content = canonicalUrl;
   const ogImage = document.querySelector<HTMLMetaElement>('meta[property="og:image"]');
-  if (ogImage) ogImage.content = iconUrl;
+  if (ogImage) ogImage.content = imageUrl;
   const twImage = document.querySelector<HTMLMetaElement>('meta[name="twitter:image"]');
-  if (twImage) twImage.content = iconUrl;
+  if (twImage) twImage.content = imageUrl;
 }
 
 async function bootstrap(): Promise<void> {
