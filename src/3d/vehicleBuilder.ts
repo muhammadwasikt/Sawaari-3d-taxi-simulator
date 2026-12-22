@@ -3,7 +3,14 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
 import { mergeStaticMeshes } from './mergeStatic';
-import { buildRealisticSedan } from './vehicles/realisticSedan';
+import {
+  createGlass,
+  createLens,
+  createPaint,
+  PAINT_ROUGHNESS,
+  taxiSignTexture,
+  trimMaterials,
+} from './vehicles/vehicleMaterials';
 import type { DamageState, VehicleSpec } from '../types';
 
 export interface VehicleWheelRig {
@@ -17,6 +24,7 @@ export interface VehicleWheelRig {
 interface DeformableMeshRecord {
   mesh: THREE.Mesh;
   basePositions: Float32Array;
+  baseNormals?: Float32Array;
 }
 
 export interface VehicleModelInstance {
@@ -28,7 +36,9 @@ export interface VehicleModelInstance {
   leftSideGroup: THREE.Group;
   rightSideGroup: THREE.Group;
   passengerDoorPivot: THREE.Group;
-  steeringWheelPivot?: THREE.Group;
+  steeringWheelPivot?: THREE.Object3D;
+  /** Cheap stand-in for a distant car; shown by setVehicleDetail. */
+  farModel: THREE.Object3D | null;
   windshieldCrackPlane: THREE.Mesh;
   paintMaterial: THREE.MeshPhysicalMaterial;
   headlightMaterials: THREE.MeshStandardMaterial[];
@@ -48,35 +58,38 @@ export interface VehicleModelInstance {
   dispose: () => void;
 }
 
+/** Picture that goes on the `livery` area of a model. */
+const LIVERIES: Partial<Record<VehicleSpec['vehicleClass'], 'policeLiveryMap' | 'ambulanceLiveryMap' | 'garbageLiveryMap'>> = {
+  police_sedan: 'policeLiveryMap',
+  ambulance: 'ambulanceLiveryMap',
+  garbage_truck: 'garbageLiveryMap',
+};
+
 export interface BuildVehicleOptions {
   paintHex?: string;
   isTaxi?: boolean;
   plateText?: string;
   textures: TextureBundle;
   isSoftwareGl?: boolean;
+  /** Traffic: nothing opens or turns separately, so the whole body becomes a few meshes. */
+  ambient?: boolean;
 }
 
 export async function loadAndBuildVehicleModel(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
-  if (spec.id === 'classic_sedan' && options.isTaxi) {
-    return mergeVehicleParts(buildRealisticSedan(spec, options));
-  }
   const gltf = await assetLoader.loadVehicleGLB(spec.vehicleClass);
-  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options));
+  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
 }
 
 export function buildVehicleModelFromCached(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): VehicleModelInstance | null {
-  if (spec.id === 'classic_sedan' && options.isTaxi) {
-    return mergeVehicleParts(buildRealisticSedan(spec, options));
-  }
   const gltf = assetLoader.getCachedVehicleGLB(spec.vehicleClass);
   if (!gltf) return null;
-  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options));
+  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
 }
 
 /**
@@ -84,7 +97,8 @@ export function buildVehicleModelFromCached(
  * bonnet, wheels, the steering wheel and dentable panels keep their own nodes,
  * so animation and damage work exactly as before.
  */
-function mergeVehicleParts(model: VehicleModelInstance): VehicleModelInstance {
+function mergeVehicleParts(model: VehicleModelInstance, ambient = false): VehicleModelInstance {
+  if (ambient && model.farModel) return mergeAmbientVehicle(model);
   const moving = new Set<THREE.Object3D>([
     model.frontBumper,
     model.rearBumper,
@@ -112,12 +126,56 @@ function mergeVehicleParts(model: VehicleModelInstance): VehicleModelInstance {
     const single = (part as THREE.Mesh).isMesh || (part as THREE.LOD).isLOD;
     if (!single && part.visible) mergeInside(part);
   }
+  if (model.farModel) {
+    // Glass, lamps and the dark layer under the paint bend with the panels
+    const dented = new Set(model.deformableMeshes.map((d) => d.mesh));
+    for (const part of [model.chassisGroup, model.leftSideGroup, model.rightSideGroup]) {
+      for (const child of part.children) {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh && !dented.has(mesh)) model.deformableMeshes.push(asDeformable(mesh));
+      }
+    }
+  }
   const dispose = model.dispose;
   model.dispose = () => {
     dispose();
     owned.forEach((g) => g.dispose());
   };
   return model;
+}
+
+const asDeformable = (mesh: THREE.Mesh): DeformableMeshRecord => ({
+  mesh,
+  basePositions: Float32Array.from(mesh.geometry.getAttribute('position').array),
+});
+
+/** Traffic cars: one mesh per material, all of it dentable, plus the four wheels. */
+function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance {
+  const owned = mergeStaticMeshes(model.chassisGroup, new Set([model.windshieldCrackPlane]));
+  for (const w of model.wheels) owned.push(...mergeStaticMeshes(w.spinMesh));
+  model.deformableMeshes = [];
+  for (const child of model.chassisGroup.children) {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) continue;
+    // Lamps, lenses and glass add nothing to the shadow of the body
+    const name = (mesh.material as THREE.Material).name;
+    mesh.castShadow &&= name === 'paint_body' || name === 'trim';
+    model.deformableMeshes.push(asDeformable(mesh));
+  }
+  const dispose = model.dispose;
+  model.dispose = () => {
+    dispose();
+    owned.forEach((g) => g.dispose());
+  };
+  return model;
+}
+
+/** Swaps between the full car and its distant stand-in. */
+export function setVehicleDetail(model: VehicleModelInstance, near: boolean): void {
+  if (!model.farModel) return;
+  model.farModel.visible = !near;
+  model.chassisGroup.visible = near;
+  for (const w of model.wheels) w.steerPivot.visible = near;
 }
 
 export function buildVehicleModelFromGLTF(
@@ -146,8 +204,28 @@ export function buildVehicleModelFromGLTF(
     const existing = materialMap.get(src);
     if (existing) return existing;
 
+    // Shared by every car, so neither copied nor disposed with this one
+    if (src.name === 'trim' || src.name === 'far_trim' || (options.ambient && src.name === 'reverselight')) {
+      const shared = src.name === 'far_trim' ? trimMaterials().far : trimMaterials().near;
+      materialMap.set(src, shared);
+      return shared;
+    }
+
     let mat: THREE.Material;
-    if (src.name === 'paint_body') {
+    if (src.name === 'far_paint') {
+      mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3 });
+    } else if (src.name === 'lens') {
+      mat = createLens();
+    } else if (src.name === 'glass_tinted') {
+      mat = createGlass();
+    } else if (src.name === 'taxi_sign') {
+      mat = src.clone();
+      (mat as THREE.MeshStandardMaterial).map = taxiSignTexture();
+      (mat as THREE.MeshStandardMaterial).emissiveMap = taxiSignTexture();
+      (mat as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
+    } else if (src.name === 'paint_body' && !(src as THREE.MeshStandardMaterial).map) {
+      mat = createPaint(paintColor, Boolean(options.isSoftwareGl));
+    } else if (src.name === 'paint_body') {
       const std = src as THREE.MeshStandardMaterial;
       mat = new THREE.MeshPhysicalMaterial({
         color: paintColor,
@@ -162,19 +240,6 @@ export function buildVehicleModelFromGLTF(
         clearcoatRoughness: 0.12,
       });
       mat.name = 'paint_body';
-    } else if (src.name === 'glass_tinted') {
-      mat = new THREE.MeshPhysicalMaterial({
-        name: 'glass_tinted',
-        color: 0x0b121c,
-        roughness: 0.07,
-        metalness: 0.34,
-        clearcoat: options.isSoftwareGl ? 0.5 : 1.0,
-        clearcoatRoughness: 0.06,
-        transparent: true,
-        opacity: 0.89,
-        depthWrite: true,
-        side: THREE.FrontSide,
-      });
     } else if (src.name === 'rubber_tire') {
       const tireMat = src.clone() as THREE.MeshStandardMaterial;
       tireMat.bumpMap = options.textures.tireTreadBump;
@@ -318,81 +383,34 @@ export function buildVehicleModelFromGLTF(
   if (signGroup) {
     signGroup.visible = Boolean(options.isTaxi);
   }
-  if (options.isTaxi && !isTwoWheeler) {
-    const stripeMat = track(
-      new THREE.MeshStandardMaterial({
-        map: options.textures.checkerStripeMap,
-        roughness: 0.42,
-        metalness: 0.12,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      })
-    );
-    const stripeGeo = track(new THREE.PlaneGeometry(spec.chassisLength * 0.52, 0.12));
-    const hw = spec.chassisWidth * 0.495;
-    const beltY = spec.chassisHeight * 0.44;
-    const stripeL = new THREE.Mesh(stripeGeo, stripeMat);
-    stripeL.position.set(hw, beltY, -0.05);
-    stripeL.rotation.y = Math.PI / 2;
-    leftSideGroup.add(stripeL);
-
-    const stripeR = new THREE.Mesh(stripeGeo, stripeMat);
-    stripeR.position.set(-hw, beltY, -0.05);
-    stripeR.rotation.y = -Math.PI / 2;
-    rightSideGroup.add(stripeR);
+  const decals: [string, THREE.Texture | undefined, boolean][] = [
+    ['taxi_stripe', options.textures.checkerStripeMap, Boolean(options.isTaxi)],
+    ['livery', LIVERIES[spec.vehicleClass] && options.textures[LIVERIES[spec.vehicleClass]!], true],
+  ];
+  for (const [name, map, shown] of decals) {
+    const material = map && track(new THREE.MeshStandardMaterial({ name, map, roughness: 0.4, metalness: 0.05 }));
+    chassisGroup.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh.material as THREE.Material).name !== name) return;
+      mesh.visible = shown && Boolean(material);
+      if (material) mesh.material = material;
+    });
   }
 
-  // Emergency & Municipal side liveries (Police, Ambulance, Firetruck, Garbage Truck)
-  const liveryTexMap: Partial<Record<VehicleSpec['vehicleClass'], THREE.CanvasTexture>> = {
-    police_sedan: options.textures.policeLiveryMap,
-    ambulance: options.textures.ambulanceLiveryMap,
-    firetruck: options.textures.firetruckLiveryMap,
-    garbage_truck: options.textures.garbageLiveryMap,
-  };
-  const liveryTex = liveryTexMap[spec.vehicleClass];
-  if (liveryTex) {
-    const livMat = track(
-      new THREE.MeshStandardMaterial({
-        map: liveryTex,
-        roughness: 0.36,
-        metalness: 0.15,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      })
-    );
-    const livLen = spec.vehicleClass === 'police_sedan' ? spec.chassisLength * 0.48 : spec.chassisLength * 0.56;
-    const livH = spec.vehicleClass === 'police_sedan' ? 0.34 : 0.62;
-    const livGeo = track(new THREE.PlaneGeometry(livLen, livH));
-    const sideX = spec.chassisWidth * 0.495;
-    const sideY = spec.vehicleClass === 'police_sedan' ? spec.chassisHeight * 0.38 : spec.chassisHeight * 0.5;
-    const sideZ = spec.vehicleClass === 'police_sedan' ? -0.08 : -0.45;
-
-    const livL = new THREE.Mesh(livGeo, livMat);
-    livL.position.set(sideX, sideY, sideZ);
-    livL.rotation.y = Math.PI / 2;
-    leftSideGroup.add(livL);
-
-    const livR = new THREE.Mesh(livGeo, livMat);
-    livR.position.set(-sideX, sideY, sideZ);
-    livR.rotation.y = -Math.PI / 2;
-    rightSideGroup.add(livR);
-  }
-
-  // Flush license plates on front & rear bumpers (skip on 2-wheel front & tuk-tuk front)
   if (!isTwoWheeler) {
     const plateTex = track(createLicensePlateTexture(options.plateText ?? 'SWR-402'));
     const plateMat = track(new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4 }));
-    const plateGeo = track(new THREE.PlaneGeometry(0.42, 0.11));
-    if (spec.vehicleClass !== 'tuk_tuk') {
-      const fPlate = new THREE.Mesh(plateGeo, plateMat);
-      fPlate.position.set(0, -0.01, 0.106);
-      frontBumper.add(fPlate);
+    const plateGeo = track(new THREE.PlaneGeometry(0.44, 0.11));
+    const front = chassisGroup.getObjectByName('plate_front');
+    const rear = chassisGroup.getObjectByName('plate_rear');
+    if (front) front.add(new THREE.Mesh(plateGeo, plateMat));
+    const rearPlate = new THREE.Mesh(plateGeo, plateMat);
+    if (rear) rear.add(rearPlate);
+    else {
+      rearPlate.position.set(0, 0.02, -0.106);
+      rearPlate.rotation.y = Math.PI;
+      rearBumper.add(rearPlate);
     }
-
-    const rPlate = new THREE.Mesh(plateGeo, plateMat);
-    rPlate.position.set(0, 0.02, -0.106);
-    rPlate.rotation.y = Math.PI;
-    rearBumper.add(rPlate);
   }
 
   // Windshield Crack Overlay Decal aligned cleanly to cabin windshield plane
@@ -409,11 +427,29 @@ export function buildVehicleModelFromGLTF(
   const wsWidth = isTwoWheeler ? 0.34 : spec.chassisWidth * 0.72;
   const wsLen = isTwoWheeler ? 0.32 : spec.chassisHeight * 0.56;
   const wsGeo = track(new THREE.PlaneGeometry(wsWidth, wsLen));
-  const windshieldCrackPlane = new THREE.Mesh(wsGeo, crackMat);
-  windshieldCrackPlane.position.set(0, spec.chassisHeight * 0.72, spec.chassisLength * 0.18);
-  windshieldCrackPlane.rotation.x = -0.88;
+  const shapedCrack = chassisGroup.getObjectByName('windscreen_crack_crack') as THREE.Mesh | undefined;
+  const windshieldCrackPlane = shapedCrack ?? new THREE.Mesh(wsGeo, crackMat);
+  if (shapedCrack) {
+    shapedCrack.material = crackMat;
+    shapedCrack.castShadow = false;
+  } else {
+    windshieldCrackPlane.position.set(0, spec.chassisHeight * 0.72, spec.chassisLength * 0.18);
+    windshieldCrackPlane.rotation.x = -0.88;
+  }
   windshieldCrackPlane.visible = false;
   chassisGroup.add(windshieldCrackPlane);
+
+  // Distant stand-in, hidden until the traffic manager asks for it
+  const farModel = clonedScene.getObjectByName('far') ?? null;
+  if (farModel) {
+    farModel.visible = false;
+    farModel.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = (o as THREE.Mesh).name === 'far_far_paint' && !options.isSoftwareGl;
+    });
+    root.add(farModel);
+  }
+  const steeringWheel = chassisGroup.getObjectByName('steering_wheel');
+  if (steeringWheel) steeringWheel.userData.baseRotZ = steeringWheel.rotation.z;
 
   // Extract articulated wheel nodes (4 wheels on cars/buses/trucks, 2 wheels on bikes/scooters)
   const wheelNames: { name: string; isFront: boolean; isLeft: boolean }[] = [
@@ -471,6 +507,8 @@ export function buildVehicleModelFromGLTF(
     leftSideGroup,
     rightSideGroup,
     passengerDoorPivot,
+    steeringWheelPivot: steeringWheel,
+    farModel,
     windshieldCrackPlane,
     paintMaterial,
     headlightMaterials,
@@ -491,6 +529,23 @@ export function buildVehicleModelFromGLTF(
       disposables.forEach((d) => d.dispose());
     },
   };
+}
+
+/** New normals only where a vertex moved, so untouched panels stay smooth. */
+function recomputeDentedNormals(rec: DeformableMeshRecord): void {
+  const { geometry } = rec.mesh;
+  const normals = geometry.getAttribute('normal');
+  rec.baseNormals ??= Float32Array.from({ length: normals.count * 3 }, (_, i) => normals.getComponent(Math.floor(i / 3), i % 3));
+  if (!(normals.array instanceof Float32Array)) {
+    geometry.setAttribute('normal', new THREE.BufferAttribute(rec.baseNormals.slice(), 3));
+  }
+  geometry.computeVertexNormals();
+  const fresh = geometry.getAttribute('normal').array as Float32Array;
+  const position = geometry.getAttribute('position').array;
+  for (let i = 0; i < position.length; i += 3) {
+    const moved = Math.hypot(position[i] - rec.basePositions[i], position[i + 1] - rec.basePositions[i + 1], position[i + 2] - rec.basePositions[i + 2]);
+    if (moved < 0.004) for (let c = 0; c < 3; c++) fresh[i + c] = rec.baseNormals[i + c];
+  }
 }
 
 /**
@@ -546,7 +601,11 @@ export function applyVehicleDamageVisuals(
   // Vertex dent deformation on body hull vertices near damaged front/rear/left/right zones
   const hl = spec.chassisLength * 0.45;
   const hw = spec.chassisWidth * 0.42;
+  const dented = Math.max(frontRatio, rearRatio, leftRatio, rightRatio) > 0.05;
   for (const rec of model.deformableMeshes) {
+    // An undamaged panel keeps the smoother normals it was built with
+    if (!dented && !rec.mesh.userData.dented) continue;
+    rec.mesh.userData.dented = true;
     const posAttr = rec.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
     const base = rec.basePositions;
@@ -583,7 +642,7 @@ export function applyVehicleDamageVisuals(
       arr[i + 2] = z;
     }
     posAttr.needsUpdate = true;
-    rec.mesh.geometry.computeVertexNormals();
+    recomputeDentedNormals(rec);
   }
 
   // Headlight failure on severe front impact
@@ -603,8 +662,8 @@ export function applyVehicleDamageVisuals(
 
   // Scratches / paint dulling
   const dmgFactor = 1 - damage.overallCondition / 100;
-  model.paintMaterial.roughness = 0.26 + dmgFactor * 0.48;
-  model.paintMaterial.clearcoat = Math.max(0.08, 0.9 - dmgFactor * 0.72);
+  model.paintMaterial.roughness = PAINT_ROUGHNESS + dmgFactor * 0.4;
+  model.paintMaterial.clearcoat = Math.max(0.1, 1 - dmgFactor * 0.8);
 }
 
 export function updateVehicleLights(
@@ -626,8 +685,8 @@ export function updateVehicleLights(
   model.headlightMaterials[0].emissiveIntensity = frontBrokenL ? 0 : params.headlightsOn ? 2.4 : 0.7;
   model.headlightMaterials[1].emissiveIntensity = frontBrokenR ? 0 : params.headlightsOn ? 2.4 : 0.7;
 
-  model.brakeLightMaterial.emissiveIntensity = rearBroken ? 0 : params.braking ? 2.8 : 0.35;
-  model.taillightMaterial.emissiveIntensity = rearBroken ? 0 : params.headlightsOn ? 1.4 : 0.6;
+  model.brakeLightMaterial.emissiveIntensity = rearBroken ? 0 : params.braking ? 1.15 : 0.06;
+  model.taillightMaterial.emissiveIntensity = rearBroken ? 0 : params.headlightsOn ? 0.75 : 0.25;
   model.reverseLightMaterial.emissiveIntensity = params.reversing ? 2.2 : 0;
 
   model.indicatorLeftMat.emissiveIntensity =

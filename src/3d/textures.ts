@@ -19,7 +19,6 @@ export interface TextureBundle {
   tireTreadBump: THREE.CanvasTexture;
   policeLiveryMap: THREE.CanvasTexture;
   ambulanceLiveryMap: THREE.CanvasTexture;
-  firetruckLiveryMap: THREE.CanvasTexture;
   garbageLiveryMap: THREE.CanvasTexture;
   tokyoGantrySignMap: THREE.CanvasTexture;
   buildingFacades: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture }[];
@@ -65,7 +64,6 @@ export function createTextureBundle(
   const tireTreadBump = buildTireTreadBumpTexture(maxAnisotropy);
   const policeLiveryMap = buildPoliceLiveryTexture(maxAnisotropy);
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
-  const firetruckLiveryMap = buildFiretruckLiveryTexture(maxAnisotropy);
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
   const buildingFacades = buildingTones.map((tone, idx) =>
@@ -88,7 +86,6 @@ export function createTextureBundle(
     tireTreadBump,
     policeLiveryMap,
     ambulanceLiveryMap,
-    firetruckLiveryMap,
     garbageLiveryMap,
     tokyoGantrySignMap,
     buildingFacades,
@@ -105,7 +102,6 @@ export function createTextureBundle(
       tireTreadBump.dispose();
       policeLiveryMap.dispose();
       ambulanceLiveryMap.dispose();
-      firetruckLiveryMap.dispose();
       garbageLiveryMap.dispose();
       tokyoGantrySignMap.dispose();
       buildingFacades.forEach((f) => {
@@ -548,28 +544,6 @@ function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('AMBULANCE', 300, 40);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildFiretruckLiveryTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#b91c1c';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 74, 512, 18);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(0, 66, 512, 8);
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 36px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('FIRE RESCUE', 256, 38);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;

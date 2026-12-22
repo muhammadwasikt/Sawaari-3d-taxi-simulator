@@ -253,7 +253,8 @@ export class EmergencyManager {
       const zOff = unit.kind === 'ambulance' ? 0.55 : -0.1;
       leftMesh.position.set(-0.34, roofY, zOff);
       rightMesh.position.set(0.34, roofY, zOff);
-      model.root.add(leftMesh, rightMesh);
+      // Models with their own light bar flash that instead
+      if (!model.lightbarRedMat) model.root.add(leftMesh, rightMesh);
       model.root.position.set(unit.x, 0, unit.z);
       model.root.rotation.set(0, unit.headingRad, 0);
       unit.model = model;
@@ -871,6 +872,9 @@ export class EmergencyManager {
       blinkPhase: blinkLeft,
       damage: PRISTINE_DAMAGE,
     });
+    if (!strobeActive) {
+      for (const mat of [unit.model.lightbarRedMat, unit.model.lightbarBlueMat]) if (mat) mat.emissiveIntensity = 0.1;
+    }
     if (unit.beacons) {
       if (strobeActive) {
         unit.beacons.leftMat.color.setHex(blinkLeft ? 0xff1f1f : 0x3b0a0a);

@@ -5,6 +5,7 @@ import {
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
+  setVehicleDetail,
   updateVehicleLights,
   type VehicleModelInstance,
 } from '../3d/vehicleBuilder';
@@ -14,6 +15,7 @@ import type { DirectedEdge, RoadGraph } from '../game/navigation';
 import { lanePath, turnPath, type RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../types';
+import { BodyMotion } from '../3d/vehicles/bodyMotion';
 import { approachSpeed } from './speedControl';
 
 interface TrafficAgent {
@@ -51,6 +53,11 @@ interface TrafficAgent {
   pushThroughSec: number;
   damage: DamageState;
   wheelSpin: number;
+  /** Front wheel angle, for show. */
+  steer: number;
+  /** Close enough for the full model. */
+  near: boolean;
+  motion: BodyMotion;
   speedProfileFactor: number;
   followDistM: number;
 }
@@ -127,6 +134,8 @@ function getCategoryBehavior(spec: VehicleSpec): {
 export class TrafficManager {
   readonly group = new THREE.Group();
   private agents: TrafficAgent[] = [];
+  /** Beyond this distance cars use their light version. */
+  detailRangeM = 36;
   private lightPhaseTimer = 0;
   private nsGreen = true;
   private edges: DirectedEdge[] = [];
@@ -186,6 +195,7 @@ export class TrafficManager {
         plateText,
         textures,
         isSoftwareGl,
+        ambient: true,
       });
 
       if (model) {
@@ -224,6 +234,9 @@ export class TrafficManager {
         pushThroughSec: 0,
         damage: { ...PRISTINE_DAMAGE },
         wheelSpin: 0,
+        steer: 0,
+        near: true,
+        motion: new BodyMotion(),
         speedProfileFactor: behavior.speedFactor,
         followDistM: behavior.followDist,
       };
@@ -237,6 +250,7 @@ export class TrafficManager {
           plateText,
           textures,
           isSoftwareGl,
+          ambient: true,
         }).then((loadedModel) => {
           if (this.buildEpoch !== epoch) {
             loadedModel.dispose();
@@ -489,12 +503,22 @@ export class TrafficManager {
         if (a.model.root.visible) {
           a.model.root.position.set(a.x, 0, a.z);
           a.model.root.rotation.set(0, a.headingRad, a.leanRad);
-          for (const w of a.model.wheels) w.steerPivot.visible = pDist < 80;
+          // A margin between the two distances keeps a car from flickering between versions
+          a.near = pDist < (a.near ? this.detailRangeM + 5 : this.detailRangeM);
+          if (a.model.farModel) setVehicleDetail(a.model, a.near);
+          else for (const w of a.model.wheels) w.steerPivot.visible = pDist < 80;
+          if (a.near && !a.model.isTwoWheeler) {
+            a.motion.update(dt, a.speedMs, a.headingRad);
+            a.model.chassisGroup.rotation.set(a.motion.pitch, 0, a.motion.roll);
+          }
+          const steer = THREE.MathUtils.clamp(angleDiff * 4, -0.5, 0.5);
+          a.steer += (steer - a.steer) * Math.min(1, dt * 6);
 
           if (pDist < 95) {
             a.wheelSpin += (a.speedMs / a.spec.wheelRadius) * dt;
             for (const w of a.model.wheels) {
               w.spinMesh.rotation.x = a.wheelSpin;
+              if (w.isFront) w.steerPivot.rotation.y = a.steer;
             }
             updateVehicleLights(a.model, {
               braking: a.braking,

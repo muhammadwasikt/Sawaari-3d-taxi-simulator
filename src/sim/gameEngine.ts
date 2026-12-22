@@ -15,6 +15,8 @@ import {
 import { buildMappedCity } from '../3d/mappedCity';
 import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '../3d/worldBuilder';
 import { SoundEngine } from '../audio/soundEngine';
+import { BodyMotion } from '../3d/vehicles/bodyMotion';
+import { setVehicleConditions } from '../3d/vehicles/vehicleMaterials';
 import { VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
 import {
@@ -81,6 +83,8 @@ export class SawariGameEngine {
   private cityWorld: CityWorldResult | null = null;
   private playerModel: VehicleModelInstance | null = null;
   private playerSpawnEpoch = 0;
+  private bodyMotion = new BodyMotion();
+  private baseFov = 62;
 
   private physics = new PhysicsSimulation();
   private traffic = new TrafficManager();
@@ -194,7 +198,8 @@ export class SawariGameEngine {
     this.scene.add(this.cameraRig);
 
     const initAspect = window.innerWidth / Math.max(1, window.innerHeight);
-    this.camera.fov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
+    this.baseFov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
+    this.camera.fov = this.baseFov;
     this.camera.near = 0.25;
     this.camera.far = 2000;
     this.camera.aspect = initAspect;
@@ -421,6 +426,7 @@ export class SawariGameEngine {
       this.scene.add(this.playerModel.root);
     }
 
+    this.bodyMotion.reset();
     this.physics.spawnPlayerVehicle(
       spec,
       owned?.upgrades ?? { engine: 0, handling: 0, armor: 0 },
@@ -694,6 +700,8 @@ export class SawariGameEngine {
     this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
+    setVehicleConditions(weather === 'rain', this.lightsOn);
+    this.traffic.detailRangeM = graphicsQuality === 'low' ? 20 : 36;
     this.nightLights.configure(graphicsQuality, darkness, this.isSoftwareGl);
     this.post?.setDarkness(darkness);
 
@@ -913,6 +921,13 @@ export class SawariGameEngine {
         w.steerPivot.position.y = w.restLocalY + (phys.wheelOffsetsY[i] ?? 0);
       }
 
+      // Body moving on its springs; the wheels stay on the road
+      this.bodyMotion.update(dt, phys.forwardSpeedMs, this.getPlayerHeadingRad(), surfaceType === 'shoulder' ? 1 : 0.12);
+      const chassis = this.playerModel.chassisGroup;
+      chassis.rotation.x = this.bodyMotion.pitch;
+      chassis.rotation.z = this.bodyMotion.roll;
+      chassis.position.y = this.bodyMotion.heave;
+
       if (this.playerModel.steeringWheelPivot) {
         const baseZ = (this.playerModel.steeringWheelPivot.userData.baseRotZ as number | undefined) ?? 0;
         this.playerModel.steeringWheelPivot.rotation.z = baseZ + phys.steerAngleRad * 4.2;
@@ -994,7 +1009,8 @@ export class SawariGameEngine {
     }
 
     // 3. Sound Engine RPM
-    this.sound.updateEngine(phys.rpmNormalized, true);
+    this.sound.updateEngine(phys.rpmNormalized, true, input.throttle, phys.gear);
+    this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
     this.cityWorld?.updateStreaming(
@@ -1317,6 +1333,16 @@ export class SawariGameEngine {
     this._fwd.y = 0;
     if (this._fwd.lengthSq() > 0.0001) this._fwd.normalize();
 
+    // The view opens up a little with speed. A headset sets its own field of view.
+    if (!this.xrActive) {
+      const wanted = this.baseFov + 7 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
+      const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-2.5 * dt));
+      if (Math.abs(fov - this.camera.fov) > 0.005) {
+        this.camera.fov = fov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
     const mode = this.settings.cameraMode;
     const distScale = this.settings.cameraDistance;
 
@@ -1574,6 +1600,7 @@ export class SawariGameEngine {
     if (!pos) return;
     const heading = this.getPlayerHeadingRad();
     const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading, this.jobs.activeRouteNodeIds?.[0]);
+    this.bodyMotion.reset();
     this.physics.resetVehicleUpright(lane?.x ?? pos.x, lane?.z ?? pos.z, lane?.headingRad ?? heading);
   }
 
@@ -1646,7 +1673,8 @@ export class SawariGameEngine {
     if (w <= 0 || h <= 0 || !this.camera || !this.renderer) return;
     const aspect = w / h;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 1 ? Math.min(82, 62 + (1 - aspect) * 38) : 62;
+    this.baseFov = aspect < 1 ? Math.min(82, 62 + (1 - aspect) * 38) : 62;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
