@@ -241,6 +241,8 @@ export interface PassengerJob {
   passengerName: string;
   passengerSeed: number;
   pickupNodeId: string;
+  /** The stop is on the road from this junction to `pickupNodeId`. */
+  pickupViaNodeId?: string;
   pickupX: number;
   pickupZ: number;
   /** Where the passenger stands on the pavement. */
@@ -250,6 +252,7 @@ export interface PassengerJob {
   pickupHeadingRad: number;
   pickupLabel: string;
   dropoffNodeId: string;
+  dropoffViaNodeId?: string;
   dropoffX: number;
   dropoffZ: number;
   dropoffKerbX: number;

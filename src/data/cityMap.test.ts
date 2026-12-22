@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRoadGraph, findKerbStop, findShortestRoute, findSpawnPose } from '../game/navigation';
+import { buildRoadGraph, findKerbStop, findRouteToStop, findSpawnPose } from '../game/navigation';
 import { verifyCityGeography } from '../game/saveManager';
 import type { CityMapFile } from '../types';
 import { decodeCityMap } from './cityMap';
@@ -40,12 +40,14 @@ for (const name of files) {
 
   test(`${name}: every pickup point has a legal route from the start`, () => {
     const spawn = findSpawnPose(graph);
-    const start = [...geo.nodes].sort(
-      (a, b) => Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z)
-    )[0];
     for (const node of geo.nodes) {
-      assert.ok(findShortestRoute(graph, start.id, node.id), `no route to ${node.id}`);
       const stop = findKerbStop(graph, node.id);
+      const route = findRouteToStop(graph, spawn.x, spawn.z, spawn.headingRad, { ...stop, nodeId: node.id });
+      assert.ok(route, `no route to ${node.id}`);
+      // The last leg must be a legal road that passes the passenger
+      const last = graph.adjacency.get(route.nodeIds.at(-2)!)!.find((e) => e.toNodeId === route.nodeIds.at(-1));
+      assert.ok(last, `illegal last leg to ${node.id}`);
+      assert.ok(last.path.project(stop.x, stop.z)!.distance < last.segment.width / 2, `route misses the stop at ${node.id}`);
       const nearest = Math.min(
         ...geo.segments.map((s) => graph.paths.get(s.id)!.project(stop.x, stop.z)!.distance - s.width / 2)
       );

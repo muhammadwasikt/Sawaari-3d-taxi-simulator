@@ -8,7 +8,7 @@ import type {
   TurnManeuver,
 } from '../types';
 import { getCityDefinition } from '../data/cities';
-import { junctionRadius, lanePath, RoadPath, turnPath } from './roadPath';
+import { junctionRadius, laneOffset, lanePath, RoadPath, turnPath } from './roadPath';
 
 export interface DirectedEdge {
   fromNodeId: string;
@@ -338,6 +338,38 @@ export function detectSurfaceType(
   return 'shoulder';
 }
 
+export interface RoadStop {
+  nodeId: string;
+  viaNodeId?: string;
+  x: number;
+  z: number;
+}
+
+/** Legal route that ends by driving along the stop's own road, so the taxi passes the stop. */
+export function findRouteToStop(
+  graph: RoadGraph,
+  x: number,
+  z: number,
+  headingRad: number,
+  stop: RoadStop
+): { nodeIds: string[]; totalDistance: number } | null {
+  const edge = stop.viaNodeId
+    ? graph.adjacency.get(stop.viaNodeId)?.find((e) => e.toNodeId === stop.nodeId)
+    : undefined;
+  if (!edge) return findLegalRouteFromPose(graph, x, z, headingRad, stop.nodeId);
+
+  const here = edge.path.project(x, z, edge.segment.width / 2 + 3);
+  const target = edge.path.project(stop.x, stop.z)!;
+  if (here && here.along < target.along + 4) {
+    const pose = edge.path.poseAt(here.along);
+    if (pose.dirX * Math.sin(headingRad) + pose.dirZ * Math.cos(headingRad) > -0.2) {
+      return { nodeIds: [edge.fromNodeId, edge.toNodeId], totalDistance: target.along - here.along };
+    }
+  }
+  const route = findLegalRouteFromPose(graph, x, z, headingRad, edge.fromNodeId);
+  return route && { nodeIds: [...route.nodeIds, edge.toNodeId], totalDistance: route.totalDistance + target.along };
+}
+
 /** Path between two consecutive route nodes, or a straight line if no road joins them. */
 function hopPath(graph: RoadGraph, fromId: string, toId: string): RoadPath {
   const edge = graph.adjacency.get(fromId)?.find((e) => e.toNodeId === toId);
@@ -392,6 +424,8 @@ export function computeTurnByTurnGuidance(params: {
   graph: RoadGraph;
   routeNodeIds: string[];
   targetNodeId: string;
+  /** Junction the taxi must come from, because the stop is on the road between the two. */
+  targetViaNodeId?: string;
   targetX: number;
   targetZ: number;
   playerX: number;
@@ -405,6 +439,7 @@ export function computeTurnByTurnGuidance(params: {
   const {
     graph,
     targetNodeId,
+    targetViaNodeId,
     targetX,
     targetZ,
     playerX,
@@ -456,13 +491,12 @@ export function computeTurnByTurnGuidance(params: {
 
   // Off-route or illegal-hop trigger -> recalculate traffic-legal route from pose
   if (hasIllegalHop || (route.length < 2 && !approaching) || minRouteDist > 24) {
-    const fresh = findLegalRouteFromPose(
-      graph,
-      playerX,
-      playerZ,
-      playerHeadingRad,
-      targetNodeId
-    );
+    const fresh = findRouteToStop(graph, playerX, playerZ, playerHeadingRad, {
+      nodeId: targetNodeId,
+      viaNodeId: targetViaNodeId,
+      x: targetX,
+      z: targetZ,
+    });
     if (fresh && fresh.nodeIds.length >= 1) {
       route = fresh.nodeIds;
       closestSegIdx = 0;
@@ -496,6 +530,12 @@ export function computeTurnByTurnGuidance(params: {
   const current = hops[0]?.project(playerX, playerZ);
   let remainingDistanceM =
     hops.reduce((sum, hop) => sum + hop.length, 0) - (current ? current.along : 0);
+  if (targetViaNodeId && hops.length > 0) {
+    // The stop is short of the last junction
+    const last = hops[hops.length - 1];
+    const stop = last.project(targetX, targetZ, 20);
+    if (stop) remainingDistanceM = Math.max(0, remainingDistanceM - (last.length - stop.along));
+  }
   if (hops.length === 0) remainingDistanceM = Math.hypot(targetX - playerX, targetZ - playerZ);
 
   const distDirect = Math.hypot(targetX - playerX, targetZ - playerZ);
@@ -676,7 +716,7 @@ function routeLanePath(
 export function findKerbStop(
   graph: RoadGraph,
   nodeId: string
-): { x: number; z: number; headingRad: number; kerbX: number; kerbZ: number } {
+): { x: number; z: number; headingRad: number; kerbX: number; kerbZ: number; viaNodeId?: string } {
   const node = graph.nodesById.get(nodeId)!;
   let arriving: DirectedEdge | undefined;
   for (const seg of graph.segments) {
@@ -699,7 +739,32 @@ export function findKerbStop(
     kerbX: pose.x - pose.dirZ * kerb,
     kerbZ: pose.z + pose.dirX * kerb,
     headingRad: Math.atan2(pose.dirX, pose.dirZ),
+    viaNodeId: arriving.fromNodeId,
   };
+}
+
+/** Closest legal lane position to a point, facing the way the driver was already heading if possible. */
+export function findNearestLanePose(
+  graph: RoadGraph,
+  x: number,
+  z: number,
+  headingRad: number
+): { x: number; z: number; headingRad: number } | null {
+  let best: { edge: DirectedEdge; along: number; score: number } | null = null;
+  for (const edges of graph.adjacency.values()) {
+    for (const edge of edges) {
+      const hit = edge.path.project(x, z, 80);
+      if (!hit) continue;
+      const pose = edge.path.poseAt(hit.along);
+      const facing = pose.dirX * Math.sin(headingRad) + pose.dirZ * Math.cos(headingRad);
+      const score = hit.distance - facing * 2;
+      if (!best || score < best.score) best = { edge, along: hit.along, score };
+    }
+  }
+  if (!best) return null;
+  const { edge } = best;
+  const pose = edge.path.offset(laneOffset(edge.segment, graph.drivingSide)).poseAt(best.along);
+  return { x: pose.x, z: pose.z, headingRad: Math.atan2(pose.dirX, pose.dirZ) };
 }
 
 /** Starting pose for a shift: a wide, reasonably long road as close to the city centre as possible. */

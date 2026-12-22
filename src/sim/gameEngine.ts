@@ -19,6 +19,7 @@ import { buildCityGeography, getCityDefinition } from '../data/cities';
 import {
   buildRoadGraph,
   detectSurfaceType,
+  findNearestLanePose,
   findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
@@ -1563,6 +1564,15 @@ export class SawariGameEngine {
     };
   }
 
+  /** Puts a stuck or overturned taxi back on the nearest lane. */
+  returnToRoad(): void {
+    const pos = this.playerModel?.root.position;
+    if (!pos) return;
+    const heading = this.getPlayerHeadingRad();
+    const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading);
+    this.physics.resetVehicleUpright(lane?.x ?? pos.x, lane?.z ?? pos.z, lane?.headingRad ?? heading);
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.gameState === 'title') {
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -1604,10 +1614,7 @@ export class SawariGameEngine {
     } else if (e.code === this.settings.keyBindings.horn) {
       this.sound.playHorn();
     } else if (e.code === 'KeyR') {
-      const pos = this.playerModel?.root.position;
-      if (pos) {
-        this.physics.resetVehicleUpright(pos.x, pos.z, this.getPlayerHeadingRad());
-      }
+      this.returnToRoad();
     }
   };
 

@@ -387,6 +387,12 @@ export function buildMappedCity(
     lampParts.set(mat, [...(lampParts.get(mat) ?? []), geometry]);
   };
 
+  /** True when a painted mark would lie on some other street, as inside a junction. */
+  const onOtherRoad = (x: number, z: number, own: string) =>
+    graph.segments.some(
+      (s) => s.id !== own && graph.paths.get(s.id)!.project(x, z, s.width / 2 - 0.2) !== null
+    );
+
   const furnishEdge = (edge: DirectedEdge) => {
     const { path, segment } = edge;
     const from = graph.nodesById.get(edge.fromNodeId)!;
@@ -402,7 +408,7 @@ export function buildMappedCity(
         const a = course.poseAt(d);
         const b = course.poseAt(Math.min(end * scale, d + dashLength));
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        if (len < 0.3) continue;
+        if (len < 0.3 || onOtherRoad((a.x + b.x) / 2, (a.z + b.z) / 2, segment.id)) continue;
         const target = buffer(groupAt(a.x, a.z), mat);
         target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y);
       }
@@ -472,7 +478,8 @@ export function buildMappedCity(
     for (let lateral = -segment.width / 2 + 0.7; lateral < segment.width / 2 - 0.4; lateral += 0.95) {
       const x = p.x - p.dirZ * lateral - p.dirX * 1.5;
       const z = p.z + p.dirX * lateral - p.dirZ * 1.5;
-      if (roads.has(x, z)) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
+      if (!roads.has(x, z) || onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) continue;
+      buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
     }
     // Stop line across the lanes that arrive here
     const arriving = !segment.oneWay || segment.to === node.id;

@@ -42,6 +42,8 @@ interface TrafficAgent {
   damagedTimer: number;
   /** Seconds spent stationary without a red light. */
   stuckSec: number;
+  /** Consecutive jams without moving on; a car that stays jammed is moved elsewhere. */
+  jams: number;
   /** While positive, crossing traffic is ignored so a jam can clear. */
   pushThroughSec: number;
   damage: DamageState;
@@ -203,6 +205,7 @@ export class TrafficManager {
         braking: false,
         damagedTimer: 0,
         stuckSec: 0,
+        jams: 0,
         pushThroughSec: 0,
         damage: { ...PRISTINE_DAMAGE },
         wheelSpin: 0,
@@ -412,10 +415,15 @@ export class TrafficManager {
       }
 
       a.pushThroughSec = Math.max(0, a.pushThroughSec - dt);
+      if (a.speedMs > 3) a.jams = 0;
       a.stuckSec = a.speedMs < 0.3 && !waitingAtLight ? a.stuckSec + dt : 0;
       if (a.stuckSec > 9) {
         a.stuckSec = 0;
         a.pushThroughSec = 4;
+        if (++a.jams >= 3) {
+          a.jams = 0;
+          this.relocate(a, graph, playerPos);
+        }
       }
 
       a.braking = limit < a.speedMs - 0.4 || limit < 0.3;

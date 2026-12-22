@@ -8,7 +8,7 @@ import {
 import { calculateFareBreakdown } from '../game/economy';
 import {
   computeTurnByTurnGuidance,
-  findLegalRouteFromPose,
+  findRouteToStop,
   findKerbStop,
   findNearestRoadNode,
   findShortestRoute,
@@ -212,6 +212,7 @@ export class JobManager {
       passengerName,
       passengerSeed: seed,
       pickupNodeId: pickup.id,
+      pickupViaNodeId: from.viaNodeId,
       pickupX: from.x,
       pickupZ: from.z,
       pickupKerbX: from.kerbX,
@@ -219,6 +220,7 @@ export class JobManager {
       pickupHeadingRad: from.headingRad,
       pickupLabel: pickup.label ?? pickup.id,
       dropoffNodeId: dropoff.id,
+      dropoffViaNodeId: to.viaNodeId,
       dropoffX: to.x,
       dropoffZ: to.z,
       dropoffKerbX: to.kerbX,
@@ -288,13 +290,12 @@ export class JobManager {
     job.acceptedAtMs = nowMs;
     this.activeJob = job;
     if (graph) {
-      const pickupRoute = findLegalRouteFromPose(
-        graph,
-        playerX,
-        playerZ,
-        playerHeadingRad,
-        job.pickupNodeId
-      );
+      const pickupRoute = findRouteToStop(graph, playerX, playerZ, playerHeadingRad, {
+        nodeId: job.pickupNodeId,
+        viaNodeId: job.pickupViaNodeId,
+        x: job.pickupX,
+        z: job.pickupZ,
+      });
       if (pickupRoute) {
         this.activeRouteNodeIds = pickupRoute.nodeIds;
       } else {
@@ -349,6 +350,7 @@ export class JobManager {
       graph,
       routeNodeIds: this.activeRouteNodeIds,
       targetNodeId,
+      targetViaNodeId: isPickup ? job.pickupViaNodeId : job.dropoffViaNodeId,
       targetX,
       targetZ,
       playerX,
@@ -414,7 +416,12 @@ export class JobManager {
     job.state = 'EN_ROUTE_DROPOFF';
     job.pickedUpAtMs = performance.now();
     if (graph) {
-      const route = findShortestRoute(graph, job.pickupNodeId, job.dropoffNodeId);
+      const route = findRouteToStop(graph, job.pickupX, job.pickupZ, job.pickupHeadingRad, {
+        nodeId: job.dropoffNodeId,
+        viaNodeId: job.dropoffViaNodeId,
+        x: job.dropoffX,
+        z: job.dropoffZ,
+      });
       this.activeRouteNodeIds = route ? route.nodeIds : [...job.routeNodeIds];
     } else {
       this.activeRouteNodeIds = [...job.routeNodeIds];
