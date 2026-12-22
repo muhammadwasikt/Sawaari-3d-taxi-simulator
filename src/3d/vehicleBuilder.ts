@@ -178,6 +178,14 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
   for (const w of model.wheels) w.steerPivot.visible = near;
 }
 
+/** Cloth and windscreen frame colours that go with a rickshaw's paint. */
+function rickshawTrim(paint: string): [string, string] {
+  const { r, g, b } = new THREE.Color(paint);
+  if (Math.max(r, g, b) < 0.06) return ['#1b1c1f', '#dc9a14'];
+  if (g > r * 1.5 && g > b) return ['#d9a21b', paint];
+  return ['#1d4f98', paint];
+}
+
 export function buildVehicleModelFromGLTF(
   spec: VehicleSpec,
   gltf: GLTF,
@@ -212,7 +220,10 @@ export function buildVehicleModelFromGLTF(
     }
 
     let mat: THREE.Material;
-    if (src.name === 'far_paint') {
+    if (src.name === 'canopy' || src.name === 'frame_paint') {
+      mat = src.clone();
+      (mat as THREE.MeshStandardMaterial).color.set(rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
+    } else if (src.name === 'far_paint') {
       mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3 });
     } else if (src.name === 'lens') {
       mat = createLens();
@@ -471,6 +482,13 @@ export function buildVehicleModelFromGLTF(
     spinMesh.add(found);
     steerPivot.add(spinMesh);
     root.add(steerPivot);
+
+    // The brake caliper steers with the wheel but does not turn with it
+    const caliper = gltfRootNode.getObjectByName(wn.name.replace('wheel', 'caliper'));
+    if (caliper) {
+      caliper.position.set(0, 0, 0);
+      steerPivot.add(caliper);
+    }
 
     wheels.push({
       steerPivot,

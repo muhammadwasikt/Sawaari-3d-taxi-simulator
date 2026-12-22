@@ -62,16 +62,30 @@ interface TrafficAgent {
   followDistM: number;
 }
 
+/** Mostly white, silver, grey and black, as on real streets, with a few muted colours. */
 const TRAFFIC_COLORS = [
-  '#3b82f6',
-  '#ef4444',
-  '#64748b',
-  '#e2e8f0',
-  '#10b981',
-  '#475569',
-  '#8b5cf6',
-  '#f59e0b',
+  '#e9eaea',
+  '#b4b8bc',
+  '#17191c',
+  '#e9eaea',
+  '#6b7075',
+  '#6e1a1e',
+  '#c9cccf',
+  '#2b2e33',
+  '#24406b',
+  '#e9eaea',
+  '#8d9296',
 ];
+const RICKSHAW_COLORS = ['#dc9a14', '#141517'];
+
+/** Auto-rickshaws belong to Cairo; elsewhere their place goes to ordinary cars. */
+function trafficMix(cityId: string): VehicleSpec[] {
+  if (cityId !== 'cairo_nile') return TRAFFIC_VEHICLE_SPECS.filter((s) => s.vehicleClass !== 'tuk_tuk');
+  const rickshaw = TRAFFIC_VEHICLE_SPECS.find((s) => s.vehicleClass === 'tuk_tuk')!;
+  const mix = [...TRAFFIC_VEHICLE_SPECS];
+  mix.splice(3, 0, rickshaw);
+  return mix;
+}
 
 const SIGNAL_PHASE_SEC = 10;
 /** Cars are drawn up to this distance from the taxi. */
@@ -96,7 +110,6 @@ const FIXED_PAINT_CLASSES = new Set<VehicleSpec['vehicleClass']>([
   'firetruck',
   'garbage_truck',
   'taxi_modern',
-  'tuk_tuk',
   'scooter',
 ]);
 
@@ -168,14 +181,19 @@ export class TrafficManager {
 
     const colliderSpecs: { width: number; height: number; length: number }[] = [];
 
+    const mix = trafficMix(city.id);
+    let rickshaws = 0;
+
     for (let i = 0; i < targetCount; i++) {
-      const spec = TRAFFIC_VEHICLE_SPECS[i % TRAFFIC_VEHICLE_SPECS.length];
+      const spec = mix[i % mix.length];
       const isTaxi = spec.vehicleClass === 'taxi_modern';
       const paintHex = isTaxi
         ? '#f59e0b'
         : FIXED_PAINT_CLASSES.has(spec.vehicleClass)
           ? spec.defaultPaintHex
-          : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];
+          : spec.vehicleClass === 'tuk_tuk'
+            ? RICKSHAW_COLORS[rickshaws++ % 2]
+            : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];
       const plateText = `${city.taxiPlatePrefix}-${100 + i * 7}`;
 
       const heavy = isHeavyVehicle(spec);

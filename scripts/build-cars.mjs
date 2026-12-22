@@ -144,23 +144,63 @@ function buildCar(id, c) {
   }
 
   // Grille and lower intake: a recess with bars that follow the nose
-  for (const [part, bars] of [[c.grille, c.grille.bars], [c.intake, 2]]) {
-    const shape = rrect(0, part.y, part.w, part.h, Math.min(0.035, part.h * 0.7));
+  for (const part of [c.grille, c.intake, c.slots]) {
+    if (!part) continue;
+    const bars = part.bars ?? 2;
+    const shape = part.points ? poly(part.points, 0.012) : rrect(0, part.y, part.w, part.h, Math.min(0.035, part.h * 0.7));
     const hole = at(front, shape);
     holes.push(hole);
     let area;
     [area, shell] = take(shell, hole);
     const frame = cut(area, (p) => -(shape(Math.abs(p.s), p.y) + 0.011));
-    trim('bumper_front', part === c.grille ? 'chrome' : 'blackGloss', frame[0]);
+    trim('bumper_front', part === c.grille && part.pattern !== 'mesh' ? 'chrome' : 'blackGloss', frame[0]);
     const inner = frame[1];
     trim('bumper_front', 'underbody', offset(inner, -0.045));
     trim('bumper_front', 'blackMatte', rim(inner, 0.045));
-    const wave = part.upright
+    if (part === c.slots) continue;
+    const diagonal = (v) => Math.abs(((((v / 0.046) % 1) + 1) % 1) - 0.5) * 0.046;
+    const wave = part.pattern === 'wave'
+      ? (p) => Math.abs((((Math.abs(p.s) + 0.007 * Math.sin(p.y * 62) + 0.05) / 0.03) % 1) - 0.5) * 0.03 - 0.0065
+      : part.pattern === 'mesh'
+      ? (p) => Math.min(diagonal(p.s + p.y), diagonal(p.s - p.y)) - 0.0045
+      : part.upright
       ? (p) => Math.abs((((Math.abs(p.s) + 0.03) / 0.115) % 1) - 0.5) * 0.115 - 0.036
       : (p) => Math.abs((((p.y - part.y + part.h) / ((part.h * 2) / bars)) % 1) - 0.5) * ((part.h * 2) / bars) - Math.min(0.011, (part.h * 0.55) / bars);
-    const slats = cut(refine(inner, 2), wave)[0];
-    trim('bumper_front', part.upright ? 'plastic' : 'chrome', offset(slats, -0.014));
-    trim('bumper_front', 'plastic', rim(offset(slats, -0.014), 0.014));
+    const slats = cut(refine(inner, part.pattern ? 3 : 2), wave)[0];
+    trim('bumper_front', part.upright || part.pattern === 'mesh' ? 'plastic' : 'chrome', offset(slats, -0.014));
+    if (part.pattern !== 'mesh') trim('bumper_front', 'plastic', rim(offset(slats, -0.014), part.pattern ? 0.008 : 0.014));
+  }
+
+  // Dark pocket below a slim upper lamp, with the main beam in it
+  if (c.lamp2) {
+    const shape = poly(c.lamp2.points, 0.01);
+    const pocket = at(front, shape);
+    holes.push(pocket);
+    let area;
+    [area, shell] = take(shell, pocket, JOINT);
+    put('bumper_front', 'lens', area);
+    trim('bumper_front', 'lampDark', offset(area, -0.05));
+    trim('bumper_front', 'blackGloss', rim(area, 0.05));
+    for (const sign of [1, -1]) for (const s of c.lamp2.beams) {
+      const [x, y, z] = body.end(s, c.lamp2.y, true);
+      trim('bumper_front', 'chrome', solid(new THREE.TorusGeometry(0.036, 0.004, 6, 18), { at: [x * sign * 0.985, y, z - 0.03] }));
+      put('bumper_front', sign > 0 ? 'headlight_l' : 'headlight_r', solid(new THREE.SphereGeometry(0.031, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), { at: [x * sign * 0.985, y, z - 0.045], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.55] }));
+    }
+  }
+  // Round fog lamps in the bumper corners
+  if (c.fog) {
+    const [fs, fy, fr] = c.fog;
+    const pod = at(front, (s, y) => Math.hypot(s - fs, y - fy) - fr);
+    holes.push(pod);
+    // A finer patch keeps the small circle round
+    const [patch, around] = cut(shell, at(front, rrect(fs, fy, fr * 1.4, fr * 1.4)));
+    const [area, left] = cut(refine(patch, 2), pod);
+    shell = join(around, left);
+    const [ring, glass] = cut(area, (p) => fr * 0.72 - Math.hypot(Math.abs(p.s) - fs, p.y - fy));
+    trim('bumper_front', 'blackGloss', ring);
+    put('bumper_front', 'lens', glass);
+    trim('bumper_front', 'lampHousing', offset(glass, -0.025));
+    trim('bumper_front', 'chrome', rim(glass, 0.025));
   }
 
   // Tail lamps
@@ -220,12 +260,16 @@ function buildCar(id, c) {
     ['bumper_rear', (p) => Math.max(p.z + axle + c.archRadius * 0.62, p.y - c.rearBumperY)],
   ];
   const reflect = at(back, rrect(Math.min(0.74, half * 0.8), c.rearBumperY - 0.13, 0.07, 0.013, 0.008));
-  const valance = (p) => p.y - (lowEdge + 0.1 + 0.07 * clamp((0.72 * half - Math.abs(p.x)) / 0.12, 0, 1) * (p.z < 0 ? 1 : 0));
+  const valance = (p) => p.y - (lowEdge + (c.valance ?? 0.1) + 0.07 * clamp((0.72 * half - Math.abs(p.x)) / 0.12, 0, 1) * (p.z < 0 ? 1 : 0));
   for (const [name, area] of bumpers) {
     let bumper;
     [bumper, shell] = take(shell, area, JOINT);
     const [dark, painted] = cut(bumper, valance);
-    trim(name, 'plastic', dark);
+    if (c.skid) {
+      const [plate, rest] = cut(dark, (p) => Math.abs(p.x) - 0.5 * half + (p.y - lowEdge) * 0.5);
+      trim(name, 'alloy', plate);
+      trim(name, 'plastic', rest);
+    } else trim(name, 'plastic', dark);
     if (name === 'bumper_rear') {
       const [red, rest] = cut(painted, reflect);
       trim(name, 'reflector', red);
@@ -326,7 +370,7 @@ function buildCar(id, c) {
   const sideGlass = (p) => (isWall(p)
     ? round(Math.max(frontCorner + 0.055 - Math.abs(p.s), Math.abs(p.s) - endOfGlass), Math.max(above(p, 0.03), (p.h - 0.88) * height), 0.045)
     : 1);
-  const openSide = c.rickshaw ? (p) => (isWall(p) && p.h < 0.86 && p.z > c.dloEnd ? Math.max(frontCorner + 0.05 - Math.abs(p.s), 0.035 - Math.abs(p.z - c.pillars[0])) : 1) : null;
+  const openSide = c.rickshaw ? (p) => (isWall(p) && p.h < 0.86 && p.z > c.clothSide ? Math.max(frontCorner + 0.05 - Math.abs(p.s), 0.035 - Math.abs(p.z - c.pillars[0])) : 1) : null;
   let house = cut(cabin.mesh, (p) => (isWall(p) ? p.y - (body.topAt(p.x, p.z) - 0.04) : 1))[1];
   if (openSide) house = cut(house, openSide)[1];
   const housePlain = house;
@@ -355,15 +399,19 @@ function buildCar(id, c) {
   };
   const roofPaint = glaze(house, 'chassis');
   if (c.rickshaw) {
-    trim('chassis', 'canopy', roofPaint);
-    put('roof_cap', 'paint_body', cut(roofPaint, (p) => p.y - g.base - 0.02)[0]);
-  } else put('roof_cap', 'paint_body', roofPaint);
+    // Painted frame around the windscreen, soft cover over the rest
+    const [frame, cloth] = cut(roofPaint, (p) => c.cloth - p.z - (isWall(p) ? 0 : 0.06));
+    put('chassis', 'frame_paint', frame);
+    put('chassis', 'canopy', cloth);
+  } else if (c.blackRoof) trim('chassis', 'blackGloss', roofPaint);
+  else put('roof_cap', 'paint_body', roofPaint);
   let lining = housePlain;
   for (const d of [windscreen, rearGlass, ...(c.rickshaw ? [] : [sideGlass]), ...(doorUpper ? [doorUpper] : [])]) lining = cut(lining, d)[1];
   trim('chassis', 'headliner', flip(offset(lining, -0.03)));
   if (doorTop) {
     const frame = glaze(doorTop, 'door_rr');
-    put('door_rr', 'paint_body', frame);
+    if (c.blackRoof) trim('door_rr', 'blackGloss', frame);
+    else put('door_rr', 'paint_body', frame);
     trim('door_rr', 'cabin', flip(offset(cut(doorTop, sideGlass)[1], -0.03)));
   }
 
@@ -380,7 +428,9 @@ function buildCar(id, c) {
   const m = mirror(mirrorAt, c.height > 1.9);
   const mirrored = (mesh) => ({ v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [-x, y, z, -nx, ny, nz, s, h]), t: mesh.t.map(([a, b, d]) => [a, d, b]) });
   for (const [name, f] of [['left_side', (x) => x], ['right_side', mirrored]]) {
-    put(name, 'paint_body', f(m.paint));
+    if (c.rickshaw) continue;
+    if (c.blackMirrors) trim(name, 'blackGloss', f(m.paint));
+    else put(name, 'paint_body', f(m.paint));
     trim(name, 'chrome', f(m.glass));
     trim(name, 'blackMatte', f(m.arm));
   }
@@ -393,12 +443,16 @@ function buildCar(id, c) {
       const handle = box(0.026, 0.026, 0.19, 0.012, { at: [sign * (x + 0.016), y, z] });
       const cup = solid(new THREE.SphereGeometry(1, 12, 8), { at: [sign * (x - 0.004), y - 0.004, z], scale: [0.007, 0.03, 0.075] });
       const target = sign > 0 ? 'left_side' : (c.twoDoor || isRear) ? 'door_rr' : 'right_side';
+      if (c.flushHandles) {
+        trim(target, 'blackGloss', box(0.008, 0.024, 0.2, 0.003, { at: [sign * (x - 0.001), y, z] }));
+        continue;
+      }
       put(target, 'paint_body', handle);
       trim(target, 'blackMatte', cup);
     }
   }
   // Wipers
-  for (const [x, len] of [[0.36, 0.52], [-0.24, 0.5]]) {
+  for (const [x, len] of c.rickshaw ? [[0.05, 0.42]] : [[0.36, 0.52], [-0.24, 0.5]]) {
     const k = g.baseHalf / 0.845;
     const foot = (px, dy) => {
       const col = cabin.plan.points.reduce((a, p) => (p.z > 0 && Math.abs(p.x * g.baseHalf - Math.abs(px)) < Math.abs(a.x * g.baseHalf - Math.abs(px)) ? p : a));
@@ -420,10 +474,10 @@ function buildCar(id, c) {
   }
   // Number plates: empty nodes, the game writes the text
   const pf = body.end(0, c.plateFront, true), pr = body.end(0, c.plateRear, false);
-  node('plate_front', 'bumper_front', [0, c.plateFront, pf[2] + 0.012]);
+  if (!c.rickshaw) node('plate_front', 'bumper_front', [0, c.plateFront, pf[2] + 0.012]);
   node('plate_rear', 'chassis', [0, c.plateRear, pr[2] + 0.008]);
   nodes.get('plate_rear').turn = [0, Math.PI, 0];
-  trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
+  if (!c.rickshaw) trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
 
   // Decal areas follow the panels; the game supplies the picture
   const decal = (name, z0, z1, ya, yb) => {
@@ -483,7 +537,7 @@ function buildCar(id, c) {
     const z = L + 0.05;
     trim('bumper_front', 'blackMatte', join(rod([-0.5, 0.62, z], [-0.38, 0.98, z], 0.025), rod([0.5, 0.62, z], [0.38, 0.98, z], 0.025), rod([-0.38, 0.98, z], [0.38, 0.98, z], 0.025), rod([-0.5, 0.62, z], [0.5, 0.62, z], 0.025)));
   }
-  const wheelParts = wheel(c.wheelRadius, c.wheelWidth, c.spokes, c.height > 2.2);
+  const wheelParts = wheel(c.wheelRadius, c.wheelWidth, c.spokes, c.height > 2.2, c.rim);
   if (c.spare) {
     for (const [colour, mesh] of wheel(c.wheelRadius * 0.92, 0.22, c.spokes, false)) {
       const placed = { v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [z, y + 1.02, -L - 0.07 - x, nz, ny, -nx, s, h]), t: mesh.t };
@@ -500,6 +554,23 @@ function buildCar(id, c) {
         rod([s * 0.6, 0.82, c.pillars[0] - 0.05], [s * 0.6, 0.84, g.rearBase + 0.2], 0.018),
       ])
     ));
+    // Coil springs, stalk mirrors and the grab rail behind the driver
+    const coils = [];
+    for (const s of [1, -1]) for (let i = 0; i < 6; i++) coils.push(solid(new THREE.TorusGeometry(0.026, 0.006, 5, 12), { at: [s * 0.1, 0.32 + i * 0.024, z - 0.012], turn: [Math.PI / 2 + 0.15, 0, 0] }));
+    trim('chassis', 'steel', join(...coils));
+    for (const s of [1, -1]) {
+      const foot = cabin.wallAt(cabin.plan.points.find((p) => p.s > frontCorner), 1.12);
+      const m = [s * 0.72, 1.4, foot[2] + 0.02];
+      trim('chassis', 'blackMatte', join(rod([s * foot[0], foot[1], foot[2]], [m[0], 1.2, m[2]], 0.009), rod([m[0], 1.2, m[2]], [m[0], 1.36, m[2]], 0.009), box(0.1, 0.17, 0.03, 0.013, { at: m })));
+      trim('chassis', 'chrome', box(0.084, 0.15, 0.004, 0.0015, { at: [m[0], m[1], m[2] - 0.0165] }));
+    }
+    trim('chassis', 'chrome', join(rod([-0.56, 1.12, -0.1], [0.56, 1.12, -0.1], 0.014), rod([-0.56, 0.8, -0.1], [-0.56, 1.12, -0.1], 0.013), rod([0.56, 0.8, -0.1], [0.56, 1.12, -0.1], 0.013)));
+    // Bows under the cloth show as ridges
+    for (const zb of [0.25, -0.15, -0.55, -0.95]) {
+      const y = cabin.roof((zb - cabin.mid) / ((g.cowl - g.rearBase) / 2));
+      const arc = [[-0.57, -0.06], [-0.48, 0.0], [-0.25, 0.034], [0, 0.047], [0.25, 0.034], [0.48, 0.0], [0.57, -0.06]].map(([x, d]) => [x, y + d + 0.004, zb]);
+      for (let i = 0; i < 6; i++) put('chassis', 'canopy', rod(arc[i], arc[i + 1], 0.011, 0.011, 6));
+    }
     const guard = empty();
     for (let i = 0; i <= 14; i++) {
       const a = lerp(0.15, Math.PI - 0.1, i / 14), r = c.wheelRadius + 0.05;
@@ -511,7 +582,7 @@ function buildCar(id, c) {
     }
     shade(guard);
     if (guard.v[21][4] < 0) Object.assign(guard, flip(guard));
-    trim('chassis', 'plastic', join(guard, flip(offset(guard, -0.004))));
+    put('chassis', 'paint_body', join(guard, flip(offset(guard, -0.004))));
   }
   if (c.bed) {
     const { front: f, half: w } = c.bed, r = -L + 0.1, y = 0.72, t = c.top[0][1];
@@ -570,6 +641,11 @@ function buildCar(id, c) {
   const corners = c.rickshaw
     ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]]
     : [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]];
+  if (c.calipers) for (const [name, sx, sz] of corners) {
+    const id = name.replace('wheel', 'caliper');
+    nodes.set(id, { at: [sx * wx, c.wheelRadius, sz * axle], parent: null, meshes: new Map() });
+    trim(id, 'caliper', box(0.05, c.wheelRadius * 0.52, 0.07, 0.02, { at: [sx * (wx + c.wheelWidth * 0.1), c.wheelRadius, sz * axle - c.wheelRadius * 0.46] }));
+  }
   return finish(wheelParts, corners, wx, axle, lowEdge);
 
   /** Adds the wheels, then the distant version: two materials and no moving parts. */
@@ -583,15 +659,18 @@ function buildCar(id, c) {
   }));
 
   const far = { paint: [], trim: [] };
-  for (const [name, n] of nodes) {
-    if (name.startsWith('wheel_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack') continue;
+  const near = [...nodes];
+  node('far', null);
+  for (const [name, n] of near) {
+    if (name.startsWith('wheel_') || name.startsWith('caliper_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack') continue;
     for (const [material, list] of n.meshes) for (const { mesh, uv } of list) {
       if (material === 'paint_body') far.paint.push(mesh);
+      else if (material === 'canopy' || material === 'frame_paint') put('far', material, simplify(mesh, 0.012));
       else if (material === 'glass_tinted') far.trim.push(['farGlass', mesh]);
       else if (material === 'lens') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
       else if (material === 'trim') {
         const colour = PALETTE[Math.floor(uv(mesh.v[0])[0] * PALETTE.length)];
-        if (['blackGloss', 'plastic', 'white', 'canopy'].includes(colour) || BIKES[id]) far.trim.push([colour, mesh]);
+        if (['blackGloss', 'plastic', 'white'].includes(colour) || BIKES[id]) far.trim.push([colour, mesh]);
       }
     }
   }
@@ -601,7 +680,6 @@ function buildCar(id, c) {
     far.trim.push(['alloy', solid(new THREE.CircleGeometry(c.wheelRadius * 0.62, 12), { at: [at[0] + sx * (c.wheelWidth / 2 + 0.004), at[1], at[2]], turn: [0, (sx * Math.PI) / 2, 0] })]);
   }
   if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * (c.rickshaw ? 0.5 : 0.9)), { at: [0, lowEdge + 0.2, c.rickshaw ? -0.45 : 0] })]);
-  node('far', null);
   put('far', 'far_paint', simplify(join(...far.paint), 0.015));
   const byColour = new Map();
   for (const [colour, mesh] of far.trim) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
@@ -649,6 +727,8 @@ const MATERIALS = {
   reverselight: { color: [0.75, 0.76, 0.78, 1], glow: [1, 1, 1], rough: 0.2 },
   indicator_l: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 },
   indicator_r: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 },
+  canopy: { color: [0.01, 0.1, 0.4, 1], rough: 0.75 },
+  frame_paint: { color: [0.7, 0.36, 0.01, 1], rough: 0.35 },
   taxi_sign: { color: [1, 1, 1, 1], glow: [1, 1, 1], rough: 0.35 },
   lightbar_red: { color: [0.5, 0.01, 0.01, 1], glow: [1, 0.03, 0.02], rough: 0.15 },
   lightbar_blue: { color: [0.01, 0.06, 0.5, 1], glow: [0.05, 0.2, 1], rough: 0.15 },

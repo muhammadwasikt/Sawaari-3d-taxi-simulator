@@ -23,9 +23,9 @@ export const rod = (a, b, r0, r1 = r0, segments = 8) => {
 };
 
 /** One wheel around the X axis with its outer face towards +X. Returns [palette name, mesh] pairs. */
-export function wheel(R, W, spokes, heavy) {
+export function wheel(R, W, spokes, heavy, style = {}) {
   const h = W / 2;
-  const rim0 = R * (heavy ? 0.6 : 0.69);
+  const rim0 = R * (style.size ?? (heavy ? 0.6 : 0.69));
   const S = 24;
   const tread = [];
   const groove = R * 0.018;
@@ -39,26 +39,30 @@ export function wheel(R, W, spokes, heavy) {
   const barrel = turned([[rim0 * 0.9, h * 0.7], [rim0 * 0.86, -h * 0.4], [rim0 * 0.86, -h * 0.9]], S);
   const back = turned([[rim0 * 0.86, -h * 0.5], [0, -h * 0.5]], S);
   const disc = turned([[rim0 * 0.74, h * 0.02], [rim0 * 0.74, h * 0.1], [rim0 * 0.36, h * 0.1], [rim0 * 0.34, h * 0.24], [0, h * 0.24]], S);
-  const faces = [];
+  const faces = [], behind = [];
   const twin = spokes >= 10;
   for (let i = 0; i < spokes; i++) {
     const a = ((twin ? Math.floor(i / 2) * 2 + 0.5 + (i % 2 ? 0.27 : -0.27) * 2 : i) / spokes) * Math.PI * 2;
     // A spoke is a tapered bar that dishes inwards from rim to hub
+    const bar = (wide, back) => {
     const steps = [[0.16, 0.44, 0.5], [0.34, 0.58, 0.42], [0.62, 0.74, 0.34], [0.95, 0.86, 0.44]];
-    const width = (twin ? 0.075 : 1.05 / (spokes + 1.2)) * rim0;
+    const width = (twin ? 0.075 : 1.05 / (spokes + 1.2)) * rim0 * wide;
     const m = empty();
     for (const [r, x, w] of steps) {
       const half = width * (w / 0.42) * (heavy ? 1.25 : 1);
       for (const [sx, dx, k] of [[-1, -0.13, 1], [-1, 0, 0.72], [1, 0, 0.72], [1, -0.13, 1]]) {
         const u = sx * half * k, v = r * rim0;
-        m.v.push([(x + dx) * h, Math.cos(a) * v - Math.sin(a) * u, Math.sin(a) * v + Math.cos(a) * u, 0, 0, 0, 0, 0]);
+        m.v.push([(x + dx - back) * h, Math.cos(a) * v - Math.sin(a) * u, Math.sin(a) * v + Math.cos(a) * u, 0, 0, 0, 0, 0]);
       }
     }
     for (let s = 0; s < steps.length - 1; s++) for (let e = 0; e < 3; e++) {
       const p = s * 4 + e, q = p + 4;
       m.t.push([p, q, q + 1], [p, q + 1, p + 1]);
     }
-    faces.push(crisp(m));
+    return crisp(m);
+    };
+    faces.push(bar(1, 0));
+    if (style.twoTone) behind.push(bar(1.75, 0.07));
   }
   const hub = turned([[rim0 * 0.23, h * 0.3], [rim0 * 0.22, h * 0.5], [rim0 * 0.17, h * 0.56]], 18);
   const cap = turned([[rim0 * 0.17, h * 0.56], [rim0 * 0.1, h * 0.6], [0, h * 0.61]], 18);
@@ -70,7 +74,7 @@ export function wheel(R, W, spokes, heavy) {
   }
   return [
     ['rubber', rubber], ['sidewall', join(side(1), side(-1))], ['alloy', join(lip, hub, ...faces)],
-    ['alloyDark', join(barrel, back, ...nuts)], ['steel', disc], ['plastic', cap],
+    ['alloyDark', join(barrel, back, ...nuts)], ['steel', disc], ['plastic', cap], ['blackGloss', join(...behind)],
   ];
 }
 

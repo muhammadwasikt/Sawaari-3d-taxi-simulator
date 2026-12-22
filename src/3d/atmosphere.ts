@@ -98,15 +98,19 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
   };
 }
 
-function gradientSkyTexture(zenith: string, horizon: string, haze: string, stars: boolean): THREE.CanvasTexture {
+function gradientSkyTexture(zenith: string, horizon: string, haze: string, stars: boolean, overcast: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = stars ? 2048 : 4;
   canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createLinearGradient(0, 0, 0, 1024);
   grad.addColorStop(0, zenith);
-  grad.addColorStop(0.36, horizon);
-  grad.addColorStop(0.47, haze);
+  // Under rain clouds the haze reaches up behind the towers it hides
+  if (overcast) grad.addColorStop(0.2, haze);
+  else {
+    grad.addColorStop(0.36, horizon);
+    grad.addColorStop(0.47, haze);
+  }
   grad.addColorStop(1, haze);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, 1024);
@@ -146,7 +150,7 @@ export class Atmosphere {
     this.sky.frustumCulled = false;
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 32, 24),
-      new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })
     );
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1;
@@ -177,9 +181,11 @@ export class Atmosphere {
       this.dome.material.map = gradientSkyTexture(
         look.sky.zenith,
         look.sky.horizon,
-        // The haze that swallows distant towers has to match the sky behind them
+        // The haze that swallows distant towers has to match the sky behind them. Fog is
+        // not tone mapped, so the dome is not either.
         look.fog,
-        look.sky.stars
+        look.sky.stars,
+        weather === 'rain'
       );
       this.dome.material.needsUpdate = true;
     }

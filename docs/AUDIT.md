@@ -10,14 +10,14 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 | --- | --- | --- |
 | Draw calls, chase view by day | 1,818 | 440 |
 | Draw calls, chase view at night | 1,538 | 458 |
-| Draw calls, high aerial view | 2,552 | 457 |
+| Draw calls, high aerial view | 2,552 | 482 |
 | Draw calls, close-up of the taxi | 2,243 | 366 |
-| Triangles, chase view by day | 133,000 | 365,000 |
+| Triangles, chase view by day | 133,000 | 370,000 |
 | JavaScript needed to play | 4.60 MB | 3.42 MB |
-| JavaScript, models, photos and map needed to play | 8.45 MB | 7.11 MB |
-| Stored by the installed app | 18.6 MB | 10.2 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 7.30 MB |
+| Stored by the installed app | 18.6 MB | 10.4 MB |
 
-Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 211 (Tokyo) calls; the target is 250.
+Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 210 (Tokyo) calls; the target is 250.
 
 Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg), [the vehicles before (left) and after (right)](audit/cars.jpg).
 
@@ -34,7 +34,7 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 
 - Type-check, production build and 45 of 45 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, the body's movement on its springs, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
 - One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
-- Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 5:44, Tokyo 10:55, New York 11:41, London 12:40. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
+- Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 6:07, Tokyo 11:00, New York 12:44, London 13:39. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
 - The "Stuck?" touch button at 390x844 puts a taxi from the pavement back on the road. It picks the lane that leads along the route.
 - Road markings seen from above at each city's starting point: no crossings on top of each other, and no stop lines on the stripes.
 - Two minutes of traffic at 60 frames per second: every car kept moving in every city, and none jumped sideways.
@@ -43,15 +43,28 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 - Reload with the network off, and a 404 for an unknown address while the service worker is active.
 - Entering and leaving VR in an emulator. The view now travels with the taxi.
 - All nine vehicles a player can own, built as the player's car: paint colour, dents, cracked windscreen and wheels. The opening rear door, damage and repair were also checked in pictures, on the starting car.
-- Steering wheels, wheel spin, brake lamps, indicators, body pitch and roll, field of view, and engine, tyre and wind levels while driving, read from the running game. The rides of the autopilot are identical before and after, so handling, grip and collisions did not change. **Nobody has listened to the new sounds.**
+- Steering wheels, wheel spin, brake lamps, indicators, body pitch and roll, field of view, and engine, tyre and wind levels while driving, read from the running game. With the same traffic, the autopilot's rides were identical before and after the new vehicles, so handling, grip and collisions did not change. Its times changed afterwards, when the mix of traffic did. **Nobody has listened to the new sounds.**
 
 Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The traffic fault hit lorries at 30 frames per second and would have hit every car at 60. The return-to-road function also used to leave the taxi facing away from its route.
+
+## Vehicles after the owner's reference photos
+
+Four vehicles were rebuilt as a trial, from a written description of the photos. Each picture shows the chase view, front three-quarter, side and night:
+
+- [Hatchback](audit/trial-hatchback.jpg): short high bonnet, almond lamps, mesh grille and lower intake, round fog lamps.
+- [Modern taxi](audit/trial-modern-taxi.jpg): closed nose, split lamps, black roof falling to a short tail, large two-tone wheels, coloured calipers.
+- [SUV](audit/trial-suv.jpg): wide hexagonal grille with wavy slats, slim lamps, side air slots, skid plate, roof rails.
+- Rickshaw in [yellow and blue](audit/trial-rickshaw-yellow.jpg) and [black and yellow](audit/trial-rickshaw-black.jpg): separate mudguard, visible fork and springs, upright windscreen, stalk mirrors, cloth roof.
+
+The other twelve still have their earlier shapes. Traffic paint is now mostly white, silver, grey and black, and rickshaws drive only in Cairo.
+
+Known differences from the description: the yellow rickshaw should have rectangular lamps but shares the round ones, the hatchback's side glass runs further back than on a small city car, and body panels are still simpler than on a real car.
 
 ## Failed or incomplete
 
 - **Vehicles look much closer to real cars, but not photorealistic.** They are the game's own designs. The owner decided against buying a set; see `docs/VEHICLE_ASSETS.md`.
 - New York goes over the 500 draw-call target from the air on high quality: 540. All other measured views are under it, Cairo included (335 by day, 405 from the air).
-- The autopilot does not drive cleanly everywhere. Over four rides it got stuck 12 times in New York, 7 in Tokyo, once in London and never in Cairo, and hit something 15, 21, 12 and 1 times. It is a crude driver, but tight lanes may be hard for players too.
+- The autopilot does not drive cleanly everywhere. Over four rides it got stuck 12 times in New York, 6 in Tokyo, 3 in London and never in Cairo, and hit something 15, 17, 23 and 3 times. It is a crude driver, but tight lanes may be hard for players too.
 - Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.
 - No specially modelled landmarks. Tall buildings are real outlines and heights with generic facades.
 - The world is flat. Tunnels are left out and slopes are not shown.

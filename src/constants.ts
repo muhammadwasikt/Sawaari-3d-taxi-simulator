@@ -241,7 +241,7 @@ export const VEHICLE_CATALOG: VehicleSpec[] = [
     wheelRadius: 0.25,
     wheelWidth: 0.14,
     suspensionRest: 0.22,
-    defaultPaintHex: '#15803d',
+    defaultPaintHex: '#dc9a14',
     passengerCapacity: 3,
   },
 ];

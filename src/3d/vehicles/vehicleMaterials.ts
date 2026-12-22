@@ -62,7 +62,7 @@ export function createPaint(color: THREE.ColorRepresentation, light: boolean): T
     metalness: 0.22,
     roughness: PAINT_ROUGHNESS,
     clearcoat: light ? 0.6 : 1,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.06,
   });
   paint.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, conditions);
@@ -108,7 +108,9 @@ material.clearcoat *= 1.0 - roadDirt * 0.9 * (1.0 - uWet);
 float beads = paintNoise(vPaintLocal * 95.0) * uWet;
 material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.62, 0.8, beads) * 0.22, 0.03, 1.0);
 #endif`
-      );
+      )
+      // A street lamp overhead should glint on the paint, not flood the picture with bloom
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>');
   };
   paint.customProgramCacheKey = () => 'vehicle-paint';
   return paint;
