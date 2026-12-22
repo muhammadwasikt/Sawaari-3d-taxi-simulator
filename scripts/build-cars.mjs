@@ -61,7 +61,7 @@ function buildCar(id, c) {
   node('chassis', null);
   if (BIKES[id]) {
     const z = c.wheelbase / 2;
-    return finish(buildBike(c, { put, trim }), [['wheel_fl', 0, 1], ['wheel_rl', 0, -1]], 0, z, null);
+    return finish(buildBike(c, { put, trim }), [['wheel_fl', 0, 1], ['wheel_rl', 0, -1]], () => 0, z, null);
   }
 
   const L = c.length / 2;
@@ -218,9 +218,9 @@ function buildCar(id, c) {
   trim('body_lamps', 'tailHousing', rim(tailArea, 0.04));
   {
     const d = (p) => tailShape(tailS(p), p.y);
-    const [ring, core] = cut(cut(refine(tailArea, 1), (p) => d(p) + 0.008)[0], (p) => -(d(p) + 0.021));
+    const [ring, core] = cut(cut(refine(tailArea, 1), (p) => d(p) + 0.006)[0], (p) => -(d(p) + 0.025));
     put('body_lamps', 'taillight', offset(ring, -0.012));
-    const field = cut(core, (p) => d(p) + 0.029)[0];
+    const field = cut(core, (p) => d(p) + 0.031)[0];
     // Across a wide lamp: reverse, brake, indicator. A tall lamp stacks them.
     const along = tall ? (p) => (p.y - y0) / (y1 - y0) : (p) => (tailS(p) - t0) / (t1 - t0);
     const [low, rest] = cut(field, (p) => (along(p) - 0.24) * 0.2);
@@ -260,7 +260,7 @@ function buildCar(id, c) {
     ['bumper_rear', (p) => Math.max(p.z + axle + c.archRadius * 0.62, p.y - c.rearBumperY)],
   ];
   const reflect = at(back, rrect(Math.min(0.74, half * 0.8), c.rearBumperY - 0.13, 0.07, 0.013, 0.008));
-  const valance = (p) => p.y - (lowEdge + (c.valance ?? 0.1) + 0.07 * clamp((0.72 * half - Math.abs(p.x)) / 0.12, 0, 1) * (p.z < 0 ? 1 : 0));
+  const valance = (p) => p.y - (lowEdge + (c.valance ?? 0.1) + (c.diffuser ?? 0.13) * clamp((0.68 * half - Math.abs(p.x)) / 0.1, 0, 1) * (p.z < 0 ? 1 : 0));
   for (const [name, area] of bumpers) {
     let bumper;
     [bumper, shell] = take(shell, area, JOINT);
@@ -466,6 +466,14 @@ function buildCar(id, c) {
     const w = cabin.wallAt(cabin.plan.points.at(-1), lerp(g.base, cabin.roof(-1), 0.86));
     put('chassis', 'brakelight', box(0.3, 0.018, 0.02, 0.006, { at: [0, w[1], w[2] + 0.04] }));
   }
+  // Fins in the dark panel under the rear bumper
+  if (!c.box && !c.bus && !c.rickshaw) {
+    const low = c.bottom[0][1];
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) {
+      const [, , z] = body.end(Math.abs(x), low + 0.08, false);
+      trim('bumper_rear', 'blackGloss', box(0.014, 0.1, 0.09, 0.004, { at: [x * half, low + 0.07, z + 0.025] }));
+    }
+  }
   // Exhaust and aerial
   if (!c.box && !c.bus) {
     const e = body.end(half * 0.56, lowEdge + 0.09, false);
@@ -637,21 +645,26 @@ function buildCar(id, c) {
     }
   }
 
-  const wx = half - c.wheelWidth / 2 - 0.03;
+  // Tuck each pair of tyres under the narrowest part of the body above them
+  const track = [1, -1].map((side) => {
+    const reach = [-0.75, 0, 0.75].map((k) => body.flank(side * axle + k * c.wheelRadius, c.wheelRadius * 1.6)[0]);
+    return Math.min(half - 0.03, ...reach) - 0.012 - c.wheelWidth / 2;
+  });
+  const wx = (sz) => track[sz > 0 ? 0 : 1];
   const corners = c.rickshaw
     ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]]
     : [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]];
   if (c.calipers) for (const [name, sx, sz] of corners) {
     const id = name.replace('wheel', 'caliper');
-    nodes.set(id, { at: [sx * wx, c.wheelRadius, sz * axle], parent: null, meshes: new Map() });
-    trim(id, 'caliper', box(0.05, c.wheelRadius * 0.52, 0.07, 0.02, { at: [sx * (wx + c.wheelWidth * 0.1), c.wheelRadius, sz * axle - c.wheelRadius * 0.46] }));
+    nodes.set(id, { at: [sx * wx(sz), c.wheelRadius, sz * axle], parent: null, meshes: new Map() });
+    trim(id, 'caliper', box(0.05, c.wheelRadius * 0.52, 0.07, 0.02, { at: [sx * (wx(sz) + c.wheelWidth * 0.1), c.wheelRadius, sz * axle - c.wheelRadius * 0.46] }));
   }
   return finish(wheelParts, corners, wx, axle, lowEdge);
 
   /** Adds the wheels, then the distant version: two materials and no moving parts. */
   function finish(wheelParts, corners, wx, axle, lowEdge) {
   for (const [name, sx, sz] of corners) {
-    nodes.set(name, { at: [sx * wx, c.wheelRadius, sz * axle], turn: [0, sx < 0 ? Math.PI : 0, 0], parent: null, meshes: new Map(), share: 'wheel' });
+    nodes.set(name, { at: [sx * wx(sz), c.wheelRadius, sz * axle], turn: [0, sx < 0 ? Math.PI : 0, 0], parent: null, meshes: new Map(), share: 'wheel' });
   }
   nodes.get('wheel_fl').meshes.set('trim', wheelParts.map(([colour, mesh]) => {
     const [u, v] = swatch(colour);
@@ -675,7 +688,7 @@ function buildCar(id, c) {
     }
   }
   for (const [, sx, sz] of corners) {
-    const at = [sx * wx, c.wheelRadius, sz * axle];
+    const at = [sx * wx(sz), c.wheelRadius, sz * axle];
     far.trim.push(['rubber', solid(new THREE.CylinderGeometry(c.wheelRadius, c.wheelRadius, c.wheelWidth, 14), { at, turn: [0, 0, Math.PI / 2] })]);
     far.trim.push(['alloy', solid(new THREE.CircleGeometry(c.wheelRadius * 0.62, 12), { at: [at[0] + sx * (c.wheelWidth / 2 + 0.004), at[1], at[2]], turn: [0, (sx * Math.PI) / 2, 0] })]);
   }

@@ -12,13 +12,13 @@ const sedan = {
   bottom: [[-1, 0.27], [-0.85, 0.22], [-0.6, 0.19], [0.6, 0.19], [0.85, 0.2], [1, 0.22]],
   crown: [[-1, 0.02], [-0.7, 0.03], [0.4, 0.055], [0.8, 0.05], [1, 0.02]],
   // Inward offsets: side by share of wall height, ends by share of car height
-  side: [[0, 0.07], [0.08, 0.022], [0.18, 0.012], [0.32, 0.03], [0.5, 0.02], [0.68, 0.0], [0.72, 0.002], [0.79, 0.016], [0.9, 0.024], [1, 0.034]],
+  side: [[0, 0.07], [0.08, 0.022], [0.18, 0.01], [0.32, 0.02], [0.5, 0.013], [0.68, 0.0], [0.72, 0.001], [0.79, 0.011], [0.9, 0.017], [1, 0.026]],
   front: [[0.14, 0.1], [0.2, 0.03], [0.28, 0], [0.38, 0.004], [0.46, 0.028], [0.54, 0.07]],
   rear: [[0.16, 0.12], [0.24, 0.03], [0.32, 0], [0.4, 0.012], [0.44, 0.045], [0.6, 0.03], [0.66, 0.045]],
   taper: [[-1, 0.965], [-0.6, 0.995], [0, 1], [0.6, 0.995], [1, 0.95]],
   cowl: 0.86,
   cabin: {
-    base: 0.86, cowl: 0.94, header: 0.2, rearHeader: -0.98, rearBase: -1.72, baseHalf: 0.845, roofHalf: 0.6,
+    base: 0.86, cowl: 0.94, header: 0.2, rearHeader: -0.98, rearBase: -1.72, baseHalf: 0.86, roofHalf: 0.665,
     planFront: 5, planRear: 5.5, edge: 0.085, crown: 0.045, bowFront: 0.035, bowRear: 0.03,
     roof: [[-1, 1.345], [-0.4, 1.385], [0.1, 1.395], [1, 1.365]],
   },
@@ -60,11 +60,11 @@ const twoBox = {
 const hatchback = vary(fit(sedan, { length: 3.96, width: 1.76, height: 1.46, wheelbase: 2.48, wheelRadius: 0.33, wheelWidth: 0.22, archRadius: 0.372 }), {
   // Small city car: short high bonnet, upright cabin, large almond lamps
   ...twoBox,
-  planFront: 4.4, planRear: 4.6, spokes: 8, rim: { size: 0.63 }, crease: 0.01,
+  planFront: 4.4, planRear: 6.6, spokes: 8, rim: { size: 0.63 }, crease: 0.01,
   top: [[-1, 0.94], [-0.8, 0.975], [-0.3, 0.96], [0.42, 0.95], [0.62, 0.945], [0.82, 0.905], [0.94, 0.86], [1, 0.835]],
   front: [[0.14, 0.09], [0.2, 0.025], [0.27, 0], [0.38, 0.008], [0.48, 0.035], [0.58, 0.08]],
   cowl: 0.98,
-  cabin: { cowl: 1.08, header: 0.4, rearHeader: -1.44, rearBase: -1.86, baseHalf: 0.81, roofHalf: 0.63, base: 0.885, roof: [[-1, 1.36], [-0.3, 1.415], [0.2, 1.415], [1, 1.385]] },
+  cabin: { cowl: 1.08, header: 0.4, rearHeader: -1.44, rearBase: -1.86, baseHalf: 0.83, roofHalf: 0.7, base: 0.885, roof: [[-1, 1.36], [-0.3, 1.415], [0.2, 1.415], [1, 1.385]] },
   pillars: [-0.02], door: { front: 0.86, split: -0.02, rear: -0.86 }, seats: [0.26, -0.62], glassRear: 0.3, dloEnd: -1.36,
   lamp: [[0.44, 0.66], [0.47, 0.735], [0.72, 0.79], [1.02, 0.838], [1.07, 0.822], [0.84, 0.685]],
   grille: { y: 0.71, w: 0.35, h: 0.026, pattern: 'mesh' }, intake: { points: [[-0.1, 0.33], [-0.1, 0.5], [0.44, 0.5], [0.52, 0.4], [0.46, 0.33]], pattern: 'mesh' },
@@ -73,12 +73,12 @@ const hatchback = vary(fit(sedan, { length: 3.96, width: 1.76, height: 1.46, whe
 
 /** Electric fastback: closed nose, split lamps, black roof falling in one arc. */
 const taxi = vary(fit(sedan, { length: 4.64, width: 1.86, height: 1.46, wheelbase: 2.78 }), {
-  planFront: 4.6, planRear: 5, spokes: 10, rim: { size: 0.775, twoTone: true }, archRadius: 0.382, calipers: true, crease: 0.01,
+  planFront: 4.6, planRear: 6.4, spokes: 10, rim: { size: 0.775, twoTone: true }, archRadius: 0.382, calipers: true, crease: 0.01,
   blackRoof: true, blackMirrors: true, flushHandles: true, cladding: 0.075, valance: 0.15,
   top: [[-1, 0.95], [-0.9, 0.99], [-0.65, 0.985], [-0.3, 0.965], [0.4, 0.955], [0.62, 0.93], [0.84, 0.87], [0.95, 0.825], [1, 0.8]],
   front: [[0.14, 0.08], [0.2, 0.02], [0.28, 0], [0.4, 0.012], [0.48, 0.04], [0.56, 0.085]],
   cowl: 0.94,
-  cabin: { base: 0.89, cowl: 1.03, header: 0.18, rearHeader: -0.9, rearBase: -2.02, baseHalf: 0.85, roofHalf: 0.62, bowRear: 0.07, bowFront: 0.05, roof: [[-1, 1.27], [-0.62, 1.36], [-0.1, 1.415], [0.4, 1.41], [1, 1.375]], crown: 0.04 },
+  cabin: { base: 0.89, cowl: 1.03, header: 0.18, rearHeader: -0.9, rearBase: -2.02, baseHalf: 0.87, roofHalf: 0.68, bowRear: 0.07, bowFront: 0.05, roof: [[-1, 1.27], [-0.62, 1.36], [-0.1, 1.415], [0.4, 1.41], [1, 1.375]], crown: 0.04 },
   glassRear: 0.3, dloEnd: -1.42, extraPillar: true, seats: [0.14, -0.8],
   lamp: [[0.56, 0.69], [0.57, 0.708], [0.88, 0.752], [1.2, 0.79], [1.23, 0.782], [0.94, 0.72]],
   lamp2: { points: [[0.62, 0.49], [0.6, 0.6], [0.86, 0.64], [1.02, 0.635], [1.0, 0.5]], y: 0.565, beams: [0.72, 0.84] },
@@ -87,11 +87,11 @@ const taxi = vary(fit(sedan, { length: 4.64, width: 1.86, height: 1.46, wheelbas
 });
 
 const suv = vary(fit(hatchback, { length: 4.68, width: 1.94, height: 1.68, wheelbase: 2.82, wheelRadius: 0.39, wheelWidth: 0.26, archRadius: 0.445 }), {
-  planFront: 5, planRear: 5.4, flare: 0.02, edge: 0.055, cladding: 0.1, rails: true, spokes: 10, rim: { size: 0.72, twoTone: true }, crease: 0.024, fog: null, skid: true, valance: 0.12,
+  planFront: 5, planRear: 7, flare: 0.02, edge: 0.055, cladding: 0.1, rails: true, spokes: 10, rim: { size: 0.72, twoTone: true }, crease: 0.024, fog: null, skid: true, valance: 0.12,
   top: [[-1, 1.06], [-0.8, 1.1], [-0.3, 1.09], [0.4, 1.08], [0.62, 1.07], [0.85, 1.02], [0.95, 0.975], [1, 0.95]],
   bottom: [[-1, 0.36], [-0.8, 0.29], [-0.5, 0.26], [0.6, 0.26], [0.85, 0.27], [1, 0.3]],
   cowl: 0.98,
-  cabin: { cowl: 1.08, header: 0.32, rearHeader: -1.72, rearBase: -2.14, base: 1.0, baseHalf: 0.89, roofHalf: 0.68, roof: [[-1, 1.55], [-0.3, 1.61], [0.2, 1.62], [1, 1.59]] },
+  cabin: { cowl: 1.08, header: 0.32, rearHeader: -1.72, rearBase: -2.14, base: 1.0, baseHalf: 0.91, roofHalf: 0.765, roof: [[-1, 1.55], [-0.3, 1.61], [0.2, 1.62], [1, 1.59]] },
   door: { front: 0.94, split: -0.08, rear: -1.0 }, pillars: [-0.08], seats: [0.2, -0.76], seatY: 0.64, wheelY: 1.04, glassRear: 0.25, dloEnd: -1.86, extraPillar: true,
   lamp: [[0.56, 0.845], [0.57, 0.875], [0.88, 0.915], [1.22, 0.955], [1.26, 0.945], [0.96, 0.862]],
   grille: { points: [[-0.1, 0.54], [-0.1, 0.8], [0.44, 0.8], [0.56, 0.68], [0.46, 0.54]], pattern: 'wave' },

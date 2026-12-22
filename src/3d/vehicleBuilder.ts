@@ -700,11 +700,11 @@ export function updateVehicleLights(
   const frontBrokenR = params.damage.front > 72;
   const rearBroken = params.damage.rear > 75;
 
-  model.headlightMaterials[0].emissiveIntensity = frontBrokenL ? 0 : params.headlightsOn ? 2.4 : 0.7;
-  model.headlightMaterials[1].emissiveIntensity = frontBrokenR ? 0 : params.headlightsOn ? 2.4 : 0.7;
+  model.headlightMaterials[0].emissiveIntensity = frontBrokenL ? 0 : params.headlightsOn ? 6 : 0.7;
+  model.headlightMaterials[1].emissiveIntensity = frontBrokenR ? 0 : params.headlightsOn ? 6 : 0.7;
 
-  model.brakeLightMaterial.emissiveIntensity = rearBroken ? 0 : params.braking ? 1.15 : 0.06;
-  model.taillightMaterial.emissiveIntensity = rearBroken ? 0 : params.headlightsOn ? 0.75 : 0.25;
+  model.brakeLightMaterial.emissiveIntensity = rearBroken ? 0 : params.braking ? (params.headlightsOn ? 2.6 : 1.5) : params.headlightsOn ? 0.45 : 0.06;
+  model.taillightMaterial.emissiveIntensity = rearBroken ? 0 : params.headlightsOn ? 2.2 : 0.25;
   model.reverseLightMaterial.emissiveIntensity = params.reversing ? 2.2 : 0;
 
   model.indicatorLeftMat.emissiveIntensity =

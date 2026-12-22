@@ -49,7 +49,7 @@ export function trimMaterials(): { near: THREE.MeshStandardMaterial; far: THREE.
 /** Applies weather and time of day to all cars at once. */
 export function setVehicleConditions(wet: boolean, lampsOn: boolean): void {
   conditions.uWet.value = wet ? 1 : 0;
-  trimMaterials().far.emissiveIntensity = lampsOn ? 1.6 : 0.15;
+  trimMaterials().far.emissiveIntensity = lampsOn ? 2.6 : 0.15;
 }
 
 export const PAINT_ROUGHNESS = 0.4;

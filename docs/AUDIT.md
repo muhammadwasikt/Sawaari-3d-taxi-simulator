@@ -10,12 +10,12 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 | --- | --- | --- |
 | Draw calls, chase view by day | 1,818 | 440 |
 | Draw calls, chase view at night | 1,538 | 458 |
-| Draw calls, high aerial view | 2,552 | 482 |
+| Draw calls, high aerial view | 2,552 | 460 |
 | Draw calls, close-up of the taxi | 2,243 | 366 |
 | Triangles, chase view by day | 133,000 | 370,000 |
 | JavaScript needed to play | 4.60 MB | 3.42 MB |
-| JavaScript, models, photos and map needed to play | 8.45 MB | 7.30 MB |
-| Stored by the installed app | 18.6 MB | 10.4 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 7.29 MB |
+| Stored by the installed app | 18.6 MB | 10.3 MB |
 
 Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 210 (Tokyo) calls; the target is 250.
 
@@ -49,7 +49,7 @@ Bugs found by the autopilot and fixed: routes that ended before the passenger's 
 
 ## Vehicles after the owner's reference photos
 
-Four vehicles were rebuilt as a trial, from a written description of the photos. Each picture shows the chase view, front three-quarter, side and night:
+Four vehicles were rebuilt as a trial, from a written description of the photos. Each picture shows the vehicle from behind, front three-quarter, side, in the normal game view, and at night from both ends:
 
 - [Hatchback](audit/trial-hatchback.jpg): short high bonnet, almond lamps, mesh grille and lower intake, round fog lamps.
 - [Modern taxi](audit/trial-modern-taxi.jpg): closed nose, split lamps, black roof falling to a short tail, large two-tone wheels, coloured calipers.
