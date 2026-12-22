@@ -29,3 +29,19 @@ test('every extensionless content page redirects to its html file', () => {
   assert.deepEqual([...group].sort(), pages.sort());
   assert.equal(vercel.redirects[0].destination, '/:page.html');
 });
+
+test('structured data parses and FAQ markup matches text visitors can read', () => {
+  const files = ['index.html', ...fs.readdirSync('public').filter((f) => f.endsWith('.html')).map((f) => `public/${f}`)];
+  for (const file of files) {
+    const html = fs.readFileSync(file, 'utf8');
+    const visible = html.slice(html.indexOf('<body')).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+      const data = JSON.parse(json);
+      if (data['@type'] !== 'FAQPage') continue;
+      for (const q of data.mainEntity) {
+        assert.ok(visible.includes(q.name), `${file}: "${q.name}" is not visible`);
+        assert.ok(visible.includes(q.acceptedAnswer.text), `${file}: answer to "${q.name}" differs`);
+      }
+    }
+  }
+});
