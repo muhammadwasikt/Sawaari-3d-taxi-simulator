@@ -22,14 +22,16 @@ export function createSurfaceMaterials(
 ): SurfaceMaterials {
   const asphalt = new THREE.MeshStandardMaterial({
     map: textures.asphaltMap,
-    bumpMap: textures.asphaltBump,
-    bumpScale: 0.6,
+    ...(textures.asphaltNormal
+      ? { normalMap: textures.asphaltNormal }
+      : { bumpMap: textures.asphaltBump, bumpScale: 0.6 }),
     roughness: 0.93,
   });
   const paving = new THREE.MeshStandardMaterial({
     map: textures.sidewalkMap,
-    bumpMap: textures.sidewalkBump,
-    bumpScale: 1.2,
+    ...(textures.pavingNormal
+      ? { normalMap: textures.pavingNormal }
+      : { bumpMap: textures.sidewalkBump, bumpScale: 1.2 }),
     roughness: 0.9,
   });
   const facades = textures.buildingFacades.map(
@@ -73,8 +75,10 @@ export function createSurfaceMaterials(
         asphalt.needsUpdate = true;
       }
       asphalt.roughness = wet ? 1 : 0.93;
-      asphalt.color.setScalar(wet ? 0.52 : 1);
+      // Wet tarmac is darker, but after dark it must stay readable without street-lamp lights
+      asphalt.color.setScalar(wet ? 0.52 + darkness * 0.33 : 1);
       asphalt.bumpScale = wet ? 0.25 : 0.6;
+      asphalt.normalScale.setScalar(wet ? 0.35 : 1);
       paving.roughness = wet ? 0.42 : 0.9;
       paving.color.setScalar(wet ? 0.5 : 0.8);
       for (const facade of facades) facade.emissiveIntensity = darkness * 0.95;

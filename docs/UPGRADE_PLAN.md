@@ -76,3 +76,13 @@ Baseline is 1,176 to 1,487 draw calls per frame without shadows. Merge or instan
 - Before/after screenshots from the same camera spots: day, night, rain, close-up vehicle, close-up human. List what still looks unreal.
 - Before/after table: draw calls, triangles, JavaScript size, total transfer.
 - Write `docs/AUDIT.md` with what passed, what failed and what was not checked. Photorealism on the level of Google Maps or a studio game is the direction, not something to claim unless the screenshots show it.
+
+## Where this differs from the earlier art plan
+
+`art/realistic-world-asset-audit` holds an earlier visual plan. This work departs from it in these places:
+
+- That plan keeps the generated road graph. Here the cities use real map data, because the request was for cities that look like the real ones. The generator stays as a fallback when a map cannot load.
+- That plan keeps old models as a run-time fallback. The old human model was removed from the site to save space; it can be restored by reverting commit 4ba85f8. All vehicle models are unchanged.
+- Building colliders now follow the real outlines instead of boxes.
+- The people pass `scripts/validate-glb-contract.mjs` from `art/realistic-world-asset-prototype` with all seven clips, on an uncompressed copy. The validator does not read Meshopt compression.
+- The CC0 coupe listed in that branch has not been tried: its host was not reachable.

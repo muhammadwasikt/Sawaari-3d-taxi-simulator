@@ -3,6 +3,7 @@ import { assetLoader } from '../3d/assetLoader';
 import { Atmosphere } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
+import { loadSurfacePhotos } from '../3d/surfacePhotos';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import {
   applyVehicleDamageVisuals,
@@ -326,6 +327,8 @@ export class SawariGameEngine {
   }
 
   async loadCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
+    const photos = await loadSurfacePhotos();
+    if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.currentGeo = geoOverride ?? buildCityGeography(cityId);
     this.roadGraph = buildRoadGraph(this.currentGeo);
@@ -343,7 +346,8 @@ export class SawariGameEngine {
       maxAniso,
       this.currentCity.palette.asphalt,
       this.currentCity.palette.sidewalk,
-      this.currentCity.palette.buildingTones
+      this.currentCity.palette.buildingTones,
+      photos
     );
 
     this.cityWorld = this.currentGeo.map

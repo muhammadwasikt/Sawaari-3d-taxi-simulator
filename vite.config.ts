@@ -150,7 +150,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           clientsClaim: true,
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm,json,glb,gltf}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Headset and feedback code loads on demand; most players never need it.
           globIgnores: ['assets/xr/**', 'assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html', 'assets/cities/{london,tokyo,cairo}*.json'],
           runtimeCaching: [

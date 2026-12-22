@@ -1,10 +1,16 @@
 import * as THREE from 'three';
+import { paintPhoto, type SurfacePhotos } from './surfacePhotos';
 import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS } from './worldUv';
 
 export interface TextureBundle {
   asphaltMap: THREE.CanvasTexture;
   asphaltBump: THREE.CanvasTexture;
   puddleRoughness: THREE.CanvasTexture;
+  /** Photographed detail; null when the photos could not be loaded. */
+  asphaltNormal: THREE.Texture | null;
+  pavingNormal: THREE.Texture | null;
+  grassMap: THREE.Texture | null;
+  barkMap: THREE.Texture | null;
   sidewalkMap: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
@@ -24,10 +30,30 @@ export function createTextureBundle(
   maxAnisotropy: number,
   asphaltHex: string,
   sidewalkHex: string,
-  buildingTones: string[]
+  buildingTones: string[],
+  photos: SurfacePhotos | null = null
 ): TextureBundle {
   const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy);
   const paving = buildPavingTextures(sidewalkHex, maxAnisotropy);
+  if (photos) {
+    // 4 m of photographed road per repeat; 2.4 m of paving
+    paintPhoto(asphalt.map.image.getContext('2d')!, photos.asphalt, 2, hexToRgb(asphaltHex));
+    paintPhoto(paving.map.image.getContext('2d')!, photos.paving, 1, hexToRgb(sidewalkHex));
+  }
+  const photoTexture = (image: HTMLImageElement | undefined, isColor: boolean): THREE.Texture | null => {
+    if (!image) return null;
+    const tex = new THREE.Texture(image);
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = maxAnisotropy;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const asphaltNormal = photoTexture(photos?.asphalt_normal, false);
+  asphaltNormal?.repeat.set(2, 2);
+  const pavingNormal = photoTexture(photos?.paving_normal, false);
+  const grassMap = photoTexture(photos?.grass, true);
+  const barkMap = photoTexture(photos?.bark, true);
   const asphaltMap = asphalt.map;
   const asphaltBump = asphalt.bump;
   const puddleRoughness = asphalt.puddles;
@@ -43,13 +69,17 @@ export function createTextureBundle(
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
   const buildingFacades = buildingTones.map((tone, idx) =>
-    buildFacadeTextures(tone, idx, maxAnisotropy)
+    buildFacadeTextures(tone, idx, maxAnisotropy, photos)
   );
 
   return {
     asphaltMap,
     asphaltBump,
     puddleRoughness,
+    asphaltNormal,
+    pavingNormal,
+    grassMap,
+    barkMap,
     sidewalkMap,
     sidewalkBump,
     contactShadowMap,
@@ -68,6 +98,7 @@ export function createTextureBundle(
       sidewalkMap.dispose();
       sidewalkBump.dispose();
       puddleRoughness.dispose();
+      for (const t of [asphaltNormal, pavingNormal, grassMap, barkMap]) t?.dispose();
       contactShadowMap.dispose();
       checkerStripeMap.dispose();
       windshieldCrackMap.dispose();
@@ -329,7 +360,8 @@ function buildWindshieldCrackTexture(): THREE.CanvasTexture {
 function buildFacadeTextures(
   toneHex: string,
   seed: number,
-  anisotropy: number
+  anisotropy: number,
+  photos: SurfacePhotos | null
 ): { map: THREE.CanvasTexture; lights: THREE.CanvasTexture } {
   const bay = 128;
   const width = bay * FACADE_TILE_BAYS;
@@ -355,6 +387,12 @@ function buildFacadeTextures(
     return [r * k, g * k, b * k];
   });
   for (let y = 0; y < height; y += 512) for (let x = 0; x < width; x += 512) ctx.drawImage(wall, x, y);
+
+  if (photos) {
+    // Warm reddish tones are brick, everything else is render
+    const brick = r - b > 42 && r < 190;
+    paintPhoto(ctx, brick ? photos.brick : photos.plaster, brick ? 4 : 2, [r, g, b]);
+  }
 
   const style = seed % 3; // 0 punched windows, 1 ribbon windows, 2 tall French windows
   const winW = style === 1 ? 118 : style === 2 ? 58 : 76;

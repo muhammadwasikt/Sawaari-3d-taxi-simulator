@@ -249,12 +249,12 @@ export class PedestrianManager {
   }
 
   private relocate(w: SidewalkWalker, graph: RoadGraph, playerPos: THREE.Vector3): void {
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 12; attempt++) {
       this.relocateSeed = (this.relocateSeed * 16807 + 13) % 2147483647;
       const edge = this.edges[this.relocateSeed % this.edges.length];
       const mid = edge.path.poseAt(edge.distance / 2);
       const d = Math.hypot(mid.x - playerPos.x, mid.z - playerPos.z);
-      if (d < 70 || d > 125) continue;
+      if (d < 136 || d > 175) continue;
       w.edge = edge;
       w.path = pavementPath(graph, edge, w.sideSign);
       w.along = w.path.length * ((this.relocateSeed % 89) / 100);
@@ -733,7 +733,7 @@ export class PedestrianManager {
         const travel = w.walkSpeed * speedMult * dt;
         w.along += travel;
         if (w.along >= w.path.length) this.walkOnto(w, graph);
-        if (distToPlayer > 160) this.relocate(w, graph, playerPos);
+        if (distToPlayer > 190) this.relocate(w, graph, playerPos);
         w.gaitPhase += travel * 3.4;
       }
 

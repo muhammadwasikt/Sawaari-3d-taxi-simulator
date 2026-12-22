@@ -8,41 +8,53 @@ Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map 
 
 | | Before | After |
 | --- | --- | --- |
-| Draw calls, chase view by day | 1,818 | 481 |
-| Draw calls, chase view at night | 1,538 | 498 |
-| Draw calls, high aerial view | 2,552 | 533 |
-| Draw calls, close-up of the taxi | 2,243 | 480 |
-| Triangles, chase view by day | 133,000 | 351,000 |
-| JavaScript needed to play | 4.60 MB | 3.49 MB |
-| JavaScript, models and map needed to play | 8.45 MB | 7.42 MB |
-| Stored by the installed app | 18.6 MB | 12.2 MB |
+| Draw calls, chase view by day | 1,818 | 474 |
+| Draw calls, chase view at night | 1,538 | 492 |
+| Draw calls, high aerial view | 2,552 | 491 |
+| Draw calls, close-up of the taxi | 2,243 | 400 |
+| Triangles, chase view by day | 133,000 | 335,000 |
+| JavaScript needed to play | 4.60 MB | 3.50 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 8.41 MB |
+| Stored by the installed app | 18.6 MB | 13.2 MB |
 
-Sizes are uncompressed. Low quality draws 269 calls in London and 321 in Tokyo; Tokyo was measured before low quality stopped drawing the far skyline.
+Sizes are uncompressed. Low quality draws 223 calls in Tokyo and 164 in London (target 250), measured at night in rain.
 
-Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg). The cities picture was taken before street markings inside junctions were cleaned up.
+Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg).
+
+### After each phase
+
+| | Tests | Tokyo, chase view by day, high quality |
+| --- | --- | --- |
+| Phase 1 | 22 of 22 | not measured |
+| Phase 2 | 26 of 26 | about 1,100 draw calls without effects |
+| Phase 3 | 42 of 42 | 474 draw calls with effects |
 
 ## Passed
 
-- Type-check, production build and 40 of 40 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins at every junction of the generated layouts, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
+- Type-check, production build and 42 of 42 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
 - One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
-- Rides driven with real physics by a simple autopilot, without the shortcut: two in a row in London and New York, one in Tokyo and one in Cairo.
+- Rides driven with real physics by a simple autopilot, without the shortcut: two in a row in Tokyo, London and Cairo, one in New York, within seven simulated minutes. Cairo had no collisions.
+- Two minutes of traffic at 60 frames per second: every car kept moving in every city, and none jumped sideways.
+- No post, tree or pillar stands on a road in any city.
+- Map credits checked against OSMF's guideline for games and Overture's attribution page. They appear on the title screen, in the credits window and on the About page, with the ODbL notice beside the data.
 - Reload with the network off, and a 404 for an unknown address while the service worker is active.
 - Entering and leaving VR in an emulator. The view now travels with the taxi.
 - Damage, cracked windscreen and the opening door after vehicle parts were merged.
 
+Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The last one hit lorries at 30 frames per second and would have hit every car at 60.
+
 ## Failed or incomplete
 
-- **Vehicles are not realistic.** They are the old generated models with better lighting. No free, unbranded, realistic set with a suitable licence was found. `docs/VEHICLE_ASSETS.md` says what to buy and how it plugs in.
-- Draw calls go slightly over the 500 target in some views: 525 at sunset, 533 from the air, 528 for the London close-up, 636 in one London sunset view. Low quality misses its target of 250.
-- In Tokyo and Cairo the autopilot did not finish a second ride within seven simulated minutes. It got lost against walls or was held up by traffic. Part of this is the autopilot, but tight lanes may be hard for players too. The R key returns a stuck taxi to the road; there is no touch button for it yet.
-- No photographic surface textures or sky images: polyhaven and ambientcg were blocked. Surfaces and sky are generated. KTX2 is not used.
+- **Vehicles are not realistic.** They are the old generated models with better lighting. A free CC0 candidate is known but its host was not reachable. See `docs/VEHICLE_ASSETS.md`.
+- Cairo goes over the 500 draw-call target on high quality: 545 by day, 687 from the air.
+- In New York the autopilot did not finish a second ride in time; it mounted the pavement and got stuck against walls. Tight lanes may be hard for players too. The R key returns a stuck taxi to the road; there is no touch button for it yet.
+- Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.
 - No specially modelled landmarks. Tall buildings are real outlines and heights with generic facades.
 - The world is flat. Tunnels are left out and slopes are not shown.
 - The published promo video probably still shows the inverted driving-side captions. Its source text is fixed; the video was not rendered again.
 
 ## Not checked
 
-- **Map licence rules on the official sites.** docs.overturemaps.org, openstreetmap.org and osmfoundation.org were blocked. Credits are shown on the title screen, in the credits window and on the About page, and the map files carry the ODbL notice, but the exact wording has not been confirmed. Confirm it before publishing.
 - Frame rate, on any device. The build machine has no graphics card.
 - Real phones, real headsets, Safari and Firefox.
 - A real Vercel deployment. Redirects were checked with Vercel's routing library and a local server.

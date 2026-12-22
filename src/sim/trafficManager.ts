@@ -14,6 +14,7 @@ import type { DirectedEdge, RoadGraph } from '../game/navigation';
 import { lanePath, turnPath, type RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../types';
+import { approachSpeed } from './speedControl';
 
 interface TrafficAgent {
   index: number;
@@ -66,6 +67,8 @@ const TRAFFIC_COLORS = [
 ];
 
 const SIGNAL_PHASE_SEC = 10;
+/** Cars are drawn up to this distance from the taxi. */
+const DRAW_RANGE_M = 190;
 /** Lorries and buses keep to roads at least this wide. */
 const HEAVY_MIN_ROAD_M = 6.5;
 const COMFORT_BRAKE = 3.4;
@@ -292,13 +295,13 @@ export class TrafficManager {
 
   /** Moves a car that is far out of sight to a road nearer the player, never into view at close range. */
   private relocate(a: TrafficAgent, graph: RoadGraph, playerPos: THREE.Vector3): void {
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 12; attempt++) {
       this.respawnSeed = (this.respawnSeed * 16807 + 11) % 2147483647;
       const edge = this.edges[this.respawnSeed % this.edges.length];
       if (isHeavyVehicle(a.spec) && edge.segment.width < HEAVY_MIN_ROAD_M) continue;
       const mid = edge.path.poseAt(edge.distance / 2);
       const d = Math.hypot(mid.x - playerPos.x, mid.z - playerPos.z);
-      if (d < 130 || d > 215) continue;
+      if (d < DRAW_RANGE_M + 5 || d > DRAW_RANGE_M + 95) continue;
       if (this.agents.some((o) => o !== a && Math.hypot(o.x - mid.x, o.z - mid.z) < 16)) continue;
       Object.assign(a, this.planRoute(graph, edge, this.respawnSeed, isHeavyVehicle(a.spec)));
       a.inTurn = false;
@@ -390,7 +393,7 @@ export class TrafficManager {
       const fwdZ = Math.cos(a.headingRad);
       const nose = a.spec.chassisLength / 2;
       const pDist = Math.hypot(playerPos.x - a.x, playerPos.z - a.z);
-      if (pDist > 240) this.relocate(a, graph, playerPos);
+      if (pDist > DRAW_RANGE_M + 110) this.relocate(a, graph, playerPos);
 
       let limit = a.targetSpeedMs;
       let waitingAtLight = false;
@@ -448,11 +451,7 @@ export class TrafficManager {
 
       a.braking = limit < a.speedMs - 0.4 || limit < 0.3;
       const isHeavy = isHeavyVehicle(a.spec);
-      a.speedMs =
-        limit > a.speedMs
-          ? Math.min(limit, a.speedMs + (isHeavy ? 1.3 : 2.4) * dt)
-          : Math.max(limit, a.speedMs - 8 * dt);
-      if (a.speedMs < 0.05) a.speedMs = 0;
+      a.speedMs = approachSpeed(a.speedMs, limit, isHeavy ? 1.3 : 2.4, dt);
 
       // 3. Advance along the lane, then the turn curve, then the next lane
       a.along += a.speedMs * dt;
@@ -486,7 +485,7 @@ export class TrafficManager {
       }
 
       if (a.model) {
-        a.model.root.visible = pDist < 190;
+        a.model.root.visible = pDist < DRAW_RANGE_M;
         if (a.model.root.visible) {
           a.model.root.position.set(a.x, 0, a.z);
           a.model.root.rotation.set(0, a.headingRad, a.leanRad);

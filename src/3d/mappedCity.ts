@@ -141,9 +141,10 @@ export function buildMappedCity(
   const kerbMat = plain(0x9b9a95);
   const concreteMat = plain(0x9c9a94, 0.9);
   const steelMat = plain(0x6d7479, 0.5, 0.6);
-  // The fine asphalt grain, tinted green, passes for mown grass
-  const grassMat = track(new THREE.MeshStandardMaterial({ map: textures.asphaltMap, roughness: 1 }));
-  grassMat.color.setRGB(1.15, 1.95, 0.5);
+  const grassMat = track(new THREE.MeshStandardMaterial({ map: textures.grassMap ?? textures.asphaltMap, roughness: 1 }));
+  // Without the photo, the asphalt grain tinted green passes for mown grass
+  if (textures.grassMap) grassMat.color.setRGB(0.62, 0.78, 0.5);
+  else grassMat.color.setRGB(1.15, 1.95, 0.5);
   const waterMat = plain(0x1c3a40, 0.08, 0.1);
   const paint = (color: number) =>
     track(new THREE.MeshStandardMaterial({ color, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -498,7 +499,8 @@ export function buildMappedCity(
     const kerb = -side * (segment.width / 2 + 0.55);
     const px = stop.x - stop.dirZ * kerb;
     const pz = stop.z + stop.dirX * kerb;
-    if (solidMask.has(px, pz)) return;
+    // In wide or angled junctions this spot can be on another street
+    if (!free(px, pz)) return;
     signalPosts.push(place(px, LAND_Y, pz, inHeading));
     staticColliders.push({ kind: 'cylinder', x: px, y: 2.6, z: pz, radius: 0.16, halfHeight: 2.6, friction: 0.25, restitution: 0.2 });
     const axis = node.signalAxisRad ?? 0;
@@ -655,7 +657,9 @@ export function buildMappedCity(
   );
   for (const p of poles) staticColliders.push({ kind: 'cylinder', x: p.x, y: 3, z: p.z, radius: 0.2, halfHeight: 3, friction: 0.25, restitution: 0.2 });
 
-  const barkMat = plain(0x5a4a3b, 0.95);
+  const barkMat = textures.barkMap
+    ? track(new THREE.MeshStandardMaterial({ map: textures.barkMap, color: 0xb5a898, roughness: 0.95 }))
+    : plain(0x5a4a3b, 0.95);
   const leafMat = track(
     new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 })
   );
