@@ -10,21 +10,28 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **Steering:** arrows, wheel ya phone ghuma kar. Settings mein sensitivity bhi hai.
 - **Sawaari:** gaari tak aati hai, darwaza kholti hai, baithti hai, utarti hai aur paise deti hai.
 - **Accident:** ambulance aati hai, police rokti hai aur jurmana leti hai.
+- **Petrol:** ab khatam hota hai. Pause menu mein "Fill up" se bharein. Paise na hon to thora muft milta hai.
+- **Pause:** pause mein ride ka waqt aur offer ruk jate hain. Phone par doosri app kholein to game khud pause hota hai.
 - **Menu aur garage:** sab screens naye. Chhote aur bare phone par ek jaisi tarteeb.
 - **Sirf landscape:** phone khara ho to game khud ghoom jata hai.
 - **Install:** Chrome ka apna install message aata hai. iPhone par Share, phir Add to Home Screen.
 - **Slow phone:** game khud quality kam ya zyada karta hai.
 - **Website ke safhe:** about, FAQ, how to play waghera ab naye game ke mutabiq hain.
 
-## Aap ke bataye hue do masle
+## Aap ke bataye hue masle
 
 1. **"Drop-off par sawaari utarti nazar nahi aati."** Theek hai. Pehle screen par koi bhi touch scene kaat deta tha. Ab sirf Skip button se katega.
-2. **"White shadow baar baar."** Hamein yeh mila: high quality mein raat ko har street lamp ke paas poori screen safed ho jaati thi. Yeh theek hai. Kuch aur chamak ke masle bhi theek kiye. Lekin aap ka device hamare paas nahi, is liye **aap dekh kar batayein** ke masla gaya ya nahi.
+2. **"Poora shehar safed ho jata hai, baar baar."** Hum ne is ki kai mumkin wajahen theek ki hain. Raat ko lamp ki safed dhund bhi khatam hai. Lekin aap ka phone hamare paas nahi, is liye pakka nahi keh sakte. **Aap dekh kar batayein.**
+3. **"Gaari ke aar paar sarak nazar aati hai."** Theek hai. Ab bonnet aur dashboard ke beech gaari band hai.
+4. **Sheeshay par safed ghere:** khatam. Ab sirf bari takkar ke baad baareek daraar aati hai.
+
+### Agar shehar phir safed ho
+Address ke aakhir mein `?debug=1` lagayein. Neeche chhoti si likhai aayegi. Jab safed ho, foran screenshot le kar bhejein.
 
 ## Asli phone par yeh zaroor try karein
 
 1. Kya game smooth chalta hai? Hum ne asli phone par speed **naap nahi ki**.
-2. Raat ka waqt aur High quality: safed chamak to nahi?
+2. Tokyo mein andar ka view, din aur raat: shehar safed to nahi hota?
 3. Tilt steering: phone dayein ghumayein to gaari dayein jaye.
 4. Wheel steering, andar ke view mein bhi. Beech mein tap karein to horn baje.
 5. Sab awaazein. **Abhi tak kisi ne nahi suni.**

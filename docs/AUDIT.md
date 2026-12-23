@@ -285,7 +285,38 @@ The interface is laid out at one of two design sizes (phone 693x390, large 1180x
 | Streets turned pale or dark when automatic quality changed | between low and medium | by day about 30 percent, at night two to four times | about 10 percent; at night up to a quarter in single places, equal over a ride |
 | Automatic quality changed back and forth for as long as one played | automatic | every 40 to 90 s | a step that failed is not tried again, and shadows appear only behind a menu |
 
-The first is the likeliest meaning of the report, but **the owner has not confirmed it, and no real graphics card was available.** Sparks after a collision no longer cross the windscreen.
+The owner later said that on a phone, in the inside view, the whole city turns white for one or two seconds, again and again. The first fault needs "High", so it is not certain to be the one. Therefore also:
+
+- The sky that surfaces reflect held the sun itself, 16,360 times as bright as white, and could hold a value that is no number straight overhead. Either can turn every surface white on a phone's graphics chip. The sun is left out now, the brightest value is 12, and the game looks at the finished picture and uses plain light if it is unsound.
+- No surface can give out a value that is no number any more.
+- Light, shadows, fog and reflections never change while somebody drives; they follow the quality in a menu or behind the bill.
+- With `?debug=1` in the address small lines tell what the picture is made of, for a screenshot from the phone.
+
+**None of this could be proven here: there is no phone and no real graphics card.** Sparks after a collision no longer cross the windscreen.
+
+## Through the windscreen
+
+[All nine vehicles before (left) and after (right)](audit/bonnet.jpg). From the driver's seat the road showed between dashboard and bonnet, because the outside of the car is hidden in that view. A dark closed sheet now lies there, under bonnet and wings, and there is a floor. `node scripts/check-bonnet.mjs <url>` paints the world in one colour and looks for it below the edge of the bonnet: at most 0.25 percent of the picture remains, a sliver at the far corner of a wing; before it was 6 to 13 percent in the hatchback.
+
+The cracked windscreen showed white rings from slight damage on. Now thin jagged cracks appear from half damage on, low in the middle.
+
+## Faults found by a second look at the whole game
+
+| Fault | Now |
+| --- | --- |
+| In Cairo the car could drive onto the Nile | banks closed; no open water can be reached in any city |
+| Bare ground and an invisible wall beyond the last street | a site fence, with red and white boards across the roads |
+| Offers ran out and rides took longer while the game was paused | the game has a clock of its own that stops |
+| Restart during the goodbye brought the bill of the old ride | everything of the old ride is cleared |
+| Behind another app the game and its sound ran on | it pauses and falls silent |
+| Sound off was forgotten | remembered |
+| Fuel only fell and meant nothing | a warning, a limping car, and "Fill up" in the pause menu; not kept after closing the game |
+| Camera inside walls when the car stood on a pavement | 0 of 240 places; under an awning in 1 |
+| Broken settings locked the settings page | unknown values fall back |
+| Yesterday's earnings were shown as today's | corrected |
+| Install guide, credits and feedback only in English; some Tokyo streets only in Japanese | five languages; Latin letters everywhere |
+
+`scripts/check-map.mjs` and `scripts/check-states.mjs` repeat these.
 
 ## Returning players
 
@@ -293,11 +324,11 @@ Someone who had the old version kept its models in the browser, and the new game
 
 ## Pages and video
 
-The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 14.5 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
+The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 14.4 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
 
 ## Last full run
 
-On the build of 23 December 2026: 83 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; autopilot in four cities; steering 57 of 57; layout with 2,772 screens; 502 stops with a free view; drop-off in New York, London and Cairo, eight ways each; traffic without overlaps, also dense; pictures without flashes in four cities by day and at night; an old save after the update; Chrome's installability check. In a first run beside other tests two steering checks failed on timing, and all passed when run again.
+On the build of 23 December 2026: 85 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; autopilot in four cities; steering 57 of 57; layout with 2,331 screens in this run; 502 stops with a free view; drop-off in four cities, eight ways each; traffic without overlaps, also dense; pictures without flashes in Tokyo and Cairo by day and at night, in New York and London on the build before; no road through any car; river and rim closed; 14 checks of pause, restart and return; an old save after the update; Chrome's installability check.
 
 Three checks had to be corrected on the way: `--dense` without a number of minutes measured nothing and still passed, two buttons were 42 px high at 568x300, and the limit for changes of brightness at night was raised after looking at the pictures (a dark tree leaving the view).
 
@@ -307,10 +338,10 @@ Three checks had to be corrected on the way: `--dense` without a number of minut
 - From the air on high quality the target of 500 draw calls has not been measured again since the streets got depth. From the driver's height every measured view is under it (at most 395).
 - Low quality stays near its target of 250 calls: 254 in New York and 271 in Cairo at the start.
 - 41 turns in the four cities are still tight for traffic: cars take them slowly and with a visible swing.
-- The simple autopilot finishes four rides in every city but does not drive cleanly: it had to reverse or use "Back onto the road" 14 times in New York, 9 in London, 44 in Tokyo and 5 in Cairo, and hit something 20, 8, 23 and 2 times. Tight lanes may be hard for players too.
+- The simple autopilot finishes four rides in every city but does not drive cleanly: it had to reverse or use "Back onto the road" 29 times in New York, 14 in London, 25 in Tokyo and 3 in Cairo, and hit something 40, 12, 30 and 5 times, in New York mostly the new fence after leaving the road at one corner. Tight lanes may be hard for players too.
 - No parked cars, no lowered kerbs, no landmarks modelled by hand. The world is flat and tunnels are left out.
 - The sky is generated, not photographed; textures are WebP, not KTX2.
-- Vehicle descriptions, street and city names, police lines, credits and the feedback form are English in every language. The other translations were not read by a native speaker.
+- Vehicle descriptions, street and city names and police lines are English in every language. The other translations were not read by a native speaker.
 - Tailwind is still among the build tools although the game no longer needs it.
 
 ## Not checked
@@ -329,4 +360,5 @@ Three checks had to be corrected on the way: `--dense` without a number of minut
 - Leaves at the edge of tree crowns stick out as flat pieces.
 - The square around Shibuya station is an empty paved area.
 - Many building heights are estimates: about half in Tokyo, a quarter in London, nearly all in Cairo.
+- The fence at the end of the map runs in right angles.
 - On low quality there are no shadows, and at night the light of the lamps is spread evenly.
