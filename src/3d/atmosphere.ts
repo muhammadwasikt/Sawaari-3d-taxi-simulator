@@ -191,6 +191,10 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
   };
 }
 
+/** From here on real lamps burn. Their number is built into every shader. */
+export const LAMPS_FROM = 0.2;
+export const darknessAt = (time: TimeOfDay, weather: WeatherMode, palette: CityPalette): number => skyLook(time, weather, palette).darkness;
+
 function gradientSkyTexture(zenith: string, horizon: string, haze: string, stars: boolean, overcast: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = stars ? 2048 : 4;

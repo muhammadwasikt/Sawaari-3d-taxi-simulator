@@ -1,3 +1,4 @@
+import { rest } from '../3d/pace';
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import * as THREE from 'three';
 import type { BuildingColliderBox, StaticColliderSpec } from '../3d/worldBuilder';
@@ -79,11 +80,11 @@ export class PhysicsSimulation {
     this.initialized = true;
   }
 
-  buildCityColliders(
+  async buildCityColliders(
     buildings: BuildingColliderBox[],
     boundsRadius: number,
     staticSpecs: StaticColliderSpec[] = []
-  ): void {
+  ): Promise<void> {
     // Remove previous static colliders
     for (const c of this.staticColliders) {
       this.world.removeCollider(c, true);
@@ -104,6 +105,7 @@ export class PhysicsSimulation {
       const tmpQuat = new THREE.Quaternion();
       const upAxis = new THREE.Vector3(0, 1, 0);
       for (const s of staticSpecs) {
+        await rest();
         let desc: RAPIER.ColliderDesc;
         if (s.kind === 'trimesh') {
           desc = RAPIER.ColliderDesc.trimesh(

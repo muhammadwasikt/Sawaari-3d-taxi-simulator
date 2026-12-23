@@ -88,6 +88,12 @@ export class GarageView {
     };
   }
 
+  /** There is a car to show now. */
+  refresh(): void {
+    this.fitStage();
+    this.showCar(1);
+  }
+
   private showCar(side: number): void {
     void this.host.engine.getShowroom()?.show(this.viewed, this.look(), side);
   }

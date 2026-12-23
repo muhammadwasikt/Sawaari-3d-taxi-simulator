@@ -410,6 +410,32 @@ The game itself shows no ads any more. The account's meta tag stands in the firs
 
 The gameplay video is 53 seconds and 16.2 MB, from the running game. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. It was made before the accident scenes were changed, so the ambulance in it still stands where it used to.
 
+## Loading time
+
+The menu now comes before the city. It lies over the loading picture and can be used while the city is built behind it; who presses Drive early sees the loading screen again until the streets are there. Measured with `scripts/check-loading.mjs`, before → after:
+
+| Connection, processor | Visit | Menu usable | Drive pressed at once: first picture | Longest block after the menu |
+| --- | --- | --- | --- | --- |
+| 40 Mbit/s, full speed | first | 11.3 s → **0.3 s** | 21.6 s → 10.2 s | 408 ms → 1142 ms |
+| 40 Mbit/s, full speed | second | 8.0 s → **0.6 s** | 12.7 s → 8.1 s | 457 ms → 1718 ms |
+| 9 Mbit/s, 4 times slower | first | 18.4 s → **0.7 s** | 30.7 s → 16.3 s | 494 ms → 1615 ms |
+| 9 Mbit/s, 4 times slower | second | 14.9 s → **0.8 s** | 21.4 s → 13.5 s | 509 ms → 1422 ms |
+| 3 Mbit/s, full speed | first | 14.5 s → **0.9 s** | 24.6 s → 12.8 s | 416 ms → 1373 ms |
+| 3 Mbit/s, full speed | second | 7.7 s → **0.5 s** | 13.2 s → 7.2 s | 395 ms → 1187 ms |
+| 9 Mbit/s, 6 times slower | first | 24.2 s → **0.8 s** | 38.6 s → 18.0 s | 486 ms → 1578 ms |
+| 9 Mbit/s, 6 times slower | second | 19.9 s → **0.9 s** | 28.1 s → 15.0 s | 551 ms → 2127 ms |
+
+There is no graphics card here: the processor draws every picture, which is most of what is left, and the longest blocks are the first pictures of the finished city. So the table compares two builds on one machine; a real phone will show other times. `?debug=1` shows the times of the device at hand.
+
+What was in the way:
+
+- Every shader was built up to three times: for daylight, for a 4 x 4 picture that is only there for the shadows, and for the evening of the title. Now once, and pressing Drive builds none again. For that the evening of the title has painted lamp light, unless the drive is in the dark too.
+- Road, pavement and wall pictures were calculated point by point and then covered completely by photos.
+- For every post and every painted line the whole city was searched. The streets are built in little more than half the time. Shapes and colliders of all four cities are the same as before, number for number.
+- Long pieces of work are cut into short ones, so that the menu answers.
+
+Not done: preparing the city's shapes when the site is built, and splitting the game's code further; 3.4 MB of it still arrive in one file behind the menu, two thirds of that the physics.
+
 ## Last full run
 
 On the build of 23 December 2026: 103 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading; six imitated phones without a turned window; pause, restart and return; an old save after the update; Chrome's installability check.

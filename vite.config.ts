@@ -35,8 +35,14 @@ function sitePagesPlugin(settings: SiteSettings): Plugin {
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
     },
-    transformIndexHtml(html) {
-      return renderHome(html, settings);
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const game = Object.values(bundle ?? {}).find((f) => f.type === 'chunk' && f.name === 'gameEngine');
+        // The game's code starts to arrive while the menu is being drawn
+        const early = game ? `<link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n</head>` : '</head>';
+        return renderHome(html, settings).replace('</head>', () => early);
+      },
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

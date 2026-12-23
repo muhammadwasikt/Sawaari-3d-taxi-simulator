@@ -147,10 +147,10 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
     }, PAGES[key]);
   };
 
-  // While loading: once with models that never arrive, so that there is time for every link
+  // While loading: once with the menu's code never arriving, so that there is time for every link
   const early = {};
   const never = () => {};
-  await context.route(/\.glb/, never);
+  await context.route(/assets\/index-[^/]*\.js/, never);
   await page.goto(`${url}?debug=1`, { waitUntil: 'commit' });
   await page.waitForSelector('.ld-foot a');
   for (const key of Object.keys(PAGES)) {
@@ -161,12 +161,12 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
     if (await open()) early[key] = false;
   }
   check('all links on the loading screen', Object.keys(early).length === Object.keys(PAGES).length && Object.values(early).every(Boolean), early);
-  await context.unroute(/\.glb/, never);
+  await context.unroute(/assets\/index-[^/]*\.js/, never);
   await page.goto('about:blank');
   documents = 0;
   await page.goto(`${url}?debug=1`, { waitUntil: 'commit' });
-  await page.waitForSelector('.ld-foot a');
-  await read('.ld-foot a[href="/about.html"]', 'about');
+  await page.waitForSelector('.title-foot p a');
+  await read('.title-foot a[href="/guide.html"]', 'guide');
   await page.waitForFunction(() => document.getElementById('loader').hidden, null, { timeout: 90000 });
   check('loading goes on behind an open page', await open());
   await back();

@@ -6,7 +6,7 @@ import { PhysicsSimulation } from './vehiclePhysics';
 async function drive(fps: number): Promise<{ x: number; z: number; speed: number }> {
   const physics = new PhysicsSimulation();
   await physics.init();
-  physics.buildCityColliders([], 400);
+  await physics.buildCityColliders([], 400);
   physics.spawnPlayerVehicle(VEHICLE_CATALOG[0], { engine: 0, brakes: 0, handling: 0, armor: 0, tires: 0 } as never, 0, 0, 0);
   let last = { x: 0, z: 0, speed: 0 };
   for (let i = 0; i < fps * 6; i++) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMPS_FROM } from './atmosphere';
 import type { GraphicsQuality } from '../types';
 
 const LAMP_POOL_MAX = 6;
@@ -49,6 +50,8 @@ export interface BeamPose {
  */
 export class NightLights {
   private group = new THREE.Group();
+  /** Holds the lamps, whose number every shader is built for. */
+  readonly root = this.group;
   private headlights: THREE.SpotLight[] = [];
   private lamps: { light: THREE.PointLight; head: THREE.Vector3 | null }[] = [];
   private heads: THREE.Vector3[] = [];
@@ -121,15 +124,17 @@ export class NightLights {
     this.group.add(this.lampPools);
   }
 
-  configure(quality: GraphicsQuality, darkness: number, limited: boolean): void {
+  /** `painted`: only pools of light on the road, and no lamp that every shader would have to be rebuilt for. */
+  configure(quality: GraphicsQuality, darkness: number, limited: boolean, painted = false): void {
     this.darkness = darkness;
-    this.group.visible = darkness > 0.2;
-    const lampCount = limited || quality === 'low' || quality === 'lowest' ? 0 : quality === 'medium' ? 3 : LAMP_POOL_MAX;
+    this.group.visible = darkness > LAMPS_FROM;
+    const lampCount = limited || painted || quality === 'low' || quality === 'lowest' ? 0 : quality === 'medium' ? 3 : LAMP_POOL_MAX;
     this.lamps.forEach(({ light }, i) => (light.visible = i < lampCount));
     // Fewer lamps burn brighter, so that the street does not go dark with them
     this.lampPower = LAMP_INTENSITY * (quality === 'medium' ? 1.25 : 0.9);
     // One beam covers both lamps on weaker devices
-    this.headlights[1].visible = !limited && (quality === 'high' || quality === 'ultra');
+    this.headlights[0].visible = !painted;
+    this.headlights[1].visible = !painted && !limited && (quality === 'high' || quality === 'ultra');
     this.poolMaterial.opacity = darkness * (lampCount > 0 ? 0.2 : 0.36);
     (this.beams.material as THREE.MeshBasicMaterial).opacity = darkness * 0.42;
   }

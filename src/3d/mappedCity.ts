@@ -12,7 +12,8 @@ import { CityKit, type KitSpot, type KitWall } from './cityKit';
 import { KIT_RULES } from './kitRules';
 import { MeshBuffer } from './meshBuffer';
 import { createSurfaceMaterials } from './surfaceMaterials';
-import { breathe, type TextureBundle } from './textures';
+import { breathe, Nearby, rest } from './pace';
+import type { TextureBundle } from './textures';
 import type { CityWorldResult, StaticColliderSpec, TrafficLightVisual } from './worldBuilder';
 import { ASPHALT_TILE_M, FACADE_TILE_BAYS, FACADE_TILE_FLOORS, FLOOR_HEIGHT_M, PAVING_TILE_M } from './worldUv';
 
@@ -47,16 +48,24 @@ interface Group {
   buffers: Map<THREE.Material, MeshBuffer>;
 }
 
+/** Side of a square in the list of streets by place. */
+const STREET_CELL_M = 8;
+
 /** One-metre occupancy grid, for "is this point road / building?" checks. */
 class Mask {
   private readonly size: number;
-  private readonly data: Uint8ClampedArray;
+  private readonly data: Uint8Array;
 
-  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>) {
+  private constructor(private readonly half: number) {
     this.size = half * 2;
+    this.data = new Uint8Array(this.size * this.size);
+  }
+
+  static async of(half: number, polygons: Iterable<THREE.Vector2[][]>): Promise<Mask> {
+    const mask = new Mask(half);
+    const { size, data } = mask;
     const canvas = document.createElement('canvas');
-    canvas.width = this.size;
-    canvas.height = this.size;
+    canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.fillStyle = '#fff';
     for (const rings of polygons) {
@@ -66,10 +75,15 @@ class Mask {
         ctx.closePath();
       }
       ctx.fill('evenodd');
+      await rest();
     }
-    const rgba = ctx.getImageData(0, 0, this.size, this.size).data;
-    this.data = new Uint8ClampedArray(this.size * this.size);
-    for (let i = 0; i < this.data.length; i++) this.data[i] = rgba[i * 4 + 3];
+    const rows = 128;
+    for (let y = 0; y < size; y += rows) {
+      const rgba = ctx.getImageData(0, y, size, Math.min(rows, size - y)).data;
+      for (let i = 0, to = y * size; i < rgba.length; i += 4) data[to++] = rgba[i + 3];
+      await rest();
+    }
+    return mask;
   }
 
   has(x: number, z: number): boolean {
@@ -152,13 +166,12 @@ export async function buildMappedCity(
     disposables.push(item);
     return item;
   };
-  /** When the page last had a chance to draw. */
-  let since = 0;
   const world = new THREE.Group();
   const staticColliders: StaticColliderSpec[] = [];
   const lampHeads: THREE.Vector3[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
-  const detail = track(createCityDetailTextures(city.id, maxAnisotropy));
+  await rest();
+  const detail = track(await createCityDetailTextures(city.id, maxAnisotropy));
 
   // The page stays alive between the parts
   await breathe();
@@ -240,18 +253,14 @@ export async function buildMappedCity(
   };
   const roadPolygons: THREE.Vector2[][][] = [];
   const maskHalf = Math.ceil(geo.boundsRadius + 130);
-  const water = new Mask(maskHalf, map.tiles.flatMap((t) => (t.w ?? []).map(toRings)));
+  const water = await Mask.of(maskHalf, map.tiles.flatMap((t) => (t.w ?? []).map(toRings)));
   const tileM = map.tile;
   const onTileBorder = (a: THREE.Vector2, b: THREE.Vector2) => {
     const near = (v: number) => Math.abs(v / tileM - Math.round(v / tileM)) * tileM < 0.06;
     return (a.x === b.x && near(a.x)) || (a.y === b.y && near(a.y));
   };
-  since = performance.now();
   for (const tile of map.tiles) {
-    if (performance.now() - since > 40) {
-      await breathe();
-      since = performance.now();
-    }
+    await rest();
     const g = groupAt((tile.t[0] + 0.5) * tileM, (tile.t[1] + 0.5) * tileM);
     for (const polygon of tile.r) {
       const rings = toRings(polygon);
@@ -292,7 +301,7 @@ export async function buildMappedCity(
       }
     }
   }
-  const roads = new Mask(maskHalf, roadPolygons);
+  const roads = await Mask.of(maskHalf, roadPolygons);
 
   // Haze-coloured land out to the horizon, below the detailed ground
   const apron = new THREE.Mesh(
@@ -313,7 +322,7 @@ export async function buildMappedCity(
     grounded: grounded === 1,
     ring: toRing(ring),
   }));
-  const solidMask = new Mask(
+  const solidMask = await Mask.of(
     maskHalf,
     (function* () {
       for (const b of buildings) if (b.grounded && b.kind !== 'roof') yield [b.ring];
@@ -327,6 +336,7 @@ export async function buildMappedCity(
   const red = plain(0xb3261e, 0.55);
   const edge = cityEdge([...graph.paths.values()], maskHalf - 6);
   for (const run of edge.runs) {
+    await rest();
     const [ax, az, bx, bz] = run;
     const steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3));
     for (let i = 0; i < steps; i++) {
@@ -364,12 +374,8 @@ export async function buildMappedCity(
     return scratch.matrix.clone();
   };
 
-  since = performance.now();
   for (const b of buildings) {
-    if (performance.now() - since > 40) {
-      await breathe();
-      since = performance.now();
-    }
+    await rest();
     const { ring, seed } = b;
     const g = groupAt(ring[0].x, ring[0].y);
     const tint = 0.82 + ((seed * 37) % 100) / 290;
@@ -388,11 +394,13 @@ export async function buildMappedCity(
     const v1 = (floors * FLOOR_HEIGHT_M) / (FLOOR_HEIGHT_M * FACADE_TILE_FLOORS);
     let signsLeft = b.kind === 'home' ? 0 : b.height > 11 ? 2 : 0;
 
-    ring.forEach((a, i) => {
+    for (let i = 0; i < ring.length; i++) {
+      if (i % 4 === 3) await rest();
+      const a = ring[i];
       // Rings run so that the outside is on the left; walls face right, hence end to start
       const from = ring[(i + 1) % ring.length];
       const len = from.distanceTo(a);
-      if (len < 0.05) return;
+      if (len < 0.05) continue;
       const blank = len < 1.7;
       const bays = Math.max(1, Math.round(len / BAY_M));
       const u0 = blank ? 0.004 : ((seed + i) % FACADE_TILE_BAYS) / FACADE_TILE_BAYS;
@@ -467,7 +475,7 @@ export async function buildMappedCity(
         // Narrow outer edge, coloured like the board
         sign.wall(ox, oz, ox + tx * 0.22, oz + tz * 0.22, y, y + h, cu + cw * 0.02, cu + cw * 0.04, cv, cv + ch);
       }
-    });
+    }
 
     const roofTone = (rules ? 0.2 : 0.45) + ((seed * 53) % 100) / 170;
     buffer(g, roofMat).floor([ring], b.height, ASPHALT_TILE_M, roofTone);
@@ -534,14 +542,32 @@ export async function buildMappedCity(
   };
 
   /** True when a painted mark would lie on some other street, as inside a junction. */
+  const streetsAt = new Map<number, (typeof graph.segments)[number][]>();
+  const streetCell = (x: number, z: number) => (Math.floor(x / STREET_CELL_M) + 500) * 1000 + Math.floor(z / STREET_CELL_M) + 500;
+  for (const s of graph.segments) {
+    const path = graph.paths.get(s.id)!;
+    const cells = new Set<number>();
+    const steps = Math.ceil(s.width / 2 / 4) + 2;
+    for (let d = 0; d <= path.length + 4; d += 4) {
+      const p = path.poseAt(Math.min(d, path.length));
+      for (let dx = -steps; dx <= steps; dx++) for (let dz = -steps; dz <= steps; dz++) cells.add(streetCell(p.x + dx * 4, p.z + dz * 4));
+    }
+    for (const key of cells) {
+      const there = streetsAt.get(key);
+      if (there) there.push(s);
+      else streetsAt.set(key, [s]);
+    }
+    await rest();
+  }
   const onOtherRoad = (x: number, z: number, own: string) =>
-    graph.segments.some(
-      (s) => s.id !== own && graph.paths.get(s.id)!.project(x, z, s.width / 2 - 0.2) !== null
-    );
+    (streetsAt.get(streetCell(x, z)) ?? []).some((s) => s.id !== own && graph.paths.get(s.id)!.project(x, z, s.width / 2 - 0.2) !== null);
 
   /** Distance from a signal junction at which its crossing and stop line are behind you. */
   const clearOf = (node: RoadNode) => (node.hasTrafficLight ? (node.crossingAt ?? 6) + 4.8 : 0);
 
+  const lampsNear = new Nearby(lampHeads, (h) => h);
+  const postsNear = new Nearby(staticColliders, (c) => c);
+  const spotsNear = new Nearby(kitSpots, (s) => s);
   const furnishEdge = (edge: DirectedEdge) => {
     const { path, segment } = edge;
     const from = graph.nodesById.get(edge.fromNodeId)!;
@@ -611,7 +637,7 @@ export async function buildMappedCity(
           const x = p.x - p.dirZ * off * s;
           const z = p.z + p.dirX * off * s;
           if (!free(x, z) || !free(x + p.dirZ * -s * 1.4, z + p.dirX * s * 1.4)) continue;
-          if (lampHeads.some((h) => Math.abs(h.x - x) < 3.2 && Math.abs(h.z - z) < 3.2)) continue;
+          if (lampsNear.some(x, z, 3.2, (h) => Math.abs(h.x - x) < 3.2 && Math.abs(h.z - z) < 3.2)) continue;
           const size = 0.85 + ((Math.abs(Math.round(x * 7 + z * 3)) % 10) / 10) * 0.45;
           trees.push(place(x, LAND_Y, z, (x * 3.1 + z) % 6.28, size, size, size));
           staticColliders.push({ kind: 'cylinder', x, y: 1.5, z, radius: 0.2, halfHeight: 1.5, friction: 0.35, restitution: 0.2 });
@@ -628,6 +654,7 @@ export async function buildMappedCity(
     }
   };
   for (const segment of graph.segments) {
+    await rest();
     furnishEdge(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
   }
 
@@ -650,8 +677,8 @@ export async function buildMappedCity(
         const z = p.z + p.dirX * off * s;
         const reach = shelter ? 2.6 : 1.2;
         const clear = [-reach, 0, reach].every((k) => free(x + p.dirX * k, z + p.dirZ * k) && free(x + p.dirX * k - p.dirZ * s * 1.6, z + p.dirZ * k + p.dirX * s * 1.6));
-        if (!clear || kitSpots.some((o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
-        if (staticColliders.some((c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
+        if (!clear || spotsNear.some(x, z, 4.5, (o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
+        if (postsNear.some(x, z, reach + 0.5, (c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
         // Turned to the walkers, except for the bus stop and the bench
         const toRoad = Math.atan2(p.dirZ * s, -p.dirX * s);
         kitSpots.push({ part, x, y: LAND_Y, z, turn: part === 'bench' || part === 'mailbox' || part === 'news' ? toRoad + Math.PI : part === 'rack' ? toRoad + Math.PI / 2 : toRoad, seed: pick * 41 });
@@ -665,7 +692,10 @@ export async function buildMappedCity(
       }
     }
   };
-  if (rules) for (const segment of graph.segments) furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
+  if (rules) for (const segment of graph.segments) {
+    await rest();
+    furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
+  }
 
   const crossings: { x: number; z: number; width: number }[] = [];
   const crossing = (node: RoadNode, edge: DirectedEdge) => {
@@ -730,6 +760,7 @@ export async function buildMappedCity(
   };
   for (const node of geo.nodes) {
     if (!node.hasTrafficLight) continue;
+    await rest();
     for (const segment of graph.segments) {
       if (segment.from === node.id) {
         crossing(node, graph.adjacency.get(node.id)!.find((e) => e.segment === segment)!);
@@ -749,11 +780,12 @@ export async function buildMappedCity(
   for (const segment of graph.segments) {
     const forth = graph.adjacency.get(segment.from)!.find((e) => e.segment === segment);
     if (!forth || forth.path.length < 55) continue;
+    await rest();
     for (const path of segment.oneWay ? [forth.path] : [forth.path, forth.path.reversed()]) {
       const p = path.poseAt(path.length * 0.5 > 26 ? 26 : path.length * 0.4);
       const off = side * (segment.width / 2 + 0.5);
       const [x, z] = [p.x - p.dirZ * off, p.z + p.dirX * off];
-      if (!free(x, z) || staticColliders.some((c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < 1.1)) continue;
+      if (!free(x, z) || postsNear.some(x, z, 1.1, (c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < 1.1)) continue;
       const turn = Math.atan2(-p.dirX, -p.dirZ);
       limitPosts.push(place(x, LAND_Y, z, turn));
       staticColliders.push({ kind: 'cylinder', x, y: 1.2, z, radius: 0.08, halfHeight: 1.2, friction: 0.25, restitution: 0.2 });
@@ -858,7 +890,7 @@ export async function buildMappedCity(
   /** Trees change to a light version where nobody stands close to them. */
   const swaps: { mesh: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; box: THREE.Box3 }[] = [];
   /** Split finer than the ground, so that only the trees of this street are the detailed ones. */
-  const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color, simple?: THREE.BufferGeometry) => {
+  const instanced = async (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color, simple?: THREE.BufferGeometry) => {
     track(geometry);
     if (simple) track(simple);
     const perGroup = new Map<Group, number[]>();
@@ -867,6 +899,7 @@ export async function buildMappedCity(
       perGroup.set(g, [...(perGroup.get(g) ?? []), i]);
     });
     for (const [g, ids] of perGroup) {
+      await rest();
       const mesh = track(new THREE.InstancedMesh(geometry, material, ids.length));
       ids.forEach((id, i) => {
         mesh.setMatrixAt(i, matrices[id]);
@@ -887,7 +920,8 @@ export async function buildMappedCity(
     parts.forEach((p) => p.dispose());
     return merged;
   };
-  instanced(
+  await rest();
+  await instanced(
     merge([
       new THREE.CylinderGeometry(0.06, 0.11, 6.3, 8).translate(0, 3.15, 0),
       new THREE.CylinderGeometry(0.035, 0.045, 1.9, 6).rotateZ(Math.PI / 2).translate(0.9, 6.35, 0),
@@ -895,8 +929,10 @@ export async function buildMappedCity(
     ]),
     steelMat, lampPosts, true
   );
-  instanced(new THREE.BoxGeometry(0.62, 0.04, 0.2).translate(1.75, 6.29, 0), surfaces.lampBulbs, lampPosts, false);
-  instanced(
+  await rest();
+  await instanced(new THREE.BoxGeometry(0.62, 0.04, 0.2).translate(1.75, 6.29, 0), surfaces.lampBulbs, lampPosts, false);
+  await rest();
+  await instanced(
     merge([
       new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8).translate(0, 2.7, 0),
       new THREE.BoxGeometry(1.7, 0.09, 0.09).translate(0.85 * side, 5.25, 0),
@@ -904,9 +940,12 @@ export async function buildMappedCity(
     ]),
     steelMat, signalPosts, true
   );
-  instanced(new THREE.CylinderGeometry(0.03, 0.03, 2.75, 6).translate(0, 1.37, 0), steelMat, limitPosts, true);
-  instanced(new THREE.BoxGeometry(1, 1, 1), kerbMat, acUnits, false);
-  instanced(
+  await rest();
+  await instanced(new THREE.CylinderGeometry(0.03, 0.03, 2.75, 6).translate(0, 1.37, 0), steelMat, limitPosts, true);
+  await rest();
+  await instanced(new THREE.BoxGeometry(1, 1, 1), kerbMat, acUnits, false);
+  await rest();
+  await instanced(
     merge([
       new THREE.CylinderGeometry(0.13, 0.18, 9.2, 8).translate(0, 4.6, 0),
       new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0),
@@ -924,9 +963,11 @@ export async function buildMappedCity(
   );
   const palms = city.id === 'cairo_nile';
   leafMat.vertexColors = !palms;
-  instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
+  await rest();
+  await instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
   const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(1.7);
-  instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
+  await rest();
+  await instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
     foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012),
     palms ? undefined : leafyCrown(4)
   );
@@ -943,6 +984,7 @@ export async function buildMappedCity(
   for (const g of groups.values()) {
     for (const [material, b] of g.buffers) {
       if (b.isEmpty) continue;
+      await rest();
       const mesh = new THREE.Mesh(track(b.build()), material);
       mesh.receiveShadow = true;
       mesh.castShadow = !flat.has(material);
@@ -953,6 +995,7 @@ export async function buildMappedCity(
   }
   for (const [m, friction, restitution] of [[landCollider, 0.4, 0.05], [solidCollider, 0.25, 0.15]] as const) {
     for (const b of m.values()) {
+      await rest();
       if (!b.isEmpty) staticColliders.push({ kind: 'trimesh', x: 0, y: 0, z: 0, ...b.toCollider(), friction, restitution });
     }
   }

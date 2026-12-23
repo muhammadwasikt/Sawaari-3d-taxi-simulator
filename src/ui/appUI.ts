@@ -205,6 +205,11 @@ export class SawariUI {
     this.render();
   }
 
+  /** The game has taken over from its stand-in. */
+  engineReady(): void {
+    if (this.activeModal === 'garage') this.garage.refresh();
+  }
+
   setSaveData(save: PlayerSaveData): void {
     this.saveData = save;
     if (this.gameState === 'playing' && this.hud.refreshPurse()) return;

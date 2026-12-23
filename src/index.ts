@@ -4,9 +4,12 @@ import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
 import { loadSettings, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
+import { breathe } from './3d/pace';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
-import { SawariGameEngine } from './sim/gameEngine';
+import { SoundEngine } from './audio/soundEngine';
+import type { EngineCallbacks, SawariGameEngine } from './sim/gameEngine';
+import { LateEngine } from './sim/lateEngine';
 import { SawariUI } from './ui/appUI';
 import { guideSliders } from './ui/slider';
 import { text, type TextKey } from './ui/strings';
@@ -32,6 +35,9 @@ function syncCanonicalAndSocialUrls(): void {
   if (twImage) twImage.content = imageUrl;
 }
 
+/** For the line of `?debug=1`: milliseconds from Drive to the first driven picture. */
+const startTimes = { drive: 0 };
+
 async function bootstrap(): Promise<void> {
   const canvasMount = document.getElementById('canvas-mount');
   const uiRoot = document.getElementById('ui-root');
@@ -44,19 +50,18 @@ async function bootstrap(): Promise<void> {
   let saveData = await saveManager.loadSave();
 
   const pwa = new PWAManager();
-  await pwa.init();
-
   const params = new URLSearchParams(window.location.search);
-  const start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
-  saveData = { ...saveData, selectedCityId: start.cityId };
-
   let ui!: SawariUI;
-  let engine!: SawariGameEngine;
   const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(settings.language, key, values));
 
-  engine = new SawariGameEngine(canvasMount, saveData, settings, {
+  const callbacks: EngineCallbacks = {
     onStateChange: (state) => {
       ui?.setGameState(state);
+      if (state === 'playing' && !startTimes.drive && game) {
+        startTimes.drive = -1;
+        const pressed = late.pressedAt || performance.now();
+        void game.nextPicture().then(() => (startTimes.drive = performance.now() - pressed));
+      }
     },
     onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),
     onLoadStep: (step) => loader.step(step),
@@ -120,7 +125,12 @@ async function bootstrap(): Promise<void> {
     },
     onCameraMode: (mode) => ui?.showCameraMode(mode),
     onEmergencyNotice: (message) => say(message as TextKey),
-  });
+  };
+
+  const sound = new SoundEngine(settings);
+  let game: SawariGameEngine | null = null;
+  const late: LateEngine = new LateEngine(sound, () => saveData, () => loader.front());
+  const { engine } = late;
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {
     saveData = nextSave;
@@ -130,10 +140,33 @@ async function bootstrap(): Promise<void> {
 
   ui.loader = loader;
   Object.assign(window, { __sawariLoader: loader });
-  engine.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
-  ui.setGameState('loading');
+  const autostart = params.get('autostart') === '1';
+  if (autostart) ui.setGameState('loading');
+  else {
+    // The menu comes first; the city is built behind it
+    ui.setGameState('title');
+    document.body.dataset.state = 'title';
+    loader.behind();
+  }
+  const code = import('./sim/gameEngine');
+  code.catch(() => {});
 
-  await engine.initialize(start.cityId, start.geography ?? undefined);
+  await pwa.init();
+  const start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  const wanted = saveData.selectedCityId;
+  if (start.cityId !== wanted) {
+    saveData = { ...saveData, selectedCityId: start.cityId };
+    ui.setSaveData(saveData);
+  }
+
+  const { SawariGameEngine } = await code;
+  await breathe();
+  game = new SawariGameEngine(canvasMount, saveData, settings, callbacks, sound);
+  late.forget();
+  await breathe();
+  game.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
+  game.firstState = () => (autostart || late.wantsToDrive ? 'playing' : 'title');
+  await game.initialize(start.cityId, start.geography ?? undefined);
 
   const win = window as unknown as {
     __sawariDebug?: () => Record<string, unknown>;
@@ -141,18 +174,19 @@ async function bootstrap(): Promise<void> {
     __sawariAcceptDispatch?: () => boolean;
   };
   if (params.get('debug') === '1') {
-    Object.assign(window, { __sawariEngine: engine, __sawariUi: ui });
+    Object.assign(window, { __sawariEngine: game, __sawariUi: ui });
     // Not in automatic tests, whose pictures it would cover
-    if (!navigator.webdriver || params.has('line')) showStatus(engine);
+    if (!navigator.webdriver || params.has('line')) showStatus(game, loader);
   }
-  win.__sawariDebug = () => engine.getDebugInfo();
-  win.__sawariTestWarp = () => engine.warpToActiveJobTargetForTest();
-  win.__sawariAcceptDispatch = () => engine.acceptDispatchOffer();
+  win.__sawariDebug = () => game.getDebugInfo();
+  win.__sawariTestWarp = () => game.warpToActiveJobTargetForTest();
+  win.__sawariAcceptDispatch = () => game.acceptDispatchOffer();
 
-  const autostart = params.get('autostart') === '1';
-  engine.setGameState(autostart ? 'playing' : 'title');
-  // The loading screen stays until there is something to see behind it
-  void engine.nextPicture().then(() => {
+  late.attach(game);
+  game.setGameState(autostart || late.wantsToDrive ? 'playing' : 'title');
+  ui.engineReady();
+  // The loading picture stays until there is something to see behind it
+  void game.nextPicture().then(() => {
     loader.step('ready');
     loader.done();
   });
@@ -162,12 +196,14 @@ async function bootstrap(): Promise<void> {
 }
 
 /** Small lines over the game, so that a screenshot from a phone tells what it was doing. */
-function showStatus(engine: SawariGameEngine): void {
+function showStatus(engine: SawariGameEngine, loader: Loader): void {
   engine.watch.thorough = true;
+  const seconds = (ms: number | undefined) => (ms && ms > 0 ? `${(ms / 1000).toFixed(1)} s` : '-');
+  const when = (name: string) => seconds(loader.marks.find(([n]) => n === name)?.[1]);
   const line = document.createElement('pre');
   line.style.cssText = 'position:fixed;left:50%;bottom:2px;translate:-50% 0;z-index:99999;margin:0;padding:3px 7px;pointer-events:none;background:rgb(0 0 0 / 0.72);color:#7dffb0;font:10px/1.25 monospace;white-space:pre';
   (document.getElementById('stage') ?? document.body).append(line);
-  window.setInterval(() => (line.textContent = engine.statusLines().join('\n')), 500);
+  window.setInterval(() => (line.textContent = [`menu after ${when('menu')}, city after ${when('city')}, Drive to picture ${seconds(startTimes.drive)}`, ...engine.statusLines()].join('\n')), 500);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

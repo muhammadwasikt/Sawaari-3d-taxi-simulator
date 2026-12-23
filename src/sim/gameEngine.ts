@@ -8,11 +8,12 @@ import type { LoadStep } from '../ui/loader';
 import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
 import { assetLoader } from '../3d/assetLoader';
-import { Atmosphere } from '../3d/atmosphere';
+import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { breathe, createTextureBundle, type TextureBundle } from '../3d/textures';
+import { breathe, rest } from '../3d/pace';
+import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
 import { loadAndBuildHumanRig } from '../3d/humanBuilder';
@@ -217,11 +218,13 @@ export class SawariGameEngine {
   private shadeStale = true;
   private speck: THREE.WebGLRenderTarget | null = null;
   /** Sees nothing: only the shadows of that pass are wanted. */
+  private speckMaterial = new THREE.MeshBasicMaterial();
   private speckCamera = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
   /** Seconds since the current scene began. */
   private sceneTime = 0;
   /** The fare is paid and the passenger is saying goodbye; the result waits for this. */
   private farewell: { left: number } | null = null;
+  private applied: GameSettings;
   private lastForwardMs = 0;
   /** The small map of the interface, shown on the screen in the car. */
   mapSource: () => HTMLCanvasElement | null = () => null;
@@ -249,13 +252,15 @@ export class SawariGameEngine {
     container: HTMLElement,
     saveData: PlayerSaveData,
     settings: GameSettings,
-    callbacks: EngineCallbacks
+    callbacks: EngineCallbacks,
+    sound = new SoundEngine(settings)
   ) {
     this.container = container;
     this.saveData = saveData;
     this.settings = settings;
+    this.applied = { ...settings };
     this.callbacks = callbacks;
-    this.sound = new SoundEngine(settings);
+    this.sound = sound;
     const start = startingQuality();
     this.jobs.clock = () => this.playMs;
     this.adaptive = new AdaptiveQuality(start, start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high');
@@ -320,6 +325,7 @@ export class SawariGameEngine {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.localClippingEnabled = true;
     this.applyQualityToRenderer();
+    await breathe();
 
     this.setupSceneLightsAndPools();
 
@@ -336,6 +342,7 @@ export class SawariGameEngine {
     await nextPaint();
     if (!this.isSoftwareGl) {
       await this.renderer.compileAsync(this.scene, this.camera);
+      await this.warmUp();
     }
 
     this.lastTimeMs = performance.now();
@@ -347,6 +354,52 @@ export class SawariGameEngine {
     }
   }
 
+  /**
+   * Hands pictures and shapes to the graphics chip one after the other. The first picture of the
+   * game would otherwise do all of that at once, and the menu in front of it would stand still.
+   */
+  private async warmUp(): Promise<void> {
+    const pictures = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      const { material } = o as THREE.Mesh;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+        for (const value of Object.values(m)) if ((value as THREE.Texture | null)?.isTexture && !(value as THREE.Texture).isRenderTargetTexture) pictures.add(value as THREE.Texture);
+      }
+    });
+    for (const picture of pictures) {
+      await rest();
+      if (this.disposed || this.contextLost) return;
+      this.renderer.initTexture(picture);
+    }
+    if (!this.cityWorld || this.post) return;
+    // The shadow picture first: whatever is drawn without one reads from a picture of the wrong kind
+    await breathe();
+    this.drawStandingShade();
+    await breathe();
+    // Pieces of the city, drawn as a speck behind the loading picture
+    const { worldGroup } = this.cityWorld;
+    const pieces = worldGroup.children.filter((o) => o.visible);
+    const others = this.scene.children.filter((o) => o.visible && o !== worldGroup && !(o as THREE.Light).isLight && o !== this.nightLights.root);
+    for (const o of others) o.visible = false;
+    const view = this.renderer.getViewport(new THREE.Vector4());
+    this.renderer.setViewport(0, 0, 2, 2);
+    const { autoUpdate } = this.renderer.shadowMap;
+    for (const o of pieces) o.visible = false;
+    for (let i = 0; i < pieces.length; i += 6) {
+      await breathe();
+      if (this.disposed || this.contextLost) break;
+      const some = pieces.slice(i, i + 6);
+      for (const o of some) o.visible = true;
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.shadowMap.autoUpdate = false;
+      for (const o of some) o.visible = false;
+    }
+    for (const o of [...pieces, ...others]) o.visible = true;
+    this.renderer.setViewport(view);
+    this.renderer.shadowMap.autoUpdate = autoUpdate;
+    await breathe();
+  }
+
   private renderFrame = (): void => {
     if (this.disposed || this.contextLost || this.cityLoading || this.gameState === 'loading') return;
     const now = performance.now();
@@ -355,16 +408,15 @@ export class SawariGameEngine {
     this.measureFrame(now - this.lastTimeMs, now);
     this.advanceFrame(now);
     this.drawScene();
-    this.afterPicture?.();
-    this.afterPicture = null;
+    for (const done of this.afterPicture.splice(0)) done();
   };
 
-  private afterPicture: (() => void) | null = null;
+  private afterPicture: (() => void)[] = [];
 
   /** Resolves when the next picture of the game has been drawn. The very first takes long on a slow phone. */
   nextPicture(): Promise<void> {
     return new Promise((done) => {
-      this.afterPicture = done;
+      this.afterPicture.push(done);
     });
   }
 
@@ -467,7 +519,10 @@ export class SawariGameEngine {
     const speck = (this.speck ??= new THREE.WebGLRenderTarget(4, 4));
     sun.shadow.needsUpdate = true;
     this.renderer.setRenderTarget(speck);
+    // Only the shadows are wanted; with their own surfaces every shader would be built once more for this
+    this.scene.overrideMaterial = this.speckMaterial;
     this.renderer.render(this.scene, this.speckCamera);
+    this.scene.overrideMaterial = null;
     this.renderer.setRenderTarget(null);
     for (const o of hidden) o.visible = true;
     for (const o of shown) o.visible = false;
@@ -636,7 +691,7 @@ export class SawariGameEngine {
       }),
     };
 
-    this.physics.buildCityColliders(
+    await this.physics.buildCityColliders(
       this.buildingColliders,
       this.currentGeo.boundsRadius,
       this.cityWorld.staticColliders
@@ -811,9 +866,9 @@ export class SawariGameEngine {
   }
 
   updateSettings(next: GameSettings): void {
-    const prevQuality = this.settings.graphicsQuality;
-    const prevTime = this.settings.timeOfDay;
-    const prevWeather = this.settings.weather;
+    // The menus change the object the game already holds, so what was applied last is kept apart
+    const { graphicsQuality: prevQuality, timeOfDay: prevTime, weather: prevWeather } = this.applied;
+    this.applied = { ...next };
     this.settings = next;
     this.sound.updateSettings(next);
 
@@ -1110,7 +1165,7 @@ export class SawariGameEngine {
     if (this.atmosphere) {
       this.atmosphere.sun.castShadow = this.atmosphere.shadows = allowShadows;
       this.setShadowKind(this.lightTier === 'low' || this.lightTier === 'lowest');
-      this.nightLights.configure(this.lightTier, this.atmosphere.darkness, this.isSoftwareGl);
+      this.configureLamps();
     }
 
     if (this.camera) {
@@ -1127,9 +1182,12 @@ export class SawariGameEngine {
     this.syncPostPipeline();
   }
 
+  /** What will be shown once the city stands, so that it is lit and its shaders are built for that. */
+  firstState: () => GameState = () => 'title';
+
   /** The title shows the city in evening light; driving uses the time the player chose. */
   private timeOfDayNow(): GameSettings['timeOfDay'] {
-    return this.gameState === 'title' && this.settings.timeOfDay === 'day' ? 'sunset' : this.settings.timeOfDay;
+    return (this.gameState === 'loading' ? this.firstState() : this.gameState) === 'title' && this.settings.timeOfDay === 'day' ? 'sunset' : this.settings.timeOfDay;
   }
 
   private applyAtmosphere(): void {
@@ -1150,12 +1208,19 @@ export class SawariGameEngine {
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
     this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
-    this.nightLights.configure(this.lightTier, darkness, this.isSoftwareGl);
+    this.configureLamps();
     this.post?.setDarkness(darkness);
 
     if (this.rainMesh) {
       this.rainMesh.visible = this.settings.weather === 'rain';
     }
+  }
+
+  /** The evening of the title is painted if the drive after it is by day: the same shaders then serve for both. */
+  private configureLamps(): void {
+    const { timeOfDay, weather } = this.settings;
+    const painted = this.currentCity ? darknessAt(timeOfDay, weather, this.currentCity.palette) <= LAMPS_FROM : false;
+    this.nightLights.configure(this.lightTier, this.atmosphere.darkness, this.isSoftwareGl, painted);
   }
 
   private getVehicleSpec(id: string): VehicleSpec {

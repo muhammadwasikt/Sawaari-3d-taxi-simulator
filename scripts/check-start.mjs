@@ -65,7 +65,7 @@ async function visit(name, context, { offline = false, width = 825, height = 360
     still = Math.max(still, r.bars[i][0] - since);
   }
   const parts = r.marks.map(([what, at], i) => `${what} ${((r.marks[i + 1]?.[1] ?? at) - at) / 1000}s`).join(', ');
-  check(name, r.art.filter(Boolean).length <= 1 && r.logos.length <= 1 && back === 0, `${(r.marks.at(-1)[1] / 1000).toFixed(1)} s to the menu; pictures ${r.art.filter(Boolean).join()}, places of the logo ${r.logos.join(' | ')}, bar went back ${back} times, longest stand ${(still / 1000).toFixed(1)} s; ${parts}`);
+  check(name, r.art.filter(Boolean).length <= 1 && r.logos.length <= 1 && back === 0, `${(r.marks.at(-1)[1] / 1000).toFixed(1)} s to the city behind the menu; pictures ${r.art.filter(Boolean).join()}, places of the logo ${r.logos.join(' | ')}, bar went back ${back} times, longest stand ${(still / 1000).toFixed(1)} s; ${parts}`);
   await page.close();
   return film;
 }
@@ -89,12 +89,19 @@ await upright.close();
 await Promise.all(['en', 'es', 'fr', 'ar', 'ja'].map(async (language) => {
   const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true });
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-  await context.route(/\.wasm|\.glb/, () => {});
+  await context.route(/\.wasm|\.glb|\.json/, () => {});
   await context.addInitScript((l) => localStorage.setItem('sawari_settings_v1', JSON.stringify({ language: l })), language);
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'commit' });
-  await page.waitForFunction(() => window.__sawariLoader?.marks.length, null, { timeout: 60000 });
   const faults = [];
+  // Once before any code is there, with the introduction; once after Drive was pressed too early, without it
+  for (const early of [true, false]) {
+  const page = await context.newPage();
+  if (early) await page.route(/assets\/index-[^/]*\.js/, () => {});
+  await page.goto(url, { waitUntil: 'commit' });
+  if (early) await page.waitForSelector('.ld-foot nav a');
+  else {
+    await page.waitForFunction(() => window.__sawariLoader?.marks.length, null, { timeout: 60000 });
+    await page.evaluate(() => window.__sawariLoader.front());
+  }
   for (const [width, height] of [[568, 320], [667, 375], [740, 360], [932, 430], [1024, 768], [1920, 1080], [2560, 1080], [360, 740], [320, 568]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
@@ -103,20 +110,22 @@ await Promise.all(['en', 'es', 'fr', 'ar', 'ja'].map(async (language) => {
       const out = [];
       const places = new Set();
       for (let tip = 0; tip < 4; tip++) {
-        window.__sawariLoader.nextTip();
+        window.__sawariLoader?.nextTip();
         const { width: w, height: h } = { width: l.offsetWidth, height: l.offsetHeight };
         if (l.scrollHeight > h + 1 || l.scrollWidth > w + 1) out.push('overflows');
         const top = l.querySelector('.ld-in').offsetTop;
         places.add(top);
         const foot = l.querySelector('.ld-foot');
         if (top < 4) out.push(`logo at ${top}`);
-        if (foot.offsetTop + foot.offsetHeight > h + 1) out.push('footer below the edge');
-        for (const s of ['.ld-step', '.ld-tip']) if (!l.querySelector(s).textContent) out.push(`${s} empty`);
+        if (foot && foot.offsetTop + foot.offsetHeight > h + 1) out.push('footer below the edge');
+        for (const s of window.__sawariLoader ? ['.ld-step', '.ld-tip'] : ['.ld-step']) if (!l.querySelector(s).textContent) out.push(`${s} empty`);
       }
       if (places.size > 1) out.push(`moves with the tip: ${[...places]}`);
       return out;
     });
-    if (wrong.length) faults.push(`${width}x${height}: ${[...new Set(wrong)].join(', ')}`);
+    if (wrong.length) faults.push(`${early ? 'before' : 'after'} ${width}x${height}: ${[...new Set(wrong)].join(', ')}`);
+  }
+  await page.close();
   }
   check(`words fit, ${language}`, faults.length === 0, faults.join('; '));
   await context.close();

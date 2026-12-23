@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rest } from './pace';
 
 /** Everyday shop words, never real brands. */
 interface RegionStyle {
@@ -275,11 +276,14 @@ function leafCluster(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createCityDetailTextures(cityId: string, anisotropy: number): CityDetailTextures {
+export async function createCityDetailTextures(cityId: string, anisotropy: number): Promise<CityDetailTextures> {
   const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
   const street = streetLevel(style, anisotropy);
+  await rest();
   const signs = uprightSigns(style, style === JAPAN, anisotropy);
+  await rest();
   const glass = curtainWall(anisotropy);
+  await rest();
   const leaves = leafCluster();
   return {
     street,

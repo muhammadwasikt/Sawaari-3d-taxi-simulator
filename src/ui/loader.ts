@@ -21,9 +21,11 @@ export class Loader {
   private root = document.getElementById('loader');
   private bar = this.root?.querySelector<HTMLElement>('.ld-bar i') ?? null;
   private tipTimer = 0;
+  /** The start and changes of city that are not finished yet. */
+  private tasks = 1;
   private tip = Math.floor(Math.random() * TIPS.length);
   /** Marks for the question which part takes how long. */
-  readonly marks: [LoadStep | 'menu', number][] = [];
+  readonly marks: [LoadStep | 'menu' | 'city', number][] = [];
 
   constructor(private language: () => LanguageCode) {
     this.speak();
@@ -63,10 +65,26 @@ export class Loader {
     bar.style.transform = `scaleX(${Math.max(from, to)})`;
   }
 
+  /** The menu comes on top; of the loading screen only the picture and a thin bar are left. */
+  behind(): void {
+    if (!this.root) return;
+    this.root.querySelector('.ld-foot')?.remove();
+    this.root.classList.add('behind');
+    this.marks.push(['menu', Math.round(performance.now())]);
+  }
+
+  /** Drive was pressed before the city was there: the whole screen once more, the bar where it is. */
+  front(): void {
+    this.root?.classList.remove('behind');
+  }
+
   /** The same screen again, for another city. */
   again(): void {
     const { root, bar } = this;
     if (!root || !bar) return;
+    this.tasks++;
+    this.front();
+    if (!root.hidden) return;
     root.hidden = false;
     root.querySelector('.ld-foot')?.remove();
     bar.style.transition = bar.style.animation = 'none';
@@ -79,8 +97,8 @@ export class Loader {
   /** Fades into whatever the game shows by now. */
   done(): void {
     const { root } = this;
-    if (!root || root.classList.contains('done')) return;
-    this.marks.push(['menu', Math.round(performance.now())]);
+    if (!root || --this.tasks > 0 || root.classList.contains('done')) return;
+    this.marks.push(['city', Math.round(performance.now())]);
     window.clearInterval(this.tipTimer);
     root.classList.add('done');
     window.setTimeout(() => {

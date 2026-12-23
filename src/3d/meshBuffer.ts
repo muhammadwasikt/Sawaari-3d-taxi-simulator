@@ -1,12 +1,47 @@
 import * as THREE from 'three';
 
+/** Numbers in one growing block of memory: much quicker than a list, and ready for the graphics chip. */
+class Numbers<T extends Float32Array | Uint32Array> {
+  length = 0;
+  constructor(private data: T) {}
+
+  /** Makes room for `n` more and tells where they go. */
+  private room(n: number): number {
+    const at = this.length;
+    this.length += n;
+    if (this.length > this.data.length) {
+      const next = new (this.data.constructor as new (n: number) => T)(Math.max(this.length, this.data.length * 2));
+      next.set(this.data);
+      this.data = next;
+    }
+    return at;
+  }
+
+  add2(a: number, b: number): void {
+    const at = this.room(2);
+    this.data[at] = a;
+    this.data[at + 1] = b;
+  }
+
+  add3(a: number, b: number, c: number): void {
+    const at = this.room(3);
+    this.data[at] = a;
+    this.data[at + 1] = b;
+    this.data[at + 2] = c;
+  }
+
+  get used(): T {
+    return this.data.slice(0, this.length) as T;
+  }
+}
+
 /** Collects quads and triangles that share one material into a single geometry. */
 export class MeshBuffer {
-  private position: number[] = [];
-  private normal: number[] = [];
-  private uv: number[] = [];
-  private color: number[] = [];
-  private index: number[] = [];
+  private position = new Numbers(new Float32Array(192));
+  private normal = new Numbers(new Float32Array(192));
+  private uv = new Numbers(new Float32Array(128));
+  private color = new Numbers(new Float32Array(3));
+  private index = new Numbers(new Uint32Array(96));
 
   constructor(private readonly tinted = false) {}
 
@@ -15,15 +50,15 @@ export class MeshBuffer {
   }
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, tint = 1): number {
-    this.position.push(x, y, z);
-    this.normal.push(nx, ny, nz);
-    this.uv.push(u, v);
-    if (this.tinted) this.color.push(tint, tint, tint);
+    this.position.add3(x, y, z);
+    this.normal.add3(nx, ny, nz);
+    this.uv.add2(u, v);
+    if (this.tinted) this.color.add3(tint, tint, tint);
     return this.position.length / 3 - 1;
   }
 
   triangle(a: number, b: number, c: number): void {
-    this.index.push(a, b, c);
+    this.index.add3(a, b, c);
   }
 
   /** Upright wall from (ax, az) to (bx, bz), facing the right-hand side of that direction. */
@@ -40,7 +75,8 @@ export class MeshBuffer {
     const b = this.vertex(bx, y0, bz, nx, 0, nz, u1, v0, tint);
     const c = this.vertex(bx, y1, bz, nx, 0, nz, u1, v1, tint);
     const d = this.vertex(ax, y1, az, nx, 0, nz, u0, v1, tint);
-    this.index.push(a, b, c, a, c, d);
+    this.index.add3(a, b, c);
+    this.index.add3(a, c, d);
   }
 
   /** Flat upward-facing polygon with holes; UVs are metres divided by `tile`. */
@@ -52,7 +88,7 @@ export class MeshBuffer {
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline, holes)) {
       const [a, b, c] = [all[i], all[j], all[k]];
       const up = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) > 0;
-      this.index.push(base + i, base + (up ? j : k), base + (up ? k : j));
+      this.index.add3(base + i, base + (up ? j : k), base + (up ? k : j));
     }
   }
 
@@ -66,22 +102,24 @@ export class MeshBuffer {
     const b = this.vertex(x - hx, y, z - hz, 0, 1, 0, 1, 0);
     const c = this.vertex(x - hx + ex, y, z - hz + ez, 0, 1, 0, 1, 1);
     const d = this.vertex(x + hx + ex, y, z + hz + ez, 0, 1, 0, 0, 1);
-    this.index.push(a, c, b, a, d, c);
+    this.index.add3(a, c, b);
+    this.index.add3(a, d, c);
   }
 
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.tinted) g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
-    g.setIndex(this.index);
+    g.setAttribute('position', new THREE.BufferAttribute(this.position.used, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.normal.used, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.used, 2));
+    if (this.tinted) g.setAttribute('color', new THREE.BufferAttribute(this.color.used, 3));
+    const index = this.index.used;
+    g.setIndex(new THREE.BufferAttribute(this.position.length / 3 > 65535 ? index : new Uint16Array(index), 1));
     g.computeBoundingSphere();
     return g;
   }
 
   /** Raw triangles for a physics mesh. */
   toCollider(): { vertices: Float32Array; indices: Uint32Array } {
-    return { vertices: new Float32Array(this.position), indices: new Uint32Array(this.index) };
+    return { vertices: this.position.used, indices: this.index.used };
   }
 }

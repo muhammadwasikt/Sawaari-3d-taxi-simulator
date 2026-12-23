@@ -1,3 +1,4 @@
+import { breathe, rest } from './pace';
 import * as THREE from 'three';
 import { paintPhoto, type SurfacePhotos } from './surfacePhotos';
 import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS } from './worldUv';
@@ -40,13 +41,15 @@ export async function createTextureBundle(
   small = false
 ): Promise<TextureBundle> {
   const size = small ? 512 : 1024;
-  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, size);
+  // Photos cover the drawn pictures completely, so these are drawn only where the photos are missing
+  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, size, !photos);
   await breathe();
-  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, size);
+  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, size, !photos);
   await breathe();
   if (photos) {
     // 4 m of photographed road per repeat; 2.4 m of paving
     paintPhoto(asphalt.map.image.getContext('2d')!, photos.asphalt, 2, hexToRgb(asphaltHex));
+    await rest();
     paintPhoto(paving.map.image.getContext('2d')!, photos.paving, 1, hexToRgb(sidewalkHex));
   }
   const photoTexture = (image: HTMLImageElement | undefined, isColor: boolean): THREE.Texture | null => {
@@ -70,17 +73,27 @@ export async function createTextureBundle(
   const puddleRoughness = asphalt.puddles;
   const sidewalkMap = paving.map;
   const sidewalkBump = paving.bump;
+  await rest();
   const contactShadowMap = buildContactShadowTexture();
+  await rest();
   const checkerStripeMap = buildCheckerStripeTexture(maxAnisotropy);
+  await rest();
   const windshieldCrackMap = buildWindshieldCrackTexture();
+  await rest();
   const tireTreadBump = buildTireTreadBumpTexture(maxAnisotropy);
+  await rest();
   const policeLiveryMap = buildPoliceLiveryTexture(maxAnisotropy);
+  await rest();
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
+  await rest();
   const ambulanceBoxMap = buildAmbulanceBoxTexture(maxAnisotropy);
   const ambulanceNoseRed = buildAmbulanceNoseTexture(maxAnisotropy, '#cf1f26');
   const ambulanceNoseBlue = buildAmbulanceNoseTexture(maxAnisotropy, '#17306e');
+  await rest();
   const truckArtMap = buildTruckArtTexture(maxAnisotropy);
+  await rest();
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
+  await rest();
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
   const buildingFacades: TextureBundle['buildingFacades'] = [];
   for (const [idx, tone] of buildingTones.entries()) {
@@ -142,11 +155,6 @@ export async function createTextureBundle(
   };
 }
 
-/** Lets the browser draw the loading screen and answer touches between two pieces of work. */
-export function breathe(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 function halveCanvas(tex: THREE.CanvasTexture): void {
   const from = tex.image as HTMLCanvasElement;
   const to = document.createElement('canvas');
@@ -200,6 +208,12 @@ function tilingTexture(
   return tex;
 }
 
+function blank(size: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  return canvas;
+}
+
 function paintPixels(
   size: number,
   shade: (index: number) => [number, number, number]
@@ -229,8 +243,21 @@ function hexToRgb(hex: string): [number, number, number] {
 function buildAsphaltTextures(
   baseHex: string,
   anisotropy: number,
-  size: number
+  size: number,
+  drawn: boolean
 ): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; puddles: THREE.CanvasTexture } {
+  // Green channel is roughness: smooth standing water in the low spots, damp stone elsewhere
+  const low = tileableNoise(256, 5, 77);
+  const mid = tileableNoise(256, 13, 78);
+  const fine = tileableNoise(256, 48, 79);
+  const puddles = tilingTexture(paintPixels(256, (i) => {
+    const depth = low[i] * 0.62 + mid[i] * 0.3 + fine[i] * 0.08;
+    const t = Math.min(1, Math.max(0, (depth - 0.42) / 0.14));
+    const rough = 0.05 + t * t * (3 - 2 * t) * 0.42;
+    return [0, rough * 255, 0];
+  }), anisotropy, false);
+  if (!drawn) return { map: tilingTexture(blank(size), anisotropy, true), bump: tilingTexture(blank(1), anisotropy, false), puddles };
+
   const unit = size / 1024;
   const [r, g, b] = hexToRgb(baseHex);
   const grain = tileableNoise(size, size / 2, 3);
@@ -271,21 +298,10 @@ function buildAsphaltTextures(
     return [v, v, v];
   });
 
-  // Green channel is roughness: smooth standing water in the low spots, damp stone elsewhere
-  const low = tileableNoise(256, 5, 77);
-  const mid = tileableNoise(256, 13, 78);
-  const fine = tileableNoise(256, 48, 79);
-  const puddles = paintPixels(256, (i) => {
-    const depth = low[i] * 0.62 + mid[i] * 0.3 + fine[i] * 0.08;
-    const t = Math.min(1, Math.max(0, (depth - 0.42) / 0.14));
-    const rough = 0.05 + t * t * (3 - 2 * t) * 0.42;
-    return [0, rough * 255, 0];
-  });
-
   return {
     map: tilingTexture(map, anisotropy, true),
     bump: tilingTexture(bump, anisotropy, false),
-    puddles: tilingTexture(puddles, anisotropy, false),
+    puddles,
   };
 }
 
@@ -293,8 +309,10 @@ function buildAsphaltTextures(
 function buildPavingTextures(
   baseHex: string,
   anisotropy: number,
-  size: number
+  size: number,
+  drawn: boolean
 ): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  if (!drawn) return { map: tilingTexture(blank(size), anisotropy, true), bump: tilingTexture(blank(1), anisotropy, false) };
   const line = size / 512;
   const slab = size / 8;
   const [r, g, b] = hexToRgb(baseHex);
@@ -434,15 +452,15 @@ function buildFacadeTextures(
   let s = seed * 7919 + 13;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const [r, g, b] = hexToRgb(toneHex);
-  const grain = tileableNoise(512, 256, seed + 1);
-  const weather = tileableNoise(512, 7, seed + 2);
-  const wall = paintPixels(512, (i) => {
-    const k = 1 + (grain[i] - 0.5) * 0.14 + (weather[i] - 0.5) * 0.16;
-    return [r * k, g * k, b * k];
-  });
-  for (let y = 0; y < height; y += 512) for (let x = 0; x < width; x += 512) ctx.drawImage(wall, x, y);
-
-  if (photos) {
+  if (!photos) {
+    const grain = tileableNoise(512, 256, seed + 1);
+    const weather = tileableNoise(512, 7, seed + 2);
+    const wall = paintPixels(512, (i) => {
+      const k = 1 + (grain[i] - 0.5) * 0.14 + (weather[i] - 0.5) * 0.16;
+      return [r * k, g * k, b * k];
+    });
+    for (let y = 0; y < height; y += 512) for (let x = 0; x < width; x += 512) ctx.drawImage(wall, x, y);
+  } else {
     // Warm reddish tones are brick, everything else is render
     const brick = r - b > 42 && r < 190;
     paintPhoto(ctx, brick ? photos.brick : photos.plaster, brick ? 4 : 2, [r, g, b]);

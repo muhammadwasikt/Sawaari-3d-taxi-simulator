@@ -32,6 +32,7 @@ body {
 /* The interface is laid out at one of two design sizes and scaled to the screen (viewport.ts). */
 #ui-fit {
   position: absolute;
+  z-index: 1;
   top: 0;
   left: 0;
   width: 100%;

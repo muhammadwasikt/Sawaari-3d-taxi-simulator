@@ -1,0 +1,65 @@
+/** Longest piece of work in one go while somebody may be touching a menu, in milliseconds. */
+const PIECE_MS = 12;
+let since = 0;
+
+const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel();
+const waiting: (() => void)[] = [];
+if (channel) {
+  channel.port1.onmessage = () => waiting.shift()?.();
+  // Tests end although the channel is open
+  (channel.port1 as unknown as { unref?: () => void }).unref?.();
+}
+
+/** Lets the browser draw and answer touches between two pieces of work. A timer would add idle time every round. */
+export function breathe(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (!channel) setTimeout(resolve, 0);
+    else {
+      waiting.push(resolve);
+      channel.port2.postMessage(0);
+    }
+  }).then(() => {
+    since = performance.now();
+  });
+}
+
+/** For long loops: breathes only when a piece of work is long enough. */
+export async function rest(): Promise<void> {
+  if (performance.now() - since > PIECE_MS) await breathe();
+}
+
+/** Finds things near a place in a list that keeps growing, without looking at all of them. */
+export class Nearby<T> {
+  private cells = new Map<number, T[]>();
+  private taken = 0;
+
+  constructor(
+    private list: readonly T[],
+    private at: (item: T) => { x: number; z: number },
+    private cell = 8
+  ) {}
+
+  private key(cx: number, cz: number): number {
+    return (cx + 5000) * 10000 + cz + 5000;
+  }
+
+  /** `test` gets everything within `reach` of the place in both directions, and a little more. */
+  some(x: number, z: number, reach: number, test: (item: T) => boolean): boolean {
+    for (; this.taken < this.list.length; this.taken++) {
+      const item = this.list[this.taken];
+      const p = this.at(item);
+      const key = this.key(Math.floor(p.x / this.cell), Math.floor(p.z / this.cell));
+      const cell = this.cells.get(key);
+      if (cell) cell.push(item);
+      else this.cells.set(key, [item]);
+    }
+    const [x0, x1, z0, z1] = [x - reach, x + reach, z - reach, z + reach].map((v) => Math.floor(v / this.cell));
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const cell = this.cells.get(this.key(cx, cz));
+        if (cell?.some(test)) return true;
+      }
+    }
+    return false;
+  }
+}
