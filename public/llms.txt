@@ -38,6 +38,7 @@ Designs made for the game, not models of real makes. Top speed, fare factor, sea
 - Ride offers stay for 30 seconds. Accepting adds 5 to the driver's priority; declining or missing one takes 5 away.
 - The driver keeps 85% of the fare. Satisfaction of 85% or more adds an 18% tip, 65% or more adds 8%, and arriving in time adds 10%. Collisions lower the fare.
 - Passengers walk to the taxi, get in, and pay at the window. After a serious accident an ambulance comes and the police collect a fine. Scenes can be skipped or switched off.
+- Traffic rules: signals, speed limits, driving side and one-way streets count. A warning comes first, then a small fine; the third fine in a ride brings the police. A clean ride earns 8% extra. Can be set to warnings only.
 - Fuel is bought in the pause menu. Offers and ride times stand still while the game is paused.
 - Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter and route screen.
 - Computer: W A S D or arrow keys, Space handbrake, C view, H horn, R back onto the road, Esc pause.

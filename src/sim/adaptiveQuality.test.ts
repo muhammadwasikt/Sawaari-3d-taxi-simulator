@@ -77,3 +77,11 @@ test('the picture settles for good, whatever the device', () => {
     assert.ok(late.every((m) => m < 14), `${start} at ${speed}: still changing in minute ${late.at(-1)}`);
   }
 });
+
+test('a very weak phone is down at its step within five seconds', () => {
+  for (const start of ['low', 'medium'] as const) {
+    const q = new AdaptiveQuality(start, 'medium');
+    play(q, device(0.16), 5);
+    assert.equal(q.step.tier, 'lowest', `${start}: ${JSON.stringify(q.step)}`);
+  }
+});

@@ -218,8 +218,8 @@ export class SawariGameEngine {
   private frameMsShown = 16;
   /** While a city is being built its roads and its traffic do not belong together. */
   private cityLoading = false;
-  /** Normal and roughness maps taken off the city's surfaces on the lightest quality. */
-  private strippedMaps = new Map<THREE.MeshStandardMaterial, Partial<THREE.MeshStandardMaterial>>();
+  /** Cheaper stand-ins for the city's surfaces on the lightest quality. */
+  private flatMaterials = new Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
 
   // Scratch math helpers (zero allocation in loop)
   private _dummy = new THREE.Object3D();
@@ -374,23 +374,27 @@ export class SawariGameEngine {
   };
 
   private setPlainSurfaces(plain: boolean): void {
-    if (plain && this.strippedMaps.size === 0) {
-      this.cityWorld?.worldGroup.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (!m?.isMeshStandardMaterial || this.strippedMaps.has(m)) return;
-        const { normalMap, bumpMap, roughnessMap } = m;
-        if (!normalMap && !bumpMap && !roughnessMap) return;
-        this.strippedMaps.set(m, { normalMap, bumpMap, roughnessMap });
-        m.normalMap = m.bumpMap = m.roughnessMap = null;
-        m.needsUpdate = true;
-      });
-    } else if (!plain) {
-      for (const [m, maps] of this.strippedMaps) {
-        Object.assign(m, maps);
-        m.needsUpdate = true;
+    this.cityWorld?.worldGroup.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      const rich = (mesh.userData.rich ?? mesh.material) as THREE.MeshStandardMaterial;
+      if (!rich.isMeshStandardMaterial || rich.userData.keep) return;
+      if (!plain) {
+        mesh.material = rich;
+        return;
       }
-      this.strippedMaps.clear();
-    }
+      mesh.userData.rich = rich;
+      let flat = this.flatMaterials.get(rich);
+      if (!flat) this.flatMaterials.set(rich, (flat = new THREE.MeshLambertMaterial({ name: rich.name })));
+      const { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity } = rich;
+      Object.assign(flat, { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity });
+      flat.color.copy(rich.color);
+      flat.emissive.copy(rich.emissive);
+      mesh.material = flat;
+    });
+    if (plain) return;
+    for (const m of this.flatMaterials.values()) m.dispose();
+    this.flatMaterials.clear();
   }
 
   /** Phones may take the graphics memory away at any time, mostly while the game is in the background. */
@@ -598,7 +602,7 @@ export class SawariGameEngine {
     this.textures?.dispose();
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.strippedMaps.clear();
+    this.flatMaterials.clear();
     await breathe();
     this.textures = await createTextureBundle(
       maxAniso,
@@ -625,6 +629,9 @@ export class SawariGameEngine {
     );
     await breathe();
     this.nightLights.setLampHeads(this.cityWorld.lampHeads);
+    // The sun stands behind the taxi's shoulder at the start: light on the road and on one row of houses
+    const start = findSpawnPose(this.roadGraph, this.cityWorld.isInsideBuilding);
+    this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
     this.applyAtmosphere();
     void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));
 
@@ -1123,7 +1130,6 @@ export class SawariGameEngine {
     this.atmosphere.plainLight = lowest;
     this.atmosphere.lampless = lowest || this.lightTier === 'low';
     this.atmosphere.viewRangeM = lowest ? 300 : this.lightTier === 'low' ? 560 : Infinity;
-    this.setPlainSurfaces(lowest);
     const timeOfDay = this.timeOfDayNow();
     this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
     this.shadeStale = true;
@@ -1131,6 +1137,7 @@ export class SawariGameEngine {
     if (this.camera) this.shadeAhead();
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
+    this.setPlainSurfaces(lowest);
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
     this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;

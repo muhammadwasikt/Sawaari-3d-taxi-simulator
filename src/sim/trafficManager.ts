@@ -500,7 +500,7 @@ export class TrafficManager {
     trafficLights: TrafficLightVisual[],
     playerPos: THREE.Vector3,
     headlightsOn: boolean,
-    walkers: readonly { worldX: number; worldZ: number }[] = [],
+    walkers: readonly { worldX: number; worldZ: number; headingRad?: number }[] = [],
     sirens: readonly { x: number; z: number; headingRad: number }[] = []
   ): void {
     this.signals.update(dt);
@@ -612,7 +612,11 @@ export class TrafficManager {
         holdFor(other.x, other.z, reach, other.spec.chassisWidth / 2 + 0.2, sameWay > 0.5 ? other.speedMs : 0);
       }
       if (a.pushThroughSec <= 0) {
-        for (const w of walkers) holdFor(w.worldX, w.worldZ, 0.6, 0.35, 0);
+        for (const w of walkers) {
+          holdFor(w.worldX, w.worldZ, 0.6, 0.35, 0);
+          // Somebody at the kerb who is about to cross goes first
+          if (w.headingRad !== undefined) holdFor(w.worldX + Math.sin(w.headingRad) * 1.8, w.worldZ + Math.cos(w.headingRad) * 1.8, 0.9, 0.2, 0);
+        }
       }
 
       a.pushThroughSec = Math.max(0, a.pushThroughSec - dt);

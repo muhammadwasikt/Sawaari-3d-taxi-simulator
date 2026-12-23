@@ -247,6 +247,7 @@ export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (kitKind == KIT_WINDOW || kitKind == KIT_SHOP) { material.specularColor = vec3(kitKind == KIT_SHOP ? 0.1 : 0.2); material.specularColorBlended = material.specularColor; }')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += kitGlow;');
   };
+  material.userData.keep = true;
   material.defines = { ...material.defines, KIT_LEVEL: 2 };
   material.customProgramCacheKey = () => 'city-kit';
   material.setLevel = (level) => {

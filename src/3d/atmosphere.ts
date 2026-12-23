@@ -54,6 +54,19 @@ function softShadowBorder(): void {
 }
 softShadowBorder();
 
+/**
+ * Without reflections (the lightest quality) a surface needs no shine either: the calculation
+ * of highlights is the dearest part of a pixel, and there is hardly anything to see of it.
+ */
+{
+  const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
+  const shine = /vec3 specularBRDF = BRDF_GGX\([\s\S]*?multiScatteringCompensation;/;
+  const coat = /clearcoatSpecularDirect \+= ccIrradiance[^;]*;/;
+  THREE.ShaderChunk.lights_physical_pars_fragment = chunk
+    .replace(shine, (s) => `#ifdef USE_ENVMAP\n${s}\n#endif`)
+    .replace(coat, (s) => `#ifdef USE_ENVMAP\n${s}\n#endif`);
+}
+
 /** Without a radius one look at the shadow picture is enough: the edge of a house's shadow, for weak devices. */
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
   '// Hardware PCF with LinearFilter gives us 4-tap filtering per sample',
@@ -85,7 +98,9 @@ function safeSky(): Sky {
     // The cosine of the zenith can come out a hair above 1, and its angle is then not a number
     .replaceAll('acos( max( 0.0, direction.y ) )', 'acos( clamp( direction.y, 0.0, 1.0 ) )')
     .replaceAll('acos( direction.y )', 'acos( clamp( direction.y, -1.0, 1.0 ) )')
-    .replace(/gl_FragColor = vec4\( texColor, 1\.0 \);/, `gl_FragColor = vec4( min( max( texColor, vec3( 0.0 ) ), vec3( ${SKY_MAX.toFixed(1)} ) ), 1.0 );`);
+    .replace(/gl_FragColor = vec4\( texColor, 1\.0 \);/, `vec3 skyLight = min( max( texColor, vec3( 0.0 ) ), vec3( ${SKY_MAX.toFixed(1)} ) );
+			// A clear blue down to the roofs; as calculated it is nearly white there
+			gl_FragColor = vec4( max( mix( vec3( dot( skyLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), skyLight, 1.35 ), vec3( 0.0 ) ) * 0.62, 1.0 );`);
   return sky;
 }
 
@@ -124,7 +139,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       envIntensity: sunset ? 0.6 : 0.95,
       exposure: 0.95,
       sunlit: 0.5,
-      plain: sunset ? [0.5, 1.8] : [0.5, 4.6],
+      plain: sunset ? [0.5, 1.6] : [0.5, 3.8],
       fog: sunset ? '#77706f' : '#9aa3ab',
       fogNear: 30,
       fogFar: 380,
@@ -136,16 +151,16 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
   }
   if (time === 'sunset') {
     return {
-      sunElevation: 7,
-      sunColor: 0xffa261,
-      sunIntensity: 3.4,
+      sunElevation: 13,
+      sunColor: 0xffb070,
+      sunIntensity: 4.6,
       hemiSky: 0xe6bda6,
       hemiGround: 0x3a2d2a,
       hemiIntensity: 1.8,
       envIntensity: 0.42,
-      exposure: 0.92,
+      exposure: 1.08,
       sunlit: 0.2,
-      plain: [1, 3.8],
+      plain: [1, 3.6],
       fog: '#c79a83',
       fogNear: 70,
       fogFar: 620,
@@ -154,21 +169,22 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
     };
   }
   return {
-    sunElevation: 42,
-    sunColor: 0xffecd0,
-    sunIntensity: 5.2,
-    hemiSky: 0xf1f1ee,
-    hemiGround: 0x8f867a,
-    hemiIntensity: 2,
-    envIntensity: 0.16,
-    exposure: 0.78,
-    sunlit: 0.4,
-    plain: [1, 4],
+    sunElevation: 50,
+    sunColor: 0xfff0d6,
+    sunIntensity: 5.6,
+    hemiSky: 0xfbf7f0,
+    // Warm light that the sunny pavement and walls throw back into the shade
+    hemiGround: 0xc9b79c,
+    hemiIntensity: 3.3,
+    envIntensity: 0.1,
+    exposure: 0.92,
+    sunlit: 0.55,
+    plain: [1, 3.8],
     fog: palette.fogColor,
     fogNear: 110,
     fogFar: 900,
     darkness: 0,
-    sky: { turbidity: 2.4, rayleigh: 1.7, mie: 0.004, mieG: 0.8 },
+    sky: { turbidity: 2, rayleigh: 1.5, mie: 0.003, mieG: 0.8 },
   };
 }
 
@@ -207,6 +223,8 @@ function gradientSkyTexture(zenith: string, horizon: string, haze: string, stars
 export class Atmosphere {
   readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   readonly sunDirection = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
+  /** Compass direction of the sun; every city has its own, so that it shines into the street where the game starts. */
+  sunAzimuth = THREE.MathUtils.degToRad(148);
   darkness = 0;
   /** Haze closes in at this distance on weak devices. */
   viewRangeM = Infinity;
@@ -241,7 +259,8 @@ export class Atmosphere {
       new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })
     );
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1;
+    // Last of the solid things: its long calculation then runs only where nothing stands before it
+    this.dome.renderOrder = this.sky.renderOrder = 9;
     scene.add(this.sky, this.dome, this.hemi, this.sun, this.sun.target);
   }
 
@@ -251,7 +270,7 @@ export class Atmosphere {
     this.sunDirection.setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - look.sunElevation),
-      THREE.MathUtils.degToRad(148)
+      this.sunAzimuth
     );
 
     const physical = 'turbidity' in look.sky;
@@ -308,7 +327,7 @@ export class Atmosphere {
       this.sun.intensity = look.sunIntensity * look.plain[0];
       if (look.darkness < 1) this.hemi.intensity = look.plain[1];
       // The blue that shaded walls would take from the reflected sky
-      if (look.darkness < 0.4) this.hemi.color.lerp(_cool, 0.6);
+      if (look.darkness < 0.4) this.hemi.color.lerp(_cool, 0.12);
     }
   }
 

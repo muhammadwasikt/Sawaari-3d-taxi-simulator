@@ -10,6 +10,9 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **Steering:** arrows, wheel ya phone ghuma kar. Settings mein sensitivity bhi hai.
 - **Sawaari:** gaari tak aati hai, darwaza kholti hai, baithti hai, utarti hai aur paise deti hai.
 - **Accident:** ambulance aati hai, police rokti hai aur jurmana leti hai.
+- **Tasveer:** ab har quality par saaf kinare aur asli saaye hain. Rang bhi zinda hain.
+- **Traffic rules:** laal batti, speed limit aur sahi side. Pehle warning, phir chhota jurmana. Achhi driving par bonus. Settings mein "Warnings only" bhi hai.
+- **Speed:** New York aur London mein mph, Tokyo aur Cairo mein km/h.
 - **Petrol:** ab khatam hota hai. Pause menu mein "Fill up" se bharein. Paise na hon to thora muft milta hai.
 - **Pause:** pause mein ride ka waqt aur offer ruk jate hain. Phone par doosri app kholein to game khud pause hota hai.
 - **Menu aur garage:** sab screens naye. Chhote aur bare phone par ek jaisi tarteeb.
@@ -30,7 +33,7 @@ Address ke aakhir mein `?debug=1` lagayein. Neeche chhoti si likhai aayegi. Jab 
 
 ## Asli phone par yeh zaroor try karein
 
-1. Kya game smooth chalta hai? Hum ne asli phone par speed **naap nahi ki**.
+1. Kya game smooth chalta hai? Nayi tasveer phone se **zyada kaam leti hai**, aur hum ne asli phone par speed naap nahi ki. Agar ruk ruk kar chale to Settings, Graphics mein "Lowest" chunein aur hamein batayein.
 2. Tokyo mein andar ka view, din aur raat: shehar safed to nahi hota?
 3. Tilt steering: phone dayein ghumayein to gaari dayein jaye.
 4. Wheel steering, andar ke view mein bhi. Beech mein tap karein to horn baje.

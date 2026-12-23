@@ -33,7 +33,7 @@ const LADDER: readonly QualityStep[] = [
 /** Frames per measurement; the median ignores single hitches such as a texture upload. */
 const WINDOW = 45;
 /** After a change the new picture needs a moment before it can be judged. */
-const SETTLE_MS = 1800;
+const SETTLE_MS = 1100;
 const CLIMB_AFTER_MS = 12000;
 
 const shaded = (s: QualityStep) => s.tier !== 'low' && s.tier !== 'lowest';
@@ -45,6 +45,7 @@ const limitMs = (tier: QualityTier) => (tier === 'high' || tier === 'medium' ? 2
 export class AdaptiveQuality {
   private index: number;
   private samples: number[] = [];
+  private sampledMs = 0;
   private settleUntil = 0;
   private calmSince = -1;
   private climbedAt = -Infinity;
@@ -71,6 +72,7 @@ export class AdaptiveQuality {
   /** Forget the running measurement, for example after a pause. */
   pause(nowMs: number): void {
     this.samples.length = 0;
+    this.sampledMs = 0;
     this.calmSince = -1;
     this.settleUntil = nowMs + SETTLE_MS;
   }
@@ -79,9 +81,12 @@ export class AdaptiveQuality {
   sample(frameMs: number, nowMs: number, capped = false): boolean {
     if (nowMs < this.settleUntil) return false;
     this.samples.push(frameMs);
-    if (this.samples.length < WINDOW) return false;
+    this.sampledMs += frameMs;
+    // A picture show needs no long look: a second of it is enough
+    if (this.samples.length < WINDOW && (this.sampledMs < 1000 || this.samples.length < 7)) return false;
+    this.sampledMs = 0;
     this.samples.sort((a, b) => a - b);
-    const median = this.samples[WINDOW >> 1];
+    const median = this.samples[this.samples.length >> 1];
     this.samples.length = 0;
 
     if (median > limitMs(this.step.tier) + (capped ? 5 : 0)) {
@@ -92,7 +97,7 @@ export class AdaptiveQuality {
       this.falls.set(this.index, falls);
       if (falls >= 2) this.reach = Math.min(this.reach, this.index - 1);
       this.waiting = false;
-      this.index = Math.max(0, this.index - (median > limitMs(this.step.tier) * 1.7 ? 2 : 1));
+      this.index = Math.max(0, this.index - (median > limitMs(this.step.tier) * 2.4 ? 4 : median > limitMs(this.step.tier) * 1.7 ? 2 : 1));
       this.note(nowMs, median);
       this.pause(nowMs);
       return true;

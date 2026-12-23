@@ -318,6 +318,29 @@ The cracked windscreen showed white rings from slight damage on. Now thin jagged
 
 `scripts/check-map.mjs` and `scripts/check-states.mjs` repeat these.
 
+The fence and the river banks were sheets at first, and a fast car went through them; the first check looked only at the drawing. They are solid blocks now, and `scripts/check-walls.mjs` drives into them: 1,152 crashes at up to 222 km/h in four cities, none got through.
+
+## Sharper and livelier pictures
+
+[Before (left) and after (right)](audit/graphics.jpg) on a screen with two device pixels for each unit, as on a phone: Tokyo low, New York and Cairo lowest from the driver's seat, London at night.
+
+- Edges are smoothed on every quality, and the light steps draw 1.5 instead of 0.7 to 1 pixels for each unit. When time is short, parts of the streets, traffic and distance go first; resolution is the last to go.
+- Houses and trees cast shadows on every step. On low and lowest one picture of the shadows of the whole city is drawn once and then kept.
+- [Daylight in the four cities, before and after, from behind and from inside](audit/daylight.jpg). The sun stands behind the taxi's shoulder where a game starts, shade takes warm light from the ground, asphalt is a mid grey and leaves are fresher. The street is 30 to 60 percent brighter than before, with nothing burnt out. Evening is golden.
+- Low and medium differ by 1 percent in brightness on average, lowest by a few percent, single places by more.
+
+**This costs time.** Drawn with a software renderer in New York: lowest 60 to 132 ms, low 98 to 259, medium 230 to 382; with the same number of pixels lowest 73 to 99, low 99 to 153, medium 210 to 214. On lowest the city uses plainer materials and the sky is drawn last. It is not the speed of a phone, whose chip smooths edges much more cheaply, but a weak phone will settle on a lower step than before. Automatic quality now reaches that step within five seconds in a calculated example, and starts there the next time.
+
+## Traffic rules
+
+Other traffic stops at red and at amber when it cannot make it, lets oncoming cars pass before it turns across, keeps to its side and to the limit, and moves over for a siren. In three minutes in each city it came over a stop line 185 to 235 times, never at red.
+
+The player hears a word first and then pays 15 credits: for a red light, more than 10 km/h too fast, the wrong side, a one-way street, the pavement, and people on the road. The third fine in a ride, or racing, brings the police. Nobody is blamed after a crash, at a stop, or when something stands in the way, and the first ride and the setting "Warnings only" cost nothing. A ride without a remark earns 8 percent more.
+
+`node scripts/check-rules.mjs <url>` tests the traffic, every rule with a case that must stay silent, and a driver who keeps the rules: 9 rides, no remark without a reason.
+
+Traffic also brakes for somebody at the kerb who is about to step onto the road. How often that happens was not measured.
+
 ## Returning players
 
 Someone who had the old version kept its models in the browser, and the new game then stopped before it started. Files without a fingerprint in their name are now compared by content. `node scripts/check-update.mjs <old build> <new build>` plays this through: 110 stored files, none from the old build, and a save made by the old version, with money, level, 61 rides and four vehicles with paint, upgrades and damage, is unchanged. The new version takes over when all tabs of the game have been closed once.
@@ -361,4 +384,5 @@ Three checks had to be corrected on the way: `--dense` without a number of minut
 - The square around Shibuya station is an empty paved area.
 - Many building heights are estimates: about half in Tokyo, a quarter in London, nearly all in Cairo.
 - The fence at the end of the map runs in right angles.
-- On low quality there are no shadows, and at night the light of the lamps is spread evenly.
+- Speed limits come from the map data and are rounded to whole signs.
+- On low quality cars and people have only a soft spot below them instead of a shadow, and at night the light of the lamps is spread evenly.
