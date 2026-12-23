@@ -448,11 +448,9 @@ Not done: preparing the city's shapes when the site is built.
 
 ## Last full run
 
-On the build of 23 December 2026: 103 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading; six imitated phones without a turned window; pause, restart and return; an old save after the update; Chrome's installability check.
+On the build of 23 December 2026 with the early menu: 107 unit tests and 25 browser checks, three at a time: an old save after the update, all states, the map, scenes, dense traffic, traffic rules and a lawful driver in four cities, crashes into the city's edge, update, drop-off, skipping, installability, rides through the menus, 1,152 screens for the layout, the bonnet view, pictures without flashes in New York, London and Cairo, steering 107 of 107, six imitated phones without a turned window, and the start.
 
-Two checks failed while others ran beside them: three timing questions of the steering check, and the lawful driver in Tokyo, whose time limit is a minute of real time. Alone, steering passed three times in a row and the driver twice.
-
-After the last change to the accident scenes 119 further accidents were played: again none in a house or in another vehicle. In three the police car had to be put in its place because it found no way, and in two no ambulance could come.
+One check of the phones failed in this run, because the test did not wait for the full screen that a busy machine gives late. The test was corrected and then passed beside two other checks. The accident scenes were not played again; their code has not changed since the 119 above.
 
 ## Failed or incomplete
 

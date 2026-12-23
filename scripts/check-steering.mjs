@@ -284,7 +284,9 @@ async function noSensor() {
   });
   await page.goto(`${url}?debug=1&autostart=1&city=metro_central`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 90000 });
-  await page.waitForFunction(() => window.__sawariUi.settings.steeringMode === 'buttons', null, { timeout: 6000 }).catch(() => {});
+  // Counted from the first driven picture, which takes long without a graphics card
+  await page.waitForFunction(() => document.getElementById('loader').hidden, null, { timeout: 90000 });
+  await page.waitForFunction(() => window.__sawariUi.settings.steeringMode === 'buttons' && document.querySelector('#hud-toast').textContent, null, { timeout: 15000, polling: 100 }).catch(() => {});
   const r = await page.evaluate(() => [window.__sawariUi.settings.steeringMode, document.querySelector('.steer') !== null, document.querySelector('#hud-toast').textContent]);
   check('no sensor: says so and shows the arrows', r[0] === 'buttons' && r[1] && r[2].length > 10, r.join(', '));
   await context.close();

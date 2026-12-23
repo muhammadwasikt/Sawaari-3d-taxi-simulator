@@ -288,6 +288,8 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
     check(`pause, ${modal} and back`, there === `paused:${modal}` && (await state()) === 'paused:none', [there, await state()]);
   }
   await page.locator('[data-action="resume-game"]').tap();
+  // A busy machine gives the full screen late, and what follows counts on it
+  if (!refused && !installed) await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(400);
   const resumed = await state();
   await page.evaluate(async () => {
