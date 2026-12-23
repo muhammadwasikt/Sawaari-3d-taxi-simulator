@@ -3,7 +3,7 @@
  * Traffic keeps to the signals, its side, the limit and gives signs; and the player is told
  * about broken rules, but never without a reason.
  *
- * Usage: node scripts/check-rules.mjs <url of a running build> [city,city] [traffic,player,rides]. Needs playwright.
+ * Usage: node scripts/check-rules.mjs <url of a running build> [city,city] [traffic,player,rides,police]. Needs playwright.
  */
 import { createRequire } from 'node:module';
 import { autodrive, pretendGpu } from './lib/autodrive.mjs';
@@ -180,6 +180,9 @@ async function rides(city) {
       window.__halt = false;
     };
     let deserved = 0;
+    let knocks = 0;
+    const bump = e.jobs.recordCollisionDuringRide.bind(e.jobs);
+    e.jobs.recordCollisionDuringRide = (s) => { if (e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF') knocks++; bump(s); };
     let done = 0;
     let metres = 0;
     let clean = 0;
@@ -195,13 +198,70 @@ async function rides(city) {
       still = e.speedKmh < 1 && !e.sceneBusy ? still + 1 / 30 : 0;
       if (still > 40) { e.returnToRoad(); still = 0; }
     }
-    return { events, deserved, done, km: (metres / 1000).toFixed(1), clean };
+    return { knocks, events, deserved, done, km: (metres / 1000).toFixed(1), clean };
   });
-  check(city, 'a lawful driver', r.done > 0 && r.events.length === 0, `${r.done} rides, ${r.km} km, ${r.clean} with the bonus for a clean drive, ${r.deserved} for really leaving the road, ${r.events.length} without reason ${r.events.slice(0, 5).join('; ')}`);
+  check(city, 'a lawful driver', r.done > 0 && r.events.length === 0, `${r.done} rides, ${r.km} km, ${r.clean} with the bonus for a clean drive, ${r.knocks} knocks with a passenger on board, ${r.deserved} for really leaving the road, ${r.events.length} without reason ${r.events.slice(0, 5).join('; ')}`);
   await page.close();
 }
-const parts = process.argv[4] ?? 'traffic,player,rides';
-const jobs = cities.split(',').flatMap((c) => [traffic, player, rides].filter((f) => parts.includes(f.name)).map((f) => () => f(c)));
+/** The third fine brings the police: the whole stop, with a passenger waiting at the kerb and one on board. */
+async function police(city) {
+  const page = await open(city, 0);
+  await page.evaluate(autodrive);
+  await page.waitForTimeout(2500);
+  const r = await page.evaluate(async () => {
+    const e = window.__sawariEngine;
+    e.saveData.totalRidesCompleted = 9;
+    const wallet = () => window.__sawariUi.saveData.wallet;
+    window.__sawariUi.onSaveUpdated({ ...window.__sawariUi.saveData, wallet: 5000 });
+    const heard = [];
+    const out = [];
+    const rule = e.callbacks.onRule;
+    e.callbacks.onRule = (k, o, f) => { heard.push(`${k} ${o}`); rule(k, o, f); };
+    // People and the police car come over the network
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    for (const at of ['EN_ROUTE_PICKUP', 'EN_ROUTE_DROPOFF']) {
+      window.__run(2);
+      for (let i = 0; i < 40 && !e.jobs.activeJob; i++) { e.acceptDispatchOffer(); window.__run(0.5); }
+      if (at === 'EN_ROUTE_DROPOFF' && e.jobs.activeJob?.state !== at) { window.__sawariTestWarp(); window.__run(25, 0, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); }
+      const before = wallet();
+      e.rules.fines = 2;
+      e.rules.warned.add('speed');
+      e.rules.quiet = {};
+      e.rules.graceS = 0;
+      heard.length = 0;
+      const place = e.place;
+      // Somebody who races on although two fines are paid
+      const event = e.rules.update({ dt: 9, speedKmh: 90, place: { ...place, limitKmh: 40, toLine: null }, onPavement: false, personAhead: false, excused: false });
+      e.callbacks.onRule(event.kind, event.offence, 0);
+      e.emergency.triggerAccidentResponse({ accidentX: 0, accidentZ: 0, pedestrianIndex: -1, playerX: e.lastPlayerX, playerZ: e.lastPlayerZ, playerHeadingRad: e.getPlayerHeadingRad(), city: e.currentCity, textures: e.textures, isSoftwareGl: true }, e.getEmergencyCallbacks(), 'rules');
+      // Right beside the kerb where the passenger waits, the worst moment for the police to come
+      if (at === 'EN_ROUTE_PICKUP') window.__sawariTestWarp();
+      const lines = new Set();
+      let mixed = 0;
+      let stopped = 0;
+      let ambulance = false;
+      for (let t = 0; t < 120; t += 1 / 30) {
+        window.__step(false);
+        if (Math.round(t * 30) % 60 === 0) await wait(20);
+        const stop = e.emergency.isStopSequenceActive();
+        if (stop) stopped += 1 / 30;
+        if (stop && /BOARDING|EXITING/.test(e.jobs.activeJob?.state ?? '')) mixed++;
+        if (e.emergency.stopLine) lines.add(e.emergency.stopLine);
+        ambulance ||= Boolean(e.emergency.ambulance);
+        if (stopped > 1 && !stop && e.emergency.policeState !== 'chasing') break;
+      }
+      window.__run(1);
+      const hips = e.driver?.position;
+      out.push({ at, event: event.kind, stopped: +stopped.toFixed(1), mixed, ambulance, lines: [...lines], paid: before - wallet(), side: e.currentCity.drivingSide, driverIn: hips ? Math.hypot(hips.x - e.lastPlayerX, hips.z - e.lastPlayerZ) < 1.3 : null, state: document.body.dataset.state });
+      window.__run(30, 0, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF');
+    }
+    return out;
+  });
+  for (const s of r) check(city, `police, ${s.at}`, s.event === 'police' && s.stopped > 8 && s.mixed === 0 && !s.ambulance && s.lines.includes('sayRules') && !s.lines.includes('sayHit') && s.paid === 80 && s.driverIn && s.state === 'playing', JSON.stringify(s));
+  await page.close();
+}
+const parts = process.argv[4] ?? 'traffic,player,rides,police';
+const jobs = cities.split(',').flatMap((c) => [traffic, player, rides, police].filter((f) => parts.includes(f.name)).map((f) => () => f(c)));
 await Promise.all([0, 1, 2].map(async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => check('?', 'check ran through', false, e.message.split('\n')[0]));
 }));

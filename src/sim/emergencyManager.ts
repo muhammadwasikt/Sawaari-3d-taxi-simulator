@@ -35,6 +35,8 @@ export interface EmergencyStage {
   driver: Actor | null;
   floor: (x: number, z: number) => number;
   holdWheel: (driver: Actor) => void;
+  /** A passenger is half in the car. */
+  occupied: boolean;
 }
 
 interface SirenBeacons {
@@ -412,7 +414,8 @@ export class EmergencyManager {
           this.policeCloseTimer = Math.max(0, this.policeCloseTimer - dt * 0.6);
         }
 
-        if (this.policeCloseTimer >= 1.9) {
+        // Not while somebody is getting in or out, or saying goodbye
+        if (this.policeCloseTimer >= 1.9 && !stage.occupied) {
           this.beginStopSequence();
         } else if (policeDist > 115) {
           this.policeEvadeTimer += dt;

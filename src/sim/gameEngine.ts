@@ -1565,7 +1565,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel }
+      { car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -1657,7 +1657,8 @@ export class SawariGameEngine {
     const jobProgress = this.jobs.updateProgress({
       playerX: phys.position.x,
       playerZ: phys.position.z,
-      speedKmh: phys.speedKmh,
+      // While the police are at the window nobody gets in or out
+      speedKmh: stopping ? 99 : phys.speedKmh,
       simplifiedBoarding: this.settings.simplifiedBoarding,
       boardingAnimDone: passengerSync.boardingDone,
       exitingAnimDone: passengerSync.exitingDone,
