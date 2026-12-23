@@ -429,6 +429,11 @@ export class SawariGameEngine {
       this.renderer.toneMappingExposure = exposure;
       return;
     }
+    const ratio = this.getTargetPixelRatio();
+    if (!this.xrActive && Math.abs(this.renderer.getPixelRatio() - ratio) > 0.001) {
+      this.renderer.setPixelRatio(ratio);
+      this.post?.resize(this.renderer);
+    }
     // The mirrors borrow the shadows of the last picture; without any yet they would come out white
     const { sun } = this.atmosphere;
     if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
@@ -893,7 +898,8 @@ export class SawariGameEngine {
         : q === 'medium'
           ? Math.min(rawDpr, this.isMobileHardware ? 1.15 : 1.35)
           : Math.min(rawDpr, this.isMobileHardware ? 1.35 : 2.0);
-    return base * this.quality.scale;
+    // The dials and the map in the car must stay readable
+    return Math.max(this.cockpit?.shown ? 1 : 0, base * this.quality.scale);
   }
 
   private getActiveChunkRadius(): number {

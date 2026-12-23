@@ -1,3 +1,4 @@
+import { readableName } from '../data/streetNames';
 import type {
   CityGeographyData,
   DrivingSide,
@@ -34,7 +35,13 @@ export interface RouteGuideArrow {
   yawRad: number;
 }
 
-export function buildRoadGraph(geo: CityGeographyData): RoadGraph {
+export function buildRoadGraph(map: CityGeographyData): RoadGraph {
+  // Copies: a downloaded city is stored and checked as it came
+  const geo = {
+    ...map,
+    nodes: map.nodes.map((n) => ({ ...n, label: n.label && readableName(n.label) })),
+    segments: map.segments.map((s) => ({ ...s, name: s.name && readableName(s.name) })),
+  };
   const nodesById = new Map<string, RoadNode>();
   const adjacency = new Map<string, DirectedEdge[]>();
   const paths = new Map<string, RoadPath>();

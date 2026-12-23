@@ -365,36 +365,48 @@ function buildCheckerStripeTexture(anisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+/** Thin jagged cracks from one stone's impact, low in the middle, where neither driver looks through. */
 function buildWindshieldCrackTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 448;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 256, 256);
-
-  ctx.strokeStyle = 'rgba(235, 248, 255, 0.85)';
-  ctx.lineWidth = 2.2;
-  const cx = 148;
-  const cy = 132;
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2 + (i % 2) * 0.14;
-    const len = 35 + ((i * 29) % 75);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    const mx = cx + Math.cos(angle) * len * 0.5 + ((i % 3) - 1) * 8;
-    const my = cy + Math.sin(angle) * len * 0.5;
-    ctx.lineTo(mx, my);
-    ctx.lineTo(cx + Math.cos(angle + 0.08) * len, cy + Math.sin(angle + 0.08) * len);
-    ctx.stroke();
+  let s = 4711;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [cx, cy] = [520, 392];
+  const crack = (x: number, y: number, angle: number, length: number, width: number) => {
+    const points: [number, number][] = [[x, y]];
+    let a = angle;
+    for (let gone = 0; gone < length; ) {
+      const step = 9 + rand() * 20;
+      a = angle + (rand() - 0.5) * 0.75;
+      x += Math.cos(a) * step;
+      y += Math.sin(a) * step;
+      gone += step;
+      points.push([x, y]);
+      if (width > 0.9 && rand() < 0.16) crack(x, y, a + (rand() < 0.5 ? -1 : 1) * (0.4 + rand() * 0.5), (length - gone) * 0.45, width * 0.6);
+    }
+    // A dark line beside a bright one: the edge of broken glass
+    for (const [colour, off, w] of [['rgba(10,14,18,0.55)', 1.2, width], ['rgba(232,240,244,0.95)', 0, width]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      points.forEach(([px, py], i) => (i ? ctx.lineTo(px + off, py + off) : ctx.moveTo(px + off, py + off)));
+      ctx.stroke();
+    }
+  };
+  for (const [angle, length] of [[-2.75, 150], [-2.2, 190], [-1.75, 130], [-1.3, 210], [-0.85, 140], [-0.35, 165], [2.6, 60], [0.6, 55]]) crack(cx, cy, angle, length, 1.6);
+  ctx.fillStyle = 'rgba(236,243,246,0.9)';
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const r = 5 + rand() * 6;
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   }
-  for (let r = 18; r <= 54; r += 18) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
+  ctx.fill();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

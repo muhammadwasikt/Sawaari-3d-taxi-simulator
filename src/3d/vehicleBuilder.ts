@@ -4,6 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
 import { mergeStaticMeshes } from './mergeStatic';
+import { CRACK_FROM, crackShows } from './vehicles/crack';
 import {
   createGlass, createSeam,
   createLens,
@@ -710,7 +711,6 @@ export function applyVehicleDamageVisuals(
   const rearRatio = Math.min(1, damage.rear / 100);
   const leftRatio = Math.min(1, damage.left / 100);
   const rightRatio = Math.min(1, damage.right / 100);
-  const wsRatio = Math.min(1, damage.windshield / 100);
 
   const fBase = (model.frontBumper.userData.basePos as THREE.Vector3) ?? model.frontBumper.position;
   model.frontBumper.position.set(
@@ -794,15 +794,8 @@ export function applyVehicleDamageVisuals(
   model.headlightMaterials[1].emissiveIntensity = frontRatio > 0.72 ? 0.05 : 1.4;
 
   // Windshield crack decal
-  if (wsRatio > 0.12) {
-    model.windshieldCrackPlane.visible = true;
-    (model.windshieldCrackPlane.material as THREE.MeshBasicMaterial).opacity = Math.min(
-      0.95,
-      wsRatio * 1.15
-    );
-  } else {
-    model.windshieldCrackPlane.visible = false;
-  }
+  model.windshieldCrackPlane.visible = damage.windshield >= CRACK_FROM;
+  (model.windshieldCrackPlane.material as THREE.MeshBasicMaterial).opacity = crackShows(damage.windshield);
 
   // Scratches / paint dulling
   const dmgFactor = 1 - damage.overallCondition / 100;

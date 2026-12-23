@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CRACK_FROM, crackShows } from './vehicles/crack';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DamageState, VehicleClass } from '../types';
@@ -129,6 +130,7 @@ export class Cockpit {
   private mirrors: { plane: THREE.Mesh; target: THREE.WebGLRenderTarget; camera: THREE.PerspectiveCamera; inside: boolean; at: THREE.Vector3; yaw: number }[] = [];
   private mirrorGroup = new THREE.Group();
   private mirrorTurn = 0;
+  private bend: (front: number) => void = () => {};
   private frame = 0;
 
   constructor(
@@ -147,6 +149,7 @@ export class Cockpit {
     const { c } = this;
     this.eye.set(side * c.seatX, Math.min(c.seatY + 0.76, c.roof - 0.13), c.seats[0] - EYE_BACK);
     this.build(arms);
+    this.underBonnet();
     model.chassisGroup.add(this.group);
     this.group.visible = false;
   }
@@ -772,6 +775,143 @@ export class Cockpit {
     }
   }
 
+  /**
+   * A dark sheet that starts under the dashboard, forms the black panel below the windscreen
+   * and runs on right under the bonnet and the wings to the nose. With the outside hidden
+   * there would be nothing there, and the road would show through the car.
+   */
+  private underBonnet(): void {
+    const { c, model } = this;
+    const COLS = 36;
+    const ROWS = 44;
+    const half = c.baseHalf * 1.3;
+    const back = c.cowl - (this.isTuk ? 0.02 : 0.3);
+    const nose = c.cowl + 2.2;
+    const [dx, dz] = [(half * 2) / COLS, (nose - back) / ROWS];
+    const top = new Float32Array((COLS + 1) * (ROWS + 1)).fill(-1);
+    const ofBonnet = new Uint8Array(top.length);
+    model.chassisGroup.updateWorldMatrix(true, true);
+    const home = _m.copy(model.chassisGroup.matrixWorld).invert().clone();
+    const rest = new THREE.Matrix4();
+    const [a, b, d] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    model.chassisGroup.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.material !== model.paintMaterial) return;
+      const { hoodMesh } = model;
+      // The bonnet as it lies when nothing is bent
+      if (mesh === hoodMesh) rest.makeTranslation((mesh.userData.basePos as THREE.Vector3) ?? mesh.position).premultiply(_m.copy(home).multiply(mesh.parent!.matrixWorld));
+      else rest.copy(home).multiply(mesh.matrixWorld);
+      const pos = mesh.geometry.getAttribute('position');
+      const { index } = mesh.geometry;
+      const count = index ? index.count : pos.count;
+      const corner = (i: number, out: THREE.Vector3) => out.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(rest);
+      for (let i = 0; i < count; i += 3) {
+        corner(i, a);
+        corner(i + 1, b);
+        corner(i + 2, d);
+        if (Math.max(a.z, b.z, d.z) < c.cowl || Math.max(a.y, b.y, d.y) > c.base + 0.25) continue;
+        const area = (b.x - a.x) * (d.z - a.z) - (d.x - a.x) * (b.z - a.z);
+        if (Math.abs(area) < 1e-9) continue;
+        const x0 = Math.max(0, Math.ceil((Math.min(a.x, b.x, d.x) + half) / dx - 0.02));
+        const x1 = Math.min(COLS, Math.floor((Math.max(a.x, b.x, d.x) + half) / dx + 0.02));
+        const z0 = Math.max(0, Math.ceil((Math.min(a.z, b.z, d.z) - back) / dz - 0.02));
+        const z1 = Math.min(ROWS, Math.floor((Math.max(a.z, b.z, d.z) - back) / dz + 0.02));
+        for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) {
+          const [x, z] = [gx * dx - half, back + gz * dz];
+          const u = ((x - a.x) * (d.z - a.z) - (d.x - a.x) * (z - a.z)) / area;
+          const v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+          if (u < -0.02 || v < -0.02 || u + v > 1.02) continue;
+          const k = gz * (COLS + 1) + gx;
+          const y = a.y + u * (b.y - a.y) + v * (d.y - a.y);
+          if (y <= top[k]) continue;
+          top[k] = y;
+          ofBonnet[k] = mesh === hoodMesh ? 1 : 0;
+        }
+      }
+    });
+    const at = (gx: number, gz: number) => top[gz * (COLS + 1) + gx];
+    // A hand's breadth further out on both sides: the rounded wings overhang the last point under them
+    for (const step of [1, -1]) for (let gz = 0; gz <= ROWS; gz++) {
+      let far = 9;
+      let last = -1;
+      let bonnet = 0;
+      for (let gx = step > 0 ? 0 : COLS; gx >= 0 && gx <= COLS; gx += step) {
+        const k = gz * (COLS + 1) + gx;
+        if (top[k] > 0) {
+          [far, last] = [0, top[k]];
+          if (ofBonnet[k] === 1) bonnet = 2;
+          else if (bonnet > 0 && --bonnet > 0) ofBonnet[k] = 2;
+        } else if (last > 0 && ++far <= 3) {
+          top[k] = -2 - (last - far * 0.012);
+          if (bonnet > 0 && --bonnet > 0) ofBonnet[k] = 2;
+        }
+      }
+      for (let gx = 0; gx <= COLS; gx++) {
+        const k = gz * (COLS + 1) + gx;
+        if (top[k] < -1.5) top[k] = -2 - top[k];
+      }
+    }
+    // Behind the bonnet the sheet falls to the dashboard; the painted edge there has no height of its own
+    const points: number[] = [];
+    const uvs: number[] = [];
+    for (let gz = 0; gz <= ROWS; gz++) for (let gx = 0; gx <= COLS; gx++) {
+      const z = back + gz * dz;
+      let first = gz;
+      while (first < ROWS && (at(gx, first) < 0 || back + first * dz < c.cowl + 0.07)) first++;
+      const edge = at(gx, first) < 0 ? c.base - 0.12 : at(gx, first);
+      const dash = c.base - (this.isTuk ? 0.1 : 0.03);
+      let y: number;
+      if (z < c.cowl + 0.07) y = THREE.MathUtils.lerp(dash, edge - 0.009, THREE.MathUtils.smoothstep(z, c.cowl - 0.12, c.cowl + 0.07));
+      else if (at(gx, gz) > 0) y = at(gx, gz) - 0.009;
+      // Off the side or past the nose: straight down
+      else y = Math.min(edge, c.base) - 0.45;
+      points.push(gx * dx - half, y, z);
+      uvs.push(gx / COLS, gz / ROWS);
+    }
+    const faces: number[] = [];
+    for (let gz = 0; gz < ROWS; gz++) for (let gx = 0; gx < COLS; gx++) {
+      const k = gz * (COLS + 1) + gx;
+      faces.push(k, k + COLS + 1, k + 1, k + 1, k + COLS + 1, k + COLS + 2);
+    }
+    const sheet = this.keep(new THREE.BufferGeometry());
+    sheet.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    sheet.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    sheet.setIndex(faces);
+    sheet.computeVertexNormals();
+    const black = this.keep(new THREE.MeshStandardMaterial({ color: 0x101214, roughness: 0.85, side: THREE.DoubleSide }));
+    // The floor and the wall behind the pedals, for a look down
+    const floor = c.seatY - 0.32;
+    const wall = c.cowl + (this.isTuk ? -0.04 : 0.05);
+    const wide = c.baseHalf * (this.isTuk ? 1.06 : 1.02);
+    const line: [number, number][] = [[c.base - 0.06, wall], [floor + 0.16, wall], [floor, wall - 0.16], [floor, c.seats[0] - 1.1]];
+    const well = this.keep(new THREE.BufferGeometry());
+    well.setAttribute('position', new THREE.Float32BufferAttribute(line.flatMap(([y, z]) => [-wide, y, z, wide, y, z]), 3));
+    well.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7]);
+    well.computeVertexNormals();
+    this.group.add(new THREE.Mesh(well, black));
+
+    const mesh = new THREE.Mesh(sheet, black);
+    mesh.name = 'under_bonnet';
+    const flat = Float32Array.from(points);
+    const pivot = (model.hoodMesh?.userData.basePos as THREE.Vector3 | undefined)?.z ?? c.cowl;
+    let bent = 0;
+    // A bent bonnet stands up; the dark goes with it, so that nothing is seen below its edge
+    this.bend = (front) => {
+      const k = Math.min(1, front / 100);
+      if (k === bent) return;
+      bent = k;
+      const pos = sheet.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const lift = ofBonnet[i] ? k * 0.085 + Math.sin(k * 0.18) * (flat[i * 3 + 2] - pivot) - k * 0.012 : 0;
+        pos.setY(i, flat[i * 3 + 1] + Math.max(0, lift));
+      }
+      pos.needsUpdate = true;
+      sheet.computeVertexNormals();
+    };
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+  }
+
   // ---- Showing ---------------------------------------------------------------------
 
   /** Hides the car's outside except for the bonnet, and shows the cabin. */
@@ -868,9 +1008,10 @@ export class Cockpit {
     glass.uniforms.uAmount.value += ((s.raining ? 1 : 0) - glass.uniforms.uAmount.value) * Math.min(1, dt * 0.8);
     (glass as THREE.Material).visible = glass.uniforms.uAmount.value > 0.02;
     glass.uniforms.uDark.value = s.lamps ? 1 : 0;
+    this.bend(s.damage.front);
     const broken = s.damage.windshield;
-    this.crack.opacity = broken > 8 ? Math.min(0.9, broken / 70) : 0;
-    this.crack.visible = broken > 8;
+    this.crack.opacity = crackShows(broken);
+    this.crack.visible = broken >= CRACK_FROM;
 
     // The head gives way to the forces on it, gently and well damped
     const accel = dt > 0 ? THREE.MathUtils.clamp((s.forwardMs - this.lastForward) / dt, -9, 9) : 0;
