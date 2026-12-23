@@ -125,7 +125,7 @@ export class SawariUI {
           if (!document.hidden && performance.now() - awayAt > 1500) shell.back() || (this.activeModal !== 'none' && this.goBack());
         }, 250);
       }
-    });
+    }, () => this.settings.steeringMode === 'tilt' && this.gameState === 'playing');
     new MenuKeys(
       () => this.gameState !== 'playing' && this.gameState !== 'loading',
       () => this.goBack(),
@@ -395,12 +395,15 @@ export class SawariUI {
     // Feedback modal bindings (rating stars, category, message, submit to Firestore)
     const fbForm = this.root.querySelector<HTMLFormElement>('#sawari-feedback-form');
     if (fbForm) {
-      const catEl = fbForm.querySelector<HTMLSelectElement>('#feedback-category');
       const msgEl = fbForm.querySelector<HTMLTextAreaElement>('#feedback-message');
       const countEl = fbForm.querySelector<HTMLElement>('#feedback-char-count');
 
-      catEl?.addEventListener('change', () => {
-        this.feedbackCategory = catEl.value as FeedbackCategory;
+      fbForm.querySelectorAll<HTMLElement>('[data-feedback-category]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.feedbackCategory = btn.dataset.feedbackCategory as FeedbackCategory;
+          if (msgEl) this.feedbackMessage = msgEl.value;
+          this.render();
+        });
       });
       msgEl?.addEventListener('input', () => {
         this.feedbackMessage = msgEl.value;
@@ -412,7 +415,6 @@ export class SawariUI {
         btn.addEventListener('click', () => {
           this.feedbackRating = parseInt(btn.dataset.feedbackStar ?? '5', 10) || 5;
           if (msgEl) this.feedbackMessage = msgEl.value;
-          if (catEl) this.feedbackCategory = catEl.value as FeedbackCategory;
           this.render();
         });
       });
@@ -421,7 +423,6 @@ export class SawariUI {
         if (this.feedbackSubmitting) return;
         const message = (msgEl?.value ?? this.feedbackMessage).trim();
         this.feedbackMessage = message;
-        if (catEl) this.feedbackCategory = catEl.value as FeedbackCategory;
         if (message.length < FEEDBACK_CONSTRAINTS.messageMinLength) {
           this.feedbackError = text(this.settings.language, 'fbShort', { n: FEEDBACK_CONSTRAINTS.messageMinLength });
           this.render();

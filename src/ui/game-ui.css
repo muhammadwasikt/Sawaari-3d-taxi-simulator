@@ -1,3 +1,7 @@
+/*
+ * Boxes that scroll say `overflow: auto` for both directions. On a turned stage Chrome looks at the
+ * finger's way over the glass, and a box that is closed in one direction would not move at all.
+ */
 /* Look of the game's menus: asphalt dark, taxi amber, checker trim, condensed sign lettering. */
 @font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Sawari Display'; src: url('./fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
@@ -90,7 +94,7 @@
 .gar-paints button[aria-pressed='true'] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--amber); }
 .gar-paints svg { color: #fff; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000); }
 .gar-foot { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: center; gap: 16px; padding: 12px var(--sr) var(--sb) var(--sl); min-width: 0; }
-.gar-strip { display: flex; gap: 8px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; padding: 4px; scroll-snap-type: x proximity; }
+.gar-strip { display: flex; gap: 8px; overflow: auto; flex: 1; min-width: 0; scrollbar-width: none; padding: 4px; scroll-snap-type: x proximity; }
 .gar-strip::-webkit-scrollbar { display: none; }
 .gar-strip button { position: relative; flex: 0 0 132px; height: 84px; border: 0; padding: 0; background: var(--panel); border-radius: 4px; overflow: hidden; scroll-snap-align: center; border-bottom: 4px solid transparent; }
 .gar-strip button:hover { background: rgb(40 46 56 / 0.92); }
@@ -239,7 +243,7 @@ button.g-chip:hover { background: rgb(48 54 64 / 0.95); }
 .seg button { min-height: 52px; min-width: 60px; padding: 0 14px; border: 0; border-radius: 3px; background: none; font: 700 18px/1 var(--display); color: var(--ink-2); }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed='true'] { background: var(--amber); color: #17130a; }
-.set input[type='range'] { width: min(300px, 100%); height: 52px; accent-color: var(--amber); }
+.set input[type='range'] { touch-action: none; width: min(300px, 100%); height: 52px; accent-color: var(--amber); }
 .switch { appearance: none; width: 64px; height: 36px; margin: 4px 0; border-radius: 18px; background: rgb(255 255 255 / 0.18); position: relative; cursor: pointer; transition: background-color 0.15s; }
 .switch::after { content: ''; position: absolute; top: 4px; inset-inline-start: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); transition: translate 0.15s; }
 .switch:checked { background: var(--amber); }
@@ -653,7 +657,7 @@ body.in-scene .hint { display: none !important; }
 .page-top button:hover { background: rgb(255 255 255 / 0.2); }
 .page-sheet[dir='rtl'] .page-top svg { transform: scaleX(-1); }
 .page-top h2 { margin: 0; font: italic 800 clamp(24px, 5vmin, 40px)/1.05 var(--display, sans-serif); }
-.page-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px max(16px, var(--r)) max(24px, var(--b)) max(16px, var(--l)); outline: none; user-select: text; -webkit-user-select: text; }
+.page-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px max(16px, var(--r)) max(24px, var(--b)) max(16px, var(--l)); outline: none; user-select: text; -webkit-user-select: text; }
 .page-body > * { max-width: 760px; margin-inline: auto; }
 .page-body h2, .page-body h3 { font: 700 24px/1.1 var(--display, sans-serif); margin-block: 26px 8px; }
 .page-body h3 { font-size: 20px; }

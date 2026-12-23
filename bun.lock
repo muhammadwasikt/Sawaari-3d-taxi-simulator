@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "xrblocks-example",
+      "name": "sawari",
       "dependencies": {
         "@dimforge/rapier3d-simd-compat": "^0.19.3",
         "firebase": "^13.5.1",

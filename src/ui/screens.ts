@@ -261,10 +261,10 @@ export interface FeedbackState {
 export function feedbackScreen(ctx: ScreenContext, f: FeedbackState): string {
   const t = say(ctx);
   if (f.sent) return sheet(ctx, t('feedback'), `<div class="prose"><p>${t('fbThanks')}</p><button type="button" class="g-btn g-btn-main" data-close-modal="true">${t('close')}</button></div>`);
-  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" class="settings" dir="auto">
+  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" novalidate class="settings" dir="auto">
       <div class="set"><span>${t('fbRating')}</span><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${n <= f.rating ? 'on' : ''}" data-feedback-star="${n}" aria-label="${t('fbStars', { n })}" aria-pressed="${n === f.rating}">${icon('star', 30)}</button>`).join('')}</div></div>
-      <label class="set"><span>${t('fbAbout')}</span><select id="feedback-category">${[['general', t('fbGeneral')], ['bug', t('fbBug')], ['suggestion', t('fbIdea')]]
-        .map(([v, l]) => `<option value="${v}" ${f.category === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="set"><span id="feedback-about">${t('fbAbout')}</span><div class="seg" role="group" aria-labelledby="feedback-about">${[['general', t('fbGeneral')], ['bug', t('fbBug')], ['suggestion', t('fbIdea')]]
+        .map(([v, l]) => `<button type="button" data-feedback-category="${v}" aria-pressed="${f.category === v}">${l}</button>`).join('')}</div></div>
       <label class="set tall"><span>${t('fbMessage')}</span><textarea id="feedback-message" rows="5" minlength="${f.min}" maxlength="${f.max}" required>${esc(f.message)}</textarea><small id="feedback-char-count">${f.message.length}/${f.max}</small></label>
       ${f.error ? `<p class="bad" role="alert">${esc(f.error)}</p>` : ''}
       <button type="submit" class="g-btn g-btn-main" ${f.sending ? 'disabled' : ''}>${f.sending ? t('fbSending') : t('feedback')}</button></form>`);

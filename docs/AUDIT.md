@@ -360,11 +360,21 @@ The page can still be busy for one to three seconds at a time while the streets 
 
 The guide, the privacy page and the other links used to be separate pages. Leaving the game ended full screen and the lock, so the phone stood upright and the game loaded again. Now these pages open inside the game, from the same HTML files, also while it loads and without a connection. The links stay real links. Other sites open in a new tab. The back gesture closes the page, then the menu, then pauses; on the title, in the pause menu and on the result it takes a second one to leave.
 
-The style sheet now turns the stage on an upright phone, not a script that runs later. While somebody types on an upright phone the stage stays as it is, and the text moves to the half the keyboard leaves free. The lock is asked for again after another app or a new tab; full screen itself needs a tap, browsers insist on that.
+The first version of this still locked the screen to landscape with every tap. Each time the back gesture ended full screen the lock was gone, and the phone turned its whole screen again. Now the game never turns the window. In an upright window the style sheet turns the stage, and full screen, asked for only by Drive, Resume and Keep driving, only keeps the window as it is. If the phone is held the other way round, the picture follows after 0.7 seconds, but not while steering by tilt. The installed app lies on its side by its manifest.
 
-`node scripts/check-landscape.mjs <url> [folder]` goes through links and menus with a phone upright and sideways, with a lock that works and with full screen refused, and looks at every frame: over 1,300 frames, none the wrong way round. The phone, its lock and its keyboard are imitated. In a browser tab the first back gesture leaves full screen, which cannot be prevented; the game takes it as "back" and returns to full screen with the next tap.
+A turned stage is now the usual case on a phone, and it showed faults that had been there before: sliders stayed where they were touched, the row of cars in the garage and long pages did not scroll, and in the driver's seat the finger moved the head only for a moment, on a lying phone too. All four are fixed. The list in the feedback form is now a row of buttons, because the browser's own list would open upright.
+
+While somebody types on an upright phone the stage stays as it is, and the text moves to the half the keyboard leaves free.
+
+`node scripts/check-landscape.mjs <url> [folder]` imitates six phones that behave like Chrome on Android: upright and sideways, auto-rotate on and off, full screen refused, installed. It goes through links, menus, driving, pause, result, back at each place, another app, typing and holding the phone the other way round. The game turned the window 0 times, and none of about 6,000 frames lay the wrong way. `check-steering.mjs` tests wheel, pedals and tilt on an upright phone too, 107 checks.
+
+Limits: in a browser tab the first back gesture ends full screen, which cannot be prevented; the game takes it as "back". With auto-rotate on, the phone itself may turn the window when full screen ends while it is held sideways. The keyboard and the browser's install question open upright. A turned stage took as long per picture as a lying one in the software renderer; on a real phone this was not measured.
 
 The wide table in `about.html` was cut off on a phone; it scrolls now. `404.html` was reported to be 980 pixels wide on a phone. Here it was not: it has its viewport line and is as wide as the phone.
+
+## VR removed
+
+The VR mode is gone, as the owner wished: menu entry, code, library and every mention on the pages. The built JavaScript shrank from 7.4 to 4.1 MB. Most of that was only loaded on headsets, so the start downloads just 10 KB less. The installed packages are 36 MB smaller.
 
 ## Returning players
 
@@ -376,9 +386,7 @@ The information pages, the FAQ and its structured data, `llms.txt`, the shared p
 
 ## Last full run
 
-On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 57 of 57; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
-
-The steering check failed twice on the way for an upright phone. The game was right: the check still read a mark on the page that had been removed, and sent its imitated sensor the wrong angle.
+On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
 
 ## Failed or incomplete
 

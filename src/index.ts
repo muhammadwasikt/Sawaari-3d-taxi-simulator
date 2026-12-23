@@ -9,10 +9,12 @@ import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
 import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
+import { guideSliders } from './ui/slider';
 import { text, type TextKey } from './ui/strings';
 import { fitInterface } from './ui/viewport';
 
 fitInterface();
+guideSliders();
 window.addEventListener('resize', fitInterface);
 window.addEventListener('sawari:stage', fitInterface);
 

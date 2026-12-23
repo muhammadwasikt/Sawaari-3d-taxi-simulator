@@ -28,10 +28,17 @@ async function open(mode, camera, { sensor = true, w = 844, h = 390 } = {}) {
     if (sensor) DeviceOrientationEvent.requestPermission = () => Promise.resolve('granted');
     // The phone in the hand: 55 degrees from level, turned like a wheel by `window.__turn`
     window.__turn = 0;
+    // From parts of the stage to the window: the stage may be turned in it, one way or the other
+    window.__glass = (x, y) => {
+      const { a, b } = new DOMMatrixReadOnly(getComputedStyle(document.getElementById('stage')).transform);
+      if (b > 0.5) return { x: (1 - y) * innerWidth, y: x * innerHeight };
+      if (b < -0.5) return { x: y * innerWidth, y: (1 - x) * innerHeight };
+      return a < 0 ? { x: (1 - x) * innerWidth, y: (1 - y) * innerHeight } : { x: x * innerWidth, y: y * innerHeight };
+    };
     if (sensor) setInterval(() => {
       const [s, a] = [(55 * Math.PI) / 180, (window.__turn * Math.PI) / 180];
       const [r, t, o] = [-Math.sin(s) * Math.sin(a), Math.sin(s) * Math.cos(a), Math.cos(s)];
-      const turned = ((screen.orientation.angle + (innerHeight > innerWidth ? 90 : 0)) * Math.PI) / 180;
+      const turned = ((screen.orientation.angle + (innerHeight > innerWidth ? 90 : 0) + (window.__flip ? 180 : 0)) * Math.PI) / 180;
       const x = r * Math.cos(turned) + t * Math.sin(turned);
       const y = -r * Math.sin(turned) + t * Math.cos(turned);
       const event = new DeviceOrientationEvent('deviceorientation', { alpha: 0, gamma: (Math.atan(-x / o) * 180) / Math.PI, beta: (Math.atan2(y, o / Math.cos(Math.atan(-x / o))) * 180) / Math.PI });
@@ -83,11 +90,20 @@ async function open(mode, camera, { sensor = true, w = 844, h = 390 } = {}) {
 /** How far the finger has to move for a turn, as points on the screen. */
 const flatRim = (m, deg, r = 0.84) => ({ x: m.x + Math.cos((deg * Math.PI) / 180) * m.r * r, y: m.y + Math.sin((deg * Math.PI) / 180) * m.r * r });
 
-async function wheel(camera) {
-  const g = await open('wheel', camera);
+/** The player turns the phone the other way round while the game is paused. */
+async function otherWay(page) {
+  await page.evaluate(() => { window.__sawariEngine.setGameState('paused'); window.__flip = true; });
+  await page.waitForFunction(() => document.documentElement.classList.contains('other-way'), null, { timeout: 6000 });
+  await page.evaluate(() => window.__sawariEngine.setGameState('playing'));
+  await page.waitForTimeout(900);
+}
+
+async function wheel(camera, size, flip = false) {
+  const g = await open('wheel', camera, size);
+  if (flip) await otherWay(g.page);
   const { page } = g;
   const inside = camera === 'inside';
-  const tag = `wheel ${camera}`;
+  const tag = `wheel ${camera}${size ? ' upright phone' : ''}${flip ? ', other way round' : ''}`;
   // Points on the rim of the wheel that the player sees
   const rim = inside
     ? (deg, r = 1) => page.evaluate(([deg, r]) => {
@@ -101,7 +117,7 @@ async function wheel(camera) {
         }
         const p = e.camera.position.clone().set(-Math.cos(a) * 0.185 * r, -Math.sin(a) * 0.185 * r, 0);
         u.wheel.parent.localToWorld(p).project(e.camera);
-        return { x: (0.5 + p.x / 2) * innerWidth, y: (0.5 - p.y / 2) * innerHeight };
+        return window.__glass(0.5 + p.x / 2, 0.5 - p.y / 2);
       }, [deg, r])
     : async (deg, r = 1) => flatRim(await g.middle('.touch-wheel'), deg, 0.85 * r);
   const bar = inside && (await page.evaluate(() => window.__sawariEngine.cockpit.isTuk));
@@ -157,7 +173,7 @@ async function wheel(camera) {
         const e = window.__sawariEngine;
         const p = e.camera.position.clone();
         e.cockpit.hub.getWorldPosition(p).project(e.camera);
-        return { x: (0.5 + p.x / 2) * innerWidth, y: (0.5 - p.y / 2) * innerHeight };
+        return window.__glass(0.5 + p.x / 2, 0.5 - p.y / 2);
       })
     : await g.middle('.touch-wheel');
   await g.down(3, hub);
@@ -225,9 +241,10 @@ async function settled(page) {
   });
 }
 
-async function tilt(camera, size) {
+async function tilt(camera, size, flip = false) {
   const g = await open('tilt', camera, size);
-  const tag = `tilt ${camera}${size ? ' upright phone' : ''}`;
+  if (flip) await otherWay(g.page);
+  const tag = `tilt ${camera}${size ? ' upright phone' : ''}${flip ? ', other way round' : ''}`;
   const { page } = g;
   let s = await g.state();
   check(`${tag}: works from the start, straight`, s.steer === 0 && (await page.evaluate(() => window.__sawariUi.controls.tilt.hasData)));
@@ -276,6 +293,8 @@ async function noSensor() {
 await Promise.all([wheel('chase'), wheel('inside')]);
 await Promise.all([arrows('chase'), arrows('inside'), noSensor()]);
 await Promise.all([tilt('chase'), tilt('inside'), tilt('chase', { w: 390, h: 844 })]);
+await Promise.all([wheel('chase', { w: 390, h: 844 }), wheel('inside', { w: 390, h: 844 }), tilt('chase', { w: 390, h: 844 }, true)]);
+await Promise.all([wheel('inside', { w: 390, h: 844 }, true), tilt('chase', undefined, true)]);
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);

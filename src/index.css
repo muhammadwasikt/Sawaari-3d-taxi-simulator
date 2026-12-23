@@ -49,10 +49,23 @@ body {
   --t: env(safe-area-inset-top, 0px);
 }
 
+/* The phone is held the other way round (`other-way`, see landscape.ts) */
+:root.other-way {
+  --l: env(safe-area-inset-right, 0px);
+  --r: env(safe-area-inset-left, 0px);
+  --b: env(safe-area-inset-top, 0px);
+  --t: env(safe-area-inset-bottom, 0px);
+}
+
+.other-way #stage {
+  transform: rotate(180deg);
+}
+
 /*
- * A phone held upright shows the stage lying on its side. The style sheet decides this and not a
- * script, so no picture is ever painted the wrong way round. `held` keeps it while somebody types:
- * the keyboard can make the window wider than high.
+ * A window that stands upright shows the stage lying on its side. The style sheet decides this and
+ * not a script, so no picture is ever painted the wrong way round, and the window itself is never
+ * turned: that takes the phone a second each time. `held` keeps the stage while somebody types,
+ * because the keyboard can make the window wider than high.
  */
 @media (orientation: portrait) and (pointer: coarse) {
   :root {
@@ -60,6 +73,13 @@ body {
     --r: env(safe-area-inset-bottom, 0px);
     --b: env(safe-area-inset-left, 0px);
     --t: env(safe-area-inset-right, 0px);
+  }
+
+  :root.other-way {
+    --l: env(safe-area-inset-bottom, 0px);
+    --r: env(safe-area-inset-top, 0px);
+    --b: env(safe-area-inset-right, 0px);
+    --t: env(safe-area-inset-left, 0px);
   }
 
   #stage {
@@ -71,6 +91,13 @@ body {
     height: 100vw;
     transform: rotate(90deg);
     transform-origin: 0 0;
+  }
+
+  .other-way #stage {
+    top: 100vh;
+    top: 100dvh;
+    left: 0;
+    transform: rotate(-90deg);
   }
 }
 
@@ -84,7 +111,15 @@ body {
   transform-origin: 0 0;
 }
 
+.held.other-way #stage {
+  top: var(--held);
+  left: 0;
+  transform: rotate(-90deg);
+}
+
 #canvas-mount {
+  /* The finger looks around here; the browser must not take it for scrolling */
+  touch-action: none;
   position: fixed;
   inset: 0;
   z-index: 0;

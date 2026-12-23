@@ -3,7 +3,7 @@ import type { GameSettings, SteeringMode } from '../../types';
 import { icon } from '../icons';
 import { esc } from '../screens';
 import { text, type TextKey } from '../strings';
-import { stageSize, isTurned } from '../viewport';
+import { stageSize, stageTurn } from '../viewport';
 import { TiltSteering } from './tilt';
 import { WheelTurn, wheelLock, type Point } from './wheel';
 
@@ -18,10 +18,10 @@ interface Host {
 type Grip = { finger: number; part: 'horn' | 'rim' };
 type AskForSensor = { requestPermission?: () => Promise<'granted' | 'denied'> };
 
-/** How far the picture is turned on the phone. A turned stage is held on its side while the browser says upright. */
-function screenAngle(): number {
+/** How far the picture is turned on the phone: by the system, and by the stage in the window. */
+export function screenAngle(): number {
   const own = screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0;
-  return (((own + (isTurned() ? 90 : 0)) % 360) + 360) % 360;
+  return (((own + stageTurn()) % 360) + 360) % 360;
 }
 
 const WHEEL = `<svg viewBox="0 0 120 120" aria-hidden="true">
