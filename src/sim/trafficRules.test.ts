@@ -79,3 +79,23 @@ test('the two directions of a signal are never open together', () => {
   assert.ok(greens > 300 && reds > 100);
   assert.ok(runsAlong(0, 0, 1) && !runsAlong(0, 1, 0));
 });
+
+test('patience is counted in seconds, not in pictures', () => {
+  const when = (frame: (i: number) => number) => {
+    const rules = new TrafficRules();
+    const out: number[] = [];
+    for (let i = 0, t = 0; t < 40; i++) {
+      t += frame(i);
+      const place = { segmentId: 'a+', limitKmh: 40, wrongWay: false, wrongSide: false, toLine: null, signal: null, redFor: 0 };
+      if (rules.update({ dt: frame(i), speedKmh: 70, place, onPavement: false, personAhead: false, excused: false } as Parameters<TrafficRules['update']>[0])) out.push(t);
+    }
+    return out;
+  };
+  const smooth = when(() => 1 / 60);
+  assert.ok(smooth.length >= 2);
+  for (const frame of [() => 1 / 30, () => 1 / 12, () => 1 / 8, (i: number) => [0.016, 0.12, 0.05][i % 3]]) {
+    const rough = when(frame);
+    assert.equal(rough.length, smooth.length);
+    rough.forEach((t, i) => assert.ok(Math.abs(t - smooth[i]) < 0.13 * (i + 1) + 0.05, `${t} against ${smooth[i]}`));
+  }
+});

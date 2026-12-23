@@ -20,6 +20,7 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **VR:** nikal diya gaya hai.
 - **Install:** Chrome ka apna install message aata hai. iPhone par Share, phir Add to Home Screen.
 - **Slow phone:** game khud quality kam ya zyada karta hai.
+- **Damage:** ab sirf asli takkar se hota hai. Sab gaariyan ek dafa muft theek.
 - **Loading:** ab sirf ek loading screen hai, din ki roshan tasveer ke saath. Bar shuru se aakhir tak aage hi barhti hai, phir seedha menu.
 - **Loading:** menu ab foran aata hai, shehar us ke peeche banta hai.
 - **Search:** naye titles, seedhe jawab, tuk-tuk aur asli taxi qawaid ke safhe. Dekhein `docs/SEO.md` aur `docs/LAUNCH_KIT.md`.

@@ -1015,7 +1015,7 @@ export class EmergencyManager {
       );
       if (!res.collided) continue;
       unit.way.speedMs *= 0.35;
-      if (res.impactSpeed > 2.2) onImpact?.(unit.kind, res.impactSpeed, res.contactX, res.contactZ);
+      onImpact?.(unit.kind, res.impactSpeed, res.contactX, res.contactZ);
     }
   }
 

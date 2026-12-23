@@ -27,6 +27,16 @@ const STEP_S = 1 / 60;
 const MAX_STEPS = 8;
 /** Cars and people further from the taxi than this cannot touch it and are left out. */
 const ACTIVE_RANGE_M = 60;
+/** Slower than this, about 5 km/h, a touch does no harm. */
+const LIGHT_MS = 1.4;
+/** While something is being touched, only a real blow counts again. */
+const AGAIN_MS = 3.5;
+const SAME_TOUCH_S = 1;
+/** Kerbs are 14 cm high; everything that can be hit is higher. */
+const KERB_TOP_M = 0.3;
+
+/** A person hurts the car less than a wall does; the bonnet and the windscreen show the speed. */
+export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(16, Math.abs(speedMs) * 0.85));
 
 export class PhysicsSimulation {
   private stepDebt = 0;
@@ -55,8 +65,17 @@ export class PhysicsSimulation {
   private wheelSuspensionOffsets = [0, 0, 0, 0];
   private prevWheelCompressions = [0, 0, 0, 0];
   private prevForwardSpeed = 0;
-  private prevVel = new THREE.Vector3();
-  private lastImpactTime = -1000;
+  /** Seconds the physics has run; it stands still in a pause. */
+  private simS = 0;
+  get seconds(): number {
+    return this.simS;
+  }
+  private lastKnockS = -Infinity;
+  /** When something was last touched: one of the cars by its number, everything that stands as -1. */
+  private touched = new Map<number, number>();
+  private personHitAt = new Map<number, number>();
+  /** Where cars and people are to be at the end of the next frame. */
+  private bound = new Map<RAPIER.RigidBody, { x: number; y: number; z: number; headingRad: number | null }>();
 
   // Scratch vectors to avoid per-frame GC allocations
   private _pos = new THREE.Vector3();
@@ -219,7 +238,7 @@ export class PhysicsSimulation {
       spec.suspensionRest * 0.4,
       spec.suspensionRest * 0.4,
     ];
-    this.prevVel.set(0, 0, 0);
+    this.touched.clear();
     this._pos.set(x, 0.03, z);
     this.stepDebt = 0;
     this.lastSpeedMs = 0;
@@ -232,6 +251,7 @@ export class PhysicsSimulation {
   registerTrafficColliders(specs: { width: number; height: number; length: number }[]): void {
     for (const body of this.trafficBodies) {
       this.parked.delete(body);
+      this.bound.delete(body);
       this.world.removeRigidBody(body);
     }
     this.trafficBodies = [];
@@ -254,20 +274,13 @@ export class PhysicsSimulation {
   syncTrafficBody(index: number, x: number, y: number, z: number, headingRad: number): void {
     const body = this.trafficBodies[index];
     if (!body) return;
-    if (!this.wake(body, x, y, z)) return;
-    this._trafficQuat.setFromAxisAngle(this._trafficUp, headingRad);
-    body.setNextKinematicTranslation({ x, y, z });
-    body.setNextKinematicRotation({
-      x: this._trafficQuat.x,
-      y: this._trafficQuat.y,
-      z: this._trafficQuat.z,
-      w: this._trafficQuat.w,
-    });
+    if (this.wake(body, x, y, z)) this.bound.set(body, { x, y, z, headingRad });
   }
 
   registerPedestrianColliders(count: number): void {
     for (const body of this.pedestrianBodies) {
       this.parked.delete(body);
+      this.bound.delete(body);
       this.world.removeRigidBody(body);
     }
     this.pedestrianBodies = [];
@@ -294,7 +307,7 @@ export class PhysicsSimulation {
     if (!active) {
       this.park(body);
     } else if (this.wake(body, x, y, z)) {
-      body.setNextKinematicTranslation({ x, y, z });
+      this.bound.set(body, { x, y, z, headingRad: null });
     }
   }
 
@@ -306,6 +319,94 @@ export class PhysicsSimulation {
       const near = Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < ACTIVE_RANGE_M;
       if (near !== p.collider.isEnabled()) p.collider.setEnabled(near);
     }
+  }
+
+  private starts = new Map<RAPIER.RigidBody, { x: number; y: number; z: number; q: THREE.Quaternion }>();
+
+  /**
+   * Cars and people cover the way of a frame in as many parts as the taxi does. In a single part
+   * they would rush along several times too fast on a slow device, and hit that much harder.
+   */
+  private moveBound(part: number, first: boolean): void {
+    if (first) {
+      this.starts.clear();
+      for (const body of this.bound.keys()) {
+        const { x, y, z } = body.translation();
+        const q = body.rotation();
+        this.starts.set(body, { x, y, z, q: new THREE.Quaternion(q.x, q.y, q.z, q.w) });
+      }
+    }
+    for (const [body, to] of this.bound) {
+      const from = this.starts.get(body);
+      if (!from) continue;
+      body.setNextKinematicTranslation({ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part, z: from.z + (to.z - from.z) * part });
+      if (to.headingRad === null) continue;
+      const { x, y, z, w } = this._trafficQuat.setFromAxisAngle(this._trafficUp, to.headingRad).slerp(from.q, 1 - part);
+      body.setNextKinematicRotation({ x, y, z, w });
+    }
+    if (part === 1) this.bound.clear();
+  }
+
+  /**
+   * What the taxi has run into in this step. Only a real touch counts, and its strength is the
+   * speed at which the two came together just before, straight into the surface. Braking, turning
+   * or a slow device change nothing about that.
+   */
+  private feel(goes: RAPIER.Vector, turns: RAPIER.Vector): CollisionImpactEvent | null {
+    let hardest: { closing: number; key: number; x: number; y: number; z: number; dx: number; dz: number; along: number } | null = null;
+    const now = new Map<number, number>();
+    const middle = this.playerBody.translation();
+    this.world.contactPairsWith(this.playerCollider, (other) => {
+      const key = this.trafficColliderMap.get(other.handle) ?? -1;
+      const v = other.parent()?.linvel();
+      this.world.contactPair(this.playerCollider, other, (manifold, flipped) => {
+        const n = manifold.normal();
+        const flat = Math.hypot(n.x, n.z);
+        // The road, and slopes that carry the car
+        if (flat < 0.75) return;
+        let pressed = false;
+        for (let i = 0; i < manifold.numContacts(); i++) pressed ||= manifold.contactImpulse(i) > 0;
+        if (!pressed) return;
+        const sign = (flipped ? -1 : 1) / flat;
+        const [dx, dz] = [n.x * sign, n.z * sign];
+        for (let i = 0; i < manifold.numSolverContacts(); i++) {
+          const p = manifold.solverContactPoint(i);
+          // Kerbs end below this
+          if (!p || p.y < KERB_TOP_M) continue;
+          const [rx, rz] = [p.x - middle.x, p.z - middle.z];
+          const vx = goes.x + turns.y * rz - (v?.x ?? 0);
+          const vz = goes.z - turns.y * rx - (v?.z ?? 0);
+          const closing = vx * dx + vz * dz;
+          now.set(key, Math.max(now.get(key) ?? -Infinity, closing));
+          if (!hardest || closing > hardest.closing) hardest = { closing, key, x: p.x, y: p.y, z: p.z, dx, dz, along: Math.abs(vx * dz - vz * dx) };
+        }
+      });
+    });
+    // TypeScript does not see what the callbacks have set
+    const hit = hardest as { closing: number; key: number; x: number; y: number; z: number; dx: number; dz: number; along: number } | null;
+    let event: CollisionImpactEvent | null = null;
+    if (hit) {
+      const fresh = this.simS - (this.touched.get(hit.key) ?? -Infinity) > SAME_TOUCH_S;
+      // Along a wall: one scratch at the first touch, then nothing until something is really hit
+      const scratch = fresh && hit.closing > 0.3 && hit.along > 5;
+      if ((hit.closing > (fresh ? LIGHT_MS : AGAIN_MS) || scratch) && this.simS - this.lastKnockS > 0.22) {
+        this.lastKnockS = this.simS;
+        const right = hit.dx * this._right.x + hit.dz * this._right.z;
+        const ahead = hit.dx * this._fwd.x + hit.dz * this._fwd.z;
+        event = {
+          // The car springs back a little, which is part of what everybody inside feels
+          intensity: Math.max(LIGHT_MS, hit.closing) * 1.12,
+          zone: Math.abs(ahead) >= Math.abs(right) ? (ahead >= 0 ? 'front' : 'rear') : right >= 0 ? 'left' : 'right',
+          worldPoint: new THREE.Vector3(hit.x, hit.y, hit.z),
+          isTraffic: hit.key >= 0,
+          trafficVehicleIndex: hit.key,
+          isPedestrian: false,
+          pedestrianIndex: -1,
+        };
+      }
+    }
+    for (const key of now.keys()) this.touched.set(key, this.simS);
+    return event;
   }
 
   /** Only bodies near the taxi take part in the simulation. Returns whether this one does. */
@@ -323,6 +424,7 @@ export class PhysicsSimulation {
   private park(body: RAPIER.RigidBody): void {
     if (this.parked.has(body)) return;
     this.parked.add(body);
+    this.bound.delete(body);
     body.setTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 }, false);
     body.setNextKinematicTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 });
   }
@@ -500,8 +602,7 @@ export class PhysicsSimulation {
     this.refreshPosts();
     this.world.timestep = subDt;
 
-    const initialVel = body.linvel();
-    this.prevVel.set(initialVel.x, initialVel.y, initialVel.z);
+    let knock: CollisionImpactEvent | null = null;
 
     // Surface & heavy-damage handling modifiers
     const surfaceGripMult =
@@ -783,7 +884,13 @@ export class PhysicsSimulation {
         }
       }
 
+      this.moveBound((s + 1) / substeps, s === 0);
+      const goes = body.linvel();
+      const turns = body.angvel();
       this.world.step(this.eventQueue);
+      this.simS += subDt;
+      const felt = this.feel(goes, turns);
+      if (felt && (!knock || felt.intensity > knock.intensity)) knock = felt;
 
       // Anti-fly & anti-flip ground stability clamp so no collision can launch the car skyward
       const pt = body.translation();
@@ -824,25 +931,15 @@ export class PhysicsSimulation {
     }
 
     const impacts: CollisionImpactEvent[] = [];
-    const postVel = body.linvel();
-    const dvX = postVel.x - this.prevVel.x;
-    const dvZ = postVel.z - this.prevVel.z;
-    const deltaSpeed = Math.hypot(dvX, dvZ);
-
-    let hitTrafficIdx = -1;
     let hitPedestrianIdx = -1;
     this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
       if (h1 === this.playerCollider.handle) {
-        if (this.trafficColliderMap.has(h2)) {
-          hitTrafficIdx = this.trafficColliderMap.get(h2)!;
-        } else if (this.pedestrianColliderMap.has(h2)) {
+        if (this.pedestrianColliderMap.has(h2)) {
           hitPedestrianIdx = this.pedestrianColliderMap.get(h2)!;
         }
       } else if (h2 === this.playerCollider.handle) {
-        if (this.trafficColliderMap.has(h1)) {
-          hitTrafficIdx = this.trafficColliderMap.get(h1)!;
-        } else if (this.pedestrianColliderMap.has(h1)) {
+        if (this.pedestrianColliderMap.has(h1)) {
           hitPedestrianIdx = this.pedestrianColliderMap.get(h1)!;
         }
       }
@@ -869,29 +966,20 @@ export class PhysicsSimulation {
     this._fwd.set(0, 0, 1).applyQuaternion(this._quat);
     this._right.set(1, 0, 0).applyQuaternion(this._quat);
 
-    const nowMs = performance.now();
-    const isPedHit = hitPedestrianIdx >= 0;
-    if ((deltaSpeed > 2.4 || (isPedHit && lastSpeedMs > 1.2)) && nowMs - this.lastImpactTime > 220) {
-      this.lastImpactTime = nowMs;
-      const impVec = this._localVel.set(-dvX, 0, -dvZ);
-      const localFwd = impVec.dot(this._fwd);
-      const localRight = impVec.dot(this._right);
-      let zone: DamageZone = 'front';
-      if (Math.abs(localFwd) >= Math.abs(localRight)) {
-        zone = localFwd >= 0 ? 'front' : 'rear';
-      } else {
-        zone = localRight >= 0 ? 'left' : 'right';
-      }
+    // Somebody who is overlapped counts once, not again in every frame until the car has passed
+    const newPerson = hitPedestrianIdx >= 0 && this.simS - (this.personHitAt.get(hitPedestrianIdx) ?? -Infinity) > 1.5;
+    if (hitPedestrianIdx >= 0 && (lastSpeedMs > 1.2 || !newPerson)) this.personHitAt.set(hitPedestrianIdx, this.simS);
+    if (newPerson && lastSpeedMs > 1.2) {
       impacts.push({
-        intensity: isPedHit ? Math.max(4.5, deltaSpeed) : deltaSpeed,
-        zone,
+        intensity: personKnock(lastSpeedMs),
+        zone: lastVFwd >= 0 ? 'front' : 'rear',
         worldPoint: this._pos.clone(),
-        isTraffic: hitTrafficIdx >= 0,
-        trafficVehicleIndex: hitTrafficIdx,
-        isPedestrian: isPedHit,
+        isTraffic: false,
+        trafficVehicleIndex: -1,
+        isPedestrian: true,
         pedestrianIndex: hitPedestrianIdx,
       });
-    }
+    } else if (knock) impacts.push(knock);
 
     const speedKmh = lastSpeedMs * 3.6;
     this.wheelSpinRad += (lastVFwd / spec.wheelRadius) * substeps * STEP_S;
@@ -947,7 +1035,7 @@ export class PhysicsSimulation {
     impact: CollisionImpactEvent
   ): DamageState {
     const armorReduction = 1 - this.upgrades.armor * 0.18;
-    const rawDmg = Math.min(34, Math.max(4, (impact.intensity - 2.0) * 3.2)) * armorReduction;
+    const rawDmg = Math.min(34, Math.max(2, (impact.intensity - 2.0) * 3.2)) * armorReduction;
     const next: DamageState = { ...current };
 
     if (impact.zone === 'front') {

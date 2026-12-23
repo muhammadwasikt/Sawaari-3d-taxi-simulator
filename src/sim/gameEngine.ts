@@ -43,7 +43,7 @@ import {
   findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
-import { PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
+import { personKnock, PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
 import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
@@ -187,7 +187,7 @@ export class SawariGameEngine {
   private lastTimeMs = 0;
   private lastTelemetryMs = 0;
   private fpsEstimate = 60;
-  private lastEmergencyBumpMs = 0;
+  private lastEmergencyTouchS = -Infinity;
   private isMobileHardware =
     typeof window !== 'undefined' &&
     ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
@@ -1502,6 +1502,17 @@ export class SawariGameEngine {
     if (phys.impacts.length > 0) this.rules.forgive(4);
     if (phys.impacts.length > 0 && owned) {
       for (const imp of phys.impacts) {
+        let effectPoint = imp.worldPoint;
+        if (imp.isPedestrian) {
+          // Somebody who walked into a car that stands, or lies there already, is no accident
+          if (Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) <= 0.7) continue;
+          const hitPt = this.pedestrians.handlePedestrianImpact(imp.pedestrianIndex!, phys.position.x, phys.position.z, phys.forwardSpeedMs, this.physics);
+          if (!hitPt) continue;
+          effectPoint = hitPt;
+          this.handlePedestrianAccidentResponse(imp.pedestrianIndex!, hitPt.x, hitPt.z, phys.position.x, phys.position.z, this.getPlayerHeadingRad());
+          this.physics.applyPedestrianImpactDamping(0.74);
+          this.callbacks.onAccident?.('Accident! Pedestrian hit.');
+        }
         const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, imp);
         owned.damage = updatedDamage;
         if (this.playerModel) {
@@ -1509,30 +1520,6 @@ export class SawariGameEngine {
         }
         if (imp.isTraffic && imp.trafficVehicleIndex >= 0) {
           this.traffic.handleTrafficCollision(imp.trafficVehicleIndex, imp.intensity);
-        }
-        let effectPoint = imp.worldPoint;
-        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0 && Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7) {
-          const pedIdx = imp.pedestrianIndex!;
-          const hitPt = this.pedestrians.handlePedestrianImpact(
-            pedIdx,
-            phys.position.x,
-            phys.position.z,
-            phys.forwardSpeedMs,
-            this.physics
-          );
-          if (hitPt) {
-            effectPoint = hitPt;
-            this.handlePedestrianAccidentResponse(
-              pedIdx,
-              effectPoint.x,
-              effectPoint.z,
-              phys.position.x,
-              phys.position.z,
-              this.getPlayerHeadingRad()
-            );
-          }
-          this.physics.applyPedestrianImpactDamping(0.74);
-          this.callbacks.onAccident?.('Accident! Pedestrian hit.');
         }
         this.jobs.recordCollisionDuringRide(imp.intensity);
         this.sound.playCollision(imp.intensity);
@@ -1600,7 +1587,7 @@ export class SawariGameEngine {
       this.physics
     );
     if (overlapHit && owned) {
-      const pedIntensity = Math.max(4.5, Math.min(16, Math.abs(phys.forwardSpeedMs) * 0.85));
+      const pedIntensity = personKnock(phys.forwardSpeedMs);
       const pedImpact = {
         intensity: pedIntensity,
         zone: 'front' as const,
@@ -1645,13 +1632,18 @@ export class SawariGameEngine {
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
     this.emergency.resolveSolidCollisions(this.physics, (_kind, impactSpeed, cx, cz) => {
-      if (nowMs - this.lastEmergencyBumpMs < 360) return;
-      this.lastEmergencyBumpMs = nowMs;
-      const intensity = Math.min(14, Math.max(3.2, impactSpeed));
+      // The same rule as for everything else: a touch counts once, and only faster than a walk
+      const fresh = this.physics.seconds - this.lastEmergencyTouchS > 1;
+      this.lastEmergencyTouchS = this.physics.seconds;
+      if (impactSpeed < (fresh ? 1.4 : 3.5)) return;
+      const intensity = Math.min(14, impactSpeed * 1.12);
+      const [tx, tz] = [cx - phys.position.x, cz - phys.position.z];
+      const ahead = tx * Math.sin(playerHeading) + tz * Math.cos(playerHeading);
+      const left = tx * Math.cos(playerHeading) - tz * Math.sin(playerHeading);
       if (owned) {
         const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, {
           intensity,
-          zone: 'front',
+          zone: Math.abs(ahead) >= Math.abs(left) ? (ahead >= 0 ? 'front' : 'rear') : left >= 0 ? 'left' : 'right',
           worldPoint: this._v1.set(cx, 0.7, cz),
           isTraffic: true,
           trafficVehicleIndex: -1,

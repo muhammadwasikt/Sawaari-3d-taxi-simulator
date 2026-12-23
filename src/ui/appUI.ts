@@ -228,7 +228,7 @@ export class SawariUI {
     this.notifyToast(text(this.settings.language, `cam_${mode}` as TextKey));
   }
 
-  notifyToast(message: string): void {
+  notifyToast(message: string, ms = 3200): void {
     this.toastMessage = message;
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
@@ -239,7 +239,7 @@ export class SawariUI {
       } else {
         this.render();
       }
-    }, 3200);
+    }, ms);
     // Update toast in place without destroying held touch buttons or causing DOM rebuild stutter
     if (this.toastEl) {
       this.toastEl.textContent = message;

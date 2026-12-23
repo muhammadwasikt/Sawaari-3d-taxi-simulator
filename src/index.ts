@@ -2,7 +2,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
-import { loadSettings, saveManager } from './game/saveManager';
+import { loadSettings, repairOnce, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
 import { breathe } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
@@ -50,7 +50,9 @@ async function bootstrap(): Promise<void> {
 
   const settings = loadSettings();
   const loader = new Loader(() => settings.language);
-  let saveData = await saveManager.loadSave();
+  const { save: whole, repaired } = repairOnce(await saveManager.loadSave());
+  let saveData = whole;
+  if (repaired) await saveManager.writeSave(saveData);
 
   const pwa = new PWAManager();
   const params = new URLSearchParams(window.location.search);
@@ -151,6 +153,7 @@ async function bootstrap(): Promise<void> {
     document.body.dataset.state = 'title';
     loader.behind();
   }
+  if (repaired) ui.notifyToast(text(settings.language, 'freeRepair'), 8000);
   const code = import('./sim/gameEngine');
   code.catch(() => {});
   // What the city needs first comes beside the code, not after it

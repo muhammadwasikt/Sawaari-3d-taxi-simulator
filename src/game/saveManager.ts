@@ -10,6 +10,26 @@ const STORE_CITIES = 'cities';
 const SETTINGS_STORAGE_KEY = 'sawari_settings_v1';
 const SAVE_MIRROR_KEY = 'sawari_save_backup_v1';
 
+const REPAIR_KEY = 'sawari_free_repair_v1';
+
+/**
+ * Until 23 December 2026 slow devices counted damage without a crash. Every car is made whole
+ * once. Returns the save to go on with, and whether there was anything to repair.
+ */
+export function repairOnce(save: PlayerSaveData): { save: PlayerSaveData; repaired: boolean } {
+  try {
+    if (localStorage.getItem(REPAIR_KEY)) return { save, repaired: false };
+    localStorage.setItem(REPAIR_KEY, '1');
+  } catch {
+    // Without storage there is no old damage either
+    return { save, repaired: false };
+  }
+  const repaired = Object.values(save.ownedVehicles).some((v) => v.damage.overallCondition < 100);
+  if (!repaired) return { save, repaired };
+  const ownedVehicles = Object.fromEntries(Object.entries(save.ownedVehicles).map(([id, v]) => [id, { ...v, damage: { ...PRISTINE_DAMAGE } }]));
+  return { save: { ...save, ownedVehicles, lastSavedAt: Date.now() }, repaired };
+}
+
 export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
   const defaults = createDefaultSaveData();
   if (!raw || typeof raw !== 'object') return defaults;

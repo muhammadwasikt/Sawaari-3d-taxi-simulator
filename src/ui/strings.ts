@@ -286,6 +286,7 @@ const TEXT = {
   update: ['New version ready. Update now', 'Nueva versión lista. Actualizar', 'Nouvelle version prête. Mettre à jour', 'إصدار جديد جاهز. حدّث الآن', '新しいバージョンがあります。更新する'],
   declined: ['Ride declined, priority {n}', 'Viaje rechazado, prioridad {n}', 'Course refusée, priorité {n}', 'رُفضت الرحلة، الأولوية {n}', '依頼を断りました（優先度 {n}）'],
   expired: ['Ride offer expired, priority {n}', 'La oferta caducó, prioridad {n}', 'Offre expirée, priorité {n}', 'انتهى الطلب، الأولوية {n}', '依頼の期限切れ（優先度 {n}）'],
+  freeRepair: ['Free repair: a fault counted damage without a crash.', 'Reparación gratis: un fallo contaba daños sin choque.', 'Réparation offerte : un défaut comptait des dégâts sans choc.', 'إصلاح مجاني: خلل كان يحسب أضرارًا دون اصطدام.', '無料修理：衝突していないのに損傷が付く不具合がありました。'],
   fined: ['Fined {price} for the accident', 'Multa de {price} por el accidente', 'Amende de {price} pour l’accident', 'غرامة {price} بسبب الحادث', '事故の罰金 {price}'],
   hitPerson: ['You hit a pedestrian', 'Has atropellado a un peatón', 'Vous avez heurté un piéton', 'صدمت أحد المشاة', '歩行者に衝突しました'],
   cityFailed: ['{name} could not be downloaded. Check your connection.', 'No se pudo descargar {name}. Revisa tu conexión.', 'Impossible de télécharger {name}. Vérifiez votre connexion.', 'تعذر تنزيل {name}. تحقق من الاتصال.', '{name} をダウンロードできません。接続を確認してください。'],

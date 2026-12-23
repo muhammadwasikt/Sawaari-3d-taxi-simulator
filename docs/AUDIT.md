@@ -442,6 +442,19 @@ At 9 Mbit/s and a processor four times slower the time from Drive to the first p
 
 Not done: preparing the city's shapes when the site is built.
 
+## Damage without a crash
+
+On the live version the car took damage in turns and on letting go of the pedal. The game called every change of speed by more than 2.4 m/s within one picture a crash, without asking whether anything was touched. On a slow phone a picture lasts up to an eighth of a second, and ordinary braking reaches that. With pictures that long, 13 of 20 reported crashes in New York had nothing beside the car.
+
+A crash is now a real touch, asked from the physics in each of its equal steps of a sixtieth of a second. Its strength is the speed at which car and obstacle came together just before, straight into the surface. The road and kerbs do not count, nor does anything slower than about 5 km/h. Sliding along a wall is one light scratch. Other cars used to cover the way of a whole picture in a single step and hit several times too hard on slow devices; they now move in the same small steps as the taxi. Police and ambulance follow the same rule, and damage appears on the side that was hit.
+
+- Unit tests: all nine cars at 60, 30, 12, 8 and uneven pictures a second with turns, coasting, braking, handbrake and kerbs, no damage. Wall, post, standing car, oncoming car and person at 10, 30 and 80 km/h: one crash each, strength and damage within 15 percent of those at 60.
+- `scripts/check-damage.mjs`: 24 km through all four cities with all cars and picture lengths, 124 impacts, none with nothing there. The check finds the fault in the version before.
+- In the running game a person is hit once, with the same damage at every length of pictures, and somebody who walks up to a standing car does no damage. 56 accidents were played again, none in a house or in another vehicle.
+- The patience of the traffic rules counts seconds, whatever the length of pictures. Fuel goes by the distance, and nothing in the game counts hard braking.
+
+Every car of an earlier save is repaired once, free, with a short notice.
+
 ## Updates
 
 People who had an earlier version stored kept getting it, on the live site too: the first version's service worker answered every new address with the old game, and a new worker waited until all windows were closed. The earlier check opened only the start page after the last window was gone, and so did not see it.

@@ -48,11 +48,12 @@ export function autodrive() {
       c.step(1 / 30);
     }
   };
-  window.__step = (draw, pace) => {
-    now += 1000 / 30;
+  window.__step = (draw, pace, dt = 1 / 30, change) => {
+    now += dt * 1000;
     n++;
     if (pace) window.__drive(pace);
-    e.stepSimulation(1 / 30, now);
+    change?.(e.touchInput);
+    e.stepSimulation(dt, now);
     if (draw) e.drawScene();
   };
   window.__run = (seconds, pace, until) => {
