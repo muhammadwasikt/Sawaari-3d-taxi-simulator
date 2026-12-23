@@ -28,6 +28,8 @@ interface SkyLook {
 }
 
 const [_at, _right, _over, _back, _zero] = Array.from({ length: 5 }, () => new THREE.Vector3());
+/** Light from everywhere at night, far from any lamp and what lamps add. */
+const LAMP_FILL = [0.7, 1.4];
 const _up = new THREE.Vector3(0, 1, 0);
 const _axes = new THREE.Matrix4();
 
@@ -64,7 +66,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       envIntensity: rain ? 2.4 : 1.6,
       exposure: 1.25,
       sunlit: rain ? 0.5 : 0.1,
-      plain: rain ? [0.5, 3.6] : [0.1, 1.6],
+      plain: [0.5, 0],
       fog: rain ? '#171b22' : '#141a26',
       fogNear: rain ? 25 : 60,
       fogFar: rain ? 260 : 480,
@@ -246,15 +248,20 @@ export class Atmosphere {
     this.sun.shadow.intensity = 1 + look.sunlit;
     this.hemi.color.setHex(look.hemiSky);
     this.hemi.groundColor.setHex(look.hemiGround);
-    // At night the plain picture comes out a little brighter for want of shaded corners
-    this.hemi.intensity = look.hemiIntensity * (!this.shadows && look.darkness === 1 ? 0.82 : 1);
+    this.hemi.intensity = look.hemiIntensity;
     this.scene.environmentIntensity = look.envIntensity;
+    // Where no lamp can light the street by itself, their light comes from everywhere
+    if (!this.shadows && look.darkness === 1) {
+      this.hemi.color.setHex(0xffd2a0);
+      this.hemi.groundColor.setHex(0xa98a68);
+      this.hemi.intensity = 1.5;
+    }
     if (this.plainLight) {
       this.scene.environment = null;
       this.environment?.dispose();
       this.environment = null;
       this.sun.intensity = look.sunIntensity * look.plain[0];
-      this.hemi.intensity = look.plain[1];
+      if (look.darkness < 1) this.hemi.intensity = look.plain[1];
       return;
     }
     this.captureReflections(palette, look.darkness);
@@ -314,6 +321,16 @@ export class Atmosphere {
     const { look } = this;
     const k = this.plainLight ? look.plain[0] * (0.4 + 0.6 * Math.min(1.6, this.share / look.sunlit)) : this.share;
     this.sun.intensity = look.sunIntensity * k;
+  }
+
+  /** Without lights of its own the street is brighter between lamps and darker away from them. */
+  setLampGlow(glow: number, ease: number): void {
+    const { look } = this;
+    if (this.shadows || !look || look.darkness < 0.4) return;
+    const near = Math.min(1.8, glow / 2.5);
+    const dusk = this.plainLight ? look.plain[1] : look.hemiIntensity;
+    const wanted = look.darkness === 1 ? LAMP_FILL[0] + LAMP_FILL[1] * near : dusk + (this.plainLight ? 0.4 : 0.65) + 1.1 * near;
+    this.hemi.intensity += (wanted - this.hemi.intensity) * ease;
   }
 
   /** Keeps the sky and the shadow area centred on the taxi. */

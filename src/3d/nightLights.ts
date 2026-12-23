@@ -55,8 +55,10 @@ export class NightLights {
   private lampPools: THREE.InstancedMesh | null = null;
   private beams: THREE.InstancedMesh;
   private poolMaterial: THREE.MeshBasicMaterial;
+  private lampPower = LAMP_INTENSITY;
   private darkness = 0;
-  private reassignIn = 0;
+  /** How strongly the lamps around light the street, for pictures without lights of their own. */
+  glow = 0;
   private dummy = new THREE.Object3D();
 
   constructor(private scene: THREE.Scene) {
@@ -97,7 +99,6 @@ export class NightLights {
   setLampHeads(heads: THREE.Vector3[]): void {
     this.heads = heads;
     for (const lamp of this.lamps) lamp.head = null;
-    this.reassignIn = 0;
     if (this.lampPools) {
       this.group.remove(this.lampPools);
       this.lampPools.geometry.dispose();
@@ -125,11 +126,12 @@ export class NightLights {
     this.group.visible = darkness > 0.2;
     const lampCount = limited || quality === 'low' || quality === 'lowest' ? 0 : quality === 'medium' ? 3 : LAMP_POOL_MAX;
     this.lamps.forEach(({ light }, i) => (light.visible = i < lampCount));
+    // Fewer lamps burn brighter, so that the street does not go dark with them
+    this.lampPower = LAMP_INTENSITY * (quality === 'medium' ? 1.25 : 0.9);
     // One beam covers both lamps on weaker devices
     this.headlights[1].visible = !limited && (quality === 'high' || quality === 'ultra');
     this.poolMaterial.opacity = darkness * (lampCount > 0 ? 0.2 : 0.36);
     (this.beams.material as THREE.MeshBasicMaterial).opacity = darkness * 0.42;
-    this.reassignIn = 0;
   }
 
   update(
@@ -151,21 +153,7 @@ export class NightLights {
       spot.intensity = HEADLIGHT_INTENSITY * this.darkness * (pair ? 0.55 : 1);
     });
 
-    this.reassignIn -= dt;
-    if (this.reassignIn <= 0) {
-      this.reassignIn = 0.35;
-      this.assignLamps(taxi.x + sin * 10, taxi.z + cos * 10);
-    }
-    for (const lamp of this.lamps) {
-      if (!lamp.head) {
-        lamp.light.intensity = 0;
-        continue;
-      }
-      // Zero at the edge of the range, so a lamp never pops when it is handed over
-      const d = Math.hypot(lamp.head.x - taxi.x - sin * 10, lamp.head.z - taxi.z - cos * 10);
-      const fade = THREE.MathUtils.clamp(1.6 - (1.6 * d) / LAMP_RANGE_M, 0, 1);
-      lamp.light.intensity = LAMP_INTENSITY * this.darkness * fade;
-    }
+    this.assignLamps(taxi.x + sin * 10, taxi.z + cos * 10);
 
     const count = Math.min(TRAFFIC_BEAM_MAX, traffic.length);
     for (let i = 0; i < count; i++) {
@@ -184,27 +172,45 @@ export class NightLights {
     this.beams.instanceMatrix.needsUpdate = true;
   }
 
+  /**
+   * Gives the few real lights to the nearest lamps. A light has faded out by the time the next
+   * lamp is as near as its own, so the light never jumps from post to post.
+   */
   private assignLamps(x: number, z: number): void {
+    const near: { head: THREE.Vector3; d: number }[] = [];
+    let glow = 0;
+    for (const head of this.heads) {
+      const d = Math.hypot(head.x - x, head.z - z);
+      if (d >= LAMP_RANGE_M) continue;
+      near.push({ head, d });
+      glow += Math.max(0, 1 - d / 34) ** 2;
+    }
+    this.glow = glow;
     const active = this.lamps.filter((l) => l.light.visible);
     if (active.length === 0) return;
-    const nearest = this.heads
-      .map((head) => ({ head, d: Math.hypot(head.x - x, head.z - z) }))
-      .filter((h) => h.d < LAMP_RANGE_M)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, active.length)
-      .map((h) => h.head);
-    // Lamps that stay in range keep their post; only freed lights move
-    const wanted = new Set(nearest);
+    near.sort((a, b) => a.d - b.d);
+    const edge = near[active.length]?.d ?? LAMP_RANGE_M;
+    const wanted = new Map(near.slice(0, active.length).map((n) => [n.head, n.d]));
+    // Lamps that stay in range keep their light; only freed ones move
+    const free: typeof active = [];
     for (const lamp of active) {
-      if (lamp.head && wanted.has(lamp.head)) wanted.delete(lamp.head);
-      else lamp.head = null;
+      if (lamp.head && wanted.has(lamp.head)) this.shine(lamp, wanted.get(lamp.head)!, edge, wanted);
+      else free.push(lamp);
     }
-    const waiting = [...wanted];
-    for (const lamp of active) {
-      if (lamp.head || waiting.length === 0) continue;
-      lamp.head = waiting.shift()!;
-      lamp.light.position.set(lamp.head.x, lamp.head.y - 0.35, lamp.head.z);
+    for (const lamp of free) {
+      const next = wanted.entries().next();
+      lamp.head = next.done ? null : next.value[0];
+      if (next.done) lamp.light.intensity = 0;
+      else {
+        lamp.light.position.set(lamp.head!.x, lamp.head!.y - 0.35, lamp.head!.z);
+        this.shine(lamp, next.value[1], edge, wanted);
+      }
     }
+  }
+
+  private shine(lamp: (typeof this.lamps)[number], d: number, edge: number, wanted: Map<THREE.Vector3, number>): void {
+    wanted.delete(lamp.head!);
+    lamp.light.intensity = this.lampPower * this.darkness * THREE.MathUtils.clamp(((edge - d) / edge) * 2.2, 0, 1);
   }
 
   dispose(): void {

@@ -748,7 +748,7 @@ export class Cockpit {
       const normal = _w.copy(toEye).add(new THREE.Vector3(0, inside ? 0 : -0.04, -1).normalize()).normalize();
       g.lookAt(_v.copy(normal).multiplyScalar(-1).add(pos));
       box(w + 0.02, h + 0.02, 0.03, inside ? 0.02 : 0.03, inside ? M.gloss : M.lower, [0, 0, 0.018], [0, 0, 0], g);
-      const target = this.keep(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }));
+      const target = this.keep(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
       const geometry = this.keep(new THREE.PlaneGeometry(w, h).rotateY(Math.PI));
       const uv = geometry.getAttribute('uv');
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));

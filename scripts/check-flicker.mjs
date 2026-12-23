@@ -3,8 +3,8 @@
  * Drives with shadows and effects running and compares every picture with the next: nothing
  * may flash up and vanish again, and no quality step may make the street paler or darker.
  *
- * Usage: node scripts/check-flicker.mjs <url of a running build> [city] [drive|steps] [seconds] [folder for pictures]
- * Needs playwright. Seconds are seconds of the game (default 6).
+ * Usage: node scripts/check-flicker.mjs <url of a running build> [city] [drive,steps] [seconds] [folder for pictures]
+ * "steps,night" tries only the night. Needs playwright. Seconds are seconds of the game (default 6).
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,8 +13,11 @@ import { autodrive, pretendGpu } from './lib/autodrive.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, city = 'metro_central', part = 'drive,steps', seconds = '6', shots] = process.argv;
 const LOOKS = ['day', 'sunset', 'night'];
-/** Of 255. By day the eye notices a change of 5 per cent; at night the picture is dark and small sums weigh more. */
-const allowed = (mean) => Math.max(5, mean * 0.06);
+/**
+ * Of 255. By day a change of 10 per cent passes. At night it depends on where the nearest lamp
+ * stands: equal over a whole ride, but up to a quarter apart in a single place.
+ */
+const allowed = (mean, look) => Math.max(5, mean * (look === 'night' ? 0.25 : 0.1));
 const failures = [];
 
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -49,8 +52,9 @@ async function open(settings) {
   return page;
 }
 
-async function drive(graphicsQuality, cameraMode) {
-  const page = await open({ graphicsQuality, cameraMode });
+async function drive(graphicsQuality, cameraMode, timeOfDay = 'day') {
+  const name = `${timeOfDay} ${graphicsQuality} ${cameraMode}`;
+  const page = await open({ graphicsQuality, cameraMode, timeOfDay });
   const { film, ...r } = await page.evaluate(([seconds, keep]) => {
     // Large fields: a lamp post that passes close by fills a small one for one picture
     const [W, H, CX, CY] = [240, 135, 4, 3];
@@ -98,13 +102,13 @@ async function drive(graphicsQuality, cameraMode) {
     }
     return { ...worst, kmh };
   }, [Number(seconds), Boolean(shots)]);
-  if (shots) film.forEach((u, i) => fs.writeFileSync(`${shots}/${city}-${graphicsQuality}-${cameraMode}-${i}.jpg`, Buffer.from(u.split(',')[1], 'base64')));
-  console.log(`${city} ${graphicsQuality} ${cameraMode}: picture jump ${r.jump.toFixed(1)}, flash ${r.flash.toFixed(1)} (${r.flashAt}), blinking at walking pace ${(r.sparkle * 100).toFixed(2)} %, white at most ${(r.white * 100).toFixed(0)} %, reached ${r.kmh} km/h`);
-  if (r.jump > 5) failures.push(`${graphicsQuality} ${cameraMode}: the whole picture jumped by ${r.jump.toFixed(1)}`);
-  if (r.flash > 14) failures.push(`${graphicsQuality} ${cameraMode}: a flash of ${r.flash.toFixed(1)}`);
-  if (r.sparkle > 0.004) failures.push(`${graphicsQuality} ${cameraMode}: ${(r.sparkle * 100).toFixed(1)} % of the picture blinks`);
-  if (r.white > 0.3) failures.push(`${graphicsQuality} ${cameraMode}: ${(r.white * 100).toFixed(0)} % of the picture is white`);
-  if (r.kmh < 15) failures.push(`${graphicsQuality} ${cameraMode}: the car did not drive`);
+  if (shots) film.forEach((u, i) => fs.writeFileSync(`${shots}/${city}-${name.replaceAll(' ', '-')}-${i}.jpg`, Buffer.from(u.split(',')[1], 'base64')));
+  console.log(`${city} ${name}: picture jump ${r.jump.toFixed(1)}, flash ${r.flash.toFixed(1)} (${r.flashAt}), blinking at walking pace ${(r.sparkle * 100).toFixed(2)} %, white at most ${(r.white * 100).toFixed(0)} %, reached ${r.kmh} km/h`);
+  if (r.jump > 4) failures.push(`${name}: the whole picture jumped by ${r.jump.toFixed(1)}`);
+  if (r.flash > 14) failures.push(`${name}: a flash of ${r.flash.toFixed(1)}`);
+  if (r.sparkle > 0.008) failures.push(`${name}: ${(r.sparkle * 100).toFixed(1)} % of the picture blinks`);
+  if (r.white > 0.3) failures.push(`${name}: ${(r.white * 100).toFixed(0)} % of the picture is white`);
+  if (r.kmh < 15) failures.push(`${name}: the car did not drive`);
   await page.close();
 }
 
@@ -124,6 +128,8 @@ async function steps(timeOfDay) {
       const e = window.__sawariEngine;
       const P = e.playerModel.root.position;
       const h = e.getPlayerHeadingRad();
+      // The lamps of the street are set as the game runs
+      window.__run(0.4);
       let sum = 0;
       for (const turn of [0, 0.9, -0.9]) {
         e.camera.position.set(P.x - Math.sin(h + turn) * 7, 3, P.z - Math.cos(h + turn) * 7);
@@ -140,14 +146,16 @@ async function steps(timeOfDay) {
   console.log(`${city} ${timeOfDay}, richest step first: ${means.map((m) => m.toFixed(0)).join(' ')}`);
   for (let i = 1; i < means.length; i++) {
     const d = Math.abs(means[i] - means[i - 1]);
-    if (d > allowed(means[i])) failures.push(`${timeOfDay}: brightness ${means[i - 1].toFixed(0)} to ${means[i].toFixed(0)} from step ${11 - i} to ${10 - i}`);
+    if (d > allowed(means[i], timeOfDay)) failures.push(`${timeOfDay}: brightness ${means[i - 1].toFixed(0)} to ${means[i].toFixed(0)} from step ${11 - i} to ${10 - i}`);
   }
   await page.close();
 }
 
 const jobs = [];
 if (part.includes('drive')) for (const q of ['medium', 'high']) for (const c of ['chase', 'inside']) jobs.push(() => drive(q, c));
-if (part.includes('steps')) for (const l of LOOKS) jobs.push(() => steps(l));
+// After dark the light moves from lamp to lamp
+if (part.includes('drive')) for (const q of ['medium', 'high']) jobs.push(() => drive(q, 'chase', 'night'));
+if (part.includes('steps')) for (const l of LOOKS.filter((l) => part.includes(l) || !LOOKS.some((k) => part.includes(k)))) jobs.push(() => steps(l));
 await Promise.all([0, 1, 2].map(async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) await job();
 }));

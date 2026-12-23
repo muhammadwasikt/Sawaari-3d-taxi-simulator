@@ -1099,6 +1099,7 @@ export class SawariGameEngine {
       },
       this.traffic.getTrafficColliders()
     );
+    this.atmosphere.setLampGlow(this.nightLights.glow, Math.min(1, dt * 2.5));
   }
 
   private stepSimulation(dt: number, nowMs: number): void {

@@ -12,11 +12,13 @@ class ScenePass extends Pass {
     samples: 4,
     depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
   });
+  // A lamp head is lit from a hand's breadth and comes out hundreds of times too bright. Uncapped, its glow
+  // fills the picture with white haze as the taxi nears each lamp and drops out as it passes
   private copy = new FullScreenQuad(
     new THREE.ShaderMaterial({
       uniforms: { source: { value: null } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-      fragmentShader: 'uniform sampler2D source; varying vec2 vUv; void main() { gl_FragColor = texture2D(source, vUv); }',
+      fragmentShader: 'uniform sampler2D source; varying vec2 vUv; void main() { vec4 c = texture2D(source, vUv); gl_FragColor = vec4(min(c.rgb, vec3(1.8)), c.a); }',
       depthTest: false,
       depthWrite: false,
     })
@@ -72,7 +74,7 @@ export class PostPipeline {
       this.ao.blendIntensity = 0.85;
       this.composer.addPass(this.ao);
     }
-    this.bloom = new UnrealBloomPass(size, 0.2, 0.5, 1);
+    this.bloom = new UnrealBloomPass(size, 0.15, 0.3, 1);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.resize(renderer);
@@ -81,7 +83,7 @@ export class PostPipeline {
   setDarkness(darkness: number): void {
     // Lamps and signs flare after dark; by day the bright sky would only wash the street out
     this.bloom.enabled = darkness > 0.6;
-    this.bloom.strength = darkness * 0.26;
+    this.bloom.strength = darkness * 0.15;
   }
 
   resize(renderer: THREE.WebGLRenderer): void {
