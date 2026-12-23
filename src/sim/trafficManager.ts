@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureBundle } from '../3d/textures';
+import { aheadOnRoute, waysCross } from './junction';
 import {
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
@@ -55,6 +56,8 @@ interface TrafficAgent {
   damage: DamageState;
   wheelSpin: number;
   pedalled: number;
+  /** Has its turn at the next junction: the others wait. */
+  entering: boolean;
   /** Front wheel angle, for show. */
   steer: number;
   /** Close enough for the full model. */
@@ -270,6 +273,7 @@ export class TrafficManager {
         damage: { ...PRISTINE_DAMAGE },
         wheelSpin: 0,
         pedalled: i,
+        entering: false,
         steer: 0,
         near: true,
         resting: false,
@@ -361,6 +365,7 @@ export class TrafficManager {
       if (this.agents.some((o) => o !== a && Math.hypot(o.x - mid.x, o.z - mid.z) < 16)) continue;
       Object.assign(a, this.planRoute(graph, edge, this.respawnSeed, isHeavyVehicle(a.spec)));
       a.inTurn = false;
+      a.entering = false;
       a.along = a.lane.length / 2;
       a.targetSpeedMs = (edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;
       a.speedMs = a.targetSpeedMs * 0.6;
@@ -382,6 +387,29 @@ export class TrafficManager {
       physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
     }
     return a.resting;
+  }
+
+  private mayEnter(a: TrafficAgent): boolean {
+    for (const b of this.agents) {
+      if (b === a || b.resting) continue;
+      const clear = (a.spec.chassisWidth + b.spec.chassisWidth) / 2 + 0.35;
+      if ((b.inTurn || b.entering) && b.edge.toNodeId === a.edge.toNodeId && b.edge !== a.edge) {
+        if (b.nextEdge !== a.nextEdge && waysCross(a.turn, b.turn, clear)) return false;
+        // Into the same road, but far ahead already
+        if (b.nextEdge === a.nextEdge && (!b.inTurn || b.turn.length - b.along > 2)) return false;
+      }
+      // The tail of a queue must not reach back into the junction
+      if (!b.inTurn && b.edge === a.nextEdge && b.speedMs < 2 && b.along - b.spec.chassisLength / 2 < a.spec.chassisLength + 1.5) return false;
+      // A long vehicle that has left the curve may still have its tail in it
+      if (!b.inTurn && b.edge.fromNodeId === a.edge.toNodeId && b.edge !== a.nextEdge && b.along < b.spec.chassisLength / 2 + 1) {
+        const tail = b.lane.poseAt(Math.max(0, b.along - b.spec.chassisLength / 2));
+        for (let k = 0; k <= 1; k += 0.125) {
+          const p = a.turn.poseAt(a.turn.length * k);
+          if (Math.hypot(p.x - tail.x, p.z - tail.z) < clear) return false;
+        }
+      }
+    }
+    return true;
   }
 
   private isGreen(node: RoadNode, dirX: number, dirZ: number): boolean {
@@ -483,6 +511,11 @@ export class TrafficManager {
             waitingAtLight = toLine < 6;
           }
         }
+        // Nobody drives into a junction while somebody else is crossing the way through it
+        if (toLine < 16 && !waitingAtLight && !a.entering) {
+          if (this.mayEnter(a)) a.entering = toLine < 9;
+          else if (toLine > -1.5) limit = Math.min(limit, brakingSpeed(toLine - 0.8));
+        } else if (waitingAtLight) a.entering = false;
       }
 
       // 2. Keep a gap to whatever is ahead in the lane: player, traffic, people on foot
@@ -497,7 +530,14 @@ export class TrafficManager {
       };
       holdFor(playerPos.x, playerPos.z, 2.4, 1.15, 0);
       for (const other of this.agents) {
-        if (other === a) continue;
+        if (other === a || other.resting) continue;
+        const onRoute = aheadOnRoute(a, other);
+        if (onRoute !== null) {
+          if (onRoute < 40) limit = Math.min(limit, brakingSpeed(onRoute - nose - other.spec.chassisLength / 2 - a.followDistM * 0.28, Math.max(0, other.speedMs)));
+          continue;
+        }
+        // Behind on the same way: that one keeps its distance, not this one
+        if (aheadOnRoute(other, a) !== null) continue;
         const sameWay = Math.sin(other.headingRad) * fwdX + Math.cos(other.headingRad) * fwdZ;
         // Two crossing cars must not both wait: the later one in the list yields
         if (sameWay < 0.5 && (a.pushThroughSec > 0 || a.index < other.index)) continue;
@@ -535,6 +575,7 @@ export class TrafficManager {
         const seed = a.index + Math.floor(this.lightPhaseTimer * 10) + Math.floor(a.x + a.z + 4096);
         Object.assign(a, this.planRoute(graph, a.nextEdge, seed, isHeavy));
         a.inTurn = false;
+        a.entering = false;
         a.along = carry;
         a.targetSpeedMs = (a.edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;
       }
