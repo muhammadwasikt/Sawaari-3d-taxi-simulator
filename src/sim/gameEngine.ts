@@ -498,6 +498,7 @@ export class SawariGameEngine {
     await breathe();
     this.nightLights.setLampHeads(this.cityWorld.lampHeads);
     this.applyAtmosphere();
+    void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));
 
     this.traffic.build(
       this.currentCity,
@@ -954,6 +955,7 @@ export class SawariGameEngine {
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
     setVehicleConditions(weather === 'rain', this.lightsOn);
+    this.cityWorld?.setDetailRange?.({ lowest: 0, low: 34, medium: 62, high: 90, ultra: 120 }[this.tier]);
     this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
     this.nightLights.configure(this.tier, darkness, this.isSoftwareGl);
     this.post?.setDarkness(darkness);

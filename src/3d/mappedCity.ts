@@ -5,6 +5,8 @@ import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
 import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '../types';
 import { createCityDetailTextures, SHOP_BAYS, SIGN_COLUMNS, SIGN_ROWS } from './cityTextures';
+import { assetLoader } from './assetLoader';
+import { CityKit, type KitSpot, type KitWall } from './cityKit';
 import { MeshBuffer } from './meshBuffer';
 import { createSurfaceMaterials } from './surfaceMaterials';
 import type { TextureBundle } from './textures';
@@ -20,6 +22,13 @@ const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
 const DETAIL_RANGE = { near: 1, far: 2 };
 const BAY_M = 3.2;
+/** Cities whose streets have modelled parts, and the colours of awnings, doors and boxes there. */
+const KITS: Record<string, { file: string; cloth: string[] }> = {
+  metro_central: { file: 'new_york', cloth: ['#1f4d3a', '#7c1f22', '#1d2f52', '#23272a', '#8a5a1f', '#4a2f5a', '#2f5d66', '#8c2f1c'] },
+};
+
+/** What stands along a pavement, by chance; null leaves a gap. */
+const PAVEMENT = ['hydrant', null, 'bin', 'news', null, 'mailbox', 'sign', null, 'rack', 'planter', null, 'bin', 'bench', null, 'utility', 'sign', null, 'cart', null];
 
 type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof';
 const KINDS: Kind[] = ['plain', 'work', 'home', 'transport', 'civic', 'roof'];
@@ -254,6 +263,9 @@ export function buildMappedCity(
     })()
   );
   const acUnits: THREE.Matrix4[] = [];
+  const kitWalls: KitWall[] = [];
+  const kitSpots: KitSpot[] = [];
+  const tones = city.palette.buildingTones.map((hex) => new THREE.Color(hex));
   const scratch = new THREE.Object3D();
   const place = (x: number, y: number, z: number, rotY = 0, sx = 1, sy = 1, sz = 1): THREE.Matrix4 => {
     scratch.position.set(x, y, z);
@@ -301,13 +313,36 @@ export function buildMappedCity(
       const mx = (a.x + from.x) / 2;
       const mz = (a.y + from.y) / 2;
       let facesRoad = false;
-      for (let d = 1.5; d <= 9 && !facesRoad; d += 1.5) facesRoad = roads.has(mx + nx * d, mz + nz * d);
+      for (let d = 1.5; d <= 15 && !facesRoad; d += 1.5) {
+        const [px, pz] = [mx + nx * d, mz + nz * d];
+        facesRoad = roads.has(px, pz);
+        // A courtyard does not see the street behind the next house
+        if (d > 2 && !facesRoad && solidMask.has(px, pz)) break;
+      }
       if (hasStreetFloor) {
         const shop = facesRoad && b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8));
         const units = Math.max(1, Math.round(len / SHOP_BAY_M));
         const s0 = blank ? 0.002 : ((seed * 5 + i * 3) % SHOP_BAYS) / SHOP_BAYS;
         const s1 = blank ? 0.004 : s0 + units / SHOP_BAYS;
         street.wall(from.x, from.y, a.x, a.y, base, upperFrom, s0, s1, shop ? 0.5 : 0, shop ? 1 : 0.5, shop ? 1 : tint);
+      }
+
+      if (facesRoad && !blank && b.grounded && b.kind !== 'roof' && upperHeight > 2) {
+        const index = surfaces.facades.indexOf(facade);
+        const t = tones[Math.max(0, index) % tones.length];
+        const [r, , bl] = [t.getHex() >> 16, 0, t.getHex() & 255];
+        kitWalls.push({
+          x: from.x, z: from.y, dx: (a.x - from.x) / len, dz: (a.y - from.y) / len, length: len,
+          base, upperFrom, top: b.height, floors, bays, style: facade === glassMat ? 3 : index % 3,
+          tone: t.clone().multiplyScalar(tint * 1.12), brick: r - bl > 42 && r < 190, seed: seed + i, home: b.kind === 'home',
+          ends: [-1, 1].map((s) => {
+            const end = s < 0 ? from : a;
+            const [ux, uz] = [((a.x - from.x) / len) * s, ((a.y - from.y) / len) * s];
+            return !solidMask.has(end.x + ux * 0.9 - nx * 0.7, end.y + uz * 0.9 - nz * 0.7);
+          }) as [boolean, boolean],
+          units: Math.max(1, Math.round(len / SHOP_BAY_M)), firstCell: (seed * 5 + i * 3) % SHOP_BAYS,
+          shop: b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8)),
+        });
       }
 
       // Upright signs that stick out over the pavement
@@ -338,7 +373,7 @@ export function buildMappedCity(
       }
     });
 
-    const roofTone = 0.45 + ((seed * 53) % 100) / 170;
+    const roofTone = (KITS[city.id] ? 0.2 : 0.45) + ((seed * 53) % 100) / 170;
     buffer(g, roofMat).floor([ring], b.height, ASPHALT_TILE_M, roofTone);
     if (!b.grounded || b.underside > 1) {
       // Underside of raised volumes
@@ -364,6 +399,13 @@ export function buildMappedCity(
         if (!insideRing(ring, x, z)) continue;
         const s = 0.8 + ((seed + k) % 5) * 0.28;
         const edge = ring[1].clone().sub(ring[0]);
+        if (KITS[city.id] && b.height < 90) {
+          const area = (Math.max(...ring.map((p) => p.x)) - Math.min(...ring.map((p) => p.x))) * (Math.max(...ring.map((p) => p.y)) - Math.min(...ring.map((p) => p.y)));
+          const tank = k === 0 && b.height > 14 && b.height < 70 && area > 90 && seed % 5 < 3;
+          const tone = tones[seed % tones.length];
+          kitSpots.push({ part: tank ? 'tank' : k === 1 && area > 60 ? 'hut' : 'plant', x, y: b.height, z, turn: -Math.atan2(edge.y, edge.x), seed: seed + k, scale: tank ? 1 : 0.75 + 0.1 * (seed % 4), tone, brick: false, far: true });
+          continue;
+        }
         acUnits.push(place(x, b.height + 0.55 * s, z, -Math.atan2(edge.y, edge.x), 1.5 * s, 1.1 * s, 1.0 * s));
       }
     }
@@ -488,6 +530,42 @@ export function buildMappedCity(
   for (const segment of graph.segments) {
     furnishEdge(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
   }
+
+  /** Everything else that stands along a pavement, where lamps and trees leave room. */
+  const furnishPavement = (edge: DirectedEdge) => {
+    const { path, segment } = edge;
+    const rank = segment.rank ?? 1;
+    const start = Math.min(junctionRadius(graph.nodesById.get(edge.fromNodeId)!), path.length * 0.42);
+    const end = path.length - Math.min(junctionRadius(graph.nodesById.get(edge.toNodeId)!), path.length * 0.42);
+    let n = 0;
+    for (let d = start + 3; d < end - 2; d += 5.5, n++) {
+      for (const s of [-1, 1]) {
+        const p = path.poseAt(d + (s > 0 ? 2.5 : 0));
+        const pick = Math.abs(Math.round(p.x * 13 + p.z * 7 + s * 31)) % 97;
+        const shelter = rank >= 3 && n % 24 === 11 && s === -side;
+        const part = shelter ? 'shelter' : PAVEMENT[pick % PAVEMENT.length];
+        if (!part) continue;
+        const off = segment.width / 2 + (shelter ? 2.1 : part === 'cart' ? 1.7 : 0.95);
+        const x = p.x - p.dirZ * off * s;
+        const z = p.z + p.dirX * off * s;
+        const reach = shelter ? 2.6 : 1.2;
+        const clear = [-reach, 0, reach].every((k) => free(x + p.dirX * k, z + p.dirZ * k) && free(x + p.dirX * k - p.dirZ * s * 1.6, z + p.dirZ * k + p.dirX * s * 1.6));
+        if (!clear || kitSpots.some((o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
+        if (staticColliders.some((c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
+        // Turned to the walkers, except for the bus stop and the bench
+        const toRoad = Math.atan2(p.dirZ * s, -p.dirX * s);
+        kitSpots.push({ part, x, y: LAND_Y, z, turn: part === 'bench' || part === 'mailbox' || part === 'news' ? toRoad + Math.PI : part === 'rack' ? toRoad + Math.PI / 2 : toRoad, seed: pick * 41 });
+        const wide = shelter || part === 'cart' || part === 'utility' || part === 'bench' || part === 'planter';
+        staticColliders.push({ kind: 'cylinder', x, y: 0.6, z, radius: shelter ? 0.7 : wide ? 0.45 : 0.22, halfHeight: 0.6, friction: 0.35, restitution: 0.2 });
+      }
+      if (n % 4 === 1) {
+        const p = path.poseAt(d);
+        const off = segment.width / 4;
+        kitSpots.push({ part: 'manhole', x: p.x - p.dirZ * off, y: ROAD_Y + 0.002, z: p.z + p.dirX * off, turn: d, seed: n, far: false });
+      }
+    }
+  };
+  if (KITS[city.id]) for (const segment of graph.segments) furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
 
   const crossings: { x: number; z: number; width: number }[] = [];
   const crossing = (node: RoadNode, edge: DirectedEdge) => {
@@ -633,8 +711,12 @@ export function buildMappedCity(
   }
 
   // ---- Instanced props, split by group so distant ones can be hidden ------
-  const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color) => {
+  /** Trees change to a light version where nobody stands close to them. */
+  const swaps: { mesh: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; box: THREE.Box3 }[] = [];
+  /** Split finer than the ground, so that only the trees of this street are the detailed ones. */
+  const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color, simple?: THREE.BufferGeometry) => {
     track(geometry);
+    if (simple) track(simple);
     const perGroup = new Map<Group, number[]>();
     matrices.forEach((m, i) => {
       const g = groupAt(m.elements[12], m.elements[14]);
@@ -650,6 +732,10 @@ export function buildMappedCity(
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       g.detail.add(mesh);
+      if (simple) {
+        const box = new THREE.Box3().setFromPoints(ids.map((id) => new THREE.Vector3().setFromMatrixPosition(matrices[id])));
+        swaps.push({ mesh, near: geometry, far: simple, box });
+      }
     }
   };
   const merge = (parts: THREE.BufferGeometry[]) => {
@@ -692,10 +778,12 @@ export function buildMappedCity(
     new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 })
   );
   const palms = city.id === 'cairo_nile';
-  instanced(new THREE.CylinderGeometry(palms ? 0.16 : 0.09, palms ? 0.22 : 0.17, palms ? 6.4 : 3.6, 8).translate(0, palms ? 3.2 : 1.8, 0), barkMat, trees, true);
+  leafMat.vertexColors = !palms;
+  instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
   const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(1.7);
-  instanced(palms ? palmCrown() : leafyCrown(), leafMat, trees, true, (i) =>
-    foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012)
+  instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
+    foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012),
+    palms ? undefined : leafyCrown(4)
   );
 
   // ---- Finish -------------------------------------------------------------
@@ -723,7 +811,24 @@ export function buildMappedCity(
   }
 
   freeze(world);
+  const kitSource = KITS[city.id];
+  let kit: CityKit | null = null;
+  let kitRange = 0;
+  let disposed = false;
   return {
+    async loadDetail() {
+      const { brickMap, plasterMap } = textures;
+      if (!kitSource || !brickMap || !plasterMap || kit) return;
+      const gltf = await assetLoader.loadGLTF(`/assets/kits/${kitSource.file}.glb`);
+      if (disposed || kit) return;
+      kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map }, kitSource.cloth, kitWalls, kitSpots);
+      kit.setRange(kitRange);
+      world.add(kit.root);
+    },
+    setDetailRange(metres) {
+      kitRange = metres;
+      kit?.setRange(metres);
+    },
     worldGroup: world,
     buildingColliders: [],
     staticColliders,
@@ -737,10 +842,16 @@ export function buildMappedCity(
       streetMat.emissiveIntensity = darkness * 0.95;
       glassMat.emissiveIntensity = darkness * 0.7;
       signMat.emissiveIntensity = 0.08 + darkness * 1.15;
+      kit?.material.setNight(darkness);
       for (const p of [whitePaint, yellowPaint]) p.roughness = conditions.wet ? 0.3 : 0.7;
     },
     updateStreaming(playerX, playerZ, _camera, radius = DETAIL_RANGE.far) {
       const range = radius <= 1 ? DETAIL_RANGE.near : DETAIL_RANGE.far;
+      kit?.update(playerX, playerZ);
+      for (const s of swaps) {
+        const away = Math.hypot(Math.max(s.box.min.x - playerX, 0, playerX - s.box.max.x), Math.max(s.box.min.z - playerZ, 0, playerZ - s.box.max.z));
+        s.mesh.geometry = away < (radius > 1 ? 35 : 5) ? s.near : s.far;
+      }
       const gx = Math.floor(playerX / GROUP_M);
       const gz = Math.floor(playerZ / GROUP_M);
       for (const g of groups.values()) {
@@ -750,37 +861,83 @@ export function buildMappedCity(
       }
     },
     dispose() {
+      disposed = true;
+      kit?.dispose();
       disposables.forEach((d) => d.dispose());
     },
   };
 }
 
-/** Cross-shaped cards in a loose ball; normals point outward so the crown shades like a volume. */
-function leafyCrown(): THREE.BufferGeometry {
+/** Main branches of a street tree: where each leaves the trunk and where its leaves are. */
+const LIMBS = Array.from({ length: 9 }, (_, i) => {
+  const a = i * 2.39996;
+  const up = 0.15 + ((i * 5) % 9) / 9;
+  const out = 1.35 * Math.sin(Math.PI * (0.25 + up * 0.6)) * (0.85 + ((i * 7) % 5) / 14);
+  return { from: 2.5 + up * 0.9, x: Math.cos(a) * out, y: 3.3 + up * 2.3, z: Math.sin(a) * out, size: 0.95 + ((i * 3) % 4) * 0.11 };
+});
+
+/** Trunk and limbs, thinner towards their ends. */
+function treeWood(simple: boolean): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const count = 46;
-  for (let i = 0; i < count; i++) {
-    const y = 1 - (2 * (i + 0.5)) / count;
-    const shell = 0.72 + ((i * 29) % 11) / 30;
-    const r = Math.sqrt(1 - y * y) * shell;
-    const a = i * 2.39996;
-    const card = new THREE.PlaneGeometry(1.35, 1.35);
-    card.rotateZ(i * 1.7);
-    card.rotateX(-0.9 * y + ((i % 5) - 2) * 0.22);
-    card.rotateY(Math.PI / 2 - a + ((i % 7) - 3) * 0.2);
-    card.translate(Math.cos(a) * r * 1.45, y * shell * 1.2, Math.sin(a) * r * 1.45);
-    parts.push(card);
+  const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides: number) => {
+    const length = a.distanceTo(b);
+    const g = new THREE.CylinderGeometry(r1, r0, length, sides, 1, true).translate(0, length / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+    parts.push(g.translate(a.x, a.y, a.z));
+  };
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  if (simple) limb(at(0, 0, 0), at(0, 4.2, 0), 0.17, 0.07, 5);
+  else {
+    limb(at(0, 0, 0), at(0, 0.35, 0), 0.23, 0.16, 8);
+    limb(at(0, 0.35, 0), at(0.05, 2.6, 0.03), 0.16, 0.115, 8);
+    limb(at(0.05, 2.6, 0.03), at(-0.04, 4.6, 0), 0.115, 0.05, 6);
   }
-  const crown = mergeGeometries(parts)!;
+  for (const l of simple ? [] : LIMBS) limb(at(0.03, l.from, 0.02), at(l.x * 0.85, l.y - 0.15, l.z * 0.85), 0.06, 0.02, 4);
+  const wood = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());
-  const pos = crown.getAttribute('position');
-  const normal = crown.getAttribute('normal') as THREE.BufferAttribute;
+  return wood;
+}
+
+/** Leaves in clumps round the ends of the limbs, darker inside and below, with sky between them. */
+function leafyCrown(cards: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const middle = new THREE.Vector3(0, 4.4, 0);
+  const clumps = [...LIMBS, { x: 0, y: 5.7, z: 0, size: 1.05, from: 0 }, { x: 0.1, y: 4.5, z: -0.1, size: 1.1, from: 0 }];
   const n = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    n.fromBufferAttribute(pos, i).add(new THREE.Vector3(0, 0.5, 0)).normalize();
-    normal.setXYZ(i, n.x, n.y, n.z);
-  }
-  return crown.translate(0, 4.3, 0);
+  const p = new THREE.Vector3();
+  clumps.forEach((c, k) => {
+    const count = cards;
+    // Fewer leaves far away, but as much green
+    const spread = Math.sqrt(14 / cards);
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (2 * (i + 0.5)) / count;
+      const shell = 0.55 + (((i * 29 + k * 13) % 11) / 11) * 0.45;
+      const r = Math.sqrt(1 - y * y) * shell;
+      const a = i * 2.39996 + k;
+      const size = (0.66 + ((i * 7 + k) % 5) * 0.07) * spread;
+      const card = new THREE.PlaneGeometry(size, size);
+      card.rotateZ(i * 1.7 + k);
+      card.rotateX(-0.8 * y + ((i % 5) - 2) * 0.3);
+      card.rotateY(Math.PI / 2 - a + ((i % 7) - 3) * 0.28);
+      card.translate(c.x + Math.cos(a) * r * c.size, c.y + y * shell * c.size * 0.78, c.z + Math.sin(a) * r * c.size);
+      const at = card.getAttribute('position');
+      const normal = card.getAttribute('normal') as THREE.BufferAttribute;
+      const shade = new Float32Array(at.count * 3);
+      for (let v = 0; v < at.count; v++) {
+        p.fromBufferAttribute(at, v);
+        n.set(p.x - c.x, p.y - c.y, p.z - c.z).multiplyScalar(0.7).add(p.clone().sub(middle).multiplyScalar(0.3)).add(new THREE.Vector3(0, 0.3, 0)).normalize();
+        normal.setXYZ(v, n.x, n.y, n.z);
+        const outside = Math.min(1, p.distanceTo(middle) / 2.1);
+        const light = (0.52 + 0.48 * outside) * (0.8 + 0.2 * THREE.MathUtils.clamp((p.y - 3) / 3, 0, 1)) * (0.9 + ((i * 11 + k * 5) % 7) / 30);
+        shade.fill(light, v * 3, v * 3 + 3);
+      }
+      card.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+      parts.push(card);
+    }
+  });
+  const crown = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return crown;
 }
 
 function palmCrown(): THREE.BufferGeometry {

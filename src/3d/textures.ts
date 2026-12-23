@@ -11,6 +11,8 @@ export interface TextureBundle {
   pavingNormal: THREE.Texture | null;
   grassMap: THREE.Texture | null;
   barkMap: THREE.Texture | null;
+  brickMap: THREE.Texture | null;
+  plasterMap: THREE.Texture | null;
   sidewalkMap: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
@@ -61,6 +63,8 @@ export async function createTextureBundle(
   const pavingNormal = photoTexture(photos?.paving_normal, false);
   const grassMap = photoTexture(photos?.grass, true);
   const barkMap = photoTexture(photos?.bark, true);
+  const brickMap = photoTexture(photos?.brick, true);
+  const plasterMap = photoTexture(photos?.plaster, true);
   const asphaltMap = asphalt.map;
   const asphaltBump = asphalt.bump;
   const puddleRoughness = asphalt.puddles;
@@ -97,6 +101,8 @@ export async function createTextureBundle(
     pavingNormal,
     grassMap,
     barkMap,
+    brickMap,
+    plasterMap,
     sidewalkMap,
     sidewalkBump,
     contactShadowMap,
@@ -118,7 +124,7 @@ export async function createTextureBundle(
       sidewalkMap.dispose();
       sidewalkBump.dispose();
       puddleRoughness.dispose();
-      for (const t of [asphaltNormal, pavingNormal, grassMap, barkMap]) t?.dispose();
+      for (const t of [asphaltNormal, pavingNormal, grassMap, barkMap, brickMap, plasterMap]) t?.dispose();
       contactShadowMap.dispose();
       checkerStripeMap.dispose();
       windshieldCrackMap.dispose();

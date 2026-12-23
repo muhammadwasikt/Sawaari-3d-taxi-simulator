@@ -54,6 +54,10 @@ export interface CityWorldResult {
   isInsideBuilding?: (x: number, z: number) => boolean;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
+  /** Loads the modelled parts of the streets, once the game is running. */
+  loadDetail?: () => Promise<void>;
+  /** How far round the player those parts are shown, in metres. */
+  setDetailRange?: (metres: number) => void;
   dispose: () => void;
 }
 

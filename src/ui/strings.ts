@@ -180,7 +180,7 @@ const TEXT = {
   turnAround: ['Wrong way, turn around', 'Sentido contrario, da la vuelta', 'Mauvais sens, faites demi-tour', 'اتجاه خاطئ، استدر', '逆走です。引き返してください'],
   rerouted: ['New route', 'Nueva ruta', 'Nouvel itinéraire', 'مسار جديد', 'ルート変更'],
   arrive: ['Stop here', 'Detente aquí', 'Arrêtez-vous ici', 'توقف هنا', 'ここで停車'],
-  offRoad: ['Off the road', 'Fuera de la calle', 'Hors route', 'خارج الطريق', '道路外'],
+  offRoad: ['Off the road', 'Fuera de la vía', 'Hors route', 'خارج الطريق', '道路外'],
   wetRoad: ['Wet road', 'Calle mojada', 'Route mouillée', 'طريق مبتل', '濡れた路面'],
   touchToggle: ['Touch controls', 'Controles táctiles', 'Commandes tactiles', 'أزرار اللمس', 'タッチ操作'],
   soundOff: ['Turn sound off', 'Silenciar', 'Couper le son', 'كتم الصوت', '消音'],

@@ -122,6 +122,15 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## Streets with real depth
+
+[New York before and after](audit/city-new-york.jpg). The street map and the outlines of the buildings are unchanged.
+
+- Walls that face a street carry a thin skin of modelled parts: recessed sash, ribbon and tall windows with frames, lintels and sills, balconies, fire escapes, air conditioners, cornices and parapets, glass walls with fins, and at street level shops with awnings, shutters, house doors and barred windows. Behind every pane is a calculated room, with curtains, blinds and shelves; many are lit at night.
+- On the roofs stand tanks, ventilation and stair huts; on the pavements hydrants, bins, benches, letter and news boxes, signs, planters, bus shelters and food carts. Trees have limbs and leaves in clumps.
+- 34 parts, 7,154 triangles, 170 KB, loaded after the game has started. They are drawn round the taxi only: 90 m at high, 62 m at medium, 34 m at low, not at all at lowest. Farther away the painted walls stay.
+- Measured at one place in New York at high: 356 draw calls and 264,000 triangles before, 358 and 310,000 after. Script time per frame did not change beyond the noise of the measurement. How fast a phone's graphics chip draws the rooms was not measured.
+
 ## Steering
 
 [Pictures](audit/steering.jpg). `node scripts/check-steering.mjs <url>` holds several fingers on the screen at once and tries all three ways of steering, from behind and from inside: 57 checks. The mathematics of the wheel and of the tilted phone have 13 unit tests.
