@@ -451,7 +451,7 @@ One failed request was enough to end the start: without the car, a person or the
 - The page to read appears only without 3D, or for a fault of another kind, which it then names in small letters.
 - The service worker stores first what the start has used. It no longer reloads a start page that shows the old version, because Drive may just have been pressed there; the next start brings the new one.
 
-`scripts/check-connection.mjs` starts the game in 47 ways: nine files failing once, three times, breaking off or missing for ever, no connection for 1, 5 and 20 seconds at three moments, a phone offline, slow 3G, with everything stored, upright and sideways, Drive at once and later. 46 were right at the first run; the one with a broken style sheet was repaired and passed. Where the code, the physics or the map never come, the game waits and says so.
+`scripts/check-connection.mjs` starts the game in 47 ways: nine files failing once, three times, breaking off or missing for ever, no connection for 1, 5 and 20 seconds at three moments, a phone offline, slow 3G, with everything stored, upright and sideways, Drive at once and later. 46 were right at the first run; the one with a broken style sheet was repaired, and a second full run passed all 47. Where the code, the physics or the map never come, the game waits and says so.
 
 ## Damage without a crash
 
@@ -475,6 +475,18 @@ The worker is written by hand now (`src/pwa/sw.js`). It takes over at once and i
 `scripts/check-update.mjs` tries the first version, 5481266, ecad37e and 0cb6e36 against the new build: five addresses, one and three windows, a slow connection, the saved money, and offline afterwards. All 36 cases end well: with one window on the first visit, on the start page with three windows at the next reload. How soon depends on the old version, which asks for the update only when it has started itself; here, without a graphics card, that took 3 to 26 seconds, the new worker itself about one. A ride in the new version goes on when a newer one arrives, and the menu offers it.
 
 If an old window already had a newer version waiting, its own code may reload it when the new worker takes over, even during a ride. That is in the old code and cannot be changed; money and cars are saved.
+
+## Rickshaw, December 2026
+
+The first rickshaw was a round bubble that cost more than a car. It has been drawn anew from three photographs of the owner: [front, side, rear and three-quarter](audit/rickshaws.jpg).
+
+- Yellow with blue canvas, two lamps side by side, the hood folded behind the bench; or black with a yellow windscreen frame, round lamps and a closed hood with a window. The paint decides which. Both drive in Cairo's traffic too.
+- 2.70 m long, 1.30 m wide, 1.75 m high, wheelbase 1.90 m, wheels 0.40 m across. Open sides, flat floor with a step, one seat in front, a rail and a bench for three behind it. No maker's name or badge.
+- From the driver's seat: the painted windscreen frame, the handlebar, open sides, the canvas on its tubes.
+- The motorcycle rickshaw got a yellow roof, a painted board round its edge and a fringe of tassels.
+- 400 credits instead of 1,600, fare ×0.85, 60 km/h, half the usual cost of fuel and repairs. Whoever owned one gets 1,200 credits back once, with a notice.
+- Drawn by hand in `scripts/cars/rickshaw.mjs`, 20,200 triangles near and 2,500 far, 179 KB. Not a scan: cloth has no folds or seams, metal no dents or dirt.
+- Checked: steering by arrows, wheel and tilt, both ways up; boarding and paying in eight ways; no road shows through the cabin.
 
 ## Portal build
 

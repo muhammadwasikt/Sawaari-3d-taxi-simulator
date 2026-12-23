@@ -57,7 +57,7 @@ async function open(mode, camera, { sensor = true, w = 844, h = 390 } = {}) {
       e.refreshPlayerAppearance(n);
     }
   }, car);
-  if (camera === 'inside') await page.waitForFunction(() => document.body.dataset.view === 'inside', null, { timeout: 30000 });
+  if (camera === 'inside') await page.waitForFunction((tuk) => { const { cockpit, playerModel } = window.__sawariEngine; return document.body.dataset.view === 'inside' && cockpit?.shown && cockpit.model === playerModel && cockpit.isTuk === tuk; }, car === 'city_tuk_tuk', { timeout: 30000 });
   await page.waitForTimeout(1200);
   const cdp = await context.newCDPSession(page);
   const fingers = new Map();
@@ -111,9 +111,11 @@ async function wheel(camera, size, flip = false) {
         const u = e.cockpit;
         const a = (deg * Math.PI) / 180;
         if (u.isTuk) {
+          // Along the bar, in the car's own upright picture; __glass turns it to the phone's glass
           const [m, end] = [0, 0.26].map((x) => u.wheel.parent.localToWorld(e.camera.position.clone().set(-x, 0, 0)).project(e.camera));
-          const [x, y, w] = [(0.5 + m.x / 2) * innerWidth, (0.5 - m.y / 2) * innerHeight, ((end.x - m.x) / 2) * innerWidth];
-          return { x: x + Math.cos(a) * w * r, y: y + Math.sin(a) * w * r };
+          const [wide, high] = e.camera.aspect > 1 && innerWidth < innerHeight ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+          const w = ((end.x - m.x) / 2) * wide;
+          return window.__glass(0.5 + m.x / 2 + (Math.cos(a) * w * r) / wide, 0.5 - m.y / 2 + (Math.sin(a) * w * r) / high);
         }
         const p = e.camera.position.clone().set(-Math.cos(a) * 0.185 * r, -Math.sin(a) * 0.185 * r, 0);
         u.wheel.parent.localToWorld(p).project(e.camera);

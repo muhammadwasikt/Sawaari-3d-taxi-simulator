@@ -43,7 +43,7 @@ export function calculateRepairCost(damage: DamageState, vehicle: VehicleSpec): 
   const missingCondition = Math.max(0, 100 - damage.overallCondition);
   if (missingCondition === 0) return 0;
   const tierFactor = 1 + vehicle.price / 8000;
-  return Math.max(15, Math.round(missingCondition * 3.5 * tierFactor));
+  return Math.max(15, Math.round(missingCondition * 3.5 * tierFactor * (vehicle.thrift ?? 1)));
 }
 
 export function calculateUpgradeCost(

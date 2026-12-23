@@ -70,6 +70,8 @@ export interface VehicleSpec {
   playableTaxi: boolean;
   description: string;
   price: number;
+  /** Share of the usual cost of fuel and repairs. */
+  thrift?: number;
   unlockLevel: number;
   baseFareMultiplier: number;
   topSpeedKmh: number;

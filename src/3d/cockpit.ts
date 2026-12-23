@@ -34,7 +34,7 @@ const STYLES: Record<string, DashStyle> = {
   pickup: { gauges: 'twin', screen: { w: 0.21, h: 0.13, y: 0.03 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x8b8f92, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
   jeep_4x4: { gauges: 'twin', screen: { w: 0.19, h: 0.12, y: 0.03 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x6d5f45, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
   sport_coupe: { gauges: 'triple', screen: { w: 0.24, h: 0.11, y: 0.03 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x8e1d1f, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
-  tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0xb9952c, soft: 0x24262a, seat: 0x23262b, roof: 0x4a4334 },
+  tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0x2b2d31, soft: 0x24262a, seat: 0x23262b, roof: 0x3a3f49 },
 };
 
 export interface CockpitState {
@@ -216,9 +216,7 @@ export class Cockpit {
     // ---- Windscreen: pillars, header and what lies on the glass
     const line = (u: number, from = -0.05, to = 1) => [0, 0.33, 0.66, 1].map((t) => this.screenPoint(u, from + (to - from) * t));
     if (this.isTuk) {
-      for (const u of [-1, 1]) tube(line(u, -0.4), 0.017, M.trim);
-      tube([-1, -0.5, 0, 0.5, 1].map((u) => this.screenPoint(u, 1)), 0.02, M.trim);
-      tube([-1, -0.5, 0, 0.5, 1].map((u) => this.screenPoint(u, 0)), 0.016, M.trim);
+      this.buildScreenFrame(add);
     } else {
       for (const u of [-1, 1]) {
         const pillar = tube(line(u, -0.12), 0.023, M.lower);
@@ -482,8 +480,9 @@ export class Cockpit {
     };
     const rest0 = (x: number, z: number) => box(0.25, 0.16, 0.1, 0.045, M.seat, [x, c.seatY + 0.73, z - 0.38], [-0.2, 0, 0]);
     if (this.isTuk) {
-      box(0.62, 0.12, 0.4, 0.05, M.seat, [0, c.seatY, front - 0.06]);
-      seat(0, rest[0], 1.1);
+      box(0.46, 0.12, 0.38, 0.05, M.seat, [0, c.seatY + 0.08, front + 0.02]);
+      box(1.13, 0.12, 0.44, 0.05, M.seat, [0, c.seatY + 0.08, rest[0] + 0.02]);
+      for (let i = 0; i < 10; i++) box(0.108, 0.42, 0.09, 0.035, M.seat, [(i - 4.5) * 0.113, c.seatY + 0.36, rest[0] - 0.26], [-0.16, 0, 0]);
       return;
     }
     for (const s of [-1, 1]) {
@@ -684,18 +683,59 @@ export class Cockpit {
     pivot.add(new THREE.Mesh(this.keep(new THREE.PlaneGeometry(0.004, w * 0.44).translate(0, w * 0.17, 0).rotateY(Math.PI)), red));
     pod.add(pivot);
     this.needles.push({ mesh: pivot, from: -2.25, to: 2.25, value: (s) => (this.miles ? speedIn(s.speedKmh, true) / 60 : s.speedKmh / 100), shown: 0 });
-    // Roof bows and cloth
-    const cloth = new THREE.Mesh(this.keep(new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, -0.62, 1.24).rotateX(Math.PI / 2)), M.roof);
+    // A flat cloth on tubes, and its hem hanging down at both sides
     M.roof.side = THREE.DoubleSide;
-    cloth.scale.set(c.roofHalf * 1.72, 0.75, c.header - c.rearHeader + 0.1);
-    cloth.rotation.z = Math.PI / 2;
-    cloth.scale.set(0.75, c.roofHalf * 1.72, c.header - c.rearHeader + 0.1);
-    cloth.position.set(0, c.roof - 0.8, (c.header + c.rearHeader) / 2);
-    this.group.add(cloth);
+    const long = c.header + 0.12 - c.rearHeader;
+    const middle = (c.header + 0.12 + c.rearHeader) / 2;
+    box(c.roofHalf * 2.08, 0.012, long, 0.005, M.roof, [0, c.roof - 0.015, middle]);
     for (const s of [-1, 1]) {
-      tube([at(s * c.roofHalf * 0.98, c.roofFront - 0.04, c.header), at(s * c.roofHalf * 0.98, c.roof - 0.08, c.rearHeader)], 0.016, M.trim);
-      tube([at(s * c.baseHalf * 0.96, c.base - 0.25, c.pillar - 0.05), at(s * c.roofHalf * 0.98, c.roof - 0.07, c.pillar - 0.06)], 0.018, M.trim);
+      box(0.008, 0.1, long, 0.003, M.roof, [s * c.roofHalf * 1.05, c.roof - 0.07, middle]);
+      tube([at(s * c.roofHalf, c.roofFront - 0.03, c.header + 0.02), at(s * c.roofHalf, c.roofFront - 0.03, c.rearHeader)], 0.014, M.lower);
+      // The post beside the windscreen, the thin bar half way, the one behind the bench
+      tube([at(s * c.roofHalf, c.base - 0.02, c.cowl - 0.14), at(s * c.roofHalf, c.roofFront - 0.02, c.header - 0.1)], 0.018, M.lower);
+      tube([at(s * c.roofHalf, c.seatY - 0.23, c.pillar), at(s * c.roofHalf, c.roof - 0.03, c.pillar)], 0.011, M.lower);
+      tube([at(s * c.roofHalf, c.base - 0.02, c.seats[1] - 0.22), at(s * c.roofHalf, c.roof - 0.03, c.seats[1] - 0.22)], 0.014, M.lower);
+      tube([at(s * 0.5, c.roof - 0.04, -0.36), at(s * 0.5, c.roof - 0.23, -0.4), at(s * 0.5, c.roof - 0.23, -0.46), at(s * 0.5, c.roof - 0.04, -0.5)], 0.009, M.lower);
+      // Guard panel beside the bench
+      box(0.03, 0.55, 0.78, 0.02, M.trim, [s * 0.6, c.base - 0.28, c.seats[1] - 0.24]);
     }
+    for (const z of [0.3, -0.1, -0.5, -0.9]) tube([at(-c.roofHalf, c.roof - 0.045, z), at(0, c.roof - 0.026, z), at(c.roofHalf, c.roof - 0.045, z)], 0.01, M.lower);
+    // Rail between the driver and the bench
+    for (const y of [c.base, c.base - 0.25]) tube([at(-c.baseHalf, y, -0.02), at(c.baseHalf, y, -0.02)], 0.013, M.lower);
+  }
+
+  /** The rickshaw's upright windscreen: a painted frame with round corners, in the colour of the car. */
+  private buildScreenFrame(add: (geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.Mesh): void {
+    const { c } = this;
+    let paint = this.model.paintMaterial as THREE.MeshStandardMaterial;
+    this.model.chassisGroup.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.name === 'frame_paint') paint = m;
+    });
+    const colour = this.keep(new THREE.MeshStandardMaterial({ color: paint.color, roughness: 0.4, side: THREE.DoubleSide }));
+    const round = <T extends THREE.Path>(path: T, w: number, y0: number, y1: number, r: number, low: number): T => {
+      path.moveTo(-w + low, y0);
+      path.lineTo(w - low, y0);
+      path.quadraticCurveTo(w, y0, w, y0 + low);
+      path.lineTo(w, y1 - r);
+      path.quadraticCurveTo(w, y1, w - r, y1);
+      path.lineTo(-w + r, y1);
+      path.quadraticCurveTo(-w, y1, -w, y1 - r);
+      path.lineTo(-w, y0 + low);
+      path.quadraticCurveTo(-w, y0, -w + low, y0);
+      return path;
+    };
+    const [y0, y1] = [c.base - 0.02, c.roofFront + 0.005];
+    const outer = round(new THREE.Shape(), 0.585, y0, y1, 0.13, 0.02);
+    outer.holes.push(round(new THREE.Path(), 0.535, y0 + 0.08, y1 - 0.05, 0.09, 0.06));
+    const frame = new THREE.ExtrudeGeometry(outer, { depth: 0.03, bevelEnabled: false, curveSegments: 10 });
+    const p = frame.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const v = (p.getY(i) - c.base) / (c.roofFront - c.base);
+      p.setZ(i, p.getZ(i) - 0.03 + THREE.MathUtils.lerp(c.cowl, c.header, v) - 0.035 * (p.getX(i) / 0.6) ** 2);
+    }
+    frame.computeVertexNormals();
+    add(frame, colour);
   }
 
   private buildArms(gltf: GLTF, wheelAt: THREE.Vector3): void {
@@ -882,7 +922,7 @@ export class Cockpit {
     sheet.computeVertexNormals();
     const black = this.keep(new THREE.MeshStandardMaterial({ color: 0x101214, roughness: 0.85, side: THREE.DoubleSide }));
     // The floor and the wall behind the pedals, for a look down
-    const floor = c.seatY - 0.32;
+    const floor = c.seatY - (this.isTuk ? 0.225 : 0.32);
     const wall = c.cowl + (this.isTuk ? -0.04 : 0.05);
     const wide = c.baseHalf * (this.isTuk ? 1.06 : 1.02);
     const line: [number, number][] = [[c.base - 0.06, wall], [floor + 0.16, wall], [floor, wall - 0.16], [floor, c.seats[0] - 1.1]];
@@ -892,6 +932,8 @@ export class Cockpit {
     well.computeVertexNormals();
     this.group.add(new THREE.Mesh(well, black));
 
+    // A rickshaw's panel is upright: there is no bonnet to look down on
+    if (this.isTuk) return;
     const mesh = new THREE.Mesh(sheet, black);
     mesh.name = 'under_bonnet';
     const flat = Float32Array.from(points);

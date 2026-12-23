@@ -295,9 +295,9 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
 /** Cloth and windscreen frame colours that go with a rickshaw's paint. */
 function rickshawTrim(paint: string): [string, string] {
   const { r, g, b } = new THREE.Color(paint);
-  if (Math.max(r, g, b) < 0.06) return ['#1b1c1f', '#dc9a14'];
+  if (Math.max(r, g, b) < 0.06) return ['#34363a', '#dc9a14'];
   if (g > r * 1.5 && g > b) return ['#d9a21b', paint];
-  return ['#1d4f98', paint];
+  return ['#1c2f5e', paint];
 }
 
 export function buildVehicleModelFromGLTF(
@@ -337,7 +337,7 @@ export function buildVehicleModelFromGLTF(
     let mat: THREE.Material;
     if (src.name === 'canopy' || src.name === 'frame_paint') {
       mat = src.clone();
-      (mat as THREE.MeshStandardMaterial).color.set(rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
+      (mat as THREE.MeshStandardMaterial).color.set(spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
     } else if (src.name === 'far_paint') {
       mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3 });
     } else if (src.name === 'seam') {
@@ -427,6 +427,9 @@ export function buildVehicleModelFromGLTF(
   root.add(chassisGroup);
 
   if (options.noDriver) chassisGroup.getObjectByName('driver')?.removeFromParent();
+  // A rickshaw has two looks; a dark one has round lamps and its hood closed
+  const wrong = Math.max(paint.r, paint.g, paint.b) < 0.06 ? 'style_a' : 'style_b';
+  for (const part of ['hood', 'lamps']) chassisGroup.getObjectByName(`${wrong}_${part}`)?.removeFromParent();
 
   const ensureGroup = (name: string, parent: THREE.Object3D): THREE.Group => {
     const found = parent.getObjectByName(name);

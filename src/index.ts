@@ -2,7 +2,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
-import { loadSettings, repairOnce, saveManager } from './game/saveManager';
+import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
 import { breathe } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
@@ -76,8 +76,9 @@ async function bootstrap(): Promise<void> {
   const loader = new Loader(() => settings.language);
   onWeakConnection((weak) => loader.weak(weak));
   const { save: whole, repaired } = repairOnce(await saveManager.loadSave());
-  let saveData = whole;
-  if (repaired) await saveManager.writeSave(saveData);
+  const { save: paidBack, refund } = refundRickshawOnce(whole);
+  let saveData = paidBack;
+  if (repaired || refund) await saveManager.writeSave(saveData);
 
   const pwa = new PWAManager();
   const params = new URLSearchParams(window.location.search);
@@ -182,6 +183,7 @@ async function bootstrap(): Promise<void> {
     loader.behind();
   }
   if (repaired) ui.notifyToast(text(settings.language, 'freeRepair'), 8000);
+  if (refund) ui.notifyToast(text(settings.language, 'rickshawRefund', { price: ui.money(refund) }), 9000);
   const code = loadGame();
   code.catch(() => {});
   // What the city needs first comes beside the code, not after it

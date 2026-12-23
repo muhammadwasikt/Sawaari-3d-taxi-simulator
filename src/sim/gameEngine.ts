@@ -1518,7 +1518,7 @@ export class SawariGameEngine {
     // Track distance & fuel consumption
     const frameDist = (phys.speedKmh / 3.6) * dt;
     this.distanceAccumM += frameDist;
-    this.fuelPercent = Math.max(0, this.fuelPercent - frameDist * 0.006);
+    this.fuelPercent = Math.max(0, this.fuelPercent - frameDist * 0.006 * (spec.thrift ?? 1));
     if (this.fuelPercent < 15 && !this.fuelWarned) {
       this.fuelWarned = true;
       this.callbacks.onFuelLow();

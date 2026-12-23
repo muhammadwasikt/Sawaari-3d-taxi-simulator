@@ -287,6 +287,8 @@ const TEXT = {
   update: ['New version ready. Update now', 'Nueva versión lista. Actualizar', 'Nouvelle version prête. Mettre à jour', 'إصدار جديد جاهز. حدّث الآن', '新しいバージョンがあります。更新する'],
   declined: ['Ride declined, priority {n}', 'Viaje rechazado, prioridad {n}', 'Course refusée, priorité {n}', 'رُفضت الرحلة، الأولوية {n}', '依頼を断りました（優先度 {n}）'],
   expired: ['Ride offer expired, priority {n}', 'La oferta caducó, prioridad {n}', 'Offre expirée, priorité {n}', 'انتهى الطلب، الأولوية {n}', '依頼の期限切れ（優先度 {n}）'],
+  rickshawRefund: ['The rickshaw is cheaper now: you get {price} back.', 'El rickshaw ahora es más barato: te devolvemos {price}.', 'Le rickshaw est moins cher : on vous rend {price}.', 'صار الريكشا أرخص: نعيد إليك {price}.', 'リキシャが安くなりました：{price}をお返しします。'],
+  rickshawLooks: ['A dark colour brings the closed hood and round lamps.', 'Un color oscuro trae la capota cerrada y faros redondos.', 'Une couleur sombre donne la capote fermée et des phares ronds.', 'اللون الداكن يأتي بغطاء مغلق ومصابيح مستديرة.', '暗い色では後ろが閉じた幌と丸いライトになります。'],
   freeRepair: ['Free repair: a fault counted damage without a crash.', 'Reparación gratis: un fallo contaba daños sin choque.', 'Réparation offerte : un défaut comptait des dégâts sans choc.', 'إصلاح مجاني: خلل كان يحسب أضرارًا دون اصطدام.', '無料修理：衝突していないのに損傷が付く不具合がありました。'],
   fined: ['Fined {price} for the accident', 'Multa de {price} por el accidente', 'Amende de {price} pour l’accident', 'غرامة {price} بسبب الحادث', '事故の罰金 {price}'],
   hitPerson: ['You hit a pedestrian', 'Has atropellado a un peatón', 'Vous avez heurté un piéton', 'صدمت أحد المشاة', '歩行者に衝突しました'],

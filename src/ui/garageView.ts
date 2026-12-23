@@ -325,7 +325,7 @@ export class GarageView {
     }
     if (this.tab === 'paint' && owned) {
       const chosen = this.paint ?? owned.paintHex;
-      return `<p class="note gar-paint-note">${t('paintFree')}</p><div class="gar-paints">${PAINT_SWATCHES.map(
+      return `<p class="note gar-paint-note">${t('paintFree')}${spec.vehicleClass === 'tuk_tuk' ? ` ${t('rickshawLooks')}` : ''}</p><div class="gar-paints">${PAINT_SWATCHES.map(
         (s) => `<button type="button" data-g="swatch" data-value="${s.hex}" aria-pressed="${s.hex === chosen}" aria-label="${esc(s.name)}" title="${esc(s.name)}" style="background:${s.hex}">${
           s.hex === owned.paintHex ? icon('check', 24) : ''
         }</button>`

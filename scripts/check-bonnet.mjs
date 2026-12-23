@@ -35,7 +35,7 @@ await Promise.all((process.env.CITIES ?? 'metro_central,london_thames').split(',
         e.refreshPlayerAppearance(next);
       }, [car, front]);
       await page.waitForTimeout(front === 0 ? 1500 : 200);
-      await page.waitForFunction((car) => window.__sawariEngine.cockpit?.shown && window.__sawariEngine.playerModel && window.__sawariEngine.saveData.selectedVehicleId === car, car, { timeout: 30000 });
+      await page.waitForFunction((car) => window.__sawariEngine.cockpit?.shown && window.__sawariEngine.cockpit.model === window.__sawariEngine.playerModel && window.__sawariEngine.cockpit.isTuk === (car === 'city_tuk_tuk') && window.__sawariEngine.saveData.selectedVehicleId === car, car, { timeout: 30000 });
       const worst = await page.evaluate((sizes) => {
         const e = window.__sawariEngine;
         const { scene, renderer, camera, cockpit, playerModel } = e;

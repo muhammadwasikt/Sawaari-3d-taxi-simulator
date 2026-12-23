@@ -19,6 +19,7 @@ import { CLASSES, PAINT } from './cars/classes.mjs';
 import { createBody, createGreenhouse } from './cars/shell.mjs';
 import { clamp, cut, empty, flip, join, lerp, offset, poly, refine, rim, rrect, shade, solid, take } from './cars/mesh.mjs';
 import { BIKES, buildBike } from './cars/bikes.mjs';
+import { buildRickshaw } from './cars/rickshaw.mjs';
 import { ball, box, interior, mirror, rod, steeringWheel, wheel } from './cars/parts.mjs';
 
 const need = createRequire(path.join(process.env.TOOLS_DIR ?? process.cwd(), 'package.json'));
@@ -64,6 +65,7 @@ function buildCar(id, c) {
     const corners = c.cart ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]] : [['wheel_fl', 0, 1], ['wheel_rl', 0, -1]];
     return finish(buildBike(c, { put, trim, node }), corners, () => c.cart ?? 0, z, null);
   }
+  if (c.kind === 'auto') return finish(buildRickshaw(c, { put, trim, node }), [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]], () => c.track, c.wheelbase / 2, null);
 
   const L = c.length / 2;
   const half = c.width / 2;
@@ -74,8 +76,7 @@ function buildCar(id, c) {
   const total = body.plan.total;
   const tailS = (p) => total - Math.abs(p.s);
   const isWall = (p) => p.h <= 1.0001;
-  const frontArch = !c.rickshaw;
-  const arch = (p) => Math.min(frontArch ? Math.hypot(p.z - axle, p.y - c.wheelRadius) : Infinity, Math.hypot(p.z + axle, p.y - c.wheelRadius)) - c.archRadius;
+  const arch = (p) => Math.min(Math.hypot(p.z - axle, p.y - c.wheelRadius), Math.hypot(p.z + axle, p.y - c.wheelRadius)) - c.archRadius;
 
   node('bumper_front', 'chassis', [0, 0.45, L - 0.15]);
   node('bumper_rear', 'chassis', [0, 0.45, -L + 0.15]);
@@ -93,9 +94,6 @@ function buildCar(id, c) {
   if (bed) shell = cut(shell, bed)[1];
   const archCut = (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? arch(p) : 1);
   shell = cut(shell, archCut)[1];
-  // An auto-rickshaw is open at the sides, front to passenger bench
-  const stepIn = c.rickshaw ? (p) => (Math.abs(p.x) > half * 0.4 && p.h < 1.9 ? rrect((c.door.front + c.door.split) / 2, 1.2, (c.door.front - c.door.split) / 2, 0.82, 0.12)(p.z, p.y) : 1) : null;
-  if (stepIn) shell = cut(shell, stepIn)[1];
   const uncut = shell;
 
   // Dark surface behind the panels, seen only through the joints
@@ -261,7 +259,7 @@ function buildCar(id, c) {
   // Bonnet
   let hood;
   [hood, shell] = take(shell, (p) => Math.max(1.07 - p.h, c.cowl + 0.04 - p.z), JOINT);
-  if (!c.bus && !c.box && !c.rickshaw) put('hood', 'paint_body', hood);
+  if (!c.bus && !c.box) put('hood', 'paint_body', hood);
   else shell = join(shell, hood);
   // Drain panel between bonnet and windscreen
   let cowlPanel;
@@ -318,13 +316,13 @@ function buildCar(id, c) {
   const onFlank = (d, sign) => (p) => (Math.sign(p.s) === sign && Math.abs(p.x) > half * 0.5 && (p.h <= 1.09 || p.h > 2) ? d(p) : 1);
   const frontDoor = doorShape(c.door.front, c.door.split);
   const rearDoor = doorShape(c.door.split, c.door.rear);
-  const opening = c.box || c.bus || c.rickshaw ? null : c.twoDoor ? frontDoor : rearDoor;
+  const opening = c.box || c.bus ? null : c.twoDoor ? frontDoor : rearDoor;
   const hinged = opening ? [
     { name: 'door_rr', group: 'right_side', sign: -1, shape: opening, z: c.twoDoor ? c.door.front : c.door.split },
     { name: 'door_fl', group: 'left_side', sign: 1, shape: frontDoor, z: c.door.front },
   ] : [];
   for (const d of hinged) node(d.name, d.group, [d.sign * (body.flank(d.z, c.rearBumperY)[0] - 0.03), 0, d.z - 0.01]);
-  if (!c.box && !c.rickshaw) for (const sign of [1, -1]) for (const d of c.twoDoor ? [frontDoor] : [frontDoor, rearDoor]) {
+  if (!c.box) for (const sign of [1, -1]) for (const d of c.twoDoor ? [frontDoor] : [frontDoor, rearDoor]) {
     const [panel, rest] = take(shell, onFlank(d, sign), JOINT);
     const own = hinged.find((o) => o.sign === sign && o.shape === d);
     if (own) {
@@ -358,7 +356,7 @@ function buildCar(id, c) {
   trim('chassis', 'underbody', flip(solid(new THREE.PlaneGeometry(c.width * 0.86, c.length * 0.93), { at: [0, floorLow, 0], turn: [-Math.PI / 2, 0, 0] })));
 
   // Wheel arches: a painted lip that turns inwards and a dark tub
-  for (const zc of frontArch ? [axle, -axle] : [-axle]) for (const sign of [1, -1]) {
+  for (const zc of [axle, -axle]) for (const sign of [1, -1]) {
     const lip = empty(), tub = empty();
     const N = 30;
     for (let i = 0; i <= N; i++) {
@@ -402,9 +400,7 @@ function buildCar(id, c) {
   const sideGlass = (p) => (isWall(p)
     ? round(Math.max(frontCorner + 0.055 - Math.abs(p.s), Math.abs(p.s) - endOfGlass), Math.max(above(p, 0.03), (p.h - 0.88) * height), 0.045)
     : 1);
-  const openSide = c.rickshaw ? (p) => (isWall(p) && p.h < 0.86 && p.z > c.clothSide ? Math.max(frontCorner + 0.05 - Math.abs(p.s), 0.035 - Math.abs(p.z - c.pillars[0])) : 1) : null;
   let house = cut(cabin.mesh, (p) => (isWall(p) ? p.y - (body.topAt(p.x, p.z) - 0.04) : 1))[1];
-  if (openSide) house = cut(house, openSide)[1];
   const housePlain = house;
   const rearUpper = c.rearDoors && ((p) => (isWall(p) && p.z < cabin.mid ? Math.max(cabinTotal - Math.abs(p.s) - c.lid.w + 0.02, (p.h - 0.93) * height) : 1));
   let rearTop = null;
@@ -415,7 +411,7 @@ function buildCar(id, c) {
   }
   const glaze = (mesh, target) => {
     let rest = mesh;
-    for (const [d, pillars] of [[windscreen, []], [rearGlass, c.twinRear ? ['x'] : []], ...(c.rickshaw ? [] : [[sideGlass, c.extraPillar ? [...c.pillars, c.door.rear] : c.pillars]])]) {
+    for (const [d, pillars] of [[windscreen, []], [rearGlass, c.twinRear ? ['x'] : []], [sideGlass, c.extraPillar ? [...c.pillars, c.door.rear] : c.pillars]]) {
       let area;
       [area, rest] = cut(rest, d);
       const [pane, surround] = cut(area, (p) => {
@@ -434,15 +430,10 @@ function buildCar(id, c) {
     return rest;
   };
   const roofPaint = glaze(house, 'chassis');
-  if (c.rickshaw) {
-    // Painted frame around the windscreen, soft cover over the rest
-    const [frame, cloth] = cut(roofPaint, (p) => c.cloth - p.z - (isWall(p) ? 0 : 0.06));
-    put('chassis', 'frame_paint', frame);
-    put('chassis', 'canopy', cloth);
-  } else if (c.blackRoof) trim('chassis', 'blackGloss', roofPaint);
+  if (c.blackRoof) trim('chassis', 'blackGloss', roofPaint);
   else put('roof_cap', 'paint_body', roofPaint);
   let lining = housePlain;
-  for (const d of [windscreen, rearGlass, ...(c.rickshaw ? [] : [sideGlass]), ...hinged.map((d) => d.upper), ...(rearUpper ? [rearUpper] : [])]) lining = cut(lining, d)[1];
+  for (const d of [windscreen, rearGlass, sideGlass, ...hinged.map((d) => d.upper), ...(rearUpper ? [rearUpper] : [])]) lining = cut(lining, d)[1];
   trim('chassis', 'headliner', flip(offset(lining, -0.03)));
   if (rearTop) for (const [name, s] of [['rear_door_l', 1], ['rear_door_r', -1]]) {
     const leaf = cut(cut(rearTop, (p) => -p.x * s)[0], (p) => 0.0045 - Math.abs(p.x))[0];
@@ -461,13 +452,9 @@ function buildCar(id, c) {
   for (const [colour, mesh] of cab.parts) trim('chassis', colour, mesh);
   // Left out for the player's car, whose driver is a real figure
   for (const [colour, mesh] of cab.driver) trim('driver', colour, mesh);
-  if (c.rickshaw) {
-    const [, wy, wz] = cab.wheelAt;
-    nodes.get('driver').extras = { figure: { hip: [0, c.seatY + 0.13, c.seats[0] - 0.02], hands: [0.25, wy, wz - 0.03], feet: [0.17, 0.4, c.seats[0] + 0.5], lean: 0.06, knees: 0.12 } };
-  }
   nodes.set('steering_wheel', { at: cab.wheelAt, turn: [0.42, 0, 0], parent: 'chassis', meshes: new Map() });
   const [su, sv] = swatch('cabin');
-  nodes.get('steering_wheel').meshes.set('trim', [{ mesh: c.rickshaw ? join(rod([-0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0, 0, 0], [0, -0.35, 0.1], 0.02)) : steeringWheel(), uv: () => [su, sv] }]);
+  nodes.get('steering_wheel').meshes.set('trim', [{ mesh: steeringWheel(), uv: () => [su, sv] }]);
 
   // Mirrors sit at the foot of the windscreen pillar
   const mirrorCol = cabin.plan.points.find((p) => p.s > frontCorner + 0.12);
@@ -475,14 +462,13 @@ function buildCar(id, c) {
   const m = mirror(mirrorAt, c.height > 1.9);
   const mirrored = (mesh) => ({ v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [-x, y, z, -nx, ny, nz, s, h]), t: mesh.t.map(([a, b, d]) => [a, d, b]) });
   for (const [name, f] of [['left_side', (x) => x], ['right_side', mirrored]]) {
-    if (c.rickshaw) continue;
     if (c.blackMirrors) trim(name, 'blackGloss', f(m.paint));
     else put(name, 'paint_body', f(m.paint));
     trim(name, 'chrome', f(m.glass));
     trim(name, 'blackMatte', f(m.arm));
   }
   // Pull handles near the rear edge of each door
-  if (!c.box && !c.bus && !c.rickshaw) {
+  if (!c.box && !c.bus) {
     const y = c.top[Math.floor(c.top.length / 2)][1] - 0.13;
     for (const sign of [1, -1]) for (const [zEdge, isRear] of c.twoDoor ? [[c.door.split, false]] : [[c.door.split, false], [c.door.rear, true]]) {
       const z = zEdge + 0.16;
@@ -499,7 +485,7 @@ function buildCar(id, c) {
     }
   }
   // Wipers
-  for (const [x, len] of c.rickshaw ? [[0.05, 0.42]] : [[0.36, 0.52], [-0.24, 0.5]]) {
+  for (const [x, len] of [[0.36, 0.52], [-0.24, 0.5]]) {
     const k = g.baseHalf / 0.845;
     const foot = (px, dy) => {
       const col = cabin.plan.points.reduce((a, p) => (p.z > 0 && Math.abs(p.x * g.baseHalf - Math.abs(px)) < Math.abs(a.x * g.baseHalf - Math.abs(px)) ? p : a));
@@ -514,7 +500,7 @@ function buildCar(id, c) {
     put('chassis', 'brakelight', box(0.3, 0.018, 0.02, 0.006, { at: [0, w[1], w[2] + 0.04] }));
   }
   // Fins in the dark panel under the rear bumper
-  if (!c.box && !c.bus && !c.rickshaw) {
+  if (!c.box && !c.bus) {
     const low = c.bottom[0][1];
     for (const x of [-0.36, -0.12, 0.12, 0.36]) {
       const [, , z] = body.end(Math.abs(x), low + 0.08, false);
@@ -529,10 +515,10 @@ function buildCar(id, c) {
   }
   // Number plates: empty nodes, the game writes the text
   const pf = body.end(0, c.plateFront, true), pr = body.end(0, c.plateRear, false);
-  if (!c.rickshaw) node('plate_front', 'bumper_front', [0, c.plateFront, pf[2] + 0.012]);
+  node('plate_front', 'bumper_front', [0, c.plateFront, pf[2] + 0.012]);
   node('plate_rear', 'chassis', [0, c.plateRear, pr[2] + 0.008]);
   nodes.get('plate_rear').turn = [0, Math.PI, 0];
-  if (!c.rickshaw) trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
+  trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
 
   // Decal areas follow the panels; the game supplies the picture
   const decal = (name, z0, z1, ya, yb) => {
@@ -547,7 +533,7 @@ function buildCar(id, c) {
   };
   const crease = lerp(lowEdge, c.top[Math.floor(c.top.length / 2)][1], 0.56);
   if (['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk'].includes(id)) {
-    if (!c.rickshaw) decal('taxi_stripe', c.door.rear + 0.06, c.door.front - 0.04, crease - 0.04, crease + 0.04);
+    decal('taxi_stripe', c.door.rear + 0.06, c.door.front - 0.04, crease - 0.04, crease + 0.04);
     const y = cabin.roof(0.1) + g.crown + (c.rack ? 0.1 : 0);
     const z = lerp(g.header, g.rearHeader, 0.36);
     const n = node('taxi_sign_group', 'chassis', [0, 0, 0]);
@@ -639,46 +625,6 @@ function buildCar(id, c) {
       trim('chassis', colour, placed);
     }
   }
-  if (c.rickshaw) {
-    // Front fork, mudguard and the rails that carry the roof
-    const z = axle;
-    trim('chassis', 'blackMatte', join(
-      rod([0.1, c.wheelRadius, z], [0.09, 0.5, z - 0.04], 0.022), rod([-0.1, c.wheelRadius, z], [-0.09, 0.5, z - 0.04], 0.022),
-      ...[1, -1].flatMap((s) => [
-        rod([s * 0.61, 0.8, c.pillars[0]], [s * 0.6, g.base + height - 0.06, c.pillars[0]], 0.02),
-        rod([s * 0.6, 0.82, c.pillars[0] - 0.05], [s * 0.6, 0.84, g.rearBase + 0.2], 0.018),
-      ])
-    ));
-    // Coil springs, stalk mirrors and the grab rail behind the driver
-    const coils = [];
-    for (const s of [1, -1]) for (let i = 0; i < 6; i++) coils.push(solid(new THREE.TorusGeometry(0.026, 0.006, 5, 12), { at: [s * 0.1, 0.32 + i * 0.024, z - 0.012], turn: [Math.PI / 2 + 0.15, 0, 0] }));
-    trim('chassis', 'steel', join(...coils));
-    for (const s of [1, -1]) {
-      const foot = cabin.wallAt(cabin.plan.points.find((p) => p.s > frontCorner), 1.12);
-      const m = [s * 0.72, 1.4, foot[2] + 0.02];
-      trim('chassis', 'blackMatte', join(rod([s * foot[0], foot[1], foot[2]], [m[0], 1.2, m[2]], 0.009), rod([m[0], 1.2, m[2]], [m[0], 1.36, m[2]], 0.009), box(0.1, 0.17, 0.03, 0.013, { at: m })));
-      trim('chassis', 'chrome', box(0.084, 0.15, 0.004, 0.0015, { at: [m[0], m[1], m[2] - 0.0165] }));
-    }
-    trim('chassis', 'chrome', join(rod([-0.56, 1.12, -0.1], [0.56, 1.12, -0.1], 0.014), rod([-0.56, 0.8, -0.1], [-0.56, 1.12, -0.1], 0.013), rod([0.56, 0.8, -0.1], [0.56, 1.12, -0.1], 0.013)));
-    // Bows under the cloth show as ridges
-    for (const zb of [0.25, -0.15, -0.55, -0.95]) {
-      const y = cabin.roof((zb - cabin.mid) / ((g.cowl - g.rearBase) / 2));
-      const arc = [[-0.57, -0.06], [-0.48, 0.0], [-0.25, 0.034], [0, 0.047], [0.25, 0.034], [0.48, 0.0], [0.57, -0.06]].map(([x, d]) => [x, y + d + 0.004, zb]);
-      for (let i = 0; i < 6; i++) put('chassis', 'canopy', rod(arc[i], arc[i + 1], 0.011, 0.011, 6));
-    }
-    const guard = empty();
-    for (let i = 0; i <= 14; i++) {
-      const a = lerp(0.15, Math.PI - 0.1, i / 14), r = c.wheelRadius + 0.05;
-      for (const [x, d] of [[-0.1, 0.03], [-0.05, 0], [0.05, 0], [0.1, 0.03]]) guard.v.push([x, c.wheelRadius + Math.sin(a) * (r - d), z + Math.cos(a) * (r - d), 0, 0, 0, 0, 0]);
-      if (i) for (let k = 0; k < 3; k++) {
-        const p = (i - 1) * 4 + k, q = p + 4;
-        guard.t.push([p, q + 1, p + 1], [p, q, q + 1]);
-      }
-    }
-    shade(guard);
-    if (guard.v[21][4] < 0) Object.assign(guard, flip(guard));
-    put('chassis', 'paint_body', join(guard, flip(offset(guard, -0.004))));
-  }
   if (c.bed) {
     const { front: f, half: w } = c.bed, r = -L + 0.1, y = 0.72, t = c.top[0][1];
     const wall = (a, b, n) => {
@@ -761,9 +707,7 @@ function buildCar(id, c) {
     return Math.min(half - 0.03, ...reach) - 0.012 - c.wheelWidth / 2;
   });
   const wx = (sz) => track[sz > 0 ? 0 : 1];
-  const corners = c.rickshaw
-    ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]]
-    : [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]];
+  const corners = [['wheel_fl', 1, 1], ['wheel_fr', -1, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]];
   if (c.calipers) for (const [name, sx, sz] of corners) {
     const id = name.replace('wheel', 'caliper');
     nodes.set(id, { at: [sx * wx(sz), c.wheelRadius, sz * axle], parent: null, meshes: new Map() });
@@ -785,16 +729,16 @@ function buildCar(id, c) {
   const near = [...nodes];
   node('far', null);
   for (const [name, n] of near) {
-    if (name.startsWith('wheel_') || name.startsWith('caliper_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack') continue;
+    if (name.startsWith('wheel_') || name.startsWith('caliper_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack' || name.startsWith('style_b')) continue;
     for (const [material, list] of n.meshes) for (const { mesh, uv } of list) {
       if (material === 'paint_body') far.paint.push(mesh);
-      else if (material === 'canopy' || material === 'frame_paint') put('far', material, simplify(mesh, 0.012));
+      else if (material === 'canopy' || material === 'frame_paint') put('far', material, c.kind === 'auto' ? simplify(mesh, 0.03, material === 'canopy' ? 120 : 90) : simplify(mesh, 0.012));
       else if (material === 'livery' && (c.box === 'art' || c.cart)) put('far', 'livery', mesh, uv);
       else if (material === 'glass_tinted') far.trim.push(['farGlass', mesh]);
       else if (material === 'lens') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
       else if (material === 'trim') {
         const colour = PALETTE[Math.floor(uv(mesh.v[0])[0] * PALETTE.length)];
-        if (['blackGloss', 'plastic', 'white'].includes(colour) || BIKES[id]) far.trim.push([colour, mesh]);
+        if (['blackGloss', 'plastic', 'white'].includes(colour) || BIKES[id] || (c.kind === 'auto' && ['blackMatte', 'seat'].includes(colour))) far.trim.push([colour, mesh]);
       }
     }
   }
@@ -803,8 +747,8 @@ function buildCar(id, c) {
     far.trim.push(['rubber', solid(new THREE.CylinderGeometry(c.wheelRadius, c.wheelRadius, c.wheelWidth, 14), { at, turn: [0, 0, Math.PI / 2] })]);
     far.trim.push(['alloy', solid(new THREE.CircleGeometry(c.wheelRadius * 0.62, 12), { at: [at[0] + sx * (c.wheelWidth / 2 + 0.004), at[1], at[2]], turn: [0, (sx * Math.PI) / 2, 0] })]);
   }
-  if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * (c.rickshaw ? 0.5 : 0.9)), { at: [0, lowEdge + 0.2, c.rickshaw ? -0.45 : 0] })]);
-  put('far', 'far_paint', simplify(join(...far.paint), 0.015));
+  if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * 0.9), { at: [0, lowEdge + 0.2, 0] })]);
+  put('far', 'far_paint', c.kind === 'auto' ? join(...far.paint.map((m) => simplify(m, 0.03, 60))) : simplify(join(...far.paint), 0.015));
   const byColour = new Map();
   for (const [colour, mesh] of far.trim) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
   for (const [colour, list] of byColour) {
@@ -914,7 +858,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.007) : simplify(mesh, 0.0011);
+        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.007) : simplify(mesh, c.kind === 'auto' || c.cart ? 0.0028 : 0.0011);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {
@@ -928,7 +872,7 @@ async function write(id, c, file) {
       if (index.length === 0) continue;
       if (process.env.VERBOSE) console.log('  ', name, mat, index.length / 3);
       if (name === 'far') farTriangles += index.length / 3;
-      else triangles += (index.length / 3) * (name === 'wheel_fl' ? (BIKES[id] ? (c.cart ? 3 : 2) : c.rickshaw ? 3 : 4) : 1);
+      else triangles += (index.length / 3) * (name === 'wheel_fl' ? (BIKES[id] ? (c.cart ? 3 : 2) : c.kind === 'auto' ? 3 : 4) : 1);
       const acc = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
       const prim = doc.createPrimitive().setMaterial(material(mat)).setIndices(acc('SCALAR', v.length > 65535 ? new Uint32Array(index) : new Uint16Array(index)))
         .setAttribute('POSITION', acc('VEC3', new Float32Array(v.flatMap((p) => [0, 1, 2].map((k) => Math.round((p[k] - local[k]) * 8192) / 8192)))))

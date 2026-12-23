@@ -4,7 +4,7 @@
  * network is, and in every setting.
  *
  * Usage: node scripts/check-dropoff.mjs <url of a running build> [city] [folder for pictures]
- * Needs playwright.
+ * Needs playwright. CAR=city_tuk_tuk rides in another vehicle.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -37,7 +37,16 @@ async function ride([name, c]) {
   await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 120000 });
   if (c.settings?.cameraMode === 'inside') await page.waitForFunction(() => document.body.dataset.view === 'inside', null, { timeout: 60000 });
+  if (process.env.CAR) await page.evaluate((car) => {
+    const e = window.__sawariEngine;
+    const s = e.saveData;
+    s.ownedVehicles[car] ??= { ...s.ownedVehicles.compact_hatch, vehicleId: car };
+    const next = { ...s, selectedVehicleId: car };
+    window.__sawariUi.onSaveUpdated(next);
+    e.refreshPlayerAppearance(next);
+  }, process.env.CAR);
   await page.waitForTimeout(3000);
+  if (process.env.CAR && !(await page.evaluate((car) => window.__sawariEngine.saveData.selectedVehicleId === car, process.env.CAR))) fail('sits in another vehicle');
   await page.evaluate(autodrive);
   await page.evaluate(() => {
     const e = window.__sawariEngine;
@@ -105,7 +114,9 @@ async function ride([name, c]) {
   const s = (n) => (n / 30).toFixed(1);
   console.log(`${name}: in ${s(inn.busy)} s, out ${s(out.busy)} s, drawn ${s(out.drawn)} s, in the picture ${s(out.onScreen)} s, then ${after.first.away?.toFixed(1)} m and ${after.then.away?.toFixed(1)} m away`);
   for (const [what, r] of [['getting in', inn], ['getting out', out]]) {
-    if (r.busy / 30 < c.least) fail(`${what} lasted only ${s(r.busy)} s`);
+    // A rickshaw has no door to open and close
+    const least = c.least > 3 && process.env.CAR === 'city_tuk_tuk' ? 3 : c.least;
+    if (r.busy / 30 < least) fail(`${what} lasted only ${s(r.busy)} s`);
     if (c.most && r.busy / 30 > c.most) fail(`${what} was not skipped`);
     if (r.drawn < r.busy - 2) fail(`${what}: nobody drawn for ${s(r.busy - r.drawn)} s`);
   }

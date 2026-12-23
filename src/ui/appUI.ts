@@ -190,6 +190,10 @@ export class SawariUI {
     else if (this.gameState === 'paused') this.togglePause();
   }
 
+  money(credits: number): string {
+    return this.fmtMoney(credits);
+  }
+
   private fmtMoney(baseCredits: number, cityId = this.saveData.selectedCityId): string {
     const city = getCityDefinition(cityId);
     const val = Math.round(baseCredits * city.currencyRate);

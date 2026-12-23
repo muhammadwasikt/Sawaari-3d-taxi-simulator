@@ -241,10 +241,20 @@ function cart(c, tools) {
   const top = 1.72;
   trim('chassis', 'chrome', join(...[1, -1].flatMap((s) => [z0 + 0.02, mid, z1 - 0.02].map((z) => rod([s * w, z === mid ? 1.4 : 0.85, z], [s * w, top, z], 0.013))), ...[1, -1].map((s) => rod([s * w, 1.4, z0], [s * w, 1.4, z1], 0.01))));
   put('chassis', 'canopy', join(box(w * 2.14, 0.05, len + 0.5, 0.02, { at: [0, top + 0.02, mid + 0.18] })));
-  const teeth = [];
-  for (let z = z0 - 0.06; z < z1 + 0.42; z += 0.1) for (const s of [1, -1]) teeth.push(box(0.006, 0.08, 0.085, 0.003, { at: [s * w * 1.07, top - 0.03, z + 0.04] }));
-  for (let x = -w; x < w; x += 0.1) for (const z of [z0 - 0.07, z1 + 0.43]) teeth.push(box(0.085, 0.08, 0.006, 0.003, { at: [x + 0.05, top - 0.03, z] }));
-  trim('chassis', 'yellow', join(...teeth));
+  // A painted board round the edge, and a fringe of coloured tassels under it
+  const [e0, e1] = [z0 - 0.07, z1 + 0.43], ew = w * 1.07, em = (e0 + e1) / 2, el = e1 - e0;
+  const band = (width, place, uv) => put('chassis', 'livery', solid(new THREE.PlaneGeometry(width, 0.085), place), uv);
+  for (const s of [1, -1]) {
+    trim('chassis', 'yellow', join(box(0.012, 0.1, el, 0.004, { at: [s * ew, top - 0.01, em] }), box(ew * 2, 0.1, 0.012, 0.004, { at: [0, top - 0.01, s > 0 ? e1 : e0] })));
+    band(el, { at: [s * (ew + 0.008), top - 0.01, em], turn: [0, (s * Math.PI) / 2, 0] }, (v) => [((v[2] - e0) / el) * 5, 0.2 + ((v[1] - top + 0.053) / 0.085) * 0.6]);
+    band(ew * 2, { at: [0, top - 0.01, s > 0 ? e1 + 0.008 : e0 - 0.008], turn: [0, s > 0 ? 0 : Math.PI, 0] }, (v) => [(v[0] / ew) * 1.6 + 2, 0.2 + ((v[1] - top + 0.053) / 0.085) * 0.6]);
+  }
+  const tassels = [[], [], []];
+  let turn = 0;
+  const tassel = (x, z) => tassels[turn++ % 3].push(rod([x, top - 0.065, z], [x, top - 0.125, z], 0.007, 0.013, 5));
+  for (const s of [1, -1]) for (let z = e0 + 0.02; z < e1; z += 0.05) tassel(s * ew, z);
+  for (const z of [e0, e1]) for (let x = -ew + 0.05; x < ew; x += 0.05) tassel(x, z);
+  ['red', 'yellow', 'green'].forEach((colour, i) => trim('chassis', colour, join(...tassels[i])));
   for (const [name, s] of [['taillight', 1], ['brakelight', -1]]) put('chassis', name, box(0.1, 0.06, 0.03, 0.01, { at: [s * 0.5, 0.56, z0 - 0.03] }));
   trim('chassis', 'white', box(0.24, 0.12, 0.008, 0.003, { at: [0, 0.57, z0 - 0.024] }));
   // Two passengers

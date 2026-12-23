@@ -30,6 +30,24 @@ export function repairOnce(save: PlayerSaveData): { save: PlayerSaveData; repair
   return { save: { ...save, ownedVehicles, lastSavedAt: Date.now() }, repaired };
 }
 
+const RICKSHAW_KEY = 'sawari_rickshaw_refund_v1';
+const RICKSHAW_WAS = 1600;
+
+/** The rickshaw became the cheapest vehicle on 23 December 2026. Who paid the old price gets the difference, once. */
+export function refundRickshawOnce(save: PlayerSaveData): { save: PlayerSaveData; refund: number } {
+  try {
+    if (localStorage.getItem(RICKSHAW_KEY)) return { save, refund: 0 };
+    localStorage.setItem(RICKSHAW_KEY, '1');
+  } catch {
+    return { save, refund: 0 };
+  }
+  const now = VEHICLE_CATALOG.find((v) => v.id === 'city_tuk_tuk')!.price;
+  if (!save.ownedVehicles.city_tuk_tuk) return { save, refund: 0 };
+  const refund = RICKSHAW_WAS - now;
+  const entry = { id: `tx_refund_${Date.now()}`, type: 'vehicle_purchase' as const, label: 'Rickshaw refund', amount: refund, timestamp: Date.now() };
+  return { save: { ...save, wallet: save.wallet + refund, transactions: [entry, ...save.transactions].slice(0, 50), lastSavedAt: Date.now() }, refund };
+}
+
 export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
   const defaults = createDefaultSaveData();
   if (!raw || typeof raw !== 'object') return defaults;

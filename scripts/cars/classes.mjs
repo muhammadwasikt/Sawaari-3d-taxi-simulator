@@ -1,3 +1,5 @@
+import { RICKSHAW } from './rickshaw.mjs';
+
 /**
  * Shapes of the generated vehicles, in metres. z points forward, x to the left.
  * Lengths, widths and wheel sizes match VEHICLE_CATALOG in src/constants.ts.
@@ -233,33 +235,8 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
   door: { front: length / 2 - 0.42, split: length / 2 - 1.36, rear: length / 2 - 1.36 }, pillars: [length / 2 - 1.42], seats: [length / 2 - 1.1], seatY: 1.02, wheelY: 1.5, glassRear: 0.12, dloEnd: length / 2 - 1.36, twoDoor: true, ...extra,
 });
 
-/** Three-wheeled auto-rickshaw: a rounded tub, a soft roof and open sides. */
-const rickshaw = {
-  length: 2.86, width: 1.42, height: 1.72, wheelbase: 2.04, wheelRadius: 0.25, wheelWidth: 0.14,
-  rickshaw: true, rim: { size: 0.6 }, cloth: 0.62, clothSide: -0.72, valance: 0.02, archRadius: 0.285, flare: 0.015, flareWidth: 0.05, spokes: 6, twoDoor: true,
-  planFront: 2.7, planRear: 6, edge: 0.05, crease: 0,
-  top: [[-1, 0.86], [-0.3, 0.86], [0.1, 0.84], [0.5, 0.86], [0.8, 0.88], [1, 0.86]],
-  bottom: [[-1, 0.3], [-0.6, 0.25], [0.35, 0.25], [0.6, 0.36], [0.8, 0.52], [1, 0.58]],
-  crown: [[-1, 0.01], [0.4, 0.02], [1, 0.03]],
-  side: [[0, 0.06], [0.12, 0.012], [0.4, 0], [0.75, 0.008], [1, 0.03]],
-  front: [[0.2, 0.1], [0.3, 0.02], [0.38, 0], [0.5, 0.05]],
-  rear: [[0.16, 0.06], [0.24, 0], [0.4, 0.01], [0.5, 0.03]],
-  taper: [[-1, 1], [-0.1, 1], [0.35, 0.9], [0.7, 0.86], [1, 0.9]],
-  cowl: 0.94,
-  cabin: {
-    base: 0.8, cowl: 1.04, header: 0.74, rearHeader: -1.3, rearBase: -1.36, baseHalf: 0.62, roofHalf: 0.6,
-    planFront: 3.4, planRear: 7, edge: 0.08, crown: 0.05, bowFront: 0.02, bowRear: 0, roof: [[-1, 1.6], [0, 1.66], [1, 1.63]],
-  },
-  pillars: [-0.42], door: { front: 0.42, split: -0.34, rear: -0.34 }, glassRear: 0.3, dloEnd: -1.1,
-  lamp: [[0.2, 0.67], [0.2, 0.785], [0.36, 0.785], [0.37, 0.67]], roundLamps: true, squareLamps: true,
-  grille: null, intake: { y: 0.735, w: 0.1, h: 0.03 },
-  tail: [[0.46, 0.52], [0.46, 0.7], [0.56, 0.705], [0.63, 0.7], [0.65, 0.68], [0.63, 0.52]],
-  bumperY: 0.5, rearBumperY: 0.44, lid: { w: 0.4, y: 0.47 }, plateRear: 0.6, plateFront: 0.64,
-  seats: [0.2, -0.78], seatY: 0.52, wheelY: 0.95,
-};
-
 export const CLASSES = {
-  tuk_tuk: rickshaw,
+  tuk_tuk: RICKSHAW,
   hatchback, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus,
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
