@@ -357,6 +357,16 @@ The menu now appears when its first picture has been drawn; before, up to three 
 
 The page can still be busy for one to three seconds at a time while the streets are joined and the first picture is drawn. The bar is animated apart from that work, but whether it looks smooth on a real phone was not seen.
 
+## Always landscape, and never led away
+
+The guide, the privacy page and the other links used to be separate pages. Leaving the game ended full screen and the lock, so the phone stood upright and the game loaded again. Now these pages open inside the game, from the same HTML files, also while it loads and without a connection. The links stay real links. Other sites open in a new tab. The back gesture closes the page, then the menu, then pauses; on the title, in the pause menu and on the result it takes a second one to leave.
+
+The style sheet now turns the stage on an upright phone, not a script that runs later. While somebody types on an upright phone the stage stays as it is, and the text moves to the half the keyboard leaves free. The lock is asked for again after another app or a new tab; full screen itself needs a tap, browsers insist on that.
+
+`node scripts/check-landscape.mjs <url> [folder]` goes through links and menus with a phone upright and sideways, with a lock that works and with full screen refused, and looks at every frame: over 1,300 frames, none the wrong way round. The phone, its lock and its keyboard are imitated. In a browser tab the first back gesture leaves full screen, which cannot be prevented; the game takes it as "back" and returns to full screen with the next tap.
+
+The wide table in `about.html` was cut off on a phone; it scrolls now. `404.html` was reported to be 980 pixels wide on a phone. Here it was not: it has its viewport line and is as wide as the phone.
+
 ## Returning players
 
 Someone who had the old version kept its models in the browser, and the new game then stopped before it started. Files without a fingerprint in their name are now compared by content. `node scripts/check-update.mjs <old build> <new build>` plays this through: 110 stored files, none from the old build, and a save made by the old version, with money, level, 61 rides and four vehicles with paint, upgrades and damage, is unchanged. The new version takes over when all tabs of the game have been closed once.

@@ -1,3 +1,4 @@
+import './shell';
 import { stageRect } from './viewport';
 
 /** Moves the focus through menus with the arrow keys or a gamepad. */
@@ -48,7 +49,7 @@ export class MenuKeys {
   }
 
   private onKey = (e: KeyboardEvent): void => {
-    if (!this.inMenu() || e.defaultPrevented) return;
+    if (!this.inMenu() || e.defaultPrevented || window.sawariShell.isOpen()) return;
     const target = e.target as HTMLElement;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) && e.code !== 'Escape') return;
     const move = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, [number, number]>)[e.code];
@@ -73,6 +74,11 @@ export class MenuKeys {
     };
     const [confirm, cancel, start] = [pressed(0), pressed(1), pressed(9)];
     if (start) this.pause();
+    if (window.sawariShell.isOpen()) {
+      if (cancel) window.sawariShell.back();
+      window.sawariShell.scroll(((pad.buttons[13]?.pressed ? 1 : 0) - (pad.buttons[12]?.pressed ? 1 : 0) || (Math.abs(pad.axes[1]) > 0.2 ? pad.axes[1] : 0)) * 12);
+      return;
+    }
     if (!this.inMenu()) return;
     if (confirm) (document.activeElement as HTMLElement | null)?.click();
     if (cancel) this.back();

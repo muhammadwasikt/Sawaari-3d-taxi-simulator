@@ -41,12 +41,44 @@ body {
   pointer-events: none;
 }
 
-.turned #stage {
+/* What the notch takes from the left, right and lower edge of the stage */
+:root {
+  --l: env(safe-area-inset-left, 0px);
+  --r: env(safe-area-inset-right, 0px);
+  --b: env(safe-area-inset-bottom, 0px);
+  --t: env(safe-area-inset-top, 0px);
+}
+
+/*
+ * A phone held upright shows the stage lying on its side. The style sheet decides this and not a
+ * script, so no picture is ever painted the wrong way round. `held` keeps it while somebody types:
+ * the keyboard can make the window wider than high.
+ */
+@media (orientation: portrait) and (pointer: coarse) {
+  :root {
+    --l: env(safe-area-inset-top, 0px);
+    --r: env(safe-area-inset-bottom, 0px);
+    --b: env(safe-area-inset-left, 0px);
+    --t: env(safe-area-inset-right, 0px);
+  }
+
+  #stage {
+    inset: auto;
+    top: 0;
+    left: 100%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform: rotate(90deg);
+    transform-origin: 0 0;
+  }
+}
+
+.held #stage {
   inset: auto;
   top: 0;
   left: 100%;
-  width: 100vh;
-  width: 100dvh;
+  width: var(--held);
   height: 100vw;
   transform: rotate(90deg);
   transform-origin: 0 0;

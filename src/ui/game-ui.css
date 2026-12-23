@@ -16,19 +16,12 @@
   --panel-2: rgb(38 43 52 / 0.72);
   --line: rgb(255 255 255 / 0.12);
   --display: 'Sawari Display', 'Arial Narrow', 'Noto Sans Arabic', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
-  --st: max(12px, calc(env(safe-area-inset-top, 0px) / var(--fit, 1)));
-  --sr: max(16px, calc(env(safe-area-inset-right, 0px) / var(--fit, 1)));
-  --sb: max(12px, calc(env(safe-area-inset-bottom, 0px) / var(--fit, 1)));
-  --sl: max(16px, calc(env(safe-area-inset-left, 0px) / var(--fit, 1)));
+  --st: max(12px, calc(var(--t) / var(--fit, 1)));
+  --sr: max(16px, calc(var(--r) / var(--fit, 1)));
+  --sb: max(12px, calc(var(--b) / var(--fit, 1)));
+  --sl: max(16px, calc(var(--l) / var(--fit, 1)));
   color: var(--ink);
   font: 500 15px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-/* A turned stage: its left edge lies along the top of the phone */
-.turned .g {
-  --st: max(12px, calc(env(safe-area-inset-right, 0px) / var(--fit, 1)));
-  --sr: max(16px, calc(env(safe-area-inset-bottom, 0px) / var(--fit, 1)));
-  --sb: max(12px, calc(env(safe-area-inset-left, 0px) / var(--fit, 1)));
-  --sl: max(16px, calc(env(safe-area-inset-top, 0px) / var(--fit, 1)));
 }
 .g *, .g *::before { box-sizing: border-box; }
 .g h1, .g h2, .g h3, .g p { margin: 0; }
@@ -646,3 +639,29 @@ body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap 
 body.speaking[data-state='playing'] .toast { visibility: hidden; }
 body.in-scene[data-state='playing'] .toast { top: var(--st); left: 50% !important; }
 body.in-scene .hint { display: none !important; }
+
+/* On a turned stage the keyboard covers its right half: the text comes over to the left while it is written */
+.held #sawari-feedback-form textarea:focus { position: fixed; z-index: 5; top: calc(var(--st) + 56px); left: var(--sl); width: 38cqw; height: calc(100cqh - var(--st) - var(--sb) - 60px); }
+
+/* The information pages inside the game, filled by the small script in index.html */
+#pages { position: absolute; inset: 0; z-index: 95; }
+#pages[hidden] { display: none; }
+.page-sheet { height: 100%; display: flex; flex-direction: column; background: #0b0d11; color: var(--ink, #f4f1ea); font: 500 16px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.page-sheet.fresh { animation: g-in 0.18s; }
+.page-top { flex: none; display: flex; align-items: center; gap: 14px; padding: max(8px, var(--t)) max(16px, var(--r)) 8px max(16px, var(--l)); }
+.page-top button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 3px; background: rgb(255 255 255 / 0.12); color: inherit; cursor: pointer; }
+.page-top button:hover { background: rgb(255 255 255 / 0.2); }
+.page-sheet[dir='rtl'] .page-top svg { transform: scaleX(-1); }
+.page-top h2 { margin: 0; font: italic 800 clamp(24px, 5vmin, 40px)/1.05 var(--display, sans-serif); }
+.page-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px max(16px, var(--r)) max(24px, var(--b)) max(16px, var(--l)); outline: none; user-select: text; -webkit-user-select: text; }
+.page-body > * { max-width: 760px; margin-inline: auto; }
+.page-body h2, .page-body h3 { font: 700 24px/1.1 var(--display, sans-serif); margin-block: 26px 8px; }
+.page-body h3 { font-size: 20px; }
+.page-body p, .page-body ul { margin-block: 0 12px; }
+.page-body a { color: #ffc14a; padding-block: 6px; }
+.page-body table { width: 100%; border-collapse: collapse; margin-block: 8px 16px; font-size: 15px; }
+.page-body th, .page-body td { padding: 7px 10px; text-align: start; vertical-align: top; border-bottom: 1px solid rgb(255 255 255 / 0.16); }
+.page-body code { font-size: 0.92em; background: rgb(255 255 255 / 0.12); padding: 1px 5px; border-radius: 3px; }
+.page-body img, .page-body video { display: block; width: 100%; height: auto; border-radius: 3px; }
+.page-body .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 24px; }
+.page-body .meta { color: #cbc7be; font-size: 14px; }

@@ -30,6 +30,7 @@ import {
 } from './screens';
 import { Landscape } from './landscape';
 import type { Loader } from './loader';
+import './shell';
 import { text, type TextKey } from './strings';
 
 type ActiveModal =
@@ -109,8 +110,21 @@ export class SawariUI {
       useMode: (mode) => this.setSteeringMode(mode),
     });
     root.after(this.controls.el);
+    const { sawariShell: shell } = window;
+    shell.onBack = () => this.backGesture();
+    let awayAt = -Infinity;
+    shell.onAway = () => {
+      awayAt = performance.now();
+      if (this.gameState === 'playing') this.engine.setGameState('paused');
+    };
     new Landscape(() => {
       if (this.gameState === 'playing') this.engine.setGameState('paused');
+      else {
+        // Browsers use the back gesture up for leaving full screen. It still means "back".
+        window.setTimeout(() => {
+          if (!document.hidden && performance.now() - awayAt > 1500) shell.back() || (this.activeModal !== 'none' && this.goBack());
+        }, 250);
+      }
     });
     new MenuKeys(
       () => this.gameState !== 'playing' && this.gameState !== 'loading',
@@ -160,7 +174,19 @@ export class SawariUI {
     }
   }
 
+  /** What the back gesture of the phone does. */
+  private backGesture(): boolean {
+    if (this.activeModal !== 'none') this.goBack();
+    else if (this.gameState === 'playing') this.engine.setGameState('paused');
+    else {
+      if (this.gameState !== 'loading') this.notifyToast(text(this.settings.language, 'backAgain'));
+      return false;
+    }
+    return true;
+  }
+
   private goBack(): void {
+    if (window.sawariShell.back()) return;
     if (this.activeModal === 'garage' || this.activeModal !== 'none') this.closeModal();
     else if (this.gameState === 'paused') this.togglePause();
   }

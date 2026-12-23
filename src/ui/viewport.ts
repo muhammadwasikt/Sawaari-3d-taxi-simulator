@@ -1,25 +1,38 @@
 /**
  * The game is always seen in landscape. On a phone held upright whose browser
- * cannot lock the screen, the whole stage is turned by 90 degrees instead. This
- * module knows about that turn, so the rest of the game can think in landscape.
+ * cannot lock the screen, the whole stage is turned by 90 degrees instead. The
+ * style sheet does that (index.css); this module knows about it, so the rest of
+ * the game can think in landscape.
  */
-let turned = false;
+export const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-export const isTurned = (): boolean => turned;
+/** Size of the upright window when the keyboard came up, which may leave it wider than high. */
+let held: { width: number; height: number } | null = null;
 
-export function setTurned(value: boolean): void {
-  turned = value;
-  document.documentElement.classList.toggle('turned', value);
+export const isTurned = (): boolean => held !== null || UPRIGHT.matches;
+export const isHeld = (): boolean => held !== null;
+
+/** Keeps a turned stage as it is while somebody types. */
+export function holdStage(on: boolean): void {
+  if (on === (held !== null) || (on && !UPRIGHT.matches)) return;
+  held = on ? { width: innerWidth, height: innerHeight } : null;
+  document.documentElement.classList.toggle('held', on);
+  document.documentElement.style.setProperty('--held', on ? `${innerHeight}px` : '');
+  window.dispatchEvent(new Event('sawari:stage'));
 }
+
+/** The phone itself was turned, or the keyboard is gone. */
+export const holdIsOver = (): boolean => held !== null && (innerWidth !== held.width || innerHeight >= held.height);
 
 /** Size of the game's stage in CSS pixels. */
 export function stageSize(): { width: number; height: number } {
-  return turned ? { width: innerHeight, height: innerWidth } : { width: innerWidth, height: innerHeight };
+  if (held) return { width: held.height, height: held.width };
+  return UPRIGHT.matches ? { width: innerHeight, height: innerWidth } : { width: innerWidth, height: innerHeight };
 }
 
 /** Turns a point of the browser window into a point of the stage. */
 export function toStage(clientX: number, clientY: number): { x: number; y: number } {
-  return turned ? { x: clientY, y: innerWidth - clientX } : { x: clientX, y: clientY };
+  return isTurned() ? { x: clientY, y: innerWidth - clientX } : { x: clientX, y: clientY };
 }
 
 /** Smallest stages the two layouts are drawn for. Every screen shows one of them, scaled as a whole. */
@@ -62,7 +75,7 @@ export interface StageRect {
 /** Where an element lies on the stage. */
 export function stageRect(el: Element): StageRect {
   const r = el.getBoundingClientRect();
-  if (!turned) return r;
+  if (!isTurned()) return r;
   const { x: left, y: bottom } = toStage(r.left, r.top);
   const { x: right, y: top } = toStage(r.right, r.bottom);
   return { left, top, right, bottom, width: right - left, height: bottom - top };

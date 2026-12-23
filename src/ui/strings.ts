@@ -271,6 +271,7 @@ const TEXT = {
   tipFollow: ['Stop in the ring by the passenger', 'Detente en el círculo del pasajero', 'Arrêtez-vous dans le cercle du passager', 'توقف داخل دائرة الراكب', '乗客のそばの円の中で停車'],
   tipDeliver: ['Drive smoothly for a better tip', 'Conduce suave para más propina', 'Roulez en douceur pour un bon pourboire', 'قُد بسلاسة لبقشيش أكبر', 'なめらかな運転でチップ増'],
   // Loading
+  backAgain: ['Go back once more to leave the game', 'Vuelve atrás otra vez para salir del juego', 'Revenez encore une fois en arrière pour quitter le jeu', 'ارجع مرة أخرى للخروج من اللعبة', 'もう一度戻るとゲームを終了します'],
   loadStart: ['Starting', 'Arrancando', 'Démarrage', 'جارٍ البدء', '起動中'],
   loadCar: ['Bringing the taxi', 'Trayendo el taxi', 'On amène le taxi', 'نحضر سيارة الأجرة', 'タクシーを準備中'],
   loadStreets: ['Building the streets', 'Construyendo las calles', 'Construction des rues', 'نبني الشوارع', '街をつくっています'],

@@ -28,7 +28,8 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 2. **"Poora shehar safed ho jata hai, baar baar."** Hum ne is ki kai mumkin wajahen theek ki hain. Raat ko lamp ki safed dhund bhi khatam hai. Lekin aap ka phone hamare paas nahi, is liye pakka nahi keh sakte. **Aap dekh kar batayein.**
 3. **"Gaari ke aar paar sarak nazar aati hai."** Theek hai. Ab bonnet aur dashboard ke beech gaari band hai.
 4. **"Do alag loading screens."** Theek hai. Ab ek hi hai, roshan aur saaf.
-5. **Sheeshay par safed ghere:** khatam. Ab sirf bari takkar ke baad baareek daraar aati hai.
+5. **"Phone kahin kahin seedha ho jata hai."** Guide, Privacy aur Terms ab game ke andar khulte hain, is liye screen nahi palatti. Back gesture pehle safha band karta hai, phir menu, phir game pause karta hai. Nikalne ke liye do dafa back karein.
+6. **Sheeshay par safed ghere:** khatam. Ab sirf bari takkar ke baad baareek daraar aati hai.
 
 ### Agar shehar phir safed ho
 Address ke aakhir mein `?debug=1` lagayein. Neeche chhoti si likhai aayegi. Jab safed ho, foran screenshot le kar bhejein.
@@ -40,7 +41,7 @@ Address ke aakhir mein `?debug=1` lagayein. Neeche chhoti si likhai aayegi. Jab 
 3. Tilt steering: phone dayein ghumayein to gaari dayein jaye.
 4. Wheel steering, andar ke view mein bhi. Beech mein tap karein to horn baje.
 5. Sab awaazein. **Abhi tak kisi ne nahi suni.**
-6. Phone khara karein, phir lamba. Tasveer seedhi rahe.
+6. Phone khara rakh kar Guide, Privacy aur Settings kholein, phir back karein. Tasveer hamesha landscape rahe. Doosri app khol kar wapas bhi aayein.
 7. Install karein, internet band karein, phir kholein.
 8. Drop-off par sawaari ka utarna, bahar aur andar dono view se.
 9. iPhone par Safari mein bhi khol kar dekhein.

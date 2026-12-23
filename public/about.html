@@ -181,6 +181,13 @@
         justify-content: space-between;
         gap: 12px;
       }
+      /* A wide table scrolls by itself on a phone */
+      @media (max-width: 640px) {
+        main table {
+          display: block;
+          overflow-x: auto;
+        }
+      }
     </style>
   </head>
   <body>
