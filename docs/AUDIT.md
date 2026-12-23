@@ -450,7 +450,7 @@ Not done: preparing the city's shapes when the site is built.
 
 On the build of 23 December 2026 with the early menu: 107 unit tests and 25 browser checks, three at a time: an old save after the update, all states, the map, scenes, dense traffic, traffic rules and a lawful driver in four cities, crashes into the city's edge, update, drop-off, skipping, installability, rides through the menus, 1,152 screens for the layout, the bonnet view, pictures without flashes in New York, London and Cairo, steering 107 of 107, six imitated phones without a turned window, and the start.
 
-One check of the phones failed in this run, because the test did not wait for the full screen that a busy machine gives late. The test was corrected and then passed beside two other checks. The accident scenes were not played again; their code has not changed since the 119 above.
+One check of the phones failed in this run, because the test did not wait for the full screen that a busy machine gives late. The test was corrected and then passed beside two other checks. The accident scenes were not played in this run. Their code has not changed since 119 accidents in four cities were played: none in a house or in another vehicle; in three the police car had to be put in its place because it found no way, and in two no ambulance could come.
 
 ## Failed or incomplete
 
