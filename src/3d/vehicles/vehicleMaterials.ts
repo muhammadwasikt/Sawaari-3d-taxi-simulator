@@ -116,6 +116,21 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
   return paint;
 }
 
+/**
+ * The dark layer seen through the joints between panels. From a distance a joint is
+ * thinner than a pixel and would break up into dots, so there it takes on the paint.
+ */
+export function createSeam(paint: THREE.Color): THREE.MeshStandardMaterial {
+  const seam = new THREE.MeshStandardMaterial({ name: 'seam', roughness: 0.95 });
+  // The same colour object as the paint, so a respray reaches it too
+  seam.color = paint;
+  seam.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.02 + 0.6 * smoothstep(4.5, 11.0, vViewPosition.z);');
+  };
+  seam.customProgramCacheKey = () => 'vehicle-seam';
+  return seam;
+}
+
 export function createGlass(): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     name: 'glass_tinted',

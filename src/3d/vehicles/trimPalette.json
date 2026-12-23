@@ -1,28 +1,318 @@
 {
-  "blackGloss": { "color": [0.012, 0.013, 0.015], "metal": 0, "rough": 0.1 },
-  "blackMatte": { "color": [0.018, 0.018, 0.019], "metal": 0, "rough": 0.78 },
-  "plastic": { "color": [0.045, 0.047, 0.05], "metal": 0, "rough": 0.55 },
-  "underbody": { "color": [0.006, 0.006, 0.007], "metal": 0, "rough": 1 },
-  "chrome": { "color": [0.78, 0.79, 0.8], "metal": 1, "rough": 0.13 },
-  "alloy": { "color": [0.56, 0.57, 0.59], "metal": 1, "rough": 0.3 },
-  "alloyDark": { "color": [0.1, 0.1, 0.11], "metal": 0.9, "rough": 0.4 },
-  "steel": { "color": [0.34, 0.33, 0.32], "metal": 1, "rough": 0.42 },
-  "rubber": { "color": [0.02, 0.02, 0.021], "metal": 0, "rough": 0.93 },
-  "sidewall": { "color": [0.03, 0.03, 0.031], "metal": 0, "rough": 0.72 },
-  "lampHousing": { "color": [0.3, 0.31, 0.33], "metal": 1, "rough": 0.22 },
-  "lampDark": { "color": [0.02, 0.021, 0.024], "metal": 0.4, "rough": 0.2 },
-  "tailHousing": { "color": [0.16, 0.004, 0.006], "metal": 0.1, "rough": 0.12 },
-  "reflector": { "color": [0.42, 0.012, 0.01], "metal": 0, "rough": 0.15 },
-  "cabin": { "color": [0.035, 0.036, 0.04], "metal": 0, "rough": 0.85 },
-  "seat": { "color": [0.075, 0.075, 0.08], "metal": 0, "rough": 0.8 },
-  "headliner": { "color": [0.2, 0.2, 0.19], "metal": 0, "rough": 0.95 },
-  "skin": { "color": [0.4, 0.23, 0.15], "metal": 0, "rough": 0.6 },
-  "hair": { "color": [0.02, 0.014, 0.01], "metal": 0, "rough": 0.7 },
-  "shirt": { "color": [0.16, 0.24, 0.36], "metal": 0, "rough": 0.85 },
-  "white": { "color": [0.72, 0.73, 0.72], "metal": 0, "rough": 0.4 },
-  "caliper": { "color": [0.55, 0.07, 0.02], "metal": 0.1, "rough": 0.35 },
-  "red": { "color": [0.45, 0.02, 0.02], "metal": 0, "rough": 0.35 },
-  "farGlass": { "color": [0.02, 0.026, 0.032], "metal": 0.2, "rough": 0.08 },
-  "farHeadlamp": { "color": [0.7, 0.72, 0.74], "metal": 0, "rough": 0.2, "glow": [1, 0.93, 0.8] },
-  "farTaillamp": { "color": [0.35, 0.01, 0.01], "metal": 0, "rough": 0.2, "glow": [0.9, 0.03, 0.02] }
+  "blackGloss": {
+    "color": [
+      0.012,
+      0.013,
+      0.015
+    ],
+    "metal": 0,
+    "rough": 0.1
+  },
+  "blackMatte": {
+    "color": [
+      0.018,
+      0.018,
+      0.019
+    ],
+    "metal": 0,
+    "rough": 0.78
+  },
+  "plastic": {
+    "color": [
+      0.045,
+      0.047,
+      0.05
+    ],
+    "metal": 0,
+    "rough": 0.55
+  },
+  "underbody": {
+    "color": [
+      0.006,
+      0.006,
+      0.007
+    ],
+    "metal": 0,
+    "rough": 1
+  },
+  "chrome": {
+    "color": [
+      0.78,
+      0.79,
+      0.8
+    ],
+    "metal": 1,
+    "rough": 0.13
+  },
+  "alloy": {
+    "color": [
+      0.56,
+      0.57,
+      0.59
+    ],
+    "metal": 1,
+    "rough": 0.3
+  },
+  "alloyDark": {
+    "color": [
+      0.1,
+      0.1,
+      0.11
+    ],
+    "metal": 0.9,
+    "rough": 0.4
+  },
+  "steel": {
+    "color": [
+      0.34,
+      0.33,
+      0.32
+    ],
+    "metal": 1,
+    "rough": 0.42
+  },
+  "rubber": {
+    "color": [
+      0.02,
+      0.02,
+      0.021
+    ],
+    "metal": 0,
+    "rough": 0.93
+  },
+  "sidewall": {
+    "color": [
+      0.03,
+      0.03,
+      0.031
+    ],
+    "metal": 0,
+    "rough": 0.72
+  },
+  "lampHousing": {
+    "color": [
+      0.3,
+      0.31,
+      0.33
+    ],
+    "metal": 1,
+    "rough": 0.22
+  },
+  "lampDark": {
+    "color": [
+      0.02,
+      0.021,
+      0.024
+    ],
+    "metal": 0.4,
+    "rough": 0.2
+  },
+  "tailHousing": {
+    "color": [
+      0.16,
+      0.004,
+      0.006
+    ],
+    "metal": 0.1,
+    "rough": 0.12
+  },
+  "reflector": {
+    "color": [
+      0.42,
+      0.012,
+      0.01
+    ],
+    "metal": 0,
+    "rough": 0.15
+  },
+  "cabin": {
+    "color": [
+      0.035,
+      0.036,
+      0.04
+    ],
+    "metal": 0,
+    "rough": 0.85
+  },
+  "seat": {
+    "color": [
+      0.075,
+      0.075,
+      0.08
+    ],
+    "metal": 0,
+    "rough": 0.8
+  },
+  "headliner": {
+    "color": [
+      0.2,
+      0.2,
+      0.19
+    ],
+    "metal": 0,
+    "rough": 0.95
+  },
+  "skin": {
+    "color": [
+      0.4,
+      0.23,
+      0.15
+    ],
+    "metal": 0,
+    "rough": 0.6
+  },
+  "hair": {
+    "color": [
+      0.02,
+      0.014,
+      0.01
+    ],
+    "metal": 0,
+    "rough": 0.7
+  },
+  "shirt": {
+    "color": [
+      0.16,
+      0.24,
+      0.36
+    ],
+    "metal": 0,
+    "rough": 0.85
+  },
+  "white": {
+    "color": [
+      0.72,
+      0.73,
+      0.72
+    ],
+    "metal": 0,
+    "rough": 0.4
+  },
+  "caliper": {
+    "color": [
+      0.55,
+      0.07,
+      0.02
+    ],
+    "metal": 0.1,
+    "rough": 0.35
+  },
+  "red": {
+    "color": [
+      0.45,
+      0.02,
+      0.02
+    ],
+    "metal": 0,
+    "rough": 0.35
+  },
+  "farGlass": {
+    "color": [
+      0.02,
+      0.026,
+      0.032
+    ],
+    "metal": 0.2,
+    "rough": 0.08
+  },
+  "farHeadlamp": {
+    "color": [
+      0.7,
+      0.72,
+      0.74
+    ],
+    "metal": 0,
+    "rough": 0.2,
+    "glow": [
+      1,
+      0.93,
+      0.8
+    ]
+  },
+  "farTaillamp": {
+    "color": [
+      0.35,
+      0.01,
+      0.01
+    ],
+    "metal": 0,
+    "rough": 0.2,
+    "glow": [
+      0.9,
+      0.03,
+      0.02
+    ]
+  },
+  "gold": {
+    "color": [
+      0.75,
+      0.46,
+      0.1
+    ],
+    "metal": 1,
+    "rough": 0.3
+  },
+  "blueRim": {
+    "color": [
+      0.01,
+      0.09,
+      0.5
+    ],
+    "metal": 0.5,
+    "rough": 0.3
+  },
+  "orange": {
+    "color": [
+      0.75,
+      0.2,
+      0.01
+    ],
+    "metal": 0,
+    "rough": 0.3
+  },
+  "yellow": {
+    "color": [
+      0.8,
+      0.42,
+      0.01
+    ],
+    "metal": 0,
+    "rough": 0.4
+  },
+  "wood": {
+    "color": [
+      0.2,
+      0.09,
+      0.03
+    ],
+    "metal": 0,
+    "rough": 0.7
+  },
+  "jeans": {
+    "color": [
+      0.05,
+      0.09,
+      0.18
+    ],
+    "metal": 0,
+    "rough": 0.9
+  },
+  "cloth": {
+    "color": [
+      0.45,
+      0.4,
+      0.32
+    ],
+    "metal": 0,
+    "rough": 0.9
+  },
+  "green": {
+    "color": [
+      0.02,
+      0.2,
+      0.06
+    ],
+    "metal": 0,
+    "rough": 0.4
+  }
 }

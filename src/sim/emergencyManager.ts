@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Actor } from '../3d/actor';
 import { loadAndBuildStaff } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
+import { citySpec } from './trafficManager';
 import { dressOfficer, PoliceStop } from './scenes/policeStop';
 import { Rescue, type Patient } from './scenes/rescue';
 import type { TextureBundle } from '../3d/textures';
@@ -220,7 +221,7 @@ export class EmergencyManager {
 
     if (!this.ambulance || this.ambulanceState === 'departing') {
       this.removeUnit(this.ambulance);
-      const ambSpec = getSpec('ambulance');
+      const ambSpec = citySpec(getSpec('ambulance'), args.city.id);
       const ax = args.accidentX + fwdX * 38 - leftX * 4;
       const az = args.accidentZ + fwdZ * 38 - leftZ * 4;
       const heading = Math.atan2(args.accidentX - ax, args.accidentZ - az);
@@ -578,9 +579,9 @@ export class EmergencyManager {
   }
 
   private openRear(unit: EmergencyUnit, amount: number): void {
-    for (const [name, sign] of [['rear_door_l', -1], ['rear_door_r', 1]] as const) {
+    for (const name of ['rear_door_l', 'rear_door_r']) {
       const door = unit.model?.chassisGroup.getObjectByName(name);
-      if (door) door.rotation.y = sign * amount * 1.9;
+      if (door) door.rotation.y = Math.sign(door.position.x) * amount * 1.9;
     }
   }
 

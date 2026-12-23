@@ -19,6 +19,10 @@ export interface TextureBundle {
   tireTreadBump: THREE.CanvasTexture;
   policeLiveryMap: THREE.CanvasTexture;
   ambulanceLiveryMap: THREE.CanvasTexture;
+  ambulanceBoxMap: THREE.CanvasTexture;
+  ambulanceNoseRed: THREE.CanvasTexture;
+  ambulanceNoseBlue: THREE.CanvasTexture;
+  truckArtMap: THREE.CanvasTexture;
   garbageLiveryMap: THREE.CanvasTexture;
   tokyoGantrySignMap: THREE.CanvasTexture;
   buildingFacades: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture }[];
@@ -68,6 +72,10 @@ export async function createTextureBundle(
   const tireTreadBump = buildTireTreadBumpTexture(maxAnisotropy);
   const policeLiveryMap = buildPoliceLiveryTexture(maxAnisotropy);
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
+  const ambulanceBoxMap = buildAmbulanceBoxTexture(maxAnisotropy);
+  const ambulanceNoseRed = buildAmbulanceNoseTexture(maxAnisotropy, '#cf1f26');
+  const ambulanceNoseBlue = buildAmbulanceNoseTexture(maxAnisotropy, '#17306e');
+  const truckArtMap = buildTruckArtTexture(maxAnisotropy);
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
   const buildingFacades: TextureBundle['buildingFacades'] = [];
@@ -97,6 +105,10 @@ export async function createTextureBundle(
     tireTreadBump,
     policeLiveryMap,
     ambulanceLiveryMap,
+    ambulanceBoxMap,
+    ambulanceNoseRed,
+    ambulanceNoseBlue,
+    truckArtMap,
     garbageLiveryMap,
     tokyoGantrySignMap,
     buildingFacades,
@@ -113,6 +125,7 @@ export async function createTextureBundle(
       tireTreadBump.dispose();
       policeLiveryMap.dispose();
       ambulanceLiveryMap.dispose();
+      for (const t of [ambulanceBoxMap, ambulanceNoseRed, ambulanceNoseBlue, truckArtMap]) t.dispose();
       garbageLiveryMap.dispose();
       tokyoGantrySignMap.dispose();
       buildingFacades.forEach((f) => {
@@ -551,29 +564,150 @@ function buildPoliceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
+function painted(width: number, height: number, anisotropy: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 68, 512, 26);
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fillRect(0, 96, 512, 12);
-  // Red medical cross
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(88, 18, 14, 42);
-  ctx.fillRect(74, 32, 42, 14);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 36px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('AMBULANCE', 300, 40);
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d')!);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;
+  return tex;
+}
+
+/** A red swoosh that rises to the back, slanted dashes behind it, blue and red lines along the sill. */
+function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
+  return painted(1024, 192, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 1024, 192);
+    ctx.fillStyle = '#cf1f26';
+    ctx.beginPath();
+    ctx.moveTo(1024, 120);
+    ctx.bezierCurveTo(800, 118, 640, 96, 430, 14);
+    ctx.lineTo(560, 14);
+    ctx.bezierCurveTo(720, 70, 860, 88, 1024, 92);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const x = 372 - i * 44;
+      const h = 44 - i * 4;
+      ctx.beginPath();
+      ctx.moveTo(x, 14);
+      ctx.lineTo(x + 28 - i * 2, 14);
+      ctx.lineTo(x + 28 - i * 2 + h * 0.8, 14 + h);
+      ctx.lineTo(x + h * 0.8, 14 + h);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#17306e';
+    ctx.fillRect(0, 150, 1024, 14);
+    ctx.fillStyle = '#cf1f26';
+    ctx.fillRect(0, 169, 1024, 8);
+    ctx.font = '700 58px Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 60, 108);
+  });
+}
+
+function buildAmbulanceNoseTexture(anisotropy: number, colour: string): THREE.CanvasTexture {
+  return painted(512, 128, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = colour;
+    ctx.font = '700 76px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 256, 68, 490);
+  });
+}
+
+/** Orange band with a blue line below it, for the box body. */
+function buildAmbulanceBoxTexture(anisotropy: number): THREE.CanvasTexture {
+  return painted(1024, 192, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 1024, 192);
+    ctx.fillStyle = '#e8641b';
+    ctx.fillRect(0, 98, 1024, 50);
+    ctx.fillStyle = '#17306e';
+    ctx.fillRect(0, 154, 1024, 12);
+    ctx.font = '700 74px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 512, 50);
+  });
+}
+
+/** Bright painted panels as on decorated trucks: frames, rosettes, leaves and diamonds, all drawn for this game. */
+function buildTruckArtTexture(anisotropy: number): THREE.CanvasTexture {
+  const tex = painted(512, 512, anisotropy, (ctx) => {
+    ctx.fillStyle = '#b3141f';
+    ctx.fillRect(0, 0, 512, 512);
+    const diamond = (x: number, y: number, s: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(x, y - s);
+      ctx.lineTo(x + s, y);
+      ctx.lineTo(x, y + s);
+      ctx.lineTo(x - s, y);
+      ctx.fill();
+    };
+    const colours = ['#f5c518', '#0f7a4b', '#1c4fb0', '#f27a1a', '#f3ede0'];
+    for (const y of [22, 490]) {
+      ctx.fillStyle = '#11224f';
+      ctx.fillRect(0, y - 22, 512, 44);
+      for (let i = 0; i < 16; i++) {
+        diamond(16 + i * 32, y, 15, colours[i % 5]);
+        diamond(16 + i * 32, y, 7, '#b3141f');
+      }
+    }
+    const rosette = (x: number, y: number, r: number, petals: number, a: string, b: string) => {
+      for (let i = 0; i < petals; i++) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((i / petals) * Math.PI * 2);
+        ctx.fillStyle = i % 2 ? a : b;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.62, r * 0.2, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b3141f';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const [x, ground, a, b] of [[128, '#0d5c3a', '#f3ede0', '#f27a1a'], [384, '#173f92', '#f5c518', '#f3ede0']] as const) {
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.roundRect(x - 116, 58, 232, 396, 60);
+      ctx.fill();
+      ctx.fillStyle = ground;
+      ctx.beginPath();
+      ctx.roundRect(x - 104, 70, 208, 372, 52);
+      ctx.fill();
+      rosette(x, 256, 92, 14, a, b);
+      for (const sy of [-1, 1]) {
+        rosette(x, 256 + sy * 136, 40, 8, '#f27a1a', '#f3ede0');
+        for (const sx of [-1, 1]) {
+          ctx.strokeStyle = '#5fbf6a';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(x + sx * 84, 256 + sy * 40);
+          ctx.quadraticCurveTo(x + sx * 92, 256 + sy * 120, x + sx * 40, 256 + sy * 160);
+          ctx.stroke();
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = '#5fbf6a';
+            ctx.beginPath();
+            ctx.ellipse(x + sx * (88 - i * 10), 256 + sy * (64 + i * 26), 13, 6, sx * sy * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
   return tex;
 }
 

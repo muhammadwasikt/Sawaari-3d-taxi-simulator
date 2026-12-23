@@ -5,7 +5,7 @@ import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
 import { mergeStaticMeshes } from './mergeStatic';
 import {
-  createGlass,
+  createGlass, createSeam,
   createLens,
   createPaint,
   PAINT_ROUGHNESS,
@@ -56,13 +56,17 @@ export interface VehicleModelInstance {
   wheels: VehicleWheelRig[];
   contactShadow: THREE.Mesh;
   isTwoWheeler: boolean;
+  /** Crank and legs of a cyclist. */
+  pedals?: THREE.Object3D[];
   deformableMeshes: DeformableMeshRecord[];
   lastDamageKey: string;
   dispose: () => void;
 }
 
 /** Picture that goes on the `livery` area of a model. */
-const LIVERIES: Partial<Record<VehicleSpec['vehicleClass'], 'policeLiveryMap' | 'ambulanceLiveryMap' | 'garbageLiveryMap'>> = {
+const LIVERIES: Partial<Record<VehicleSpec['vehicleClass'], 'policeLiveryMap' | 'ambulanceLiveryMap' | 'garbageLiveryMap' | 'truckArtMap'>> = {
+  art_truck: 'truckArtMap',
+  moto_rickshaw: 'truckArtMap',
   police_sedan: 'policeLiveryMap',
   ambulance: 'ambulanceLiveryMap',
   garbage_truck: 'garbageLiveryMap',
@@ -103,7 +107,7 @@ function forDriverSide(gltf: GLTF, vehicleClass: VehicleSpec['vehicleClass']): G
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const material = mesh.material as THREE.Material;
-    if (!done.has(mesh.geometry)) done.set(mesh.geometry, mirrorGeometry(mesh.geometry, ['livery', 'taxi_sign'].includes(material.name)));
+    if (!done.has(mesh.geometry)) done.set(mesh.geometry, mirrorGeometry(mesh.geometry, ['livery', 'livery_nose', 'taxi_sign'].includes(material.name)));
     mesh.geometry = done.get(mesh.geometry)!;
     // Lamps are switched by the name of their material
     if (/^(headlight|indicator)_[lr]$/.test(material.name)) {
@@ -142,7 +146,7 @@ export async function loadAndBuildVehicleModel(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
-  const gltf = forDriverSide(await assetLoader.loadVehicleGLB(spec.vehicleClass), spec.vehicleClass);
+  const gltf = forDriverSide(await assetLoader.loadVehicleGLB(spec.model ?? spec.vehicleClass), spec.vehicleClass);
   return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
 }
 
@@ -150,7 +154,7 @@ export function buildVehicleModelFromCached(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): VehicleModelInstance | null {
-  const gltf = assetLoader.getCachedVehicleGLB(spec.vehicleClass);
+  const gltf = assetLoader.getCachedVehicleGLB(spec.model ?? spec.vehicleClass);
   if (!gltf) return null;
   return mergeVehicleParts(buildVehicleModelFromGLTF(spec, forDriverSide(gltf, spec.vehicleClass), options), options.ambient);
 }
@@ -176,6 +180,10 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
   if (model.hoodMesh) moving.add(model.hoodMesh);
   if (model.steeringWheelPivot) moving.add(model.steeringWheelPivot);
   if (model.driverDoorPivot) moving.add(model.driverDoorPivot);
+  for (const name of ['rear_door_l', 'rear_door_r']) {
+    const door = model.chassisGroup.getObjectByName(name);
+    if (door) moving.add(door);
+  }
   // Detail groups that switch themselves off with distance stay as they are
   model.root.traverse((o) => (o as THREE.LOD).isLOD && moving.add(o));
 
@@ -215,7 +223,9 @@ const asDeformable = (mesh: THREE.Mesh): DeformableMeshRecord => ({
 
 /** Traffic cars: one mesh per material, all of it dentable, plus the four wheels. */
 function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance {
-  const owned = mergeStaticMeshes(model.chassisGroup, new Set([model.windshieldCrackPlane]));
+  const legs = PEDAL_PARTS.map((name) => model.chassisGroup.getObjectByName(name)).filter((o) => o !== undefined);
+  const owned = mergeStaticMeshes(model.chassisGroup, new Set<THREE.Object3D>([model.windshieldCrackPlane, ...legs]));
+  if (legs.length === PEDAL_PARTS.length) model.pedals = legs;
   for (const w of model.wheels) owned.push(...mergeStaticMeshes(w.spinMesh));
   model.deformableMeshes = [];
   for (const child of model.chassisGroup.children) {
@@ -232,6 +242,30 @@ function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance 
     owned.forEach((g) => g.dispose());
   };
   return model;
+}
+
+const PEDAL_PARTS = ['pedal_crank', 'pedal_thigh_l', 'pedal_shin_l', 'pedal_thigh_r', 'pedal_shin_r'];
+
+/** Turns the cranks and brings both feet along: each leg is two bones between hip and pedal. */
+export function pedal(model: VehicleModelInstance, angle: number): void {
+  if (!model.pedals) return;
+  const [crank, ...legs] = model.pedals;
+  crank.rotation.x = angle;
+  for (const side of [0, 1]) {
+    const [thigh, shin] = [legs[side * 2], legs[side * 2 + 1]];
+    const a = angle + (side ? Math.PI : 0);
+    const [l1, l2, r] = [0.43, 0.45, 0.17];
+    const y = crank.position.y - Math.cos(a) * r + 0.03 - thigh.position.y;
+    const z = crank.position.z - Math.sin(a) * r - thigh.position.z;
+    const d = Math.min(l1 + l2 - 0.002, Math.hypot(y, z));
+    // The knee points ahead
+    const hip = Math.atan2(z, -y) + Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d));
+    thigh.rotation.x = -hip;
+    const ky = -Math.cos(hip) * l1;
+    const kz = Math.sin(hip) * l1;
+    shin.position.set(shin.position.x, thigh.position.y + ky, thigh.position.z + kz);
+    shin.rotation.x = -Math.atan2(z - kz, -(y - ky));
+  }
 }
 
 /** Swaps between the full car and its distant stand-in. */
@@ -267,7 +301,7 @@ export function buildVehicleModelFromGLTF(
   };
 
   const root = new THREE.Group();
-  const isTwoWheeler = spec.vehicleClass === 'motorcycle' || spec.vehicleClass === 'scooter';
+  const isTwoWheeler = ['motorcycle', 'scooter', 'bicycle'].includes(spec.vehicleClass);
 
   // Deep-clone GLTF scene & clone materials per instance so paint/lights/damage never bleed across vehicles
   const clonedScene = gltf.scene.clone(true);
@@ -276,6 +310,7 @@ export function buildVehicleModelFromGLTF(
   const deformableMeshes: DeformableMeshRecord[] = [];
 
   const paintColor = options.paintHex ?? spec.defaultPaintHex;
+  const paint = new THREE.Color(paintColor);
 
   const cloneMat = (src: THREE.Material): THREE.Material => {
     const existing = materialMap.get(src);
@@ -294,6 +329,8 @@ export function buildVehicleModelFromGLTF(
       (mat as THREE.MeshStandardMaterial).color.set(rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
     } else if (src.name === 'far_paint') {
       mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3 });
+    } else if (src.name === 'seam') {
+      mat = createSeam(paint);
     } else if (src.name === 'lens') {
       mat = createLens();
     } else if (src.name === 'glass_tinted') {
@@ -305,6 +342,7 @@ export function buildVehicleModelFromGLTF(
       (mat as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
     } else if (src.name === 'paint_body' && !(src as THREE.MeshStandardMaterial).map) {
       mat = createPaint(paintColor, Boolean(options.isSoftwareGl));
+      (mat as THREE.MeshPhysicalMaterial).color = paint;
     } else if (src.name === 'paint_body') {
       const std = src as THREE.MeshStandardMaterial;
       mat = new THREE.MeshPhysicalMaterial({
@@ -470,16 +508,19 @@ export function buildVehicleModelFromGLTF(
   }
   const decals: [string, THREE.Texture | undefined, boolean][] = [
     ['taxi_stripe', options.textures.checkerStripeMap, Boolean(options.isTaxi)],
-    ['livery', LIVERIES[spec.vehicleClass] && options.textures[LIVERIES[spec.vehicleClass]!], true],
+    ['livery', spec.model === 'ambulance_box' ? options.textures.ambulanceBoxMap : LIVERIES[spec.vehicleClass] && options.textures[LIVERIES[spec.vehicleClass]!], true],
+    ['livery_nose', spec.model === 'ambulance_box' ? options.textures.ambulanceNoseBlue : options.textures.ambulanceNoseRed, true],
   ];
   for (const [name, map, shown] of decals) {
     const material = map && track(new THREE.MeshStandardMaterial({ name, map, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    chassisGroup.traverse((o) => {
+    clonedScene.traverse(cover);
+    chassisGroup.traverse(cover);
+    function cover(o: THREE.Object3D): void {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || (mesh.material as THREE.Material).name !== name) return;
       mesh.visible = shown && Boolean(material);
       if (material) mesh.material = material;
-    });
+    }
   }
 
   if (!isTwoWheeler) {

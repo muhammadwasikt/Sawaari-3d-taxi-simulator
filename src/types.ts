@@ -15,6 +15,9 @@ export type VehicleClass =
   | 'ambulance'
   | 'firetruck'
   | 'garbage_truck'
+  | 'art_truck'
+  | 'moto_rickshaw'
+  | 'bicycle'
   | 'bus'
   | 'tuk_tuk'
   | 'motorcycle'
@@ -62,6 +65,8 @@ export interface VehicleSpec {
   id: string;
   name: string;
   vehicleClass: VehicleClass;
+  /** Another body for the same class, by file name. */
+  model?: string;
   playableTaxi: boolean;
   description: string;
   price: number;

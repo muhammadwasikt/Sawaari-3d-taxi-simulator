@@ -6,24 +6,6 @@ import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } fr
 
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
-const VEHICLE_GLB_FILES: Record<VehicleClass, string> = {
-  hatchback: '/assets/models/hatchback.glb',
-  sedan: '/assets/models/sedan.glb',
-  taxi_modern: '/assets/models/taxi_modern.glb',
-  sport_coupe: '/assets/models/sport_coupe.glb',
-  police_sedan: '/assets/models/police_sedan.glb',
-  jeep_4x4: '/assets/models/jeep_4x4.glb',
-  suv: '/assets/models/suv.glb',
-  van: '/assets/models/van.glb',
-  pickup: '/assets/models/pickup.glb',
-  ambulance: '/assets/models/ambulance.glb',
-  firetruck: '/assets/models/firetruck.glb',
-  garbage_truck: '/assets/models/garbage_truck.glb',
-  bus: '/assets/models/bus.glb',
-  tuk_tuk: '/assets/models/tuk_tuk.glb',
-  motorcycle: '/assets/models/motorcycle.glb',
-  scooter: '/assets/models/scooter.glb',
-};
 
 /** The first few load before play starts; the rest join in the background. */
 export const PEOPLE = [
@@ -117,18 +99,18 @@ class SawariAssetLoader {
     return promise;
   }
 
-  getVehicleUrl(vehicleClass: VehicleClass): string {
-    const external = EXTERNAL_VEHICLES[vehicleClass];
-    if (external) return `/assets/vehicles/${external.url}`;
-    return VEHICLE_GLB_FILES[vehicleClass] ?? VEHICLE_GLB_FILES.sedan;
+  /** `body` is a vehicle class, or the name of another body for one. */
+  getVehicleUrl(body: string): string {
+    const external = EXTERNAL_VEHICLES[body as VehicleClass];
+    return external ? `/assets/vehicles/${external.url}` : `/assets/models/${body}.glb`;
   }
 
-  loadVehicleGLB(vehicleClass: VehicleClass): Promise<GLTF> {
-    return this.loadGLTF(this.getVehicleUrl(vehicleClass), EXTERNAL_VEHICLES[vehicleClass]);
+  loadVehicleGLB(body: string): Promise<GLTF> {
+    return this.loadGLTF(this.getVehicleUrl(body), EXTERNAL_VEHICLES[body as VehicleClass]);
   }
 
-  getCachedVehicleGLB(vehicleClass: VehicleClass): GLTF | null {
-    return this.resolved.get(this.getVehicleUrl(vehicleClass)) ?? null;
+  getCachedVehicleGLB(body: string): GLTF | null {
+    return this.resolved.get(this.getVehicleUrl(body)) ?? null;
   }
 
   /** Hands and sleeves of the driver, seen only from the driver's seat. */
@@ -161,15 +143,6 @@ class SawariAssetLoader {
       ...Array.from({ length: FIRST_PEOPLE }, (_, i) => this.loadHumanGLB(i)),
       this.loadVehicleGLB(playerClass),
     ]);
-  }
-
-  /**
-   * Lazily warms the rest of the vehicle fleet in the background so traffic spawns
-   * buses, emergency rigs, pickups, vans, tuk-tuks, motorcycles, and scooters seamlessly.
-   */
-  async preloadTrafficFleet(): Promise<void> {
-    const allClasses = Object.keys(VEHICLE_GLB_FILES) as VehicleClass[];
-    await Promise.all(allClasses.map((cls) => this.loadVehicleGLB(cls)));
   }
 }
 

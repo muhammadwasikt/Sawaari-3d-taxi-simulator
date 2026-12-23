@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { assetLoader } from '../3d/assetLoader';
 import type { TextureBundle } from '../3d/textures';
 import {
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
   setVehicleDetail,
+  pedal,
   skipHiddenParts,
   updateVehicleLights,
   type VehicleModelInstance,
@@ -54,6 +54,7 @@ interface TrafficAgent {
   pushThroughSec: number;
   damage: DamageState;
   wheelSpin: number;
+  pedalled: number;
   /** Front wheel angle, for show. */
   steer: number;
   /** Close enough for the full model. */
@@ -70,8 +71,8 @@ const TRAFFIC_COLORS = [
   '#e9eaea',
   '#b4b8bc',
   '#17191c',
+  '#7d8a94',
   '#e9eaea',
-  '#6b7075',
   '#6e1a1e',
   '#c9cccf',
   '#2b2e33',
@@ -79,15 +80,31 @@ const TRAFFIC_COLORS = [
   '#e9eaea',
   '#8d9296',
 ];
+const MOTORCYCLE_COLORS = ['#a3121a', '#15171b', '#a3121a'];
 const RICKSHAW_COLORS = ['#dc9a14', '#141517'];
 
-/** Auto-rickshaws belong to Cairo; elsewhere their place goes to ordinary cars. */
+/**
+ * What drives past, most common first; the list repeats for busier streets. Rickshaws and
+ * painted trucks belong to Cairo, cyclists to the other cities.
+ */
+const EVERYWHERE = ['classic_sedan', 'compact_hatch', 'modern_taxi', 'street_motorcycle', 'urban_suv', 'city_van', 'city_coach_bus', 'utility_pickup', 'metro_police_cruiser', 'gt_sport_coupe', 'city_scooter'];
+const LOCAL: Record<string, string[]> = {
+  cairo_nile: ['city_tuk_tuk', 'motorcycle_rickshaw', 'street_motorcycle', 'city_tuk_tuk', 'decorated_truck'],
+  metro_central: ['mountain_bicycle', 'modern_taxi', 'city_ambulance', 'sport_motorcycle', 'city_refuse_truck'],
+  tokyo_shibuya: ['mountain_bicycle', 'city_scooter', 'sport_motorcycle', 'city_van', 'city_ambulance'],
+  london_thames: ['city_coach_bus', 'mountain_bicycle', 'sport_motorcycle', 'city_ambulance', 'city_fire_engine'],
+};
+
+/** New York's ambulances carry a square box on a pickup cab; elsewhere they are vans. */
+export function citySpec(spec: VehicleSpec, cityId: string): VehicleSpec {
+  return spec.vehicleClass === 'ambulance' && cityId === 'metro_central' ? { ...spec, model: 'ambulance_box' } : spec;
+}
+
 function trafficMix(cityId: string): VehicleSpec[] {
-  if (cityId !== 'cairo_nile') return TRAFFIC_VEHICLE_SPECS.filter((s) => s.vehicleClass !== 'tuk_tuk');
-  const rickshaw = TRAFFIC_VEHICLE_SPECS.find((s) => s.vehicleClass === 'tuk_tuk')!;
-  const mix = [...TRAFFIC_VEHICLE_SPECS];
-  mix.splice(3, 0, rickshaw);
-  return mix;
+  const local = LOCAL[cityId] ?? [];
+  // Two of everywhere, then one of the city's own
+  const ids = EVERYWHERE.flatMap((id, i) => (i % 2 === 1 && local[(i - 1) / 2] ? [id, local[(i - 1) / 2]] : [id]));
+  return ids.map((id) => citySpec(TRAFFIC_VEHICLE_SPECS.find((s) => s.id === id)!, cityId));
 }
 
 const SIGNAL_PHASE_SEC = 10;
@@ -99,7 +116,7 @@ const COMFORT_BRAKE = 3.4;
 const TURN_SPEED_MS = 5.6;
 
 function isHeavyVehicle(spec: VehicleSpec): boolean {
-  return ['bus', 'firetruck', 'garbage_truck'].includes(spec.vehicleClass);
+  return ['bus', 'firetruck', 'garbage_truck', 'art_truck'].includes(spec.vehicleClass);
 }
 
 /** Highest speed from which a car can still slow to `endSpeed` within `distance`. */
@@ -114,6 +131,8 @@ const FIXED_PAINT_CLASSES = new Set<VehicleSpec['vehicleClass']>([
   'garbage_truck',
   'taxi_modern',
   'scooter',
+  'art_truck',
+  'moto_rickshaw',
 ]);
 
 function getCategoryBehavior(spec: VehicleSpec): {
@@ -124,6 +143,7 @@ function getCategoryBehavior(spec: VehicleSpec): {
     case 'bus':
     case 'firetruck':
     case 'garbage_truck':
+    case 'art_truck':
       return { speedFactor: 0.48, followDist: 14.0 };
     case 'ambulance':
       return { speedFactor: 0.84, followDist: 9.8 };
@@ -135,6 +155,10 @@ function getCategoryBehavior(spec: VehicleSpec): {
     case 'van':
     case 'pickup':
       return { speedFactor: 0.68, followDist: 9.5 };
+    case 'bicycle':
+      return { speedFactor: 0.34, followDist: 4.5 };
+    case 'moto_rickshaw':
+      return { speedFactor: 0.5, followDist: 6.8 };
     case 'tuk_tuk':
       return { speedFactor: 0.62, followDist: 6.8 };
     case 'motorcycle':
@@ -199,7 +223,9 @@ export class TrafficManager {
           ? spec.defaultPaintHex
           : spec.vehicleClass === 'tuk_tuk'
             ? RICKSHAW_COLORS[rickshaws++ % 2]
-            : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];
+            : spec.vehicleClass === 'motorcycle'
+              ? spec.model ? '#12307a' : MOTORCYCLE_COLORS[i % 3]
+              : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];
       const plateText = `${city.taxiPlatePrefix}-${100 + i * 7}`;
 
       const heavy = isHeavyVehicle(spec);
@@ -243,6 +269,7 @@ export class TrafficManager {
         pushThroughSec: 0,
         damage: { ...PRISTINE_DAMAGE },
         wheelSpin: 0,
+        pedalled: i,
         steer: 0,
         near: true,
         resting: false,
@@ -257,8 +284,6 @@ export class TrafficManager {
     // Models join one by one, so the drive can start at once
     void this.attachModels(textures, isSoftwareGl, prepare, epoch);
 
-    // Warm remaining fleet classes in background
-    void assetLoader.preloadTrafficFleet();
 
     physics.registerTrafficColliders(colliderSpecs);
     for (const a of this.agents) {
@@ -548,6 +573,8 @@ export class TrafficManager {
 
           if (pDist < 95) {
             a.wheelSpin += (a.speedMs / a.spec.wheelRadius) * dt;
+            // Cyclists rest their legs when they roll to a stop
+            if (a.near) pedal(a.model, (a.pedalled += a.speedMs * dt * 1.15));
             for (const w of a.model.wheels) {
               w.spinMesh.rotation.x = a.wheelSpin;
               if (w.isFront) w.steerPivot.rotation.y = a.steer;
