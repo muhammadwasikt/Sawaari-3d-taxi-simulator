@@ -4,6 +4,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { accountMeta, adsTxt, renderSite, type SiteSettings } from './site/render';
+import { withTagManager } from './site/tagManager';
 
 function normalizeSiteUrl(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
@@ -35,7 +36,7 @@ function sitePagesPlugin(settings: SiteSettings): Plugin {
       outDir = path.resolve(config.root, config.build.outDir);
     },
     transformIndexHtml(html) {
-      return applySitePlaceholders(html, base, email).replace('</title>', `</title>\n  ${accountMeta(settings)}`);
+      return withTagManager(applySitePlaceholders(html, base, email)).replace('</title>', `</title>\n  ${accountMeta(settings)}`);
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

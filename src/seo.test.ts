@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { PAGES } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
+import { GTM_ID, withTagManager } from '../site/tagManager';
 import { homeCanonicalUrl } from './seo';
 
 const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as {
@@ -103,6 +104,22 @@ test('the publisher account stands in the head and in ads.txt only from the sett
   for (const f of ['contact.html', 'privacy.html', '404.html']) assert.ok(!withUnit.get(f)!.includes('adsbygoogle'));
   assert.equal(adsTxt(id, 'x'), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n');
   assert.equal(adsTxt('', 'as it was'), 'as it was');
+});
+
+test('every page has the consent default and then Tag Manager, once each, from one source', () => {
+  assert.ok(!home.includes(GTM_ID), 'the ID stands only in site/tagManager.ts');
+  for (const [file, html] of [...site, ['index.html', withTagManager(home)] as const]) {
+    if (!file.endsWith('.html')) continue;
+    const once = (what: string) => {
+      assert.equal(html.split(what).length, 2, `${file}: ${what}`);
+      return html.indexOf(what);
+    };
+    const [consent, container, head, body, frame] = [once("gtag('consent', 'default'"), once('googletagmanager.com/gtm.js'), once('</head>'), once('<body'), once('googletagmanager.com/ns.html')];
+    assert.ok(consent < container && container < head && body < frame, file);
+    assert.deepEqual([...new Set(html.match(/GTM-[A-Z0-9]+/g))], [GTM_ID]);
+    // What a sheet in the game takes over holds none of it
+    if (file !== 'index.html') assert.doesNotMatch(mainOf(html), /<script|<noscript|gtag|GTM-/);
+  }
 });
 
 test('the seats in the table are those of the game', () => {
