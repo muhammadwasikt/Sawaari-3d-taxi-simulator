@@ -12,7 +12,7 @@ import { CityKit, type KitSpot, type KitWall } from './cityKit';
 import { KIT_RULES } from './kitRules';
 import { MeshBuffer } from './meshBuffer';
 import { createSurfaceMaterials } from './surfaceMaterials';
-import type { TextureBundle } from './textures';
+import { breathe, type TextureBundle } from './textures';
 import type { CityWorldResult, StaticColliderSpec, TrafficLightVisual } from './worldBuilder';
 import { ASPHALT_TILE_M, FACADE_TILE_BAYS, FACADE_TILE_FLOORS, FLOOR_HEIGHT_M, PAVING_TILE_M } from './worldUv';
 
@@ -139,12 +139,12 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
 }
 
 /** Builds a city from real footprints, roads, water and parks. */
-export function buildMappedCity(
+export async function buildMappedCity(
   city: CityDefinition,
   geo: CityGeographyData,
   textures: TextureBundle,
   maxAnisotropy: number
-): CityWorldResult {
+): Promise<CityWorldResult> {
   const map = geo.map!;
   const graph = buildRoadGraph(geo);
   const disposables: { dispose: () => void }[] = [];
@@ -152,12 +152,16 @@ export function buildMappedCity(
     disposables.push(item);
     return item;
   };
+  /** When the page last had a chance to draw. */
+  let since = 0;
   const world = new THREE.Group();
   const staticColliders: StaticColliderSpec[] = [];
   const lampHeads: THREE.Vector3[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   const detail = track(createCityDetailTextures(city.id, maxAnisotropy));
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Materials ----------------------------------------------------------
   const glow = (map: THREE.Texture, lights: THREE.Texture, extra: THREE.MeshStandardMaterialParameters = {}) =>
     track(
@@ -194,6 +198,8 @@ export function buildMappedCity(
   const whitePaint = paint(0xdfe0dc);
   const yellowPaint = paint(0xd9a520);
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Groups -------------------------------------------------------------
   const groups = new Map<string, Group>();
   const groupAt = (x: number, z: number): Group => {
@@ -240,7 +246,12 @@ export function buildMappedCity(
     const near = (v: number) => Math.abs(v / tileM - Math.round(v / tileM)) * tileM < 0.06;
     return (a.x === b.x && near(a.x)) || (a.y === b.y && near(a.y));
   };
+  since = performance.now();
   for (const tile of map.tiles) {
+    if (performance.now() - since > 40) {
+      await breathe();
+      since = performance.now();
+    }
     const g = groupAt((tile.t[0] + 0.5) * tileM, (tile.t[1] + 0.5) * tileM);
     for (const polygon of tile.r) {
       const rings = toRings(polygon);
@@ -291,6 +302,8 @@ export function buildMappedCity(
   apron.position.y = -0.9;
   world.add(apron);
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Buildings ----------------------------------------------------------
   const buildings: Building[] = map.buildings.map(([kind, seed, height, underside, grounded, ring]) => ({
     kind: KINDS[kind] ?? 'plain',
@@ -306,6 +319,8 @@ export function buildMappedCity(
       for (const b of buildings) if (b.grounded && b.kind !== 'roof') yield [b.ring];
     })()
   );
+  // The page stays alive between the parts
+  await breathe();
   // ---- The end of the map: site fences where the last streets stop --------
   const hoarding = plain(0x3f5a55, 0.7, 0.1);
   const band = plain(0xd8d4c8, 0.6);
@@ -349,7 +364,12 @@ export function buildMappedCity(
     return scratch.matrix.clone();
   };
 
+  since = performance.now();
   for (const b of buildings) {
+    if (performance.now() - since > 40) {
+      await breathe();
+      since = performance.now();
+    }
     const { ring, seed } = b;
     const g = groupAt(ring[0].x, ring[0].y);
     const tint = 0.82 + ((seed * 37) % 100) / 290;
@@ -487,6 +507,8 @@ export function buildMappedCity(
     }
   }
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Road markings, signals and street furniture ------------------------
   const lampPosts: THREE.Matrix4[] = [];
   const trees: THREE.Matrix4[] = [];
@@ -718,6 +740,8 @@ export function buildMappedCity(
     }
   }
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Speed limit signs, at the start of every longer street on the driver's kerb
   const miles = usesMiles(city.id);
   const limitFaces = new Map<number, THREE.BufferGeometry[]>();
@@ -764,6 +788,8 @@ export function buildMappedCity(
     }
   }
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Elevated expressway ------------------------------------------------
   for (const [width, line] of map.viaducts) {
     const half = width / 20;
@@ -805,6 +831,8 @@ export function buildMappedCity(
     }
   }
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Overhead wires -----------------------------------------------------
   if (poles.length > 0) {
     const wires: number[] = [];
@@ -824,6 +852,8 @@ export function buildMappedCity(
     world.add(new THREE.LineSegments(geometry, track(new THREE.LineBasicMaterial({ color: 0x1d1f21 }))));
   }
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Instanced props, split by group so distant ones can be hidden ------
   /** Trees change to a light version where nobody stands close to them. */
   const swaps: { mesh: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; box: THREE.Box3 }[] = [];
@@ -901,6 +931,8 @@ export function buildMappedCity(
     palms ? undefined : leafyCrown(4)
   );
 
+  // The page stays alive between the parts
+  await breathe();
   // ---- Finish -------------------------------------------------------------
   for (const [mat, parts] of lampParts) {
     const geometry = track(mergeGeometries(parts)!);

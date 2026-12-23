@@ -271,6 +271,12 @@ const TEXT = {
   tipFollow: ['Stop in the ring by the passenger', 'Detente en el círculo del pasajero', 'Arrêtez-vous dans le cercle du passager', 'توقف داخل دائرة الراكب', '乗客のそばの円の中で停車'],
   tipDeliver: ['Drive smoothly for a better tip', 'Conduce suave para más propina', 'Roulez en douceur pour un bon pourboire', 'قُد بسلاسة لبقشيش أكبر', 'なめらかな運転でチップ増'],
   // Loading
+  loadStart: ['Starting', 'Arrancando', 'Démarrage', 'جارٍ البدء', '起動中'],
+  loadCar: ['Bringing the taxi', 'Trayendo el taxi', 'On amène le taxi', 'نحضر سيارة الأجرة', 'タクシーを準備中'],
+  loadStreets: ['Building the streets', 'Construyendo las calles', 'Construction des rues', 'نبني الشوارع', '街をつくっています'],
+  loadTraffic: ['Sending out traffic and people', 'Llegan el tráfico y la gente', 'Arrivée du trafic et des passants', 'تصل السيارات والناس', '車と人を配置中'],
+  loadLight: ['Letting the sun in', 'Entra el sol', 'On fait entrer le soleil', 'ندع الشمس تدخل', '光を調整中'],
+  loadReady: ['Ready', 'Listo', 'Prêt', 'جاهز', '準備完了'],
   loadTip1: ['Smooth braking keeps passengers happy, and happy passengers tip.', 'Frenar con suavidad contenta a los pasajeros, y dan propina.', 'Un freinage doux rend les passagers heureux et généreux.', 'الفرملة السلسة تُسعد الركاب فيدفعون إكرامية.', 'なめらかなブレーキは乗客を喜ばせ、チップにつながります。'],
   loadTip2: ['In London and Tokyo you drive on the left.', 'En Londres y Tokio se conduce por la izquierda.', 'À Londres et à Tokyo, on roule à gauche.', 'في لندن وطوكيو تقود على اليسار.', 'ロンドンと東京は左側通行です。'],
   loadTip3: ['Stuck? Press R, or the tow button, to get back onto the road.', '¿Atascado? Pulsa R o el botón de grúa para volver a la calle.', 'Coincé ? Appuyez sur R ou sur le bouton dépannage.', 'عالق؟ اضغط R أو زر السحب للعودة إلى الطريق.', '動けないときは R かけん引ボタンで道路に戻れます。'],

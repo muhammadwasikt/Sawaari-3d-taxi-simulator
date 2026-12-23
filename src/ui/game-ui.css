@@ -163,12 +163,6 @@
 .toast { position: fixed; z-index: 60; left: 50%; top: calc(var(--st) + 58px); translate: -50% 0; max-width: min(480px, 90cqw); padding: 12px 20px; background: #14181f; border-radius: 4px; border-inline-start: 6px solid var(--amber); font: 700 20px/1.15 var(--display); text-align: center; }
 
 /* ---- Loading ------------------------------------------------------------------ */
-.load { position: fixed; inset: 0; display: flex; align-items: flex-end; background: linear-gradient(transparent 20%, rgb(8 10 13 / 0.92) 85%), var(--art) center / cover #0b0d11; }
-.load-in { width: 100%; padding: 0 var(--sr) calc(var(--sb) + 16px) var(--sl); }
-.load .logo { font-size: clamp(56px, 8cqw, 104px); }
-.load-city { font: 700 28px/1 var(--display); margin: 18px 0 12px !important; }
-.load-step { color: var(--ink-2); font-size: 14px; margin-top: 8px !important; min-height: 1.35em; font-variant-numeric: tabular-nums; }
-.load-tip { max-width: 60ch; margin-top: 10px !important; }
 
 /* ---- Title and pause ------------------------------------------------------------ */
 .title, .pause { position: fixed; inset: 0; padding: var(--st) var(--sr) var(--sb) var(--sl); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(270px, 340px) 1fr; animation: g-in 0.35s; }
@@ -439,10 +433,6 @@ body[data-view='inside'] [data-mode='wheel'] .touch-steer, body[data-view='insid
 .small .result h2 { font-size: 30px; }
 .small .earned b { font-size: 40px; }
 /* Shown until the game's code has loaded, and to readers without scripts */
-.boot h1 { font: italic 800 clamp(34px, 5cqw, 60px)/1 var(--display); margin-bottom: 10px; max-width: 18ch; text-wrap: balance; }
-.boot p { max-width: 62ch; }
-.boot nav { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 14px; }
-.boot nav a { padding: 6px 0; }
 .ad { width: 100%; max-width: 100%; overflow: hidden; font-size: 14px; color: var(--ink-2); }
 /* Settings tabs */
 .tabs { position: sticky; top: -6px; z-index: 1; display: flex; gap: 4px; background: #0d1015; padding: 4px 0 8px; }
@@ -471,7 +461,7 @@ body[data-view='inside'] [data-mode='wheel'] .touch-steer, body[data-view='insid
 .small .g { font-size: 16px; line-height: 1.25; }
 .small .g-btn, .small .menu-item, .small .seg button { min-height: 57px; }
 .small .g-icon-btn, .small .tool, .small .ride .tool, .small .stars button { width: 57px; height: 57px; }
-.small .menu-item small, .small .set small, .small .set-note, .small .missions p, .small .rides small, .small .who span, .small .fare > span, .small .offer-top span, .small .speed span, .small .note, .small .load-step, .small .title-foot, .small .city-facts, .small .gar-panel .note, .small .gar-up .gain, .small .gar-stat, .small .lvl small, .small .set select { font-size: 16px; line-height: 1.2; }
+.small .menu-item small, .small .set small, .small .set-note, .small .missions p, .small .rides small, .small .who span, .small .fare > span, .small .offer-top span, .small .speed span, .small .note, .small .title-foot, .small .city-facts, .small .gar-panel .note, .small .gar-up .gain, .small .gar-stat, .small .lvl small, .small .set select { font-size: 16px; line-height: 1.2; }
 .small .title-hud .lvl small, .small .title-hud .g-chip:last-child, .small .hud .extra { display: none; }
 .small .title-hud .g-chip, .small .title-hud .lvl { height: 48px; }
 .small button.g-chip { height: 57px !important; }

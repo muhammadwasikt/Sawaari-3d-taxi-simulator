@@ -3,7 +3,7 @@
  * Takes the pictures that show the game elsewhere, from the game itself: city cards, the
  * screenshots of the install dialogue and the picture for shared links.
  *
- * Usage: node scripts/render-screens.mjs <url of a running build> [public folder] [only: cards, shared, screens]
+ * Usage: node scripts/render-screens.mjs <url of a running build> [public folder] [only: loading, cards, shared, screens]
  * The screenshot of the city list shows the cards, so build again between the two.
  * Needs playwright and sharp, outside the game's own dependencies (TOOLS_DIR for sharp).
  */
@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const sharp = createRequire(path.join(process.env.TOOLS_DIR ?? process.cwd(), 'package.json'))('sharp');
-const [, , url, out = 'public', only = 'cards,shared,screens'] = process.argv;
+const [, , url, out = 'public', only = 'loading,cards,shared,screens'] = process.argv;
 const wanted = (name) => only.split(',').includes(name);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
@@ -30,7 +30,7 @@ async function open(city, { w = 1280, h = 720, ...settings } = {}, start = true)
 }
 
 /** The taxi from ahead at the kerb, with the street behind it. */
-const portrait = (page, [angle, distance, height, fov, aside]) => page.evaluate(([angle, distance, height, fov, aside]) => {
+const portrait = (page, [angle, distance, height, fov, aside, up = 1.55]) => page.evaluate(([angle, distance, height, fov, aside, up]) => {
   const e = window.__sawariEngine;
   e.stopSoftwareGlLoop();
   document.getElementById('ui-fit').style.display = 'none';
@@ -42,13 +42,44 @@ const portrait = (page, [angle, distance, height, fov, aside]) => page.evaluate(
   e.camera.fov = fov;
   e.camera.position.set(p.x + Math.sin(a) * distance, height, p.z + Math.cos(a) * distance);
   const b = a + Math.PI / 2;
-  e.camera.lookAt(p.x + Math.sin(b) * aside * side, 1.55, p.z + Math.cos(b) * aside * side);
+  e.camera.lookAt(p.x + Math.sin(b) * aside * side, up, p.z + Math.cos(b) * aside * side);
   e.camera.updateProjectionMatrix();
   e.camera.updateMatrixWorld(true);
   e.cityWorld.setAllRound?.(true);
   for (let i = 0; i < 90; i++) e.cityWorld.updateStreaming(p.x, p.z, e.camera, 2);
+  e.shadeAhead();
   e.renderer.render(e.scene, e.camera);
-}, [angle, distance, height, fov, aside]);
+}, [angle, distance, height, fov, aside, up]);
+
+/** The picture and the logo of the loading screen: broad daylight, the sun on the taxi's face. */
+if (wanted('loading')) {
+  const page = await open('metro_central', { w: 2400, h: 1200, graphicsQuality: 'ultra', timeOfDay: 'day' });
+  await page.evaluate(() => {
+    const e = window.__sawariEngine;
+    e.atmosphere.sunAzimuth = e.getPlayerHeadingRad() + 0.95;
+    e.applyAtmosphere();
+  });
+  await page.waitForTimeout(1500);
+  await portrait(page, [0.3, 6.2, 1.05, 54, -1.7, 2.1]);
+  const shot = await page.screenshot();
+  for (const [name, width, quality] of [['large', 2200, 62], ['small', 1200, 66]]) await sharp(shot).resize(width).webp({ quality, effort: 6 }).toFile(`${out}/assets/ui/loading-${name}.webp`);
+  const tiny = await sharp(shot).resize(20, 10).webp({ quality: 40 }).toBuffer();
+  console.log(`preview for index.html: data:image/webp;base64,${tiny.toString('base64')}`);
+  await page.evaluate(() => {
+    // The game's own logo, alone on nothing
+    const logo = document.createElement('div');
+    logo.id = 'only-logo';
+    logo.innerHTML = '<span>SAWARI</span><i class="g-checker"></i>';
+    logo.style.cssText = 'position:fixed;left:20px;top:40px;width:max-content;font:italic 800 300px/0.78 "Sawari Display";letter-spacing:-0.01em;z-index:99999;padding:20px 40px 20px 20px;color:#fff';
+    logo.querySelector('i').style.cssText = 'display:block;height:32px;background:repeating-conic-gradient(#ffb21a 0 25%, #14161a 0 50%) 0 0 / 32px 32px;margin-top:34px;transform:skewX(-12deg)';
+    document.body.append(logo);
+    for (const o of document.querySelectorAll('#stage, pre')) o.style.display = 'none';
+    document.documentElement.style.background = document.body.style.background = 'transparent';
+  });
+  await page.waitForTimeout(300);
+  await sharp(await page.locator('#only-logo').screenshot({ omitBackground: true })).trim().resize(900).webp({ quality: 88, alphaQuality: 90 }).toFile(`${out}/assets/ui/logo.webp`);
+  await page.close();
+}
 
 const VIEW = [0.5, 6.4, 1.5, 52, 0.6];
 for (const city of wanted('cards') ? ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'] : []) {

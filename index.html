@@ -33,6 +33,39 @@
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <style>
+    #loader { --l: env(safe-area-inset-left); --r: env(safe-area-inset-right); --b: env(safe-area-inset-bottom); container: loader / size; position: fixed; inset: 0; z-index: 90; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; color: #f4f1ea; font: 500 15px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #0b0d11 url("data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAACwAwCdASoUAAoAPu1iqU2ppaOiMAgBMB2JYgCdABeCvw1NQXE8AAD6haJSawx950iZ1q2AIPij5nugaejQSflQjXvEb5nAyLS5iEgnzIjZUuml1pRrOJwM1dMuezKsQ/6irdjObm0VRGzjjV1hPFE6+GyMAJiAAAA=") center / cover; transition: opacity 0.5s; }
+    #loader.done { opacity: 0; pointer-events: none; }
+    #loader[hidden] { display: none; }
+    /* A phone held upright: the game lies on its side there, so this lies the same way */
+    @media (orientation: portrait) and (pointer: coarse) {
+      #loader { --l: env(safe-area-inset-top); --r: env(safe-area-inset-bottom); --b: env(safe-area-inset-left); inset: auto; top: 0; left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; }
+    }
+    #loader .ld-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 60%; opacity: 0; transition: opacity 0.4s; }
+    /* Only as dark as the words need */
+    #loader::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
+    #loader[dir='rtl']::before { background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(-75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
+    #loader .ld-in, #loader .ld-foot { position: relative; z-index: 2; padding: 0 max(20px, var(--r)) 0 max(20px, var(--l)); }
+    #loader .ld-logo { display: block; width: clamp(150px, 24cqw, 340px); height: auto; margin-bottom: clamp(10px, 2.4cqh, 22px); }
+    #loader .ld-bar { width: min(560px, 48cqw); height: 9px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / 0.24); }
+    /* Moved by the compositor, so it goes on while the game is being built */
+    #loader .ld-bar i { display: block; height: 100%; background: #ffb21a; transform-origin: 0 0; transform: scaleX(0.02); animation: ld-start 9s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
+    #loader[dir='rtl'] .ld-bar i { transform-origin: 100% 0; }
+    @keyframes ld-start { to { transform: scaleX(0.24); } }
+    #loader p, #loader h1 { margin: 0; text-shadow: 0 1px 3px rgb(8 10 13 / 0.9); }
+    #loader .ld-step { margin-top: 9px; font-weight: 700; }
+    #loader .ld-tip { min-height: 1.4em; max-width: min(64ch, 60cqw); color: #dcd8cf; transition: opacity 0.3s; }
+    #loader .ld-foot { margin-top: clamp(8px, 2cqh, 18px); padding-bottom: max(12px, var(--b)); font-size: 12px; color: #cbc7be; }
+    #loader .ld-foot h1 { font-size: 12px; font-weight: 600; display: inline; }
+    #loader .ld-foot p { display: inline; }
+    #loader .ld-foot a { color: inherit; margin-inline-start: 8px; line-height: 2; }
+    /* Room for two lines, so that nothing moves when the tip changes */
+    @container loader (max-width: 1100px) { #loader .ld-tip { min-height: 2.8em; } }
+    @container loader (max-width: 620px) { #loader .ld-bar { width: 60cqw; } }
+    @container loader (max-height: 360px) { #loader .ld-foot p { font-size: 11px; } #loader .ld-logo { width: clamp(130px, 20cqw, 200px); } }
+  </style>
+  <noscript><style>#loader .ld-art { opacity: 1; }</style></noscript>
+  <link rel="preload" as="image" href="/assets/ui/logo.webp" />
   <link rel="stylesheet" href="/src/index.css" />
   <script>
     window.__sawariEarlyBip = null;
@@ -136,23 +169,28 @@
   <div id="canvas-mount" data-testid="game-canvas-mount"></div>
   <div id="ui-fit">
   <div id="ui-root">
-    <main class="g load boot" style="--art:url('/assets/ui/cities/tokyo_shibuya.webp')">
-      <div class="load-in">
-        <h1>Sawari, the free 3D taxi game</h1>
-        <p>Pick up passengers in the real streets of New York, London, Tokyo and Cairo. Traffic, police, nine taxis to own and upgrade, and it works offline.</p>
-        <nav aria-label="Game information">
-          <a href="/about.html">About</a>
-          <a href="/how-to-play.html">How to play</a>
-          <a href="/features.html">Features</a>
-          <a href="/faq.html">FAQ</a>
-          <a href="/gameplay.html">Gameplay</a>
-          <a href="/privacy.html">Privacy</a>
-          <a href="/terms.html">Terms</a>
-        </nav>
-      </div>
-    </main>
   </div>
   </div>
+  </div>
+  <!-- The one loading screen: here from the first paint, the running game only moves its bar (src/ui/loader.ts) -->
+  <div id="loader">
+    <picture>
+      <source media="(max-width: 700px) and (max-resolution: 1.7dppx)" srcset="/assets/ui/loading-small.webp" />
+      <img class="ld-art" src="/assets/ui/loading-large.webp" srcset="/assets/ui/loading-small.webp 1200w, /assets/ui/loading-large.webp 2200w" sizes="100vw" width="2200" height="1100" alt="" fetchpriority="high" onload="this.style.opacity=1" />
+    </picture>
+    <div class="ld-in">
+      <img class="ld-logo" src="/assets/ui/logo.webp" width="900" height="288" alt="Sawari" fetchpriority="high" />
+      <div class="ld-bar" role="progressbar" aria-label="Loading"><i></i></div>
+      <p class="ld-step">Loading</p>
+      <p class="ld-tip"></p>
+    </div>
+    <footer class="ld-foot" dir="ltr">
+      <h1>Free 3D taxi game in the streets of New York, London, Tokyo and Cairo</h1>
+      <p>Pick up passengers, mind the traffic rules, and spend your fares on nine vehicles.
+        <a href="/about.html">About</a> <a href="/how-to-play.html">How to play</a> <a href="/features.html">Features</a> <a href="/faq.html">FAQ</a>
+        <a href="/gameplay.html">Video</a> <a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a></p>
+      <noscript><p>The game needs JavaScript.</p></noscript>
+    </footer>
   </div>
   <script type="module" src="/src/index.ts"></script>
 </body>

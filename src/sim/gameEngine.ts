@@ -1,5 +1,6 @@
 import { signLimitKmh, usesMiles } from '../game/units';
 import { roadPlace, TrafficRules, type Offence, type RoadPlace } from './trafficRules';
+import type { LoadStep } from '../ui/loader';
 import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
 import { assetLoader } from '../3d/assetLoader';
@@ -73,7 +74,7 @@ export interface EngineCallbacks {
   onFuelLow: () => void;
   onDamageChanged: (damage: DamageState, impactIntensity: number) => void;
   onPriorityDelta: (delta: number, reason: 'accept' | 'decline' | 'expired') => void;
-  onLoadingProgress: (percent: number, label: string) => void;
+  onLoadStep: (step: LoadStep) => void;
   onPauseRequested: () => void;
   onAccident?: (message: string) => void;
   onPoliceFine?: (amount: number) => void;
@@ -87,6 +88,16 @@ const SHADOW_HALF_M = 58;
 /** Credits for a broken rule. */
 const RULE_FINE = 15;
 const RAIN_COUNT = 260;
+
+/** Lets the browser show what has changed before the next long piece of work. */
+const nextPaint = () => new Promise<void>((done) => {
+  // A hidden page gets no pictures
+  const timer = window.setTimeout(done, 80);
+  requestAnimationFrame(() => window.setTimeout(() => {
+    window.clearTimeout(timer);
+    done();
+  }, 0));
+});
 
 export class SawariGameEngine {
   private container: HTMLElement;
@@ -266,7 +277,12 @@ export class SawariGameEngine {
   }
 
   async initialize(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
-    this.callbacks.onLoadingProgress(8, 'Starting 3D renderer...');
+    // What comes over the network is asked for at once, while the renderer is being set up
+    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    const models = assetLoader.preloadEssentialAssets(spec.vehicleClass);
+    const physics = this.physics.init();
+    models.catch(() => {});
+    physics.catch(() => {});
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvasEl,
@@ -302,25 +318,21 @@ export class SawariGameEngine {
 
     this.setupSceneLightsAndPools();
 
-    this.callbacks.onLoadingProgress(18, 'Initializing Rapier3D vehicle physics...');
-    await this.physics.init();
+    this.callbacks.onLoadStep('car');
+    await physics;
+    await models;
 
-    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
-    await assetLoader.preloadEssentialAssets(spec.vehicleClass, (loaded, total, url) => {
-      const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
-      const assetName = url.split('/').pop() || '3D fleet & characters';
-      this.callbacks.onLoadingProgress(22 + Math.round(ratio * 35), `Loading ${assetName}...`);
-    });
-
-    this.callbacks.onLoadingProgress(62, 'Constructing global city district & GLB fleet...');
+    await nextPaint();
+    this.callbacks.onLoadStep('streets');
+    await nextPaint();
     await this.loadCity(cityId, geoOverride);
 
-    this.callbacks.onLoadingProgress(88, 'Compiling PBR shaders...');
+    this.callbacks.onLoadStep('light');
+    await nextPaint();
     if (!this.isSoftwareGl) {
       await this.renderer.compileAsync(this.scene, this.camera);
     }
 
-    this.callbacks.onLoadingProgress(100, 'Ready to drive.');
     this.lastTimeMs = performance.now();
     if (this.isSoftwareGl) {
       // Unpaced CPU WebGL would starve the UI, so software rendering gets its own loop
@@ -364,7 +376,18 @@ export class SawariGameEngine {
     this.measureFrame(now - this.lastTimeMs, now);
     this.advanceFrame(now);
     this.drawScene();
+    this.afterPicture?.();
+    this.afterPicture = null;
   };
+
+  private afterPicture: (() => void) | null = null;
+
+  /** Resolves when the next picture of the game has been drawn. The very first takes long on a slow phone. */
+  nextPicture(): Promise<void> {
+    return new Promise((done) => {
+      this.afterPicture = done;
+    });
+  }
 
   /** Gets a new model's shaders and pictures ready before it is shown, one model per frame at most. */
   private prepareModel = async (root: THREE.Object3D): Promise<void> => {
@@ -540,6 +563,7 @@ export class SawariGameEngine {
   private setupSceneLightsAndPools(): void {
     this.atmosphere = new Atmosphere(this.renderer, this.scene);
     this.nightLights = new NightLights(this.scene);
+    this.atmosphere.onBroken = () => this.applyAtmosphere();
     const sun = this.atmosphere.sun;
     sun.castShadow = this.atmosphere.shadows = !this.isSoftwareGl;
     this.setShadowKind(this.lightTier === 'low' || this.lightTier === 'lowest');
@@ -616,7 +640,7 @@ export class SawariGameEngine {
     if (this.disposed) return;
 
     this.cityWorld = this.currentGeo.map
-      ? buildMappedCity(this.currentCity, this.currentGeo, this.textures, maxAniso)
+      ? await buildMappedCity(this.currentCity, this.currentGeo, this.textures, maxAniso)
       : buildCityWorld(this.currentCity, this.currentGeo, this.textures);
     this.buildingColliders = this.cityWorld.buildingColliders;
     this.scene.add(this.cityWorld.worldGroup);
@@ -637,6 +661,8 @@ export class SawariGameEngine {
     this.applyAtmosphere();
     void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));
 
+    this.callbacks.onLoadStep('traffic');
+    await nextPaint();
     this.traffic.build(
       this.currentCity,
       this.roadGraph,

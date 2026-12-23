@@ -1,6 +1,7 @@
 import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
+import { Loader } from './ui/loader';
 import { loadSettings, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
 import { PWAManager } from './pwa/pwaManager';
@@ -39,6 +40,7 @@ async function bootstrap(): Promise<void> {
   initWebAds();
 
   const settings = loadSettings();
+  const loader = new Loader(() => settings.language);
   let saveData = await saveManager.loadSave();
 
   const pwa = new PWAManager();
@@ -57,7 +59,7 @@ async function bootstrap(): Promise<void> {
       ui?.setGameState(state);
     },
     onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),
-    onLoadingProgress: (pct) => ui?.setLoadingProgress(pct),
+    onLoadStep: (step) => loader.step(step),
     onPauseRequested: () => ui?.togglePause(),
     onDamageChanged: (damage) => {
       const owned = saveData.ownedVehicles[saveData.selectedVehicleId];
@@ -126,6 +128,8 @@ async function bootstrap(): Promise<void> {
     ui.setSaveData(saveData);
   });
 
+  ui.loader = loader;
+  Object.assign(window, { __sawariLoader: loader });
   engine.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
   ui.setGameState('loading');
 
@@ -147,6 +151,11 @@ async function bootstrap(): Promise<void> {
 
   const autostart = params.get('autostart') === '1';
   engine.setGameState(autostart ? 'playing' : 'title');
+  // The loading screen stays until there is something to see behind it
+  void engine.nextPicture().then(() => {
+    loader.step('ready');
+    loader.done();
+  });
   if (start.unavailableCityId) {
     say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
   }

@@ -18,7 +18,6 @@ import {
   creditsScreen,
   feedbackScreen,
   installScreen,
-  loadingScreen,
   moreScreen,
   pauseScreen,
   resultScreen,
@@ -30,6 +29,7 @@ import {
   type ScreenContext,
 } from './screens';
 import { Landscape } from './landscape';
+import type { Loader } from './loader';
 import { text, type TextKey } from './strings';
 
 type ActiveModal =
@@ -60,6 +60,8 @@ export class SawariUI {
   private garage: GarageView;
 
   private gameState: GameState = 'loading';
+  /** The loading screen, shown again when the city changes. */
+  loader: Loader | null = null;
   private activeModal: ActiveModal = 'none';
   private hud: Hud;
   private firstRide: FirstRide;
@@ -82,8 +84,6 @@ export class SawariUI {
   private controls: TouchControls;
 
   // High-frequency HUD refs (updated without rebuilding DOM!)
-  private loadingBarEl: HTMLElement | null = null;
-  private loadingTextEl: HTMLElement | null = null;
   private toastEl: HTMLElement | null = null;
 
   constructor(
@@ -171,11 +171,6 @@ export class SawariUI {
     return `${city.currencySymbol}${val.toLocaleString()}`;
   }
 
-  setLoadingProgress(percent: number): void {
-    if (this.loadingBarEl) this.loadingBarEl.style.width = `${Math.round(percent)}%`;
-    if (this.loadingTextEl) this.loadingTextEl.textContent = `${Math.round(percent)}%`;
-  }
-
   setGameState(state: GameState): void {
     this.gameState = state;
     if (state === 'playing') {
@@ -256,7 +251,7 @@ export class SawariUI {
 
   private renderScreen(): string {
     const ctx = this.context();
-    if (this.gameState === 'loading') return loadingScreen(ctx);
+    if (this.gameState === 'loading') return '';
     switch (this.activeModal) {
       case 'garage':
         return '';
@@ -345,8 +340,6 @@ export class SawariUI {
   }
 
   private bindRenderedReferences(): void {
-    this.loadingBarEl = this.root.querySelector('#loading-progress-bar');
-    this.loadingTextEl = this.root.querySelector('#loading-progress-text');
     this.toastEl = this.root.querySelector('#hud-toast');
     this.hud.bind(this.root);
     activateAdSlotsIn(this.root);
@@ -626,7 +619,18 @@ export class SawariUI {
       lastSavedAt: Date.now(),
     };
     this.onSaveUpdated(updated);
-    await this.engine.loadCity(cityId, geo);
+    this.loader?.again();
+    this.loader?.step('streets');
+    // The screen has to be there before the long work begins
+    await new Promise((done) => window.setTimeout(done, 60));
+    try {
+      await this.engine.loadCity(cityId, geo);
+      this.loader?.step('light');
+      await this.engine.nextPicture();
+      this.loader?.step('ready');
+    } finally {
+      this.loader?.done();
+    }
     this.activeModal = 'none';
     this.notifyToast(text(this.settings.language, 'cityNow', { name: getCityDefinition(cityId).name }));
     this.render();

@@ -250,6 +250,7 @@ export class Atmosphere {
   private environmentFor = '';
   /** Set when this device's reflections came out as nonsense; the plain light takes over for good. */
   reflectionsBroken = false;
+  onBroken: (() => void) | null = null;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -372,30 +373,32 @@ export class Atmosphere {
     source.position.copy(homePosition);
     ground.geometry.dispose();
     ground.material.dispose();
-    if (!this.sane(next)) {
-      console.warn('Reflections do not work on this device; the plain light is used');
-      this.reflectionsBroken = true;
-      next.dispose();
-      return;
-    }
     const old = this.environment;
     this.scene.environment = next.texture;
     this.environment = next;
     old?.dispose();
+    void this.inspect(next);
   }
 
-  /** Looks at samples of the finished picture: on some phones a bad number would paint the whole city white. */
-  private sane(target: THREE.WebGLRenderTarget): boolean {
+  /**
+   * Looks at samples of the finished picture, without holding up the start: on some phones a bad
+   * number would paint the whole city white.
+   */
+  private async inspect(target: THREE.WebGLRenderTarget): Promise<void> {
     const px = new Uint16Array(16 * 16 * 4);
-    try {
-      for (const [u, v] of [[0.1, 0.1], [0.5, 0.3], [0.8, 0.6], [0.3, 0.75], [0.1, 0.9], [0.6, 0.93]]) {
-        this.renderer.readRenderTargetPixels(target, Math.floor(u * (target.width - 16)), Math.floor(v * (target.height - 16)), 16, 16, px);
-        for (const half of px) if (!(THREE.DataUtils.fromHalfFloat(half) <= SKY_MAX * 2)) return false;
+    for (const [u, v] of [[0.1, 0.1], [0.5, 0.3], [0.8, 0.6], [0.3, 0.75], [0.1, 0.9], [0.6, 0.93]]) {
+      try {
+        await this.renderer.readRenderTargetPixelsAsync(target, Math.floor(u * (target.width - 16)), Math.floor(v * (target.height - 16)), 16, 16, px);
+      } catch {
+        return;
       }
-    } catch {
-      return true;
+      if (this.environment !== target) return;
+      if (px.every((half) => THREE.DataUtils.fromHalfFloat(half) <= SKY_MAX * 2)) continue;
+      console.warn('Reflections do not work on this device; the plain light is used');
+      this.reflectionsBroken = true;
+      this.onBroken?.();
+      return;
     }
-    return true;
   }
 
   /** Without lights of its own the street is brighter between lamps and darker away from them. */

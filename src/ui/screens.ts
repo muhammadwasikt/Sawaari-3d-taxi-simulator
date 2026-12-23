@@ -43,17 +43,6 @@ function levelBadge(ctx: ScreenContext): string {
     <b>${p.level}</b><span>${t('level', { n: p.level })}<small>${t('toNextLevel', { n: p.need - p.into, next: p.level + 1 })}</small></span></div>`;
 }
 
-// ---- Loading ----------------------------------------------------------------
-
-export function loadingScreen(ctx: ScreenContext): string {
-  const t = say(ctx);
-  const tip = (['loadTip1', 'loadTip2', 'loadTip3', 'loadTip4'] as const)[Math.floor(Date.now() / 1000) % 4];
-  return `<section class="g load" style="--art:url('${picture(ctx.save.selectedCityId)}')">
-    <div class="load-in">${LOGO}<p class="load-city">${esc(getCityDefinition(ctx.save.selectedCityId).name)}</p>
-      <div class="load-bar" role="progressbar" aria-label="Loading"><i id="loading-progress-bar" style="width:6%"></i></div>
-      <p id="loading-progress-text" class="load-step"></p><p class="load-tip">${t(tip)}</p></div></section>`;
-}
-
 // ---- Title ------------------------------------------------------------------
 
 export function titleScreen(ctx: ScreenContext, adHtml: string): string {
