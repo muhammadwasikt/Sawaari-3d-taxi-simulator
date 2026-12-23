@@ -507,6 +507,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   timeOfDay: 'day',
   weather: 'clear',
   simplifiedBoarding: false,
+  shortScenes: true,
   language: 'en',
   keyBindings: {
     accelerate: 'KeyW',

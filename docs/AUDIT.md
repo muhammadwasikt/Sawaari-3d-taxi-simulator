@@ -122,6 +122,21 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## People scenes
+
+Pictures: [a ride in London, driver on the right](audit/scene-ride.jpg), [a ride by rickshaw in Cairo](audit/scene-rickshaw.jpg), [police stop in New York](audit/scene-police.jpg), [ambulance in Tokyo](audit/scene-ambulance.jpg).
+
+- **Boarding**, about five seconds: the passenger lowers the arm, walks round the car if needed, reaches for the handle, opens the door, sits down, brings the legs in and shuts it. Hands follow the handle of each vehicle by calculation, so they meet it on every car.
+- **Ride**: the passenger stays seated in the moving car, leans with braking and turns, looks about, and holds the grab handle when it gets rough. The taxi has a real driver whose hands follow the wheel.
+- **Drop-off**: door, legs, up, door shut, to the front window, notes from hand to hand, a wave if the ride was good, and away along the pavement. The wallet grows when the notes change hands and the result follows.
+- **Accident**: the injured person lies on the back, people nearby stop and look, traffic waits, hazard lights flash. Two paramedics bring a stretcher, kneel, lift, take the patient in and leave with siren.
+- **Police**: the officer, in a uniform of no real force, comes to the window, the driver gets out, the fine is written and paid from hand to hand, a receipt is given and both go back. The fine leaves the wallet at the hand-over.
+- The camera glides to a free side view. A tap, Space or Enter skips. "Short scenes" in Settings turns the camera off; "Easy boarding" still leaves the scenes out.
+
+Tested in a real browser: skipping at eight moments of boarding and drop-off, pausing at three, easy boarding, scenes switched off, skipping the police stop at nine moments, the waiting passenger being knocked down, and changing city during an accident. Every ride ended, every fare and every fine was booked exactly once. Unit tests cover the step order, skipping at each step and the way round the car.
+
+Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats. The rear doors of the present ambulance do not open yet; they come with its new body. If a passenger's model has not loaded in time, the ride goes on without the scene.
+
 ## Inside view
 
 [Pictures](audit/cockpit.jpg): hatchback, modern taxi, SUV, van, rickshaw, night, rain, phone, a ride with a cracked windscreen, looking around, reversing, and the door of a right-hand-drive car.

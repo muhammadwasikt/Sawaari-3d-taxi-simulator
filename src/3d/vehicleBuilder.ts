@@ -38,6 +38,8 @@ export interface VehicleModelInstance {
   rightSideGroup: THREE.Group;
   passengerDoorPivot: THREE.Group;
   steeringWheelPivot?: THREE.Object3D;
+  /** The driver's own door, on cars that have one. */
+  driverDoorPivot: THREE.Object3D | null;
   /** Cheap stand-in for a distant car; shown by setVehicleDetail. */
   farModel: THREE.Object3D | null;
   windshieldCrackPlane: THREE.Mesh;
@@ -72,6 +74,8 @@ export interface BuildVehicleOptions {
   plateText?: string;
   textures: TextureBundle;
   isSoftwareGl?: boolean;
+  /** The driver is a figure of his own, so the modelled one is left out. */
+  noDriver?: boolean;
   /** Traffic: nothing opens or turns separately, so the whole body becomes a few meshes. */
   ambient?: boolean;
 }
@@ -171,6 +175,7 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
   ]);
   if (model.hoodMesh) moving.add(model.hoodMesh);
   if (model.steeringWheelPivot) moving.add(model.steeringWheelPivot);
+  if (model.driverDoorPivot) moving.add(model.driverDoorPivot);
   // Detail groups that switch themselves off with distance stay as they are
   model.root.traverse((o) => (o as THREE.LOD).isLOD && moving.add(o));
 
@@ -372,6 +377,8 @@ export function buildVehicleModelFromGLTF(
   }
   root.add(chassisGroup);
 
+  if (options.noDriver) chassisGroup.getObjectByName('driver')?.removeFromParent();
+
   const ensureGroup = (name: string, parent: THREE.Object3D): THREE.Group => {
     const found = parent.getObjectByName(name);
     if (found && found instanceof THREE.Group) return found;
@@ -399,6 +406,7 @@ export function buildVehicleModelFromGLTF(
   // The door that opens is on the pavement side
   const passengerDoorPivot = ensureGroup('door_rr', leftSideGroup.getObjectByName('door_rr') ? leftSideGroup : rightSideGroup);
   passengerDoorPivot.userData.opens = leftSideGroup.getObjectByName('door_rr') ? -1 : 1;
+  const driverDoorPivot = chassisGroup.getObjectByName('door_fl') ?? null;
   const hoodObj = chassisGroup.getObjectByName('hood');
   const hoodMesh = hoodObj instanceof THREE.Mesh ? hoodObj : null;
 
@@ -592,6 +600,7 @@ export function buildVehicleModelFromGLTF(
     rightSideGroup,
     passengerDoorPivot,
     steeringWheelPivot: steeringWheel,
+    driverDoorPivot,
     farModel,
     windshieldCrackPlane,
     paintMaterial,

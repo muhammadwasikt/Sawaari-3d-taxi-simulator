@@ -9,9 +9,9 @@ export type HumanAnimState =
   | 'walking'
   | 'running'
   | 'hailing'
-  | 'boarding'
   | 'seated'
-  | 'exiting'
+  | 'lying'
+  | 'kneeling'
   | 'panicking';
 
 export interface HumanRig {
@@ -34,6 +34,11 @@ const RUN_CLIP_SPEED = 2.4;
 export function buildHumanRig(seed: number, textures: TextureBundle): HumanRig | null {
   const gltf = assetLoader.getCachedHumanGLB(seed);
   return gltf && buildHumanRigFromGLTF(gltf, seed, textures);
+}
+
+/** People on duty, loaded when an accident first needs them. */
+export async function loadAndBuildStaff(who: 'officer' | 'medic', textures: TextureBundle): Promise<HumanRig> {
+  return buildHumanRigFromGLTF(await assetLoader.loadStaffGLB(who), 5, textures);
 }
 
 export async function loadAndBuildHumanRig(seed: number, textures: TextureBundle): Promise<HumanRig> {
@@ -116,9 +121,9 @@ export function animateHumanRig(
     running: 'run',
     panicking: 'run',
     hailing: 'hail',
-    boarding: 'board',
     seated: 'sit',
-    exiting: 'exit',
+    lying: 'lie',
+    kneeling: 'kneel',
   };
 
   const desiredClip = clipMap[state] ?? 'idle';

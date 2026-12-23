@@ -7,7 +7,7 @@
  *   npm i --no-save sharp meshoptimizer @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
  *
  * Each output GLB holds one skinned mesh per detail level (person, person_far),
- * one 1024 px texture atlas and the clips idle, walk, run, hail, sit, board, exit.
+ * one 1024 px texture atlas and the clips idle, walk, run, hail, sit, lie, kneel.
  * driver_arms.glb holds the first person's left hand, closed around a steering wheel,
  * and the forearm in its sleeve, for the view from the driver's seat.
  * Outfits that carry a logo in their texture are not used.
@@ -40,6 +40,9 @@ const PEOPLE = [
   { id: 'woman_b', sex: 'female', look: { caucasian: 1 }, age: 0.4, weight: 0.2, height: 0.2, skin: 'middleage_caucasian_female', outfit: 'female_elegantsuit01', shoes: 'shoes06', hair: 'ponytail01', eyes: 'grey', brow: 11, bareLegs: true },
   { id: 'woman_c', sex: 'female', look: { african: 1 }, age: 0.2, weight: 0.1, height: 0.2, skin: 'young_african_female', outfit: 'toigo_female_double-breasted_suit', tone: { brightness: 1.5, saturation: 1.3 }, shoes: 'shoes04', hair: 'afro01', eyes: 'blackbrown', brow: 9 },
   { id: 'woman_d', sex: 'female', look: { caucasian: 0.4, asian: 0.3, african: 0.3 }, age: 0.8, weight: 0.4, height: -0.3, skin: 'old_asian_female', outfit: 'toigo_female_suit', shoes: 'shoes05', hair: 'toigo_curled_under_bob', eyes: 'brown', brow: 12, bareLegs: true },
+  // People on duty. Their clothes are dyed, so no real force or service is shown.
+  { id: 'officer', sex: 'male', look: { caucasian: 0.4, african: 0.3, asian: 0.3 }, age: 0.35, weight: 0.15, height: 0.4, skin: 'middleage_caucasian_male', outfit: 'male_casualsuit01', dye: { shirt: [40, 56, 92], trousers: [24, 28, 40] }, shoes: 'shoes04', hair: 'short04', eyes: 'brown', brow: 2 },
+  { id: 'medic', sex: 'female', look: { caucasian: 0.5, asian: 0.5 }, age: 0.25, weight: 0, height: 0.4, skin: 'young_caucasian_female', outfit: 'male_casualsuit01', dye: { shirt: [206, 214, 38], trousers: [22, 66, 52], bands: true }, shoes: 'shoes01', hair: 'ponytail01', eyes: 'brown', brow: 9 },
 ];
 
 // ---- MakeHuman pack files -------------------------------------------------
@@ -239,20 +242,57 @@ function poses(joints) {
     arm(p, 'r', 22, 56, -4);
     return p;
   };
+  // On the back, one knee drawn up and one hand on the stomach
+  const lie = (t) => {
+    const p = { hips: euler(-88, 0, 2), spine: euler(-2 + wave(t) * 0.8), chest: euler(wave(t) * 1.4), neck: euler(6), head: euler(4, 24, 5) };
+    leg(p, 'l', 2, 5, -20, 12);
+    leg(p, 'r', 34, 62, -8, 10);
+    arm(p, 'l', 4, 24, 34);
+    arm(p, 'r', 16, 88, 8);
+    p.forearm_r = armDown.r.clone().invert().multiply(euler(-74, 0, 52)).multiply(forearmLine.r).multiply(armDown.r);
+    return p;
+  };
+  const kneel = (t) => {
+    const p = { hips: euler(4), spine: euler(12), chest: euler(12 + wave(t)), neck: euler(8), head: euler(12, wave(t) * 5) };
+    leg(p, 'l', 84, 92, 6, 8);
+    leg(p, 'r', 4, 96, -34, 6);
+    arm(p, 'l', 34, 34, 6);
+    arm(p, 'r', 38, 30, 6);
+    return p;
+  };
   return {
     idle: { seconds: 4, frames: 24, at: idle, stand: true },
     walk: { seconds: 1.06, frames: 24, at: stride(WALK, false), stand: true },
     run: { seconds: 0.7, frames: 20, at: stride(RUN, true), stand: true },
     hail: { seconds: 2, frames: 24, at: hail, stand: true },
-    sit: { seconds: 4, frames: 12, at: sit, stand: false },
-    board: { seconds: 1.06, frames: 24, at: stride(WALK, false), stand: true },
-    exit: { seconds: 1.06, frames: 24, at: stride(WALK, false), stand: true },
+    sit: { seconds: 4, frames: 12, at: sit, height: 0.32 },
+    lie: { seconds: 4, frames: 12, at: lie, height: 0.125 },
+    kneel: { seconds: 4, frames: 12, at: kneel, height: 0.475 },
   };
 }
 
 // ---- Mesh assembly ---------------------------------------------------------
 const ATLAS = 1024;
 const SLOTS = { outfit: [0, 0, 512], skin: [512, 0, 512], hair: [0, 512, 512], shoes: [512, 512, 256], eyes: [768, 512, 256], brow: [512, 768, 256] };
+
+/** Shirt and trousers of male_casualsuit01 in new colours, with light bands for a rescue service. */
+async function dyed(img, { shirt, trousers, bands }, size) {
+  const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
+  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+    const [u, v] = [x / info.width, y / info.height];
+    const legs = u > 0.36 && u < 0.715;
+    if (u < 0.31 && v < 0.31) continue; // shoes in the same picture
+    const i = (y * info.width + x) * info.channels;
+    const light = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) / (legs ? 62 : 72);
+    // Bands lie across the legs, which are laid out leaning a little
+    const along = v + (u - 0.5) * 0.22 - (v > 0.5 ? 0.5 : 0);
+    const band = bands && (legs ? along > 0.34 && along < 0.375 : (u > 0.7 && v % 0.5 > 0.34 && v % 0.5 < 0.375));
+    const c = band ? [214, 218, 222] : legs ? trousers : shirt;
+    const k = Math.min(1.5, 0.35 + light * 0.65);
+    for (let e = 0; e < 3; e++) data[i + e] = Math.min(255, c[e] * k);
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
+}
 
 async function buildPerson(p) {
   const base = pack('base.pack');
@@ -363,10 +403,11 @@ async function buildPerson(p) {
   const layer = async (slot, file, recolour) => {
     const [left, top, size] = SLOTS[slot];
     let img = sharp(path.join(dataDir, 'textures', file)).resize(size, size, { fit: 'fill' }).ensureAlpha();
-    if (recolour) img = img.modulate(recolour);
+    if (recolour?.shirt) img = await dyed(img, recolour, size);
+    else if (recolour) img = img.modulate(recolour);
     layers.push({ input: await img.png().toBuffer(), left, top });
   };
-  await layer('outfit', p.texture ?? outfit.material.diffuse, p.tone);
+  await layer('outfit', p.texture ?? outfit.material.diffuse, p.dye ?? p.tone);
   await layer('skin', find(catalog.skins, p.skin).material.diffuse);
   await layer('hair', hair.material.diffuse, p.age > 0.7 ? { saturation: 0.1, brightness: 1.35 } : undefined);
   await layer('shoes', shoes.material.diffuse);
@@ -467,7 +508,7 @@ async function buildPerson(p) {
         track.push(q.clone());
       }
       const low = Math.min(...footPoints.map(([bone, at]) => at.clone().sub(joints[bone]).applyMatrix4(world.get(bone)).y));
-      heights.push(def.stand ? joints.hips.y - low : 0.32);
+      heights.push(def.stand ? joints.hips.y - low : def.height);
     }
     const animation = doc.createAnimation(clip);
     const input = doc.createAccessor().setType('SCALAR').setArray(times).setBuffer(buffer);

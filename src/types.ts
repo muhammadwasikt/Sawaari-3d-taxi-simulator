@@ -377,6 +377,8 @@ export interface GameSettings {
   timeOfDay: TimeOfDay;
   weather: WeatherMode;
   simplifiedBoarding: boolean;
+  /** The camera shows boarding, paying and the police stop from the side. */
+  shortScenes: boolean;
   language: LanguageCode;
   keyBindings: {
     accelerate: string;
@@ -394,7 +396,7 @@ export interface EmergencyStatus {
   policeDistanceM: number;
   fineAmount: number;
   policeStopActive?: boolean;
-  policeStopPhase?: 'none' | 'pulling_over' | 'officer_exit' | 'driver_exit' | 'talking' | 'paying_fine' | 'returning';
+  /** Text key of what is being said. */
   policeStopCaption?: string;
   ambulanceActive: boolean;
   ambulanceState: 'idle' | 'en_route' | 'rescuing' | 'departing';
@@ -423,5 +425,7 @@ export interface TelemetrySnapshot {
   fpsEstimate: number;
   xrSupported: boolean;
   xrActive: boolean;
+  /** A short scene is playing that a tap can end. */
+  scene: boolean;
   emergencyStatus?: EmergencyStatus;
 }

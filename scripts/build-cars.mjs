@@ -289,7 +289,7 @@ function buildCar(id, c) {
     shell = join(rest, c.twinRear || c.ambulance ? cut(panel, (p) => 0.0035 - Math.abs(p.x))[0] : panel);
   }
 
-  // Doors. The rear right one is a separate, hinged part.
+  // Doors. The rear right one and the driver's are separate, hinged parts.
   const doorShape = (z0, z1) => {
     const low = lowEdge + skirt + 0.012;
     const lean = z1 < c.door.split - 0.3 && !c.bus ? 0.13 : 0;
@@ -300,23 +300,25 @@ function buildCar(id, c) {
   const frontDoor = doorShape(c.door.front, c.door.split);
   const rearDoor = doorShape(c.door.split, c.door.rear);
   const opening = c.box || c.bus || c.rickshaw ? null : c.twoDoor ? frontDoor : rearDoor;
-  const hingeZ = c.twoDoor ? c.door.front : c.door.split;
-  const hinge = [-(body.flank(hingeZ, c.rearBumperY)[0] - 0.03), 0, hingeZ - 0.01];
-  if (opening) node('door_rr', 'right_side', hinge);
-  let doorSkin = null;
+  const hinged = opening ? [
+    { name: 'door_rr', group: 'right_side', sign: -1, shape: opening, z: c.twoDoor ? c.door.front : c.door.split },
+    { name: 'door_fl', group: 'left_side', sign: 1, shape: frontDoor, z: c.door.front },
+  ] : [];
+  for (const d of hinged) node(d.name, d.group, [d.sign * (body.flank(d.z, c.rearBumperY)[0] - 0.03), 0, d.z - 0.01]);
   if (!c.box && !c.rickshaw) for (const sign of [1, -1]) for (const d of c.twoDoor ? [frontDoor] : [frontDoor, rearDoor]) {
     const [panel, rest] = take(shell, onFlank(d, sign), JOINT);
-    if (sign < 0 && d === opening) {
-      doorSkin = panel;
+    const own = hinged.find((o) => o.sign === sign && o.shape === d);
+    if (own) {
+      own.skin = panel;
       shell = rest;
     } else shell = join(rest, panel);
   }
-  if (opening) holes.push(onFlank(opening, -1));
   put('body_hull', 'paint_body', shell);
-  if (doorSkin) {
-    put('door_rr', 'paint_body', doorSkin);
-    trim('door_rr', 'cabin', flip(offset(doorSkin, -0.05)));
-    trim('door_rr', 'blackMatte', rim(doorSkin, 0.05, true));
+  for (const { name, sign, shape, skin } of hinged) {
+    holes.push(onFlank(shape, sign));
+    put(name, 'paint_body', skin);
+    trim(name, 'cabin', flip(offset(skin, -0.05)));
+    trim(name, 'blackMatte', rim(skin, 0.05, true));
   }
 
   let inner = uncut;
@@ -374,9 +376,10 @@ function buildCar(id, c) {
   let house = cut(cabin.mesh, (p) => (isWall(p) ? p.y - (body.topAt(p.x, p.z) - 0.04) : 1))[1];
   if (openSide) house = cut(house, openSide)[1];
   const housePlain = house;
-  let doorTop = null;
-  const doorUpper = opening && ((p) => (p.s < 0 && isWall(p) ? Math.max(opening({ ...p, y: Math.max(p.y, g.base + 0.06) }), (p.h - 0.925) * height, frontCorner + 0.03 - Math.abs(p.s)) : 1));
-  if (doorUpper) [doorTop, house] = take(house, doorUpper, JOINT);
+  for (const d of hinged) {
+    d.upper = (p) => (Math.sign(p.s) === d.sign && isWall(p) ? Math.max(d.shape({ ...p, y: Math.max(p.y, g.base + 0.06) }), (p.h - 0.925) * height, frontCorner + 0.03 - Math.abs(p.s)) : 1);
+    [d.top, house] = take(house, d.upper, JOINT);
+  }
   const glaze = (mesh, target) => {
     let rest = mesh;
     for (const [d, pillars] of [[windscreen, []], [rearGlass, c.twinRear ? ['x'] : []], ...(c.rickshaw ? [] : [[sideGlass, c.extraPillar ? [...c.pillars, c.door.rear] : c.pillars]])]) {
@@ -406,18 +409,20 @@ function buildCar(id, c) {
   } else if (c.blackRoof) trim('chassis', 'blackGloss', roofPaint);
   else put('roof_cap', 'paint_body', roofPaint);
   let lining = housePlain;
-  for (const d of [windscreen, rearGlass, ...(c.rickshaw ? [] : [sideGlass]), ...(doorUpper ? [doorUpper] : [])]) lining = cut(lining, d)[1];
+  for (const d of [windscreen, rearGlass, ...(c.rickshaw ? [] : [sideGlass]), ...hinged.map((d) => d.upper)]) lining = cut(lining, d)[1];
   trim('chassis', 'headliner', flip(offset(lining, -0.03)));
-  if (doorTop) {
-    const frame = glaze(doorTop, 'door_rr');
-    if (c.blackRoof) trim('door_rr', 'blackGloss', frame);
-    else put('door_rr', 'paint_body', frame);
-    trim('door_rr', 'cabin', flip(offset(cut(doorTop, sideGlass)[1], -0.03)));
+  for (const { name, top } of hinged) {
+    const frame = glaze(top, name);
+    if (c.blackRoof) trim(name, 'blackGloss', frame);
+    else put(name, 'paint_body', frame);
+    trim(name, 'cabin', flip(offset(cut(top, sideGlass)[1], -0.03)));
   }
 
   // ---- Fittings --------------------------------------------------------------
   const cab = interior(c);
   for (const [colour, mesh] of cab.parts) trim('chassis', colour, mesh);
+  // Left out for the player's car, whose driver is a real figure
+  for (const [colour, mesh] of cab.driver) trim('driver', colour, mesh);
   nodes.set('steering_wheel', { at: cab.wheelAt, turn: [0.42, 0, 0], parent: 'chassis', meshes: new Map() });
   const [su, sv] = swatch('cabin');
   nodes.get('steering_wheel').meshes.set('trim', [{ mesh: c.rickshaw ? join(rod([-0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0, 0, 0], [0, -0.35, 0.1], 0.02)) : steeringWheel(), uv: () => [su, sv] }]);
@@ -442,7 +447,7 @@ function buildCar(id, c) {
       const [x] = body.flank(z, y);
       const handle = box(0.026, 0.026, 0.19, 0.012, { at: [sign * (x + 0.016), y, z] });
       const cup = solid(new THREE.SphereGeometry(1, 12, 8), { at: [sign * (x - 0.004), y - 0.004, z], scale: [0.007, 0.03, 0.075] });
-      const target = sign > 0 ? 'left_side' : (c.twoDoor || isRear) ? 'door_rr' : 'right_side';
+      const target = sign > 0 ? (hinged.length && (c.twoDoor || !isRear) ? 'door_fl' : 'left_side') : (c.twoDoor || isRear) ? 'door_rr' : 'right_side';
       if (c.flushHandles) {
         trim(target, 'blackGloss', box(0.008, 0.024, 0.2, 0.003, { at: [sign * (x - 0.001), y, z] }));
         continue;

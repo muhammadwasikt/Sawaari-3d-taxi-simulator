@@ -125,6 +125,7 @@ export class Showroom {
       paintHex: look.paintHex,
       plateText: look.plateText,
       isTaxi: true,
+        noDriver: true,
       textures: this.textures,
       isSoftwareGl: this.isSoftwareGl,
     });

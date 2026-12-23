@@ -44,7 +44,8 @@ export class Hud {
         <div id="hud-dispatch-offer" data-testid="dispatch-offer-panel" class="offer" hidden></div>
       </div>
       <div id="hud-emergency-banner" class="alerts" aria-live="polite"></div>
-      <div id="hud-stop-caption" class="caption" hidden></div>
+      <div id="hud-stop-caption" class="caption" dir="auto" hidden></div>
+      <p class="skip-scene" dir="auto">${t(touch ? 'skipTap' : 'skipKey')}</p>
       <div class="hud-right">
         <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${ctx.xr ? tool('toggle-xr', 'headset', t('enterVr'), true) : ''}${tool('pause-game', 'pause', t('pauseKey'))}</div>
         <canvas id="hud-minimap" width="300" height="300" aria-hidden="true"></canvas>
@@ -98,6 +99,8 @@ export class Hud {
     this.updateTrip(t);
     this.updateOffer(t.activeJob ? null : t.pendingDispatchOffer, Boolean(t.activeJob));
     this.updateAlerts(t.emergencyStatus);
+    this.root.classList.toggle('scene', t.scene);
+    document.body.classList.toggle('in-scene', t.scene);
     this.drawMap(t);
   }
 
@@ -185,7 +188,8 @@ export class Hud {
       // The hint has the same place and waits until the alert is over
       document.body.classList.toggle('stage-busy', html !== '');
     }
-    const words = status?.policeStopActive ? (status.policeStopCaption ?? '') : '';
+    const line = status?.policeStopActive ? status.policeStopCaption : undefined;
+    const words = line ? text(this.ctx().settings.language, line as TextKey, { price: this.ctx().money(status!.fineAmount) }) : '';
     if (caption.textContent !== words) caption.textContent = words;
     caption.hidden = !words;
   }

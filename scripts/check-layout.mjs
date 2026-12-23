@@ -85,8 +85,8 @@ function show([name, lang]) {
       speedKmh: 128, gear: '5', rpmNormalized: 0.8, surfaceType: 'shoulder', conditionPercent: 48, damage: {}, playerX: 0, playerZ: 0, playerHeadingRad: 0, fuelPercent: 20,
       activeJob: active ? job : null, activeRouteNodeIds: [], pendingDispatchOffer: screen === 'offer' || screen === 'toast' ? { job, secondsRemaining: 24, progressRatio: 0.8 } : null,
       navInstruction: active ? { maneuver: 'slight_left', streetName: street, distanceToTurnM: 1250, remainingDistanceM: 1840, wrongWay: screen === 'wheel', recalculated: true } : null,
-      nearestDistToTargetM: 300, driverPriority: 87, availableJobs: [], fpsEstimate: 60, xrSupported: false, xrActive: false,
-      emergencyStatus: screen === 'police' ? { policeActive: true, policeStopActive: true, policeStopCaption: 'Officer: You hit a pedestrian. Please step out of the car and show me your licence.', policeDistanceM: 40, fineAmount: 250, ambulanceActive: true, ambulanceState: 'en_route', ambulanceDistanceM: 320 } : undefined,
+      nearestDistToTargetM: 300, driverPriority: 87, availableJobs: [], fpsEstimate: 60, scene: screen === 'police', xrSupported: false, xrActive: false,
+      emergencyStatus: screen === 'police' ? { policeActive: true, policeStopActive: true, policeStopCaption: 'sayGreet', policeDistanceM: 40, fineAmount: 250, ambulanceActive: true, ambulanceState: 'en_route', ambulanceDistanceM: 320 } : undefined,
     };
     ui.hud.update(t);
     ui.firstRide.update(t, true);

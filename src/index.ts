@@ -102,7 +102,7 @@ async function bootstrap(): Promise<void> {
       say('fined', { price: `${currencySymbol}${Math.round(amount * currencyRate).toLocaleString()}` });
     },
     onCameraMode: (mode) => ui?.showCameraMode(mode),
-    onEmergencyNotice: (message) => ui?.notifyToast(message),
+    onEmergencyNotice: (message) => say(message as TextKey),
   });
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {

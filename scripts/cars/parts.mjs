@@ -129,24 +129,25 @@ export function interior(c) {
     out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.55, 0.03, d), { at: [0, c.cabin.base + 0.03, shelfZ - d / 2] })]);
   }
   // Driver
+  const driver = [];
   const s = [x, y + 0.1, front];
   const wheelAt = [x, c.wheelY, front + 0.5];
   const shoulder = y + 0.56;
-  out.push(['shirt', join(
+  driver.push(['shirt', join(
     solid(new THREE.SphereGeometry(1, 14, 10), { at: [x, y + 0.36, front - 0.12], scale: [0.2, 0.32, 0.135], turn: [-0.18, 0, 0] }),
     ...[-1, 1].flatMap((k) => [
       rod([x + k * 0.19, shoulder, front - 0.13], [x + k * 0.24, shoulder - 0.25, front + 0.1], 0.058, 0.046),
       rod([x + k * 0.24, shoulder - 0.25, front + 0.1], [x + k * 0.15, wheelAt[1] - 0.0, wheelAt[2] - 0.06], 0.046, 0.034),
     ])
   )]);
-  out.push(['skin', join(
+  driver.push(['skin', join(
     ball(0.105, { at: [x, shoulder + 0.22, front - 0.13], scale: [0.78, 1.12, 0.94] }, 14),
     rod([x, shoulder + 0.02, front - 0.15], [x, shoulder + 0.13, front - 0.14], 0.055, 0.05),
     ...[-1, 1].map((k) => ball(0.042, { at: [x + k * 0.155, wheelAt[1] + 0.01, wheelAt[2] - 0.03] }, 8))
   )]);
-  out.push(['hair', ball(0.112, { at: [x, shoulder + 0.255, front - 0.15], scale: [0.8, 1.0, 0.95] }, 14)]);
-  out.push(['cabin', rod([s[0], y + 0.1, front + 0.1], [s[0], y + 0.06, front + 0.5], 0.13, 0.08)]);
-  return { parts: out, wheelAt };
+  driver.push(['hair', ball(0.112, { at: [x, shoulder + 0.255, front - 0.15], scale: [0.8, 1.0, 0.95] }, 14)]);
+  driver.push(['cabin', rod([s[0], y + 0.1, front + 0.1], [s[0], y + 0.06, front + 0.5], 0.13, 0.08)]);
+  return { parts: out, driver, wheelAt };
 }
 
 export function steeringWheel() {

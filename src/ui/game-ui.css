@@ -605,3 +605,11 @@ body[data-view='inside'][data-state='playing'] .speed span { margin: 0; }
 body[data-view='inside'][data-state='playing'] .surface { left: 0; right: auto; top: auto; bottom: calc(100% + 6px); translate: none; }
 .turn span { display: block; }
 body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap { display: none; }
+
+/* Short scenes: only the ride card, the words and a way to go on */
+.skip-scene { display: none; position: absolute; right: var(--sr); bottom: var(--sb); padding: 8px 14px; border-radius: 4px; background: rgb(14 17 22 / 0.62); font: 700 18px/1 var(--display); }
+.scene .skip-scene { display: block; }
+.scene .hud-left, .scene .alerts, .scene .hud-right, .scene .dash, .scene .touch-steer, .scene .touch-wheel, .scene .touch-pedals, .scene .offer { visibility: hidden; }
+.scene .caption { bottom: calc(var(--sb) + 4%); }
+body.in-scene[data-state='playing'] .toast { top: var(--st); left: 50% !important; }
+body.in-scene .hint { display: none !important; }
