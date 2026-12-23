@@ -408,7 +408,11 @@ The gameplay video is 53 seconds and 16.2 MB, from the running game. It is recor
 
 ## Last full run
 
-On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
+On the build of 23 December 2026: 103 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading; six imitated phones without a turned window; pause, restart and return; an old save after the update; Chrome's installability check.
+
+Two checks failed while others ran beside them: three timing questions of the steering check, and the lawful driver in Tokyo, whose time limit is a minute of real time. Alone, steering passed three times in a row and the driver twice.
+
+After the last change to the accident scenes 119 further accidents were played: again none in a house or in another vehicle. In three the police car had to be put in its place because it found no way, and in two no ambulance could come.
 
 ## Failed or incomplete
 
