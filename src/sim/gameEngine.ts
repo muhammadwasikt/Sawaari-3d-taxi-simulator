@@ -206,6 +206,8 @@ export class SawariGameEngine {
   private shot: { kind: string; from: THREE.Vector3; to: THREE.Vector3; fov?: number } | null = null;
   /** How long the running picture has hidden too much, and how long ago it was chosen. */
   private shotDark = 0;
+  /** Forward speed one step ago. */
+  private rolledMs = 0;
   private shotAge = 0;
   private streets: Streets | null = null;
   private sceneBusy = false;
@@ -1440,7 +1442,7 @@ export class SawariGameEngine {
           this.traffic.handleTrafficCollision(imp.trafficVehicleIndex, imp.intensity);
         }
         let effectPoint = imp.worldPoint;
-        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0) {
+        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0 && Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7) {
           const pedIdx = imp.pedestrianIndex!;
           const hitPt = this.pedestrians.handlePedestrianImpact(
             pedIdx,
@@ -1508,10 +1510,18 @@ export class SawariGameEngine {
       phys.position,
       phys.speedKmh,
       this.physics,
-      this.traffic.getTrafficColliders()
+      // They walk round everything that stands, the taxi and the vehicles of an accident too
+      [
+        ...this.traffic.getTrafficColliders(),
+        ...[...this.emergency.boxes, ...(Math.abs(phys.forwardSpeedMs) < 0.7 ? [this.taxiBox(phys.position.x, phys.position.z, playerHeading)] : [])]
+          .map((b) => ({ x: b.x, z: b.z, headingRad: b.headingRad, halfWidth: b.halfW, halfLength: b.halfL, speedMs: 0 })),
+      ]
     );
 
-    const overlapHit = this.pedestrians.checkPlayerOverlap(
+    // Somebody who walks into a car that stands is not run over
+    const rolls = Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7;
+    this.rolledMs = phys.forwardSpeedMs;
+    const overlapHit = rolls && this.pedestrians.checkPlayerOverlap(
       phys.position.x,
       phys.position.z,
       playerHeading,

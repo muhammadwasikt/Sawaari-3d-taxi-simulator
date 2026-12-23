@@ -55,7 +55,7 @@ export class Responder {
   /** Whether it is about to drive onto this ground, on which it does not stand yet. */
   enters(ground: readonly Box[]): boolean {
     if (!this.drive || !ground.length || ground.some((g) => gapBetween(g, this.box) < 0.05)) return false;
-    for (let d = 1; d < 8; d += 1.5) {
+    for (let d = 1; d < 8 + (this.speedMs * this.speedMs) / 12; d += 1.5) {
       const box: Box = { ...poseOn(this.drive, this.s + d), ...this.size };
       if (ground.some((g) => gapBetween(g, box) < 0.05)) return true;
     }
@@ -196,10 +196,10 @@ export class Responder {
     this.speedMs = 0;
   }
 
-  /** Back the way it came, to have more room for the next try. */
-  backUp(far: number): void {
+  /** Back the way it came, to have more room for the next try or to let somebody through. */
+  backUp(far: number): boolean {
     this.place = null;
-    this.reverse(far);
+    return this.reverse(far);
   }
 
   private reverse(far: number): boolean {

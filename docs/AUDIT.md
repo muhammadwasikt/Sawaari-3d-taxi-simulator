@@ -330,6 +330,18 @@ The fence and the river banks were sheets at first, and a fast car went through 
 
 **This costs time.** Drawn with a software renderer in New York: lowest 60 to 132 ms, low 98 to 259, medium 230 to 382; with the same number of pixels lowest 73 to 99, low 99 to 153, medium 210 to 214. On lowest the city uses plainer materials and the sky is drawn last. It is not the speed of a phone, whose chip smooths edges much more cheaply, but a weak phone will settle on a lower step than before. Automatic quality now reaches that step within five seconds in a calculated example, and starts there the next time.
 
+## Accidents
+
+The ambulance and the police car used to drive in a straight line and knew no houses. The ambulance often parked inside one, the police drove through them, and the camera could stand where nobody was to be seen.
+
+Now both come along the streets from out of sight, with the siren also against a one-way street. They look for a place on the road with at least 1.5 m to any other vehicle and room behind the open doors, and the stretcher takes a free way on foot. Whoever lies in a wall or under a car is moved to the nearest free spot. The police wait until the rescue is over. The camera tries about 240 places, looks from each at head and body of everybody, and changes its place when something moves in between. Both drive off along the street. The same holds for the stop after traffic fines.
+
+`node scripts/check-accidents.mjs <url> [cities] [number] [folder]` plays accidents in lanes, narrow streets, junctions, dead ends, on the pavement, facing a wall, crosswise and near water, and looks at every step. In the last run of 239 accidents in four cities no vehicle was in a house or in another vehicle at any moment, none stood closer than 1.5 m, and at least two thirds of the people were seen for 85 to 100 percent of each scene, 94 to 96 on average. One dead end in Tokyo had no way for an ambulance, so the injured person gets up without one. In one dead end in London the ambulance needed 45 seconds to get out again. What blocks the view is worked out from outlines of houses, vehicles, trunks and crowns, not from the drawn picture.
+
+[audit/accidents.jpg](audit/accidents.jpg) shows twelve accidents picked by chance.
+
+People on foot now walk round a standing taxi. Before, somebody who walked into it counted as run over. A standing car also no longer creeps when a wheel is on the kerb.
+
 ## Traffic rules
 
 Other traffic stops at red and at amber when it cannot make it, lets oncoming cars pass before it turns across, keeps to its side and to the limit, and moves over for a siren. In three minutes in each city it came over a stop line 185 to 235 times, never at red.

@@ -53,6 +53,25 @@ async function city(id) {
   const v = total.visible.sort((a, b) => a - b);
   console.log(`${id}: ${total.n} accidents; in a house ${total.house}, in each other ${total.overlaps}, jumps ${total.jumps}, too close ${total.close}, people hidden ${total.dark}, patient badly placed ${total.patientIn}, not ended ${total.unended}, a scene missing ${total.none}; people seen on average ${((v.reduce((s, x) => s + x, 0) / v.length) * 100).toFixed(0)} %, worst ${(v[0] * 100).toFixed(0)} %; makeshift ${JSON.stringify(total.makeshift)}`);
   bad += total.house + total.overlaps + total.jumps + total.close + total.dark + total.patientIn + total.unended + total.none;
+  if (shots) {
+    // Three by chance, with numbers that were not tested above
+    for (let i = 0; i < 3; i++) {
+      const n = 1000 + Math.floor(Math.random() * 9000);
+      const kind = i === 1 ? 'police' : 'rescue';
+      const at = (kind === 'police' ? 6 : 2) + Math.random() * 8;
+      const got = await page.evaluate(async ([n, kind, at]) => {
+        const r = await window.__accident(n, { kind, at });
+        if (!r) return null;
+        const e = window.__sawariEngine;
+        // Models of people and cars get ready
+        for (let k = 0; k < 6; k++) { e.drawScene(); await new Promise((d) => setTimeout(d, 60)); }
+        return r.pausedAt ? r.kind : null;
+      }, [n, kind, at]);
+      if (!got) { i--; continue; }
+      await page.screenshot({ path: `${shots}/${id}-${n}-${kind}.png` });
+      console.log(`${id}: picture of accident ${n}, ${got}, ${kind} after ${at.toFixed(1)} s`);
+    }
+  }
   await context.close();
 }
 await Promise.all(cities.split(',').map(city));

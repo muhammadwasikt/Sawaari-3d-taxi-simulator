@@ -130,9 +130,14 @@ export class EmergencyManager {
   private ambulanceWait = 0;
   private tries = 0;
   private respawns = 0;
+  /** Looks for a way that found none, with the rescue over. */
+  private noWay = 0;
+  /** So long the police car stays back to let the ambulance through. */
+  private yieldS = 0;
   /** Since the rescue is over. */
   private aloneS = 0;
   private ambulanceTries = 0;
+  private failed: Place[] = [];
   private lostS = 0;
   private officerFrom: [number, number] = [0, 0];
   /** How often there was no good way and a vehicle was put in its place; a check counts them. */
@@ -309,6 +314,8 @@ export class EmergencyManager {
         this.policeWait = about === 'rules' ? 0.3 : 1;
         this.lostS = 0;
         this.respawns = 0;
+        this.noWay = 0;
+        this.yieldS = 0;
         callbacks.onNotice('policeAlerted');
       } else {
         this.policeEvadeTimer = 0;
@@ -458,7 +465,9 @@ export class EmergencyManager {
     for (const place of places) {
       if (last && Math.hypot(last.box.x - place.box.x, last.box.z - place.box.z) < 5) continue;
       last = place;
-      if (++tries > 6) break;
+      // Every new look goes on where the last one gave up
+      if (tries++ < (this.respawns % 5) * 5) continue;
+      if (tries > (this.respawns % 5) * 5 + 6) break;
       if (!way.comeFromAfar(streets, place, others, stage.cars, stage.seen, lane)) continue;
       const unit = this.makeUnit('police');
       unit.way = way;
@@ -467,7 +476,8 @@ export class EmergencyManager {
       return;
     }
     // No street leads here
-    if (++this.respawns > (this.helping ? 90 : 20)) {
+    this.respawns++;
+    if (!this.helping && ++this.noWay > 20) {
       this.makeshift.noPolice++;
       this.policeState = 'idle';
     }
@@ -480,7 +490,10 @@ export class EmergencyManager {
     if (!patient) return this.callOff(callbacks);
     const spec = citySpec(getSpec('ambulance'), this.call.city.id);
     const others = this.around('ambulance', stage, true, false);
-    const failed: Place[] = [];
+    // What failed a moment ago is not tried again at once
+    if (this.ambulanceTries % 4 === 0) this.failed = [];
+    const { failed } = this;
+    const before = failed.length;
     for (const plan of rescuePlans(stage.streets, patient, sizeOf(spec), others, failed)) {
       const way = new Responder(sizeOf(spec));
       if (way.comeFromAfar(stage.streets, plan.place, [...others, patient], stage.cars, stage.seen)) {
@@ -489,9 +502,9 @@ export class EmergencyManager {
         return;
       }
       failed.push(plan.place);
-      if (failed.length > 7) break;
+      if (failed.length > before + 7) break;
     }
-    if (++this.ambulanceTries > 6) {
+    if (++this.ambulanceTries > 14) {
       this.makeshift.noAmbulance++;
       this.callOff(callbacks);
     }
@@ -574,7 +587,8 @@ export class EmergencyManager {
     for (const place of places) {
       if (inLane(place.box) || (last && Math.hypot(last.box.x - place.box.x, last.box.z - place.box.z) < 1.4)) continue;
       last = place;
-      if (++tries > 10) break;
+      if (tries++ < (this.tries % 4) * 8) continue;
+      if (tries > (this.tries % 4) * 8 + 10) break;
       if (!unit.way.goTo(streets, place, others)) continue;
       if (unit.way.left < 45) return true;
       if (!round || unit.way.left < round.far) round = { place, far: unit.way.left };
@@ -630,13 +644,14 @@ export class EmergencyManager {
       if (this.policeState === 'chasing') {
         const others = this.around('police', stage);
         const top = policeDist > 18 ? 25 : policeDist > 10 ? 15 : Math.max(3, playerSpeedKmh / 3.6 + 1);
-        if ((this.policeWait -= dt) <= 0) {
+        this.yieldS = Math.max(0, this.yieldS - dt);
+        if ((this.policeWait -= dt) <= 0 && this.yieldS <= 0) {
           this.policeWait = 0.9;
           if (p.way.chase(stage.streets, taxi, others)) this.lostS = 0;
           else this.lostS += 0.9;
         }
-        const lets = p.way.enters(this.ambulanceLane);
-        if (!p.way.advance(dt, lets ? 0 : top, [...others, ...stage.cars])) {
+        const lets = this.yieldS <= 0 && p.way.enters(this.ambulanceLane);
+        if (!p.way.advance(dt, lets ? 0 : top, [...others, ...stage.cars]) && this.yieldS <= 0) {
           if (p.way.goRound(stage.streets, others)) p.way.chase(stage.streets, taxi, [...others, ...stage.cars]);
         }
         // Out of sight and without a way: another car takes over nearer by
@@ -705,11 +720,7 @@ export class EmergencyManager {
           if (a.way.left > 5 && taken.some((o) => gapBetween(o, this.plan!.place.box) < 1.2)) this.replan(a, callbacks, stage);
         }
         this.unblock(a, stage);
-        // The police car stands in the way: it looks for another place
-        if (this.police && a.way.waitedS > 2.5 && a.way.waitedS < 14 && a.way.blocker && gapBetween(a.way.blocker, this.police.way.box) < 0.1 && this.policeState === 'stop_sequence' && !this.stop && this.police.way.arrived) {
-          this.police.way.place = null;
-          this.policeWait = Math.min(this.policeWait, 0.1);
-        }
+        this.letThrough(a, stage);
         if (!a.way.arrived && a.way.waitedS > 4 && this.ambulanceWait > 0.6 && this.fromHere(a, callbacks, stage)) a.way.halt();
         if (a.way.arrived) {
           this.ambulanceState = 'rescuing';
@@ -792,6 +803,21 @@ export class EmergencyManager {
     };
   }
 
+  /** The police car stands in the way of the ambulance: it goes back, or comes again later. */
+  private letThrough(ambulance: EmergencyUnit, stage: EmergencyStage): void {
+    const { police } = this;
+    const { blocker, waitedS } = ambulance.way;
+    if (!police || this.stop || !blocker || waitedS < 1.8 || this.yieldS > 0 || gapBetween(blocker, police.way.box) > 0.1) return;
+    this.yieldS = 5;
+    if (waitedS < 9 && police.way.backUp(14)) return;
+    if (waitedS < 14 && stage.seen(police.way.x, police.way.z)) return;
+    this.removeUnit(this.police);
+    this.police = null;
+    this.policeState = 'chasing';
+    this.policeCloseTimer = 0;
+    this.policeWait = 4;
+  }
+
   /** A car in the way that nobody looks at goes elsewhere soon, any other after a while. */
   private unblock(unit: EmergencyUnit, stage: EmergencyStage): void {
     const { blocker, waitedS } = unit.way;
@@ -849,13 +875,14 @@ export class EmergencyManager {
     if (!this.stop) {
       const cars = [...this.around('police', stage), ...stage.cars];
       // First to a stop, then to a place where it can stay
-      if (car && (this.policeWait -= dt) <= 0 && !unit.way.place && !(unit.way.reversing && !unit.way.arrived)) {
+      if (car && (this.policeWait -= dt) <= 0 && this.yieldS <= 0 && !unit.way.place && !(unit.way.reversing && !unit.way.arrived)) {
         this.policeWait = 0.5;
         if (this.parkPolice(unit, car, stage)) unit.way.place ??= { edge: null!, along: 0, offset: 0, box: unit.way.box };
       }
       this.unblock(unit, stage);
-      const lets = unit.way.enters(this.ambulanceLane);
-      if (!unit.way.advance(dt, lets ? 0 : 9, cars) && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
+      this.yieldS = Math.max(0, this.yieldS - dt);
+      const lets = this.yieldS <= 0 && unit.way.enters(this.ambulanceLane);
+      if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
       this.aloneS = this.helping ? 0 : this.aloneS + dt;
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
