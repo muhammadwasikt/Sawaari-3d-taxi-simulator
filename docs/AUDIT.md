@@ -347,7 +347,7 @@ Someone who had the old version kept its models in the browser, and the new game
 
 ## Pages and video
 
-The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 14.4 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
+The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 16.2 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
 
 ## Last full run
 
