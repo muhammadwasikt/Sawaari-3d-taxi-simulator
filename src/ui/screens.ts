@@ -1,3 +1,4 @@
+import { earnedToday, fuelOffer } from '../game/economy';
 import { ACHIEVEMENTS, VEHICLE_CATALOG } from '../constants';
 import { getCityDefinition, GLOBAL_CITIES } from '../data/cities';
 import { levelProgress } from '../game/level';
@@ -142,7 +143,7 @@ function tabbed<T extends string>(kind: 'settings' | 'career', open: T, tabs: [T
 export function careerScreen(ctx: ScreenContext, tab: CareerTab): string {
   const t = say(ctx);
   const { save } = ctx;
-  const goal = Math.min(1, save.dailyEarnings / save.dailyTarget);
+  const goal = Math.min(1, earnedToday(save) / save.dailyTarget);
   const fact = (label: string, value: string) => `<div><b class="g-num" dir="ltr">${value}</b><span>${label}</span></div>`;
   const missions = ACHIEVEMENTS.map((a) => {
     const done = missionProgress(save, a);
@@ -155,7 +156,7 @@ export function careerScreen(ctx: ScreenContext, tab: CareerTab): string {
       <b dir="ltr">+${esc(ctx.money(r.driverShare))}</b></li>`).join('');
   const pages: Record<CareerTab, string> = {
     progress: `<div class="career-top">${levelBadge(ctx)}<div class="facts">${fact(t('rides'), String(save.totalRidesCompleted))}${fact(t('rating'), `${save.averageSatisfaction}%`)}${fact(t('distance'), `${(save.totalDistanceM / 1000).toFixed(1)} km`)}${fact(t('priority'), String(save.driverPriority))}</div></div>
-      <div class="goal"><h3>${t('dailyGoal')}</h3><b dir="ltr">${esc(ctx.money(save.dailyEarnings))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
+      <div class="goal"><h3>${t('dailyGoal')}</h3><b dir="ltr">${esc(ctx.money(earnedToday(save)))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
     missions: `<ul class="missions two">${missions}</ul>`,
     rides: rides ? `<ul class="rides two">${rides}</ul>` : `<p class="note">${t('noRides')}</p>`,
   };
@@ -235,27 +236,27 @@ export function moreScreen(ctx: ScreenContext): string {
 export function creditsScreen(ctx: ScreenContext): string {
   const t = say(ctx);
   const out = (href: string, label: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-  return sheet(ctx, t('credits'), `<div class="prose" dir="ltr">
-      <p><strong>Map data:</strong> ${MAP_CREDIT}. Includes data from Microsoft, Google Open Buildings, USGS 3DEP, TomTom and Qian Shi et al., ${out('https://doi.org/10.5281/zenodo.8174931', 'doi:10.5281/zenodo.8174931')} (CC BY 4.0). The game's ${out('/assets/cities/README.txt', 'city files')} are available under the ${out('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License')}.</p>
-      <p><strong>Invented for the game:</strong> shop names, signs, facades, all vehicles, and some building heights and road widths.</p>
-      <p><strong>Surface photos:</strong> Poly Haven (CC0). <strong>People:</strong> MakeHuman (CC0). <strong>Lettering:</strong> Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1).</p>
-      <p><strong>Software:</strong> Three.js, Rapier, XR Blocks. All sound is made in the browser.</p></div>`);
+  const names = `Microsoft, Google Open Buildings, USGS 3DEP, TomTom, Qian Shi et al., ${out('https://doi.org/10.5281/zenodo.8174931', 'doi:10.5281/zenodo.8174931')}`;
+  const line = (label: string, words: string) => `<strong>${label}:</strong> ${words}`;
+  return sheet(ctx, t('credits'), `<div class="prose" dir="auto">
+      <p>${line(t('creditMap'), `<bdi>${MAP_CREDIT.replace(/^Map data /, '')}</bdi>.`)} ${t('creditMapRest', { names: '[1]', licence: '[2]', files: '[3]' })
+        .replace('[1]', `<bdi>${names}</bdi>`)
+        .replace('[2]', out('https://opendatacommons.org/licenses/odbl/1-0/', '<bdi>Open Database License</bdi>'))
+        .replace('[3]', out('/assets/cities/README.txt', '<bdi>README</bdi>'))}</p>
+      <p>${t('creditInvented')}</p>
+      <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), '<bdi>MakeHuman (CC0)</bdi>.')} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier, XR Blocks</bdi>.')} ${t('creditSound')}</p></div>`);
 }
 
 export function installScreen(ctx: ScreenContext): string {
   const { pwa } = ctx;
   const t = say(ctx);
-  const steps = pwa.isIOS()
-    ? ['Tap <strong>Share</strong> in Safari.', 'Choose <strong>Add to Home Screen</strong>.', 'Tap <strong>Add</strong>.']
-    : pwa.isInIframe()
-      ? ['Open the game in its own tab with the button below.', 'Choose <strong>Install the game</strong> there.']
-      : ['Open the browser menu, or the install icon in the address bar.', 'Choose <strong>Install Sawari</strong> or <strong>Add to Home screen</strong>.'];
+  const steps = pwa.isIOS() ? [t('iosStep1'), t('iosStep2'), t('iosStep3')] : pwa.isInIframe() ? [t('frameStep1'), t('frameStep2')] : [t('menuStep1'), t('menuStep2')];
   const button = pwa.canPromptInstall()
     ? `<button type="button" class="g-btn g-btn-main" data-action="install-pwa">${icon('download')}${t('install')}</button>`
     : pwa.isInIframe()
-      ? `<a class="g-btn g-btn-main" href="${esc(location.href)}" target="_blank" rel="noopener noreferrer">Open in a new tab</a>`
+      ? `<a class="g-btn g-btn-main" href="${esc(location.href)}" target="_blank" rel="noopener noreferrer">${t('newTab')}</a>`
       : '';
-  return sheet(ctx, t('install'), `<div class="prose"><p>${t('installSub')}</p>${pwa.canPromptInstall() ? '' : `<ol dir="ltr">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>`}${button}</div>`);
+  return sheet(ctx, t('install'), `<div class="prose"><p>${t('installSub')}</p>${pwa.canPromptInstall() ? '' : `<ol dir="auto">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>`}${button}</div>`);
 }
 
 export interface FeedbackState {
@@ -271,24 +272,26 @@ export interface FeedbackState {
 
 export function feedbackScreen(ctx: ScreenContext, f: FeedbackState): string {
   const t = say(ctx);
-  if (f.sent) return sheet(ctx, t('feedback'), `<div class="prose"><p><strong>Thank you.</strong> Your message was saved.</p><button type="button" class="g-btn g-btn-main" data-close-modal="true">${t('close')}</button></div>`);
-  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" class="settings" dir="ltr">
-      <div class="set"><span>Rating</span><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${n <= f.rating ? 'on' : ''}" data-feedback-star="${n}" aria-label="${n} of 5 stars" aria-pressed="${n === f.rating}">${icon('star', 30)}</button>`).join('')}</div></div>
-      <label class="set"><span>About</span><select id="feedback-category">${[['general', 'The game in general'], ['bug', 'Something broken'], ['suggestion', 'An idea']]
+  if (f.sent) return sheet(ctx, t('feedback'), `<div class="prose"><p>${t('fbThanks')}</p><button type="button" class="g-btn g-btn-main" data-close-modal="true">${t('close')}</button></div>`);
+  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" class="settings" dir="auto">
+      <div class="set"><span>${t('fbRating')}</span><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${n <= f.rating ? 'on' : ''}" data-feedback-star="${n}" aria-label="${t('fbStars', { n })}" aria-pressed="${n === f.rating}">${icon('star', 30)}</button>`).join('')}</div></div>
+      <label class="set"><span>${t('fbAbout')}</span><select id="feedback-category">${[['general', t('fbGeneral')], ['bug', t('fbBug')], ['suggestion', t('fbIdea')]]
         .map(([v, l]) => `<option value="${v}" ${f.category === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="set tall"><span>Message</span><textarea id="feedback-message" rows="5" minlength="${f.min}" maxlength="${f.max}" required>${esc(f.message)}</textarea><small id="feedback-char-count">${f.message.length}/${f.max}</small></label>
+      <label class="set tall"><span>${t('fbMessage')}</span><textarea id="feedback-message" rows="5" minlength="${f.min}" maxlength="${f.max}" required>${esc(f.message)}</textarea><small id="feedback-char-count">${f.message.length}/${f.max}</small></label>
       ${f.error ? `<p class="bad" role="alert">${esc(f.error)}</p>` : ''}
-      <button type="submit" class="g-btn g-btn-main" ${f.sending ? 'disabled' : ''}>${f.sending ? 'Sending' : t('feedback')}</button></form>`);
+      <button type="submit" class="g-btn g-btn-main" ${f.sending ? 'disabled' : ''}>${f.sending ? t('fbSending') : t('feedback')}</button></form>`);
 }
 
 // ---- Pause ------------------------------------------------------------------
 
-export function pauseScreen(ctx: ScreenContext): string {
+export function pauseScreen(ctx: ScreenContext, tank: number): string {
   const t = say(ctx);
+  const fuel = fuelOffer(ctx.save, tank);
   const item = (attr: string, name: IconName, label: string) => `<button type="button" class="menu-item" ${attr}>${icon(name, 24)}<span>${label}</span></button>`;
   return `<section class="g pause" data-modal-open="true" role="dialog" aria-modal="true" aria-label="${t('paused')}"><div class="title-menu"><h2>${t('paused')}</h2><nav>
       <button type="button" class="g-btn g-btn-main title-play" data-action="resume-game">${icon('play', 28)}${t('resume')}</button>
       ${item('data-open-modal="garage"', 'car', t('garage'))}${item('data-open-modal="cities"', 'pin', t('cities'))}${item('data-open-modal="career"', 'trophy', t('career'))}${item('data-open-modal="settings"', 'gear', t('settings'))}
+      ${fuel.percent > 4 ? item('data-action="refuel"', 'fuel', `${t('fillUp')} · ${fuel.cost ? esc(ctx.money(fuel.cost)) : t('free')}`) : ''}
       ${item('data-action="restart-shift"', 'restart', t('restart'))}${item('data-open-modal="feedback"', 'chat', t('feedback'))}${item('data-action="back-to-title"', 'home', t('mainMenu'))}</nav></div></section>`;
 }
 

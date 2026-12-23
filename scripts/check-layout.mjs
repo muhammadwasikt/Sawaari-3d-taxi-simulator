@@ -46,7 +46,9 @@ function show([name, lang]) {
   save.rideHistory = Array.from({ length: 8 }, () => fare);
   const driving = ['drive', 'offer', 'trip', 'police', 'wheel', 'tilt', 'toast', 'hint', 'inside', 'insidewheel'].includes(screen);
   document.body.dataset.view = screen.startsWith('inside') ? 'inside' : 'outside';
-  const state = driving ? 'playing' : screen === 'pause' ? 'paused' : screen === 'result' ? 'ride_summary' : screen === 'loading' ? 'loading' : 'title';
+  // With a tank to fill there is one more entry in the pause menu
+  e.fuelPercent = page === 'refuel' ? 40 : 100;
+  const state = driving ? 'playing' : screen.startsWith('pause') ? 'paused' : screen === 'result' ? 'ride_summary' : screen === 'loading' ? 'loading' : 'title';
   document.body.classList.remove('stage-busy');
   ui.activeModal = 'none';
   ui.result = screen === 'result' ? { fare, xpBefore: save.xp > 400 ? 0 : save.xp, missions: ['first_fare', 'five_rides'] } : null;
@@ -158,7 +160,7 @@ function inspect({ driving, turned }) {
 
 const SCREENS = [
   'title', 'loading', 'cities', 'career:progress', 'career:missions', 'career:rides', 'settings:game', 'settings:controls', 'settings:controls-wheel', 'settings:controls-tilt', 'settings:camera', 'settings:sound', 'settings:graphics',
-  'more', 'credits', 'feedback', 'install', 'pause', 'garage:own-stats', 'garage:own-upgrades', 'garage:own-paint', 'garage:own-repair', 'garage:buy-stats', 'garage:buy-ask',
+  'more', 'credits', 'feedback', 'install', 'pause', 'pause:refuel', 'garage:own-stats', 'garage:own-upgrades', 'garage:own-paint', 'garage:own-repair', 'garage:buy-stats', 'garage:buy-ask',
   'garage:locked-stats', 'drive', 'offer', 'trip', 'hint', 'police', 'wheel', 'tilt', 'toast', 'inside', 'insidewheel', 'result',
 ];
 let bad = 0;

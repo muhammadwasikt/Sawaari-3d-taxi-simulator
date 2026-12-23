@@ -64,6 +64,8 @@ export interface EngineCallbacks {
   onStateChange: (state: GameState) => void;
   onTelemetry: (telemetry: TelemetrySnapshot) => void;
   onRideCompleted: (fare: FareBreakdown) => void;
+  /** The fuel gauge has gone into the red. */
+  onFuelLow: () => void;
   onDamageChanged: (damage: DamageState, impactIntensity: number) => void;
   onPriorityDelta: (delta: number, reason: 'accept' | 'decline' | 'expired') => void;
   onLoadingProgress: (percent: number, label: string) => void;
@@ -142,6 +144,9 @@ export class SawariGameEngine {
   private hitstopTimer = 0;
   private trauma = 0;
   private fuelPercent = 100;
+  /** Milliseconds that somebody has really driven; the clock of offers and rides. */
+  private playMs = 1;
+  private fuelWarned = false;
   private distanceAccumM = 0;
   private lastSurfaceType: SurfaceType = 'asphalt';
   private lastPlayerX = 0;
@@ -219,6 +224,7 @@ export class SawariGameEngine {
     this.callbacks = callbacks;
     this.sound = new SoundEngine(settings);
     const start = startingQuality();
+    this.jobs.clock = () => this.playMs;
     this.adaptive = new AdaptiveQuality(start, start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high');
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
@@ -576,7 +582,7 @@ export class SawariGameEngine {
     this.jobs.resetShift();
     this.pedestrians.clearPassengerRig();
     this.pedestrians.hideRouteGuide();
-    this.jobs.scheduleNextAutoOffer(performance.now(), 1200);
+    this.jobs.scheduleNextAutoOffer(this.playMs, 1200);
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
@@ -593,6 +599,28 @@ export class SawariGameEngine {
     this.lastEmergencyStatus = undefined;
     this.sound.updateSiren(false, 0, 0);
     this.fuelPercent = 100;
+    this.fuelWarned = false;
+    this.endScenes();
+  }
+
+  /** A new start leaves nothing of the last ride: no goodbye, no bill to come, no passenger. */
+  private endScenes(): void {
+    this.farewell = null;
+    this.sceneBusy = false;
+    this.sceneTime = 0;
+    this.shot = null;
+    this.setHorn(false);
+    this.pedestrians.clearPassengerRig();
+  }
+
+  get fuel(): number {
+    return this.fuelPercent;
+  }
+
+  fillUp(percent: number): void {
+    this.fuelPercent = Math.min(100, this.fuelPercent + percent);
+    this.fuelWarned = false;
+    this.lastTelemetryMs = 0;
   }
 
   /** Puts the selected vehicle on the road. Returns false when a newer request replaced this one. */
@@ -711,7 +739,7 @@ export class SawariGameEngine {
     this.callbacks.onStateChange(nextState);
     if (nextState === 'playing') {
       if (!this.jobs.activeJob && !this.jobs.pendingDispatchOffer) {
-        this.jobs.scheduleNextAutoOffer(performance.now(), 950);
+        this.jobs.scheduleNextAutoOffer(this.playMs, 950);
       }
       // Snap chase camera squarely behind player when entering drive mode from title/menu
       if (this.playerModel && !this.xrActive) {
@@ -833,7 +861,7 @@ export class SawariGameEngine {
       this.roadGraph,
       this.lastPlayerX,
       this.lastPlayerZ,
-      performance.now(),
+      this.playMs,
       this.getPlayerHeadingRad()
     );
     if (res.job) {
@@ -862,7 +890,7 @@ export class SawariGameEngine {
       this.roadGraph,
       this.lastPlayerX,
       this.lastPlayerZ,
-      performance.now(),
+      this.playMs,
       this.getPlayerHeadingRad()
     );
     if (job) {
@@ -883,7 +911,7 @@ export class SawariGameEngine {
   refreshJobOffers(): void {
     if (this.jobs.activeJob) return;
     if (!this.jobs.pendingDispatchOffer) {
-      this.jobs.scheduleNextAutoOffer(performance.now(), 50);
+      this.jobs.scheduleNextAutoOffer(this.playMs, 50);
     }
     this.lastTelemetryMs = 0;
   }
@@ -1202,6 +1230,8 @@ export class SawariGameEngine {
     }
 
     if (this.gameState !== 'playing') return;
+    // Offers and ride times stand still while the player can do nothing about them
+    if (!this.sceneBusy && !this.farewell && !this.emergency.isStopSequenceActive()) this.playMs += dt * 1000;
 
     // 1. Surface & Physics Step
     const raining = this.settings.weather === 'rain';
@@ -1221,6 +1251,8 @@ export class SawariGameEngine {
     const input = this.emergency.isStopSequenceActive() || this.sceneBusy || this.farewell
       ? { throttle: 0, brake: Math.abs(this.lastForwardMs) > 0.6 ? 1 : 0, steer: 0, handbrake: true }
       : this.gatherControlInput(dt);
+    // Nearly empty the car only limps, but it never stands still for good
+    if (this.fuelPercent < 3 && this.speedKmh > 28) input.throttle = 0;
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
     this.lastPlayerX = phys.position.x;
     this.lastPlayerZ = phys.position.z;
@@ -1303,7 +1335,11 @@ export class SawariGameEngine {
     // Track distance & fuel consumption
     const frameDist = (phys.speedKmh / 3.6) * dt;
     this.distanceAccumM += frameDist;
-    this.fuelPercent = Math.max(5, this.fuelPercent - frameDist * 0.004);
+    this.fuelPercent = Math.max(0, this.fuelPercent - frameDist * 0.006);
+    if (this.fuelPercent < 15 && !this.fuelWarned) {
+      this.fuelWarned = true;
+      this.callbacks.onFuelLow();
+    }
 
     // 2. Handle Collision Impacts & Visible Damage
     if (phys.impacts.length > 0 && owned) {
@@ -1479,7 +1515,7 @@ export class SawariGameEngine {
       graph: this.roadGraph,
       playerX: phys.position.x,
       playerZ: phys.position.z,
-      nowMs,
+      nowMs: this.playMs,
     });
     if (autoDispatch.event === 'offer_dispatched') {
       this.sound.playChime('click');
@@ -1596,10 +1632,11 @@ export class SawariGameEngine {
         playerZ: phys.position.z,
         playerHeadingRad: playerHeading,
         fuelPercent: Math.round(this.fuelPercent),
+        playMs: this.playMs,
         activeJob: activeJob ? { ...activeJob } : null,
         activeRouteNodeIds: [...this.jobs.activeRouteNodeIds],
         navInstruction,
-        pendingDispatchOffer: this.jobs.getPendingOfferView(nowMs),
+        pendingDispatchOffer: this.jobs.getPendingOfferView(this.playMs),
         driverPriority: this.saveData.driverPriority,
         availableJobs: [...this.jobs.availableJobs],
         nearestDistToTargetM: nearestDist,
@@ -1996,6 +2033,7 @@ export class SawariGameEngine {
 
     const followAlpha = 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt);
     this.camPos.lerp(this._v1, followAlpha);
+    this.freeCamera(this.camPos, pos);
 
     this._v2.set(
       pos.x + this._fwd.x * 6.5,
@@ -2011,6 +2049,27 @@ export class SawariGameEngine {
       this.camera.position.y += (Math.random() - 0.5) * shake;
     }
     this.camera.lookAt(this.camTarget);
+  }
+
+  /** Takes the camera out of walls, and out from under awnings and balconies beside them. */
+  private freeCamera(at: THREE.Vector3, car: THREE.Vector3): void {
+    const inside = this.cityWorld?.isInsideBuilding;
+    if (!inside) return;
+    const near = (x: number, z: number, r: number) => inside(x, z) || inside(x + r, z) || inside(x - r, z) || inside(x, z + r) || inside(x, z - r);
+    if (!near(at.x, at.z, 1.7)) return;
+    const [dx, dz] = [at.x - car.x, at.z - car.z];
+    let k = 1;
+    while (k > 0.3 && near(car.x + dx * k, car.z + dz * k, 0.45)) k -= 0.05;
+    if (k <= 0.3) {
+      // No room behind the car: from above it
+      at.set(car.x + dx * 0.3, car.y + 4.6, car.z + dz * 0.3);
+      if (near(at.x, at.z, 0.3)) at.set(car.x, car.y + 5, car.z);
+      return;
+    }
+    at.x = car.x + dx * k;
+    at.z = car.z + dz * k;
+    // Shades and balconies begin above a person's head
+    if (near(at.x, at.z, 1.7)) at.y = Math.min(at.y, car.y + 2.05);
   }
 
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
@@ -2297,6 +2356,7 @@ export class SawariGameEngine {
   };
 
   private onBlur = () => {
+    this.setHorn(false);
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.analogSteer = 0;
@@ -2304,10 +2364,11 @@ export class SawariGameEngine {
 
   private onVisibilityChange = () => {
     if (document.hidden) {
-      this.keysHeld.clear();
-      this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-      this.analogSteer = 0;
-    }
+      this.onBlur();
+      // Behind another app nothing runs on: no ride, no engine sound
+      if (this.gameState === 'playing' && !this.xrActive) this.callbacks.onPauseRequested();
+      this.sound.sleep();
+    } else this.sound.wake();
   };
 
   private onResize = () => {

@@ -85,6 +85,7 @@ async function bootstrap(): Promise<void> {
       ui.setSaveData(saveData);
       ui.showRideResult({ fare, xpBefore, missions: newlyUnlocked });
     },
+    onFuelLow: () => say('fuelLow'),
     onAccident: () => say('hitPerson'),
     onPoliceFine: (amount) => {
       const nextWallet = Math.max(0, saveData.wallet - amount);

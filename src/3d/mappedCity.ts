@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fenceRuns } from './cityEdge';
 import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
 import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '../types';
@@ -199,6 +200,8 @@ export function buildMappedCity(
     return m.get(g)!;
   };
   const roadPolygons: THREE.Vector2[][][] = [];
+  const maskHalf = Math.ceil(geo.boundsRadius + 130);
+  const water = new Mask(maskHalf, map.tiles.flatMap((t) => (t.w ?? []).map(toRings)));
   const tileM = map.tile;
   const onTileBorder = (a: THREE.Vector2, b: THREE.Vector2) => {
     const near = (v: number) => Math.abs(v / tileM - Math.round(v / tileM)) * tileM < 0.06;
@@ -232,7 +235,10 @@ export function buildMappedCity(
       const rings = toRings(polygon);
       buffer(g, waterMat).floor(rings, WATER_Y, 1);
       for (const [a, b] of ringEdges(rings)) {
-        if (onTileBorder(a, b)) continue;
+        // The water goes on in the next tile; where land lies there, this is a bank like any other
+        const [mx, mz, len] = [(a.x + b.x) / 2, (a.y + b.y) / 2, a.distanceTo(b) || 1];
+        const [ox, oz] = [((b.y - a.y) / len) * 1.5, (-(b.x - a.x) / len) * 1.5];
+        if (onTileBorder(a, b) && water.has(mx + ox, mz + oz) && water.has(mx - ox, mz - oz)) continue;
         // Embankment with a parapet on both faces
         buffer(g, concreteMat).wall(a.x, a.y, b.x, b.y, WATER_Y, 1.05, 0, 1, 0, 1);
         buffer(g, concreteMat).wall(b.x, b.y, a.x, a.y, 0, 1.05, 0, 1, 0, 1);
@@ -240,7 +246,6 @@ export function buildMappedCity(
       }
     }
   }
-  const maskHalf = Math.ceil(geo.boundsRadius + 70);
   const roads = new Mask(maskHalf, roadPolygons);
 
   // Haze-coloured land out to the horizon, below the detailed ground
@@ -267,6 +272,32 @@ export function buildMappedCity(
     })()
   );
   const skyline = new Mask(maskHalf, buildings.map((b) => [b.ring]), buildings.map((b) => b.height));
+  // ---- The end of the map: site fences where the last streets stop --------
+  const hoarding = plain(0x3f5a55, 0.7, 0.1);
+  const band = plain(0xd8d4c8, 0.6);
+  const red = plain(0xb3261e, 0.55);
+  for (const run of fenceRuns([...graph.paths.values()], maskHalf - 6)) {
+    const [ax, az, bx, bz] = run;
+    const steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3));
+    for (let i = 0; i < steps; i++) {
+      const [x0, z0, x1, z1] = [ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps, ax + ((bx - ax) * (i + 1)) / steps, az + ((bz - az) * (i + 1)) / steps];
+      const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      // Nothing to close inside a house or out on the river
+      const all = (mask: Mask) => [0, 0.2, 0.4, 0.6, 0.8, 1].every((k) => mask.has(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k));
+      if (all(water) || all(solidMask)) continue;
+      const g = groupAt(mx, mz);
+      const onRoad = roads.has(mx, mz);
+      const tall = onRoad ? 1.15 : 2.1;
+      const board = buffer(g, onRoad ? (i % 2 ? red : band) : hoarding);
+      board.wall(x0, z0, x1, z1, 0, tall, 0, 1, 0, 1);
+      board.wall(x1, z1, x0, z0, 0, tall, 0, 1, 0, 1);
+      if (!onRoad) {
+        buffer(g, band).wall(x0, z0, x1, z1, tall, tall + 0.12, 0, 1, 0, 1);
+        buffer(g, band).wall(x1, z1, x0, z0, tall, tall + 0.12, 0, 1, 0, 1);
+      }
+      colliderFor(solidCollider, g).wall(x0, z0, x1, z1, 0, 4, 0, 1, 0, 1);
+    }
+  }
   const acUnits: THREE.Matrix4[] = [];
   const rules = KIT_RULES[city.id];
   const kitWalls: KitWall[] = [];

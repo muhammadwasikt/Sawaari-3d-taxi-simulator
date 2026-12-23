@@ -162,6 +162,34 @@ function detectRecommendedDefaults(): GameSettings {
   return base;
 }
 
+const CHOICES: { [K in keyof GameSettings]?: readonly GameSettings[K][] } = {
+  graphicsQuality: ['auto', 'lowest', 'low', 'medium', 'high', 'ultra'],
+  cameraMode: ['chase', 'inside', 'hood', 'far', 'cinematic'],
+  steeringMode: ['buttons', 'wheel', 'tilt'],
+  timeOfDay: ['day', 'sunset', 'night'],
+  weather: ['clear', 'rain'],
+  language: ['en', 'es', 'fr', 'ar', 'ja'],
+};
+const RANGES: { [K in keyof GameSettings]?: [number, number] } = {
+  masterVolume: [0, 1], sfxVolume: [0, 1], engineVolume: [0, 1], cameraDistance: [0.5, 2], cameraSensitivity: [0.2, 3],
+  steeringSensitivity: [0.2, 3], tiltCalibrationOffset: [-180, 180], trafficDensity: [0, 2], pedestrianDensity: [0, 2],
+};
+
+/** Only values that the game knows; anything else falls back to the default. */
+export function knownSettings(raw: Partial<GameSettings>, defaults: GameSettings): Partial<GameSettings> {
+  const out: Record<string, unknown> = {};
+  for (const [key, standard] of Object.entries(defaults)) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (key === 'keyBindings' || typeof value !== typeof standard) continue;
+    const choices = CHOICES[key as keyof GameSettings] as readonly unknown[] | undefined;
+    const range = RANGES[key as keyof GameSettings];
+    if (choices && !choices.includes(value)) continue;
+    if (typeof value === 'number' && !Number.isFinite(value)) continue;
+    out[key] = range ? Math.min(range[1], Math.max(range[0], value as number)) : value;
+  }
+  return out;
+}
+
 export function loadSettings(): GameSettings {
   const defaults = detectRecommendedDefaults();
   try {
@@ -172,10 +200,10 @@ export function loadSettings(): GameSettings {
     if (parsed.limitFps === undefined && parsed.graphicsQuality === startingQuality()) parsed.graphicsQuality = 'auto';
     return {
       ...defaults,
-      ...parsed,
+      ...knownSettings(parsed, defaults),
       keyBindings: {
         ...defaults.keyBindings,
-        ...(parsed.keyBindings ?? {}),
+        ...Object.fromEntries(Object.entries(parsed.keyBindings ?? {}).filter(([k, v]) => k in defaults.keyBindings && typeof v === 'string')),
       },
     };
   } catch {

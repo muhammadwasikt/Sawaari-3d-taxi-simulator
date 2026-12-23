@@ -152,6 +152,27 @@ export function createDefaultSaveData(now = Date.now()): PlayerSaveData {
   };
 }
 
+/** What was earned today; the save keeps the sum of the last day with a ride. */
+export const earnedToday = (save: PlayerSaveData, now = new Date()): number => (save.dailyDateKey === getTodayKey(now) ? save.dailyEarnings : 0);
+
+/** Fuel in percent and its price for the money at hand. With an empty wallet the road service gives a little. */
+export function fuelOffer(save: PlayerSaveData, fuel: number): { percent: number; cost: number } {
+  const missing = Math.max(0, 100 - Math.floor(fuel));
+  const cost = Math.ceil(missing * FUEL_PRICE);
+  if (cost <= save.wallet) return { percent: missing, cost };
+  const percent = Math.floor(Math.max(0, save.wallet) / FUEL_PRICE);
+  return percent >= 10 ? { percent, cost: Math.ceil(percent * FUEL_PRICE) } : { percent: Math.max(0, 25 - Math.floor(fuel)), cost: 0 };
+}
+
+export function payFuel(save: PlayerSaveData, cost: number, now = Date.now()): PlayerSaveData {
+  if (cost === 0) return save;
+  const entry = { id: `tx_fuel_${now}`, type: 'fuel' as const, label: 'Fuel', amount: -cost, timestamp: now };
+  return { ...save, wallet: save.wallet - cost, transactions: [entry, ...save.transactions].slice(0, 50), lastSavedAt: now };
+}
+
+/** Credits for one percent of the tank. */
+const FUEL_PRICE = 0.5;
+
 export function applyCompletedRideToSave(
   save: PlayerSaveData,
   breakdown: FareBreakdown

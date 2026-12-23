@@ -1,5 +1,15 @@
 import type { GameSettings, SurfaceType } from '../types';
 
+const MUTED_KEY = 'sawari_muted_v1';
+
+function localFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -21,7 +31,7 @@ export class SoundEngine {
   private shiftUntil = 0;
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
-  private muted = false;
+  private muted = localFlag(MUTED_KEY);
   private settings: GameSettings;
 
   constructor(settings: GameSettings) {
@@ -45,10 +55,24 @@ export class SoundEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    try {
+      localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
+    } catch {
+      // Without storage it holds until the page is closed
+    }
     if (this.masterGain && this.ctx) {
       const vol = muted ? 0 : this.settings.masterVolume;
       this.masterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.04);
     }
+  }
+
+  /** The page is out of sight: silence, whatever was playing. */
+  sleep(): void {
+    if (this.ctx?.state === 'running') void this.ctx.suspend();
+  }
+
+  wake(): void {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
   }
 
   isMuted(): boolean {

@@ -123,7 +123,7 @@ export class Hud {
     const toPickup = j.state === 'EN_ROUTE_PICKUP' || j.state === 'BOARDING';
     const metres = nav ? Math.max(0, Math.round(nav.distanceToTurnM / 5) * 5) : 0;
     const left = nav ? nav.remainingDistanceM : t.nearestDistToTargetM;
-    const seconds = j.pickedUpAtMs > 0 ? Math.max(0, Math.floor((performance.now() - j.pickedUpAtMs) / 1000)) : null;
+    const seconds = j.pickedUpAtMs > 0 ? Math.max(0, Math.floor((t.playMs - j.pickedUpAtMs) / 1000)) : null;
     const key = [j.id, j.state, nav?.maneuver, nav?.streetName, metres, nav?.wrongWay, nav?.recalculated, Math.round(left / 5), j.satisfaction, seconds].join();
     if (key === this.shown) return;
     this.shown = key;

@@ -42,7 +42,10 @@ export class JobManager {
     this.nextAutoDispatchAtMs = 0;
   }
 
-  scheduleNextAutoOffer(nowMs = performance.now(), delayMs = DISPATCH_OFFER_DELAY_MS): void {
+  /** Milliseconds; the game puts its own clock here, which stands still in menus and scenes. */
+  clock: () => number = () => performance.now();
+
+  scheduleNextAutoOffer(nowMs = this.clock(), delayMs = DISPATCH_OFFER_DELAY_MS): void {
     if (this.activeJob || this.pendingDispatchOffer) return;
     this.nextAutoDispatchAtMs = nowMs + delayMs;
   }
@@ -62,7 +65,7 @@ export class JobManager {
     priorityDelta: number;
     offerView: DispatchOfferView | null;
   } {
-    const nowMs = params.nowMs ?? performance.now();
+    const nowMs = params.nowMs ?? this.clock();
 
     // Never dispatch while a job is active
     if (this.activeJob) {
@@ -126,7 +129,7 @@ export class JobManager {
     return { event: 'none', priorityDelta: 0, offerView: null };
   }
 
-  getPendingOfferView(nowMs = performance.now()): DispatchOfferView | null {
+  getPendingOfferView(nowMs = this.clock()): DispatchOfferView | null {
     if (!this.pendingDispatchOffer) return null;
     const totalMs =
       this.pendingDispatchOffer.totalOfferDurationMs ?? DISPATCH_OFFER_TIMEOUT_SEC * 1000;
@@ -143,7 +146,7 @@ export class JobManager {
     graph?: RoadGraph,
     playerX = 0,
     playerZ = 0,
-    nowMs = performance.now(),
+    nowMs = this.clock(),
     playerHeadingRad = 0
   ): { job: PassengerJob | null; priorityDelta: number } {
     if (!this.pendingDispatchOffer || this.activeJob) {
@@ -156,7 +159,7 @@ export class JobManager {
     return { job, priorityDelta: PRIORITY_ACCEPT_BONUS };
   }
 
-  declinePendingDispatch(nowMs = performance.now()): { declined: boolean; priorityDelta: number } {
+  declinePendingDispatch(nowMs = this.clock()): { declined: boolean; priorityDelta: number } {
     if (!this.pendingDispatchOffer) {
       return { declined: false, priorityDelta: 0 };
     }
@@ -264,7 +267,7 @@ export class JobManager {
     graph?: RoadGraph,
     playerX = 0,
     playerZ = 0,
-    nowMs = performance.now(),
+    nowMs = this.clock(),
     playerHeadingRad = 0
   ): PassengerJob | null {
     if (this.activeJob) return null;
@@ -310,7 +313,7 @@ export class JobManager {
     }
   }
 
-  cancelActiveJob(nowMs = performance.now()): void {
+  cancelActiveJob(nowMs = this.clock()): void {
     if (this.activeJob) {
       this.activeJob.state = 'CANCELLED';
       this.activeJob = null;
@@ -414,7 +417,7 @@ export class JobManager {
 
   private transitionToDropoff(job: PassengerJob, graph?: RoadGraph): void {
     job.state = 'EN_ROUTE_DROPOFF';
-    job.pickedUpAtMs = performance.now();
+    job.pickedUpAtMs = this.clock();
     if (graph) {
       const route = findRouteToStop(graph, job.pickupX, job.pickupZ, job.pickupHeadingRad, {
         nodeId: job.dropoffNodeId,
@@ -436,7 +439,7 @@ export class JobManager {
     fare: FareBreakdown;
   } {
     job.state = 'COMPLETED';
-    const durationSec = Math.max(5, (performance.now() - job.pickedUpAtMs) / 1000);
+    const durationSec = Math.max(5, (this.clock() - job.pickedUpAtMs) / 1000);
     const fare = calculateFareBreakdown({
       jobId: job.id,
       passengerName: job.passengerName,
@@ -454,7 +457,7 @@ export class JobManager {
     this.activeJob = null;
     this.activeRouteNodeIds = [];
     this.latestNavInstruction = null;
-    this.scheduleNextAutoOffer(performance.now(), DISPATCH_OFFER_DELAY_MS);
+    this.scheduleNextAutoOffer(this.clock(), DISPATCH_OFFER_DELAY_MS);
     return { event: 'completed', fare };
   }
 }

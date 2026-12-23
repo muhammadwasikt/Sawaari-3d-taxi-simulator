@@ -326,7 +326,7 @@ export interface FareBreakdown {
 
 export interface WalletTransaction {
   id: string;
-  type: 'ride_fare' | 'vehicle_purchase' | 'upgrade' | 'repair' | 'accident_penalty';
+  type: 'ride_fare' | 'vehicle_purchase' | 'upgrade' | 'repair' | 'fuel' | 'accident_penalty';
   label: string;
   amount: number;
   timestamp: number;
@@ -424,6 +424,8 @@ export interface TelemetrySnapshot {
   activeRouteNodeIds: string[];
   navInstruction: TurnInstruction | null;
   pendingDispatchOffer: DispatchOfferView | null;
+  /** The game's own clock, see `JobManager.clock`. */
+  playMs: number;
   driverPriority: number;
   availableJobs: PassengerJob[];
   nearestDistToTargetM: number;

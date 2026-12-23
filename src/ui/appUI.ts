@@ -1,3 +1,4 @@
+import { fuelOffer, payFuel } from '../game/economy';
 import { getCityDefinition } from '../data/cities';
 import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbackConstraints';
 import { persistSettings } from '../game/saveManager';
@@ -284,7 +285,7 @@ export class SawariUI {
         });
     }
     if (this.gameState === 'title') return titleScreen(ctx, renderAdSlotHtml('menu'));
-    if (this.gameState === 'paused') return pauseScreen(ctx);
+    if (this.gameState === 'paused') return pauseScreen(ctx, this.engine.fuel);
     if (this.gameState === 'ride_summary') return this.result ? resultScreen(ctx, this.result, renderAdSlotHtml('summary')) : '';
     return this.hud.html(this.showTouchControls ? this.settings.steeringMode : null);
   }
@@ -404,7 +405,7 @@ export class SawariUI {
         this.feedbackMessage = message;
         if (catEl) this.feedbackCategory = catEl.value as FeedbackCategory;
         if (message.length < FEEDBACK_CONSTRAINTS.messageMinLength) {
-          this.feedbackError = `Please write at least ${FEEDBACK_CONSTRAINTS.messageMinLength} characters.`;
+          this.feedbackError = text(this.settings.language, 'fbShort', { n: FEEDBACK_CONSTRAINTS.messageMinLength });
           this.render();
           return;
         }
@@ -428,12 +429,12 @@ export class SawariUI {
             this.feedbackMessage = '';
             this.feedbackRating = 5;
             this.feedbackCategory = 'general';
-            this.notifyToast('Feedback saved! Thank you.');
+            this.notifyToast(text(this.settings.language, 'fbThanks'));
             this.render();
           })
           .catch(() => {
             this.feedbackSubmitting = false;
-            this.feedbackError = 'Could not save feedback right now. Please try again.';
+            this.feedbackError = text(this.settings.language, 'fbFailed');
             this.render();
           });
       });
@@ -568,6 +569,13 @@ export class SawariUI {
       } else if (action === 'resume-game') {
         this.activeModal = 'none';
         this.engine.setGameState('playing');
+      } else if (action === 'refuel') {
+        const { percent, cost } = fuelOffer(this.saveData, this.engine.fuel);
+        this.onSaveUpdated(payFuel(this.saveData, cost));
+        this.engine.fillUp(percent);
+        this.engine.sound.playChime('fare');
+        this.notifyToast(text(this.settings.language, 'filled'));
+        this.render();
       } else if (action === 'restart-shift') {
         this.activeModal = 'none';
         this.engine.jobs.resetShift();
