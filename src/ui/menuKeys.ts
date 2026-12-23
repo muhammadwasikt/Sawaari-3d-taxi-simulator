@@ -38,6 +38,9 @@ export class MenuKeys {
 
   /** `inMenu` tells when arrows belong to a menu, `back` is the B button. */
   constructor(private inMenu: () => boolean, private back: () => void, private pause: () => void) {
+    const input = (kind: string) => () => (document.documentElement.dataset.input = kind);
+    window.addEventListener('keydown', input('keys'), true);
+    window.addEventListener('pointerdown', input('pointer'), true);
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('gamepadconnected', () => {
       if (!this.frame) this.poll();
@@ -75,6 +78,7 @@ export class MenuKeys {
     if (cancel) this.back();
     const x = (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0) || (Math.abs(pad.axes[0]) > 0.6 ? Math.sign(pad.axes[0]) : 0);
     const y = (pad.buttons[13]?.pressed ? 1 : 0) - (pad.buttons[12]?.pressed ? 1 : 0) || (Math.abs(pad.axes[1]) > 0.6 ? Math.sign(pad.axes[1]) : 0);
+    if (x || y || confirm || cancel) document.documentElement.dataset.input = 'keys';
     if (!x && !y) this.lastMove = 0;
     else if (performance.now() - this.lastMove > 220) {
       this.lastMove = performance.now();

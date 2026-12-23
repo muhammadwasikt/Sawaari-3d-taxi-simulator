@@ -118,6 +118,7 @@ export class SawariGameEngine {
   private camTarget = new THREE.Vector3(0, 1, 0);
   private titleOrbitAngle = 0;
   private titleSide: 1 | -1 = 1;
+  private titleAngle: number | null = null;
   private hitstopTimer = 0;
   private trauma = 0;
   private doorOpenSmooth = 0;
@@ -519,7 +520,10 @@ export class SawariGameEngine {
   }
 
   setGameState(nextState: GameState): void {
+    const light = this.timeOfDayNow();
     this.gameState = nextState;
+    if (nextState === 'title') this.titleAngle = null;
+    if (this.timeOfDayNow() !== light) this.applyAtmosphere();
     if (nextState !== 'title' && this.camera?.view) this.camera.clearViewOffset();
     document.body.dataset.state = nextState;
     this.keysHeld.clear();
@@ -730,9 +734,15 @@ export class SawariGameEngine {
     this.syncPostPipeline();
   }
 
+  /** The title shows the city in evening light; driving uses the time the player chose. */
+  private timeOfDayNow(): GameSettings['timeOfDay'] {
+    return this.gameState === 'title' && this.settings.timeOfDay === 'day' ? 'sunset' : this.settings.timeOfDay;
+  }
+
   private applyAtmosphere(): void {
     if (!this.scene || !this.currentCity) return;
-    const { timeOfDay, weather, graphicsQuality } = this.settings;
+    const { weather, graphicsQuality } = this.settings;
+    const timeOfDay = this.timeOfDayNow();
     this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
     this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
     const { darkness } = this.atmosphere;
@@ -1448,7 +1458,8 @@ export class SawariGameEngine {
     const { width, height } = stageSize();
     const upright = width < height;
     const sway = Math.sin(this.titleOrbitAngle * 0.13);
-    const angle = this.getPlayerHeadingRad() + 0.62 * this.titleSide + sway * 0.34;
+    this.titleAngle ??= this.findTitleAngle(pos);
+    const angle = this.titleAngle + sway * 0.12;
     let distance = (upright ? 8.4 : 5.4) + spec.chassisLength * 0.35;
     const inside = this.cityWorld?.isInsideBuilding;
     while (inside && distance > 5 && inside(pos.x + Math.sin(angle) * distance, pos.z + Math.cos(angle) * distance)) distance -= 0.4;
@@ -1459,8 +1470,30 @@ export class SawariGameEngine {
     this.camera.setViewOffset(width, height, x, y, width, height);
   }
 
+  /** Looks for the view past the front of the taxi with the longest open street behind it. */
+  private findTitleAngle(pos: THREE.Vector3): number {
+    const heading = this.getPlayerHeadingRad();
+    const inside = this.cityWorld?.isInsideBuilding;
+    let best = heading + 0.5 * this.titleSide;
+    let depth = -1;
+    for (let offset = 0.3; inside && offset <= 0.75; offset += 0.05) {
+      const angle = heading + offset * this.titleSide;
+      // The right part of the picture, beside the menu, matters most
+      let open = 0;
+      for (const spread of [-0.05, -0.2, -0.35]) {
+        const a = angle + spread * this.titleSide;
+        let d = 4;
+        while (d < 220 && !inside(pos.x - Math.sin(a) * d, pos.z - Math.cos(a) * d)) d += 4;
+        open += d;
+      }
+      if (open > depth) [depth, best] = [open, angle];
+    }
+    return best;
+  }
+
   /** 1 when the menu is on the left, -1 when it is on the right. */
   setTitleSide(side: 1 | -1): void {
+    if (this.titleSide !== side) this.titleAngle = null;
     this.titleSide = side;
   }
 

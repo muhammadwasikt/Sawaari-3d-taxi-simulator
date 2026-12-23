@@ -105,6 +105,8 @@ const TEXT = {
   collector: ['Fleet builder|Own 2 vehicles', 'Coleccionista|Ten 2 vehículos', 'Collectionneur|Possédez 2 véhicules', 'صاحب أسطول|امتلك مركبتين', 'オーナー|車両を 2 台所有する'],
   distance_10km: ['Road veteran|Drive 10 km with passengers', 'Veterano|Conduce 10 km con pasajeros', 'Vétéran|Parcourez 10 km avec des passagers', 'خبير الطرق|قد 10 كم مع الركاب', 'ベテラン|乗客を乗せて 10 km 走る'],
   // Settings
+  tabGame: ['Game', 'Juego', 'Jeu', 'اللعبة', 'ゲーム'],
+  tabSound: ['Sound', 'Sonido', 'Son', 'الصوت', 'サウンド'],
   graphics: ['Graphics', 'Gráficos', 'Graphismes', 'الرسوميات', 'グラフィック'],
   low: ['Low', 'Baja', 'Basse', 'منخفضة', '低'],
   medium: ['Medium', 'Media', 'Moyenne', 'متوسطة', '中'],

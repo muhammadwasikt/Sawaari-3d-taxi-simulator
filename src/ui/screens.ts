@@ -149,7 +149,9 @@ export function careerScreen(ctx: ScreenContext): string {
 
 // ---- Settings ---------------------------------------------------------------
 
-export function settingsScreen(ctx: ScreenContext): string {
+export type SettingsTab = 'game' | 'controls' | 'sound' | 'graphics';
+
+export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
   const t = say(ctx);
   const s = ctx.settings;
   const choice = (key: keyof GameSettings, label: string, options: [value: string, label: string][]) =>
@@ -160,17 +162,24 @@ export function settingsScreen(ctx: ScreenContext): string {
     `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" step="0.05" value="${s[key]}" data-setting-range="${key}"></label>`;
   const same = (keys: TextKey[]) => keys.map((k): [string, string] => [k, t(k)]);
   const key = (k: string, label: string) => `<div><kbd>${k}</kbd>${label}</div>`;
-  return sheet(ctx, t('settings'), `<div class="settings">
-      ${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
-      ${choice('graphicsQuality', t('graphics'), same(['low', 'medium', 'high', 'ultra']))}
-      ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}
-      ${choice('weather', t('weather'), same(['clear', 'rain']))}
-      ${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}
-      ${range('cameraDistance', t('camDistance'), 0.8, 1.4)}
-      ${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}
-      <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>
-      <div class="keys"><h3>${t('controls')}</h3>${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>
-    </div>`);
+  const tabs: [SettingsTab, IconName, string][] = [
+    ['game', 'car', t('tabGame')],
+    ['controls', 'touch', t('controls')],
+    ['sound', 'sound', t('tabSound')],
+    ['graphics', 'gear', t('graphics')],
+  ];
+  const pages: Record<SettingsTab, string> = {
+    game: `${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
+      ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
+      <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
+    controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}${range('cameraDistance', t('camDistance'), 0.8, 1.4)}
+      <div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`,
+    sound: `${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
+    graphics: choice('graphicsQuality', t('graphics'), same(['low', 'medium', 'high', 'ultra'])),
+  };
+  return sheet(ctx, t('settings'), `<div class="settings"><div class="tabs" role="tablist">${tabs
+    .map(([id, name, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${id === tab}">${icon(name, 20)}${label}</button>`)
+    .join('')}</div><div role="tabpanel">${pages[tab]}</div></div>`);
 }
 
 // ---- More, credits, install ---------------------------------------------------

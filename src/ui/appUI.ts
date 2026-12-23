@@ -22,6 +22,7 @@ import {
   resultScreen,
   settingsScreen,
   titleScreen,
+  type SettingsTab,
   type RideResult,
   type ScreenContext,
 } from './screens';
@@ -61,6 +62,7 @@ export class SawariUI {
   private hud: Hud;
   private firstRide: FirstRide;
   private drawnScreen = '';
+  private settingsTab: SettingsTab = 'game';
   private result: RideResult | null = null;
   private resultShown: RideResult | null = null;
   private toastMessage = '';
@@ -259,7 +261,7 @@ export class SawariUI {
       case 'career':
         return careerScreen(ctx);
       case 'settings':
-        return settingsScreen(ctx);
+        return settingsScreen(ctx, this.settingsTab);
       case 'more':
         return moreScreen(ctx);
       case 'credits':
@@ -492,6 +494,13 @@ export class SawariUI {
     });
 
     // Settings input bindings
+    this.root.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((button) => {
+      button.addEventListener('click', () => {
+        this.settingsTab = button.dataset.settingsTab as SettingsTab;
+        this.render();
+      });
+    });
+
     this.root.querySelectorAll<HTMLElement>('[data-set]').forEach((button) => {
       button.addEventListener('click', () => {
         const key = button.dataset.set as keyof GameSettings;
