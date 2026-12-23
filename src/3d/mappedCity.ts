@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freeze } from './skipHidden';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
@@ -721,6 +722,7 @@ export function buildMappedCity(
     }
   }
 
+  freeze(world);
   return {
     worldGroup: world,
     buildingColliders: [],
@@ -743,7 +745,7 @@ export function buildMappedCity(
       const gz = Math.floor(playerZ / GROUP_M);
       for (const g of groups.values()) {
         // Weak devices also skip the far skyline
-        g.root.visible = radius > 1 || Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= 2;
+        g.root.visible = radius > 1 || Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= radius + 1;
         g.detail.visible = Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= range;
       }
     },

@@ -175,7 +175,9 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}${range('cameraDistance', t('camDistance'), 0.8, 1.4)}
       <div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`,
     sound: `${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
-    graphics: choice('graphicsQuality', t('graphics'), same(['low', 'medium', 'high', 'ultra'])),
+    graphics: `${choice('graphicsQuality', t('graphics'), same(['auto', 'lowest', 'low', 'medium', 'high', 'ultra']))}
+      <p class="set-note">${t('autoSub')}</p>
+      <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>`,
   };
   return sheet(ctx, t('settings'), `<div class="settings"><div class="tabs" role="tablist">${tabs
     .map(([id, name, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${id === tab}">${icon(name, 20)}${label}</button>`)

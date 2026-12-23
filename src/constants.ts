@@ -490,7 +490,8 @@ export const PRISTINE_DAMAGE: DamageState = {
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  graphicsQuality: 'high',
+  graphicsQuality: 'auto',
+  limitFps: false,
   masterVolume: 0.7,
   sfxVolume: 0.8,
   engineVolume: 0.55,

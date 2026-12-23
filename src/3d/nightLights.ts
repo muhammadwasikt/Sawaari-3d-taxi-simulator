@@ -123,7 +123,7 @@ export class NightLights {
   configure(quality: GraphicsQuality, darkness: number, limited: boolean): void {
     this.darkness = darkness;
     this.group.visible = darkness > 0.2;
-    const lampCount = limited || quality === 'low' ? 0 : quality === 'medium' ? 3 : LAMP_POOL_MAX;
+    const lampCount = limited || quality === 'low' || quality === 'lowest' ? 0 : quality === 'medium' ? 3 : LAMP_POOL_MAX;
     this.lamps.forEach(({ light }, i) => (light.visible = i < lampCount));
     // One beam covers both lamps on weaker devices
     this.headlights[1].visible = !limited && (quality === 'high' || quality === 'ultra');

@@ -122,6 +122,30 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## Slow phones
+
+[Pictures of low, very low, high and the settings](audit/quality.jpg).
+
+**The speed of a real phone was not measured.** This machine has no graphics card, so the table shows only the work the processor does for each frame, with Chrome's processor slowdown (CDP) at 4 and 6 times. 33 ms per frame is 30 pictures a second, and the graphics chip's own time comes on top. These figures vary by about a third between runs.
+
+| Middle value, 844x390 | Before, low | Now, low | Now, very low |
+| --- | --- | --- | --- |
+| Cairo, 4x slower: game + drawing | 8.2 + 12.2 ms | 3.3 + 6.3 ms | 3.5 + 5.4 ms |
+| Cairo, 6x slower | 15.5 + 24.6 ms | 6.5 + 11.1 ms | 5.6 + 8.8 ms |
+| New York, 4x slower | 14.9 + 17.5 ms | 5.9 + 12.2 ms | 3.3 + 5.9 ms |
+| Draw calls, Cairo / New York | 204 / 233 | 197 / 229 | 135 / 136 |
+| Playable after, Cairo, 4x slower | 6.9 s | 4.6 s | 4.4 s |
+| Longest single block while loading | 4.9 s | 2.7 s | 1.8 s |
+| Texture memory, Cairo (estimate) | 131 MB | 64 MB | below 64 MB |
+| Download needed before play | 7.4 MB | 5.4 MB | 5.4 MB |
+
+- Automatic quality is the default. It measures driving frames and lowers resolution, then shadows and effects, traffic, people and view distance within seconds; it raises them only after a long calm and waits longer after each failed attempt. A quality chosen by hand is never changed. The switching was tested with made-up frame times, not on a slow device.
+- The car now moves in equal physics steps, so it drives the same at 60, 30, 20 and 10 frames a second (tested). Below 8 the game itself slows down.
+- Posts, trees, cars and people far from the taxi are left out of the physics.
+- The other cars and people join after play has started.
+- A lost graphics context pauses the game and is restored. Changing cities four times left memory use unchanged.
+- The longest block that remains is the shader compiler of this machine's software renderer; on phones shaders are prepared in the background, which could not be tested here.
+
 ## Failed or incomplete
 
 - **Vehicles look much closer to real cars, but not photorealistic.** They are the game's own designs. The owner decided against buying a set; see `docs/VEHICLE_ASSETS.md`.

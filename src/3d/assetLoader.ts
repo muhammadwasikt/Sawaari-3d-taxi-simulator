@@ -37,8 +37,28 @@ export const PEOPLE = [
   'woman_d',
   'man_d',
 ] as const;
-const FIRST_PEOPLE = 3;
+const FIRST_PEOPLE = 1;
 const personUrl = (seed: number, count: number) => `/assets/people/${PEOPLE[seed % count]}.glb`;
+
+/** Quarters the memory of large pictures. */
+function halveTextures(scene: THREE.Object3D): void {
+  const done = new Set<unknown>();
+  scene.traverse((o) => {
+    const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    for (const tex of [material?.map, material?.normalMap, material?.roughnessMap]) {
+      if (!tex || done.has(tex.source)) continue;
+      done.add(tex.source);
+      const image = tex.image as ImageBitmap;
+      if (image.width <= 512) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width / 2;
+      canvas.height = image.height / 2;
+      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+      tex.source.data = canvas;
+      image.close?.();
+    }
+  });
+}
 
 class SawariAssetLoader {
   private loadingManager = new THREE.LoadingManager();
@@ -46,6 +66,8 @@ class SawariAssetLoader {
   private cache = new Map<string, Promise<GLTF>>();
   private resolved = new Map<string, GLTF>();
   private progressListener: AssetProgressCallback | null = null;
+  /** Set before loading on devices with little memory. */
+  smallTextures = false;
   private totalItems = 0;
   private loadedItems = 0;
 
@@ -76,6 +98,7 @@ class SawariAssetLoader {
         url,
         (loaded) => {
           try {
+            if (this.smallTextures) halveTextures(loaded.scene);
             const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
             this.resolved.set(url, gltf);
             resolve(gltf);
@@ -117,30 +140,17 @@ class SawariAssetLoader {
   }
 
   /**
-   * Preloads essential starter assets (player vehicle, rigged human, and core traffic classes)
-   * while remaining heavy categories load lazily in the background.
+   * Loads only what the first picture needs: the player's car and one person. Everybody else
+   * joins while the player is already looking around.
    */
   async preloadEssentialAssets(
     playerClass: VehicleClass,
     onProgress?: AssetProgressCallback
   ): Promise<void> {
     this.setProgressListener(onProgress ?? null);
-    const essentialClasses: VehicleClass[] = Array.from(
-      new Set<VehicleClass>([
-        playerClass,
-        'taxi_modern',
-        'sedan',
-        'hatchback',
-        'suv',
-        'sport_coupe',
-        'police_sedan',
-        'jeep_4x4',
-        'tuk_tuk',
-      ])
-    );
     await Promise.all([
       ...Array.from({ length: FIRST_PEOPLE }, (_, i) => this.loadHumanGLB(i)),
-      ...essentialClasses.map((cls) => this.loadVehicleGLB(cls)),
+      this.loadVehicleGLB(playerClass),
     ]);
   }
 

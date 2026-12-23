@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skipWhenHidden } from '../3d/skipHidden';
 import {
   animateHumanRig,
   buildHumanRig,
@@ -22,6 +23,7 @@ export interface TrafficColliderBox {
 }
 
 interface SidewalkWalker {
+  resting: boolean;
   rig: HumanRig | null;
   edge: DirectedEdge;
   sideSign: number;
@@ -60,6 +62,8 @@ function pavementPath(graph: RoadGraph, edge: DirectedEdge, sideSign: number): R
 export class PedestrianManager {
   readonly group = new THREE.Group();
   private walkers: SidewalkWalker[] = [];
+  /** People above this number go indoors once they are far away. */
+  maxActive = 99;
   private edges: DirectedEdge[] = [];
   private relocateSeed = 5;
 
@@ -160,7 +164,8 @@ export class PedestrianManager {
     graph: RoadGraph,
     textures: TextureBundle,
     densityScale: number,
-    physics?: PhysicsSimulation
+    physics: PhysicsSimulation,
+    prepare: (root: THREE.Object3D) => Promise<unknown>
   ): void {
     this.clearWalkers();
     this.city = city;
@@ -174,17 +179,13 @@ export class PedestrianManager {
     const count = Math.max(10, Math.round(24 * densityScale));
     for (let i = 0; i < count; i++) {
       const edge = edges[(i * 3) % edges.length];
-      const rig = buildHumanRig(i, textures);
-      if (rig) {
-        this.group.add(rig.root);
-      }
-
       const sideSign = i % 2 === 0 ? 1 : -1;
       const path = pavementPath(graph, edge, sideSign);
       const along = path.length * (0.1 + ((i * 13) % 80) / 100);
       const pose = path.poseAt(along);
       const walker: SidewalkWalker = {
-        rig,
+        rig: null,
+        resting: false,
         edge,
         sideSign,
         path,
@@ -204,20 +205,30 @@ export class PedestrianManager {
       };
       this.walkers.push(walker);
 
-      if (!rig) {
-        void loadAndBuildHumanRig(i, textures).then((loaded) => {
-          if (this.buildEpoch !== epoch) {
-            loaded.dispose();
-            return;
-          }
-          walker.rig = loaded;
-          this.group.add(loaded.root);
-        });
-      }
     }
+    void this.attachRigs(textures, prepare, epoch);
 
     // Reserve one extra collider slot for the active waiting passenger
     physics?.registerPedestrianColliders(count + 1);
+  }
+
+  private async attachRigs(
+    textures: TextureBundle,
+    prepare: (root: THREE.Object3D) => Promise<unknown>,
+    epoch: number
+  ): Promise<void> {
+    for (const [i, walker] of [...this.walkers].entries()) {
+      const rig = buildHumanRig(i, textures) ?? (await loadAndBuildHumanRig(i, textures));
+      if (this.buildEpoch === epoch) await prepare(rig.root);
+      if (this.buildEpoch !== epoch) {
+        rig.dispose();
+        return;
+      }
+      walker.rig = rig;
+      rig.root.visible = false;
+      skipWhenHidden(rig.root);
+      this.group.add(rig.root);
+    }
   }
 
   getWalkers(): readonly SidewalkWalker[] {
@@ -700,9 +711,19 @@ export class PedestrianManager {
     physics?: PhysicsSimulation,
     trafficColliders?: TrafficColliderBox[]
   ): void {
-    this.animFrameTick = (this.animFrameTick + 1) & 1023;
+    this.animFrameTick = (this.animFrameTick + 1) % 1026;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
+      if (w.resting && i < this.maxActive) {
+        w.resting = false;
+        this.relocate(w, graph, playerPos);
+      } else if (!w.resting && i >= this.maxActive && w.fallTimer <= 0 && Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ) > 80) {
+        w.resting = true;
+        w.worldX = w.worldZ = 1e5;
+        if (w.rig) w.rig.root.visible = false;
+        physics?.syncPedestrianBody(i, 0, 0, 0, false);
+      }
+      if (w.resting) continue;
       if (w.hitCooldown > 0) w.hitCooldown -= dt;
 
       if (w.fallTimer > 0) {
@@ -793,12 +814,13 @@ export class PedestrianManager {
         }
 
         if (w.rig.root.visible && distToPlayer < 75) {
-          const shouldTick =
-            distToPlayer < 38 || w.fallTimer > 0 || (this.animFrameTick + i) % 2 === 0;
+          // Further away every second or third frame is enough
+          const every = distToPlayer < 25 || w.fallTimer > 0 ? 1 : distToPlayer < 45 ? 2 : 3;
+          const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const animState: HumanAnimState =
               w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
-            const animDt = distToPlayer < 38 || w.fallTimer > 0 ? dt : dt * 2;
+            const animDt = dt * every;
             const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
             animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.fallTimer > 0 ? 0 : speed);
           }

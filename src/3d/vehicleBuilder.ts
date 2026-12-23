@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skipWhenHidden } from './skipHidden';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
@@ -171,6 +172,11 @@ function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance 
 }
 
 /** Swaps between the full car and its distant stand-in. */
+/** Hidden versions of the car cost nothing per frame. */
+export function skipHiddenParts(model: VehicleModelInstance): void {
+  skipWhenHidden(model.root, model.chassisGroup, model.farModel, ...model.wheels.map((w) => w.steerPivot));
+}
+
 export function setVehicleDetail(model: VehicleModelInstance, near: boolean): void {
   if (!model.farModel) return;
   model.farModel.visible = !near;

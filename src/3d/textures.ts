@@ -25,15 +25,19 @@ export interface TextureBundle {
   dispose: () => void;
 }
 
-export function createTextureBundle(
+export async function createTextureBundle(
   maxAnisotropy: number,
   asphaltHex: string,
   sidewalkHex: string,
   buildingTones: string[],
-  photos: SurfacePhotos | null = null
-): TextureBundle {
-  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy);
-  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy);
+  photos: SurfacePhotos | null = null,
+  small = false
+): Promise<TextureBundle> {
+  const size = small ? 512 : 1024;
+  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, size);
+  await breathe();
+  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, size);
+  await breathe();
   if (photos) {
     // 4 m of photographed road per repeat; 2.4 m of paving
     paintPhoto(asphalt.map.image.getContext('2d')!, photos.asphalt, 2, hexToRgb(asphaltHex));
@@ -66,9 +70,16 @@ export function createTextureBundle(
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
-  const buildingFacades = buildingTones.map((tone, idx) =>
-    buildFacadeTextures(tone, idx, maxAnisotropy, photos)
-  );
+  const buildingFacades: TextureBundle['buildingFacades'] = [];
+  for (const [idx, tone] of buildingTones.entries()) {
+    await breathe();
+    const facade = buildFacadeTextures(tone, idx, maxAnisotropy, photos);
+    if (small) {
+      halveCanvas(facade.map);
+      halveCanvas(facade.lights);
+    }
+    buildingFacades.push(facade);
+  }
 
   return {
     asphaltMap,
@@ -110,6 +121,20 @@ export function createTextureBundle(
       });
     },
   };
+}
+
+/** Lets the browser draw the loading screen and answer touches between two pieces of work. */
+export function breathe(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function halveCanvas(tex: THREE.CanvasTexture): void {
+  const from = tex.image as HTMLCanvasElement;
+  const to = document.createElement('canvas');
+  to.width = from.width / 2;
+  to.height = from.height / 2;
+  to.getContext('2d')!.drawImage(from, 0, 0, to.width, to.height);
+  tex.image = to;
 }
 
 /** Seamless value noise in 0..1, sampled at `cells` lattice points per tile. */
@@ -184,12 +209,13 @@ function hexToRgb(hex: string): [number, number, number] {
 /** One tile is 8 m of road: stone aggregate, faint patches and hairline cracks. */
 function buildAsphaltTextures(
   baseHex: string,
-  anisotropy: number
+  anisotropy: number,
+  size: number
 ): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; puddles: THREE.CanvasTexture } {
-  const size = 1024;
+  const unit = size / 1024;
   const [r, g, b] = hexToRgb(baseHex);
-  const grain = tileableNoise(size, 512, 3);
-  const stones = tileableNoise(size, 256, 11);
+  const grain = tileableNoise(size, size / 2, 3);
+  const stones = tileableNoise(size, size / 4, 11);
   const patches = tileableNoise(size, 6, 5);
   const stains = tileableNoise(size, 17, 23);
   const map = paintPixels(size, (i) => {
@@ -202,25 +228,25 @@ function buildAsphaltTextures(
   let seed = 4242;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let c = 0; c < 7; c++) {
-    let x = 120 + rand() * (size - 240);
-    let y = 120 + rand() * (size - 240);
+    let x = (120 + rand() * 784) * unit;
+    let y = (120 + rand() * 784) * unit;
     let dir = rand() * Math.PI * 2;
     ctx.strokeStyle = `rgba(8,8,10,${0.22 + rand() * 0.2})`;
-    ctx.lineWidth = 1 + rand() * 1.4;
+    ctx.lineWidth = (1 + rand() * 1.4) * unit;
     ctx.beginPath();
     ctx.moveTo(x, y);
     for (let s = 0; s < 16; s++) {
       dir += (rand() - 0.5) * 0.9;
-      x = Math.min(size - 8, Math.max(8, x + Math.cos(dir) * 15));
-      y = Math.min(size - 8, Math.max(8, y + Math.sin(dir) * 15));
+      x = Math.min(size - 8, Math.max(8, x + Math.cos(dir) * 15 * unit));
+      y = Math.min(size - 8, Math.max(8, y + Math.sin(dir) * 15 * unit));
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
 
-  const half = 512;
-  const grainHalf = tileableNoise(half, 256, 3);
-  const stonesHalf = tileableNoise(half, 128, 11);
+  const half = size / 2;
+  const grainHalf = tileableNoise(half, half / 2, 3);
+  const stonesHalf = tileableNoise(half, half / 4, 11);
   const bump = paintPixels(half, (i) => {
     const v = 90 + grainHalf[i] * 80 + stonesHalf[i] * 80;
     return [v, v, v];
@@ -247,12 +273,13 @@ function buildAsphaltTextures(
 /** One tile is 2.4 m of pavement: 8 x 8 staggered 30 cm slabs. */
 function buildPavingTextures(
   baseHex: string,
-  anisotropy: number
+  anisotropy: number,
+  size: number
 ): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const size = 1024;
+  const line = size / 512;
   const slab = size / 8;
   const [r, g, b] = hexToRgb(baseHex);
-  const grain = tileableNoise(size, 512, 31);
+  const grain = tileableNoise(size, size / 2, 31);
   const dirt = tileableNoise(size, 9, 37);
   const slabTone = (x: number, y: number) => {
     const row = Math.floor(y / slab);
@@ -268,13 +295,13 @@ function buildPavingTextures(
   const map = paintPixels(size, (i) => {
     const x = i % size;
     const y = Math.floor(i / size);
-    const joint = jointDistance(x, y) < 2 ? 0.62 : 1;
+    const joint = jointDistance(x, y) < line ? 0.62 : 1;
     const k = (0.94 + slabTone(x, y) + (grain[i] - 0.5) * 0.2 + (dirt[i] - 0.5) * 0.16) * joint;
     return [r * k, g * k, b * k];
   });
   const bump = paintPixels(size, (i) => {
     const d = jointDistance(i % size, Math.floor(i / size));
-    const v = d < 2 ? 70 : Math.min(200, 160 + d * 6) + grain[i] * 26;
+    const v = d < line ? 70 : Math.min(200, 160 + (d * 12) / line) + grain[i] * 26;
     return [v, v, v];
   });
   return {

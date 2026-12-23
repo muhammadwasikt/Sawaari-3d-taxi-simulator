@@ -134,6 +134,10 @@ export class Atmosphere {
   readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   readonly sunDirection = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
   darkness = 0;
+  /** Haze closes in at this distance on weak devices. */
+  viewRangeM = Infinity;
+  /** Plain sky light instead of reflections, the cheapest way to light everything. */
+  plainLight = false;
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
   private sky = new Sky();
@@ -191,7 +195,8 @@ export class Atmosphere {
     }
 
     this.scene.background = null;
-    this.scene.fog = new THREE.Fog(look.fog, look.fogNear, look.fogFar);
+    const far = Math.min(look.fogFar, this.viewRangeM);
+    this.scene.fog = new THREE.Fog(look.fog, Math.min(look.fogNear, far * 0.35), far);
     this.renderer.toneMappingExposure = look.exposure;
     this.sun.color.setHex(look.sunColor);
     this.sun.intensity = look.sunIntensity;
@@ -199,6 +204,14 @@ export class Atmosphere {
     this.hemi.groundColor.setHex(look.hemiGround);
     this.hemi.intensity = look.hemiIntensity;
     this.scene.environmentIntensity = look.envIntensity;
+    if (this.plainLight) {
+      this.scene.environment = null;
+      this.environment?.dispose();
+      this.environment = null;
+      // Matched by eye and by mean brightness to the picture with reflections
+      this.hemi.intensity += look.envIntensity * (look.darkness === 0 ? 4.5 : look.darkness < 1 ? 2.4 : 0.7);
+      return;
+    }
     this.captureReflections(palette, look.darkness);
   }
 

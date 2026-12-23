@@ -6,6 +6,7 @@ import {
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
   setVehicleDetail,
+  skipHiddenParts,
   updateVehicleLights,
   type VehicleModelInstance,
 } from '../3d/vehicleBuilder';
@@ -58,6 +59,8 @@ interface TrafficAgent {
   /** Close enough for the full model. */
   near: boolean;
   motion: BodyMotion;
+  /** Taken off the road to spare a weak device. */
+  resting: boolean;
   speedProfileFactor: number;
   followDistM: number;
 }
@@ -149,6 +152,8 @@ export class TrafficManager {
   private agents: TrafficAgent[] = [];
   /** Beyond this distance cars use their light version. */
   detailRangeM = 36;
+  /** Cars above this number leave the road once they are far away. */
+  maxActive = 99;
   private lightPhaseTimer = 0;
   private nsGreen = true;
   private edges: DirectedEdge[] = [];
@@ -169,7 +174,8 @@ export class TrafficManager {
     textures: TextureBundle,
     physics: PhysicsSimulation,
     densityScale: number,
-    isSoftwareGl: boolean
+    isSoftwareGl: boolean,
+    prepare: (root: THREE.Object3D) => Promise<unknown>
   ): void {
     this.dispose();
     const epoch = ++this.buildEpoch;
@@ -207,21 +213,6 @@ export class TrafficManager {
       const headingRad = Math.atan2(pose.dirX, pose.dirZ);
 
       const behavior = getCategoryBehavior(spec);
-      const model = buildVehicleModelFromCached(spec, {
-        paintHex,
-        isTaxi,
-        plateText,
-        textures,
-        isSoftwareGl,
-        ambient: true,
-      });
-
-      if (model) {
-        model.root.position.set(x, 0, z);
-        model.root.rotation.y = headingRad;
-        this.group.add(model.root);
-      }
-
       colliderSpecs.push({
         width: spec.chassisWidth,
         height: spec.chassisHeight,
@@ -230,7 +221,7 @@ export class TrafficManager {
 
       const agent: TrafficAgent = {
         index: i,
-        model,
+        model: null,
         spec,
         paintHex,
         plateText,
@@ -254,34 +245,17 @@ export class TrafficManager {
         wheelSpin: 0,
         steer: 0,
         near: true,
+        resting: false,
         motion: new BodyMotion(),
         speedProfileFactor: behavior.speedFactor,
         followDistM: behavior.followDist,
       };
       this.agents.push(agent);
 
-      // Lazily attach remaining GLB models once cached promise resolves
-      if (!model) {
-        void loadAndBuildVehicleModel(spec, {
-          paintHex,
-          isTaxi,
-          plateText,
-          textures,
-          isSoftwareGl,
-          ambient: true,
-        }).then((loadedModel) => {
-          if (this.buildEpoch !== epoch) {
-            loadedModel.dispose();
-            return;
-          }
-          agent.model = loadedModel;
-          loadedModel.root.position.set(agent.x, 0, agent.z);
-          loadedModel.root.rotation.y = agent.headingRad;
-          applyVehicleDamageVisuals(loadedModel, agent.damage, agent.spec);
-          this.group.add(loadedModel.root);
-        });
-      }
     }
+
+    // Models join one by one, so the drive can start at once
+    void this.attachModels(textures, isSoftwareGl, prepare, epoch);
 
     // Warm remaining fleet classes in background
     void assetLoader.preloadTrafficFleet();
@@ -289,6 +263,31 @@ export class TrafficManager {
     physics.registerTrafficColliders(colliderSpecs);
     for (const a of this.agents) {
       physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
+    }
+  }
+
+  private async attachModels(
+    textures: TextureBundle,
+    isSoftwareGl: boolean,
+    prepare: (root: THREE.Object3D) => Promise<unknown>,
+    epoch: number
+  ): Promise<void> {
+    for (const agent of [...this.agents]) {
+      const { spec, paintHex, isTaxi, plateText } = agent;
+      const options = { paintHex, isTaxi, plateText, textures, isSoftwareGl, ambient: true };
+      const model = buildVehicleModelFromCached(spec, options) ?? (await loadAndBuildVehicleModel(spec, options));
+      if (this.buildEpoch === epoch) await prepare(model.root);
+      if (this.buildEpoch !== epoch) {
+        model.dispose();
+        return;
+      }
+      agent.model = model;
+      model.root.position.set(agent.x, 0, agent.z);
+      model.root.rotation.y = agent.headingRad;
+      model.root.visible = false;
+      skipHiddenParts(model);
+      if (agent.damage.overallCondition < 100) applyVehicleDamageVisuals(model, agent.damage, spec);
+      this.group.add(model.root);
     }
   }
 
@@ -326,7 +325,7 @@ export class TrafficManager {
   }
 
   /** Moves a car that is far out of sight to a road nearer the player, never into view at close range. */
-  private relocate(a: TrafficAgent, graph: RoadGraph, playerPos: THREE.Vector3): void {
+  private relocate(a: TrafficAgent, graph: RoadGraph, playerPos: THREE.Vector3): boolean {
     for (let attempt = 0; attempt < 12; attempt++) {
       this.respawnSeed = (this.respawnSeed * 16807 + 11) % 2147483647;
       const edge = this.edges[this.respawnSeed % this.edges.length];
@@ -342,8 +341,22 @@ export class TrafficManager {
       a.speedMs = a.targetSpeedMs * 0.6;
       const pose = a.lane.poseAt(a.along);
       a.headingRad = Math.atan2(pose.dirX, pose.dirZ);
-      return;
+      return true;
     }
+    return false;
+  }
+
+  private isResting(a: TrafficAgent, graph: RoadGraph, physics: PhysicsSimulation, playerPos: THREE.Vector3): boolean {
+    if (a.index < this.maxActive) {
+      if (a.resting && this.relocate(a, graph, playerPos)) a.resting = false;
+    } else if (!a.resting && Math.hypot(playerPos.x - a.x, playerPos.z - a.z) > DRAW_RANGE_M * 0.6) {
+      a.resting = true;
+      a.damagedTimer = 0;
+      a.x = a.z = 1e5;
+      if (a.model) a.model.root.visible = false;
+      physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
+    }
+    return a.resting;
   }
 
   private isGreen(node: RoadNode, dirX: number, dirZ: number): boolean {
@@ -402,6 +415,7 @@ export class TrafficManager {
     const blinkPhase = Math.floor(performance.now() / 380) % 2 === 0;
 
     for (const a of this.agents) {
+      if (this.isResting(a, graph, physics, playerPos)) continue;
       a.shockCooldown = Math.max(0, a.shockCooldown - dt);
       if (a.damagedTimer > 0) {
         a.damagedTimer -= dt;

@@ -21,7 +21,21 @@ export interface CollisionImpactEvent {
   pedestrianIndex?: number;
 }
 
+/** One physics step. Slow frames take several, up to the limit; below that rate the game itself slows. */
+const STEP_S = 1 / 60;
+const MAX_STEPS = 8;
+/** Cars and people further from the taxi than this cannot touch it and are left out. */
+const ACTIVE_RANGE_M = 60;
+
 export class PhysicsSimulation {
+  private stepDebt = 0;
+  private posts: { collider: RAPIER.Collider; x: number; z: number }[] = [];
+  private parked = new Set<RAPIER.RigidBody>();
+  private postsAt = new THREE.Vector3(Infinity, 0, 0);
+  private lastSpeedMs = 0;
+  private ray: RAPIER.Ray | null = null;
+  private _beforePos = new THREE.Vector3();
+  private _beforeQuat = new THREE.Quaternion();
   private world!: RAPIER.World;
   private eventQueue!: RAPIER.EventQueue;
   private playerBody!: RAPIER.RigidBody;
@@ -75,6 +89,8 @@ export class PhysicsSimulation {
       this.world.removeCollider(c, true);
     }
     this.staticColliders = [];
+    this.posts = [];
+    this.postsAt.set(Infinity, 0, 0);
 
     // Ground plane slab aligned with top of road asphalt meshes (y = +0.02)
     const groundDesc = RAPIER.ColliderDesc.cuboid(boundsRadius * 2.5, 0.5, boundsRadius * 2.5)
@@ -112,7 +128,12 @@ export class PhysicsSimulation {
           }
         }
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
-        this.staticColliders.push(this.world.createCollider(desc));
+        const collider = this.world.createCollider(desc);
+        this.staticColliders.push(collider);
+        if (s.kind === 'cylinder') {
+          collider.setEnabled(false);
+          this.posts.push({ collider, x: s.x, z: s.z });
+        }
       }
     } else {
       for (const b of buildings) {
@@ -197,6 +218,9 @@ export class PhysicsSimulation {
       spec.suspensionRest * 0.4,
     ];
     this.prevVel.set(0, 0, 0);
+    this._pos.set(x, 0.03, z);
+    this.stepDebt = 0;
+    this.lastSpeedMs = 0;
   }
 
   updateVehicleUpgrades(upgrades: VehicleUpgrades): void {
@@ -205,6 +229,7 @@ export class PhysicsSimulation {
 
   registerTrafficColliders(specs: { width: number; height: number; length: number }[]): void {
     for (const body of this.trafficBodies) {
+      this.parked.delete(body);
       this.world.removeRigidBody(body);
     }
     this.trafficBodies = [];
@@ -227,6 +252,7 @@ export class PhysicsSimulation {
   syncTrafficBody(index: number, x: number, y: number, z: number, headingRad: number): void {
     const body = this.trafficBodies[index];
     if (!body) return;
+    if (!this.wake(body, x, y, z)) return;
     this._trafficQuat.setFromAxisAngle(this._trafficUp, headingRad);
     body.setNextKinematicTranslation({ x, y, z });
     body.setNextKinematicRotation({
@@ -239,6 +265,7 @@ export class PhysicsSimulation {
 
   registerPedestrianColliders(count: number): void {
     for (const body of this.pedestrianBodies) {
+      this.parked.delete(body);
       this.world.removeRigidBody(body);
     }
     this.pedestrianBodies = [];
@@ -252,8 +279,7 @@ export class PhysicsSimulation {
       const colDesc = RAPIER.ColliderDesc.cylinder(0.85, 0.42)
         .setTranslation(0, 0.85, 0)
         .setSensor(true)
-        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS)
-        .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
       const col = this.world.createCollider(colDesc, body);
       this.pedestrianBodies.push(body);
       this.pedestrianColliderMap.set(col.handle, idx);
@@ -264,10 +290,39 @@ export class PhysicsSimulation {
     const body = this.pedestrianBodies[index];
     if (!body) return;
     if (!active) {
-      body.setNextKinematicTranslation({ x: 0, y: -50, z: 0 });
-    } else {
+      this.park(body);
+    } else if (this.wake(body, x, y, z)) {
       body.setNextKinematicTranslation({ x, y, z });
     }
+  }
+
+  /** A city has over a thousand posts and trees; only those around the taxi are worth checking. */
+  private refreshPosts(): void {
+    if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
+    this.postsAt.copy(this._pos);
+    for (const p of this.posts) {
+      const near = Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < ACTIVE_RANGE_M;
+      if (near !== p.collider.isEnabled()) p.collider.setEnabled(near);
+    }
+  }
+
+  /** Only bodies near the taxi take part in the simulation. Returns whether this one does. */
+  private wake(body: RAPIER.RigidBody, x: number, y: number, z: number): boolean {
+    if (Math.hypot(x - this._pos.x, z - this._pos.z) >= ACTIVE_RANGE_M) {
+      this.park(body);
+      return false;
+    }
+    // Placed directly: moving there within one step would hit everything on the way
+    if (this.parked.delete(body)) body.setTranslation({ x, y, z }, false);
+    return true;
+  }
+
+  /** Out of the way below ground, each in its own spot. A disabled body can leave its last contact behind. */
+  private park(body: RAPIER.RigidBody): void {
+    if (this.parked.has(body)) return;
+    this.parked.add(body);
+    body.setTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 }, false);
+    body.setNextKinematicTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 });
   }
 
   applyPedestrianImpactDamping(retention = 0.82): void {
@@ -433,11 +488,14 @@ export class PhysicsSimulation {
     rpmNormalized: number;
     impacts: CollisionImpactEvent[];
   } {
-    const clampedDt = Math.min(Math.max(dt, 0.008), 0.12);
     const body = this.playerBody;
     const spec = this.spec;
-    const substeps = Math.min(6, Math.max(2, Math.ceil(clampedDt / 0.016)));
-    const subDt = clampedDt / substeps;
+    // The car always advances in equal steps, so it drives the same at any frame rate
+    this.stepDebt = Math.min(this.stepDebt + dt, STEP_S * MAX_STEPS);
+    const substeps = Math.floor(this.stepDebt / STEP_S + 1e-4);
+    this.stepDebt = Math.max(0, this.stepDebt - substeps * STEP_S);
+    const subDt = STEP_S;
+    this.refreshPosts();
     this.world.timestep = subDt;
 
     const initialVel = body.linvel();
@@ -486,8 +544,8 @@ export class PhysicsSimulation {
     const springK = (bodyMass * 9.81) / (4 * staticSag);
     const damperC = 2 * 0.72 * Math.sqrt(springK * (bodyMass * 0.25));
 
-    let lastVFwd = 0;
-    let lastSpeedMs = 0;
+    let lastVFwd = this.prevForwardSpeed;
+    let lastSpeedMs = this.lastSpeedMs;
 
     for (let s = 0; s < substeps; s++) {
       const t = body.translation();
@@ -507,7 +565,9 @@ export class PhysicsSimulation {
       const vLat = this._vel.dot(this._right);
       const speedMs = Math.hypot(vFwd, vLat);
       lastVFwd = vFwd;
-      lastSpeedMs = speedMs;
+      lastSpeedMs = this.lastSpeedMs = speedMs;
+      this._beforePos.copy(this._pos);
+      this._beforeQuat.copy(this._quat);
 
       const longAccel = (vFwd - this.prevForwardSpeed) / subDt;
       this.prevForwardSpeed = vFwd;
@@ -520,10 +580,13 @@ export class PhysicsSimulation {
       for (let i = 0; i < 4; i++) {
         const [wx, wz] = wheelLocalPositions[i];
         this._localVel.set(wx, rayStartY, wz).applyQuaternion(this._quat).add(this._pos);
-        const ray = new RAPIER.Ray(
-          { x: this._localVel.x, y: this._localVel.y, z: this._localVel.z },
-          { x: -this._up.x, y: -this._up.y, z: -this._up.z }
-        );
+        const ray = (this.ray ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }));
+        ray.origin.x = this._localVel.x;
+        ray.origin.y = this._localVel.y;
+        ray.origin.z = this._localVel.z;
+        ray.dir.x = -this._up.x;
+        ray.dir.y = -this._up.y;
+        ray.dir.z = -this._up.z;
         const hit = this.world.castRay(
           ray,
           maxRayLen,
@@ -788,7 +851,7 @@ export class PhysicsSimulation {
     if (hitPedestrianIdx < 0) {
       for (let i = 0; i < this.pedestrianBodies.length; i++) {
         const pb = this.pedestrianBodies[i];
-        if (!pb || pb.translation().y < -10) continue;
+        if (this.parked.has(pb)) continue;
         const pCol = pb.collider(0);
         if (pCol && this.world.intersectionPair(this.playerCollider, pCol)) {
           hitPedestrianIdx = i;
@@ -829,7 +892,7 @@ export class PhysicsSimulation {
     }
 
     const speedKmh = lastSpeedMs * 3.6;
-    this.wheelSpinRad += (lastVFwd / spec.wheelRadius) * clampedDt;
+    this.wheelSpinRad += (lastVFwd / spec.wheelRadius) * substeps * STEP_S;
 
     // Gear & RPM calculation
     let gear = 'N';
@@ -854,8 +917,14 @@ export class PhysicsSimulation {
       );
     }
 
+    // Shown a fraction between the last two steps; a jump, such as a respawn, is shown at once
+    const part = this.stepDebt / STEP_S;
     this._outPos.copy(this._pos);
     this._outQuat.copy(this._quat);
+    if (this._beforePos.distanceToSquared(this._pos) < 4) {
+      this._outPos.lerpVectors(this._beforePos, this._pos, part);
+      this._outQuat.slerpQuaternions(this._beforeQuat, this._quat, part);
+    }
 
     return {
       position: this._outPos,

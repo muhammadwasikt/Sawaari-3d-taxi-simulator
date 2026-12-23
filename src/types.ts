@@ -22,7 +22,7 @@ export type VehicleClass =
 
 export type SurfaceType = 'asphalt' | 'wet' | 'shoulder';
 
-export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+export type GraphicsQuality = 'auto' | 'lowest' | 'low' | 'medium' | 'high' | 'ultra';
 
 export type CameraMode = 'chase' | 'hood' | 'far' | 'cinematic';
 
@@ -359,6 +359,8 @@ export interface PlayerSaveData {
 
 export interface GameSettings {
   graphicsQuality: GraphicsQuality;
+  /** Draws at most 30 frames a second, to save battery and heat. */
+  limitFps: boolean;
   masterVolume: number;
   sfxVolume: number;
   engineVolume: number;

@@ -432,7 +432,7 @@ button.g-chip:hover { background: rgb(48 54 64 / 0.95); }
   .with-touch .gauges span > i { width: 44px; }
   .surface { left: calc(100% + 6px); top: 30px; translate: none; }
   .touch-steer { gap: 8px; }
-  .hint { top: var(--st); left: calc(var(--sl) + min(320px, 100cqw - 250px) + 10px); width: calc(100cqw - 640px); min-width: 170px; max-width: 260px; flex-wrap: wrap; gap: 4px 10px; padding: 6px 6px 6px 12px; border-top-width: 4px; }
+  .hint { top: var(--st); left: calc(var(--sl) + min(320px, 100cqw - 250px) + 10px); width: calc(100cqw - 654px); min-width: 170px; max-width: 260px; flex-wrap: wrap; gap: 4px 10px; padding: 6px 6px 6px 12px; border-top-width: 4px; }
   .hint p { font-size: 13px; line-height: 1.25; flex-basis: 100%; }
   .hint b { font-size: 18px; flex: 1; }
   .title { grid-template-columns: minmax(250px, 36cqw) 1fr; }
@@ -512,3 +512,4 @@ button.g-chip:hover { background: rgb(48 54 64 / 0.95); }
 .tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: 700 20px/1 var(--display); }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected='true'] { color: var(--ink); border-color: var(--amber); }
+.set-note { margin: 0; color: var(--ink-2); font-size: 14px; }

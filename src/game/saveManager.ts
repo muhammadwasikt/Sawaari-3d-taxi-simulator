@@ -101,6 +101,24 @@ export function verifyCityGeography(data: CityGeographyData | null | undefined):
   return computeGeographyChecksum(rest) === checksum;
 }
 
+/** Where automatic quality starts on this device, before anything has been measured. */
+export function startingQuality(): 'low' | 'medium' | 'high' {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'high';
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
+  if (
+    (memGb > 0 && memGb <= 3) ||
+    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
+    (memGb > 0 && memGb <= 4 && isTouch)
+  ) {
+    return 'low';
+  }
+  return isTouch || isSmallScreen || (memGb > 0 && memGb <= 6) || (cores > 0 && cores <= 6) ? 'medium' : 'high';
+}
+
 function detectRecommendedDefaults(): GameSettings {
   const base: GameSettings = {
     ...DEFAULT_SETTINGS,
@@ -109,25 +127,11 @@ function detectRecommendedDefaults(): GameSettings {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return base;
   }
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
-  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
-  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
-  const isLowEnd =
-    (memGb > 0 && memGb <= 3) ||
-    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
-    (memGb > 0 && memGb <= 4 && isTouch);
-  const isMidRange =
-    !isLowEnd &&
-    (isTouch || isSmallScreen || (memGb > 0 && memGb <= 6) || (cores > 0 && cores <= 6));
-
-  if (isLowEnd) {
-    base.graphicsQuality = 'low';
+  const start = startingQuality();
+  if (start === 'low') {
     base.trafficDensity = 0.45;
     base.pedestrianDensity = 0.45;
-  } else if (isMidRange) {
-    base.graphicsQuality = 'medium';
+  } else if (start === 'medium') {
     base.trafficDensity = 0.6;
     base.pedestrianDensity = 0.6;
   }
@@ -140,6 +144,8 @@ export function loadSettings(): GameSettings {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    // Settings saved before automatic quality existed hold the old default, not a choice
+    if (parsed.limitFps === undefined && parsed.graphicsQuality === startingQuality()) parsed.graphicsQuality = 'auto';
     return {
       ...defaults,
       ...parsed,
