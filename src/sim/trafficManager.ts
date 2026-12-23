@@ -59,6 +59,7 @@ interface TrafficAgent {
   pedalled: number;
   /** Has its turn at the next junction: the others wait. */
   entering: boolean;
+  waitsAtLight: boolean;
   /** Front wheel angle, for show. */
   steer: number;
   /** Close enough for the full model. */
@@ -275,6 +276,7 @@ export class TrafficManager {
         wheelSpin: 0,
         pedalled: i,
         entering: false,
+        waitsAtLight: false,
         steer: 0,
         near: true,
         resting: false,
@@ -391,6 +393,22 @@ export class TrafficManager {
     return a.resting;
   }
 
+  /** Whether a vehicle that is turning passes over the place where `a` would wait at its line. */
+  private sweptOver(a: TrafficAgent): boolean {
+    for (const b of this.agents) {
+      if (b === a || b.resting || !(b.inTurn || b.entering) || b.edge === a.edge || b.edge.toNodeId !== a.edge.toNodeId) continue;
+      const clear = (a.spec.chassisWidth + b.spec.chassisWidth) / 2 + 0.35;
+      for (let back = 0.8; back < 5; back += 1.4) {
+        const w = a.lane.poseAt(Math.max(0, a.lane.length - back));
+        for (let k = 0; k <= 1; k += 0.125) {
+          const p = b.turn.poseAt(b.turn.length * k);
+          if (Math.hypot(p.x - w.x, p.z - w.z) < clear) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private mayEnter(a: TrafficAgent): boolean {
     for (const b of this.agents) {
       if (b === a || b.resting) continue;
@@ -399,6 +417,17 @@ export class TrafficManager {
         if (b.nextEdge !== a.nextEdge && waysCross(a.turn, b.turn, clear)) return false;
         // Into the same road, but far ahead already
         if (b.nextEdge === a.nextEdge && (!b.inTurn || b.turn.length - b.along > 2)) return false;
+      }
+      // On a tight corner the curve can pass over somebody who waits at the line of another road.
+      // Where neither has a signal to wait for, one of the two still goes first
+      if (!b.inTurn && !b.entering && b.speedMs < 0.3 && b.edge.toNodeId === a.edge.toNodeId && b.edge !== a.edge && (b.waitsAtLight || b.index < a.index)) {
+        for (let k = 0; k <= 1; k += 0.125) {
+          const p = a.turn.poseAt(a.turn.length * k);
+          for (const s of [-0.5, 0, 0.5]) {
+            const [bx, bz] = [b.x + Math.sin(b.headingRad) * b.spec.chassisLength * s, b.z + Math.cos(b.headingRad) * b.spec.chassisLength * s];
+            if (Math.hypot(p.x - bx, p.z - bz) < clear) return false;
+          }
+        }
       }
       // The tail of a queue must not reach back into the junction
       if (!b.inTurn && b.edge === a.nextEdge && b.speedMs < 2 && b.along - b.spec.chassisLength / 2 < a.spec.chassisLength + 1.5) return false;
@@ -518,7 +547,11 @@ export class TrafficManager {
           if (this.mayEnter(a)) a.entering = toLine < 9;
           else if (toLine > -1.5) limit = Math.min(limit, brakingSpeed(toLine - 0.8));
         } else if (waitingAtLight) a.entering = false;
+        // Somebody turns tightly past the line: stop short of it and leave room
+        if (toLine < 22 && toLine > 1 && !a.entering && this.sweptOver(a)) limit = Math.min(limit, brakingSpeed(toLine - 5.5));
       }
+
+      a.waitsAtLight = waitingAtLight;
 
       // 2. Keep a gap to whatever is ahead in the lane: player, traffic, people on foot
       const holdFor = (x: number, z: number, reach: number, halfWidth: number, speed: number) => {
@@ -589,7 +622,9 @@ export class TrafficManager {
       let angleDiff = Math.atan2(pose.dirX, pose.dirZ) - a.headingRad;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      a.headingRad += angleDiff * Math.min(1, dt * 9);
+      // No vehicle spins on the spot: how fast it can turn depends on how fast it rolls
+      const mostTurn = (a.speedMs / 2.4 + 0.2) * dt;
+      a.headingRad += THREE.MathUtils.clamp(angleDiff * Math.min(1, dt * 9), -mostTurn, mostTurn);
       const signalling = a.inTurn || a.lane.length - a.along < 28 ? a.turnSignal : null;
 
       // Subtle lean into corners for motorcycles and scooters

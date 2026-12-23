@@ -143,9 +143,35 @@ export class RoadPath {
 
   /** Smooth curve that leaves `a` and enters `b` along their directions. */
   static curve(a: PathPose, b: PathPose): RoadPath {
+    let best = RoadPath.curveWith(a, b, 1);
+    let bend = best.sharpest(a, b);
+    // Between lanes that lie close together a wide swing would end in a loop
+    for (const scale of [0.75, 0.55, 0.4, 0.25, 1.4]) {
+      if (bend < 0.45) break;
+      const other = RoadPath.curveWith(a, b, scale);
+      const its = other.sharpest(a, b);
+      if (its < bend - 0.05) [best, bend] = [other, its];
+    }
+    return best;
+  }
+
+  /** Largest change of direction between two neighbouring pieces, ends included, in radians. */
+  private sharpest(a: PathPose, b: PathPose): number {
+    let worst = 0;
+    let [x, z] = [a.dirX, a.dirZ];
+    const turn = (nx: number, nz: number) => {
+      worst = Math.max(worst, Math.acos(Math.max(-1, Math.min(1, nx * x + nz * z))));
+      [x, z] = [nx, nz];
+    };
+    for (let i = 1; i < this.points.length / 2; i++) turn(...unit(this.points, i - 1, i));
+    turn(b.dirX, b.dirZ);
+    return worst;
+  }
+
+  private static curveWith(a: PathPose, b: PathPose, scale: number): RoadPath {
     const gap = Math.hypot(b.x - a.x, b.z - a.z);
     const uTurn = a.dirX * b.dirX + a.dirZ * b.dirZ < -0.7;
-    const handle = uTurn ? Math.max(4, gap * 0.9) : gap * 0.4;
+    const handle = (uTurn ? Math.max(4, gap * 0.9) : gap * 0.4) * scale;
     const c1x = a.x + a.dirX * handle;
     const c1z = a.z + a.dirZ * handle;
     const c2x = b.x - b.dirX * handle;

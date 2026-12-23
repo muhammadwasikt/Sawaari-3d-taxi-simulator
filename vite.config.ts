@@ -165,6 +165,9 @@ export default defineConfig(({ mode }) => {
         workbox: {
           clientsClaim: true,
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+          // Only names with a hash in them never change. By default everything under assets/ counts as such,
+          // and a returning player would keep the models of the last version with the code of the new one.
+          dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Headset and feedback code loads on demand; most players never need it.
           globIgnores: ['assets/xr/**', 'assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html', 'assets/cities/{london,tokyo,cairo}*.json'],
