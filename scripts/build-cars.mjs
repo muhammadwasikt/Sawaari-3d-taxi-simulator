@@ -139,8 +139,9 @@ function buildCar(id, c) {
       const r = c.roundLamps ? hh * 0.8 : clamp(hh * 0.86, 0.018, 0.042);
       const [x, py, z] = body.end(s, y, true);
       const px = x * sign * 0.985;
-      trim('bumper_front', 'chrome', solid(new THREE.TorusGeometry(r * 1.12, r * 0.13, 6, 18), { at: [px, py, z - 0.03] }));
-      put('bumper_front', beam, solid(new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), { at: [px, py, z - 0.045], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.55] }));
+      if (!c.squareLamps) trim('bumper_front', 'chrome', solid(new THREE.TorusGeometry(r * 1.12, r * 0.13, 6, 18), { at: [px, py, z - 0.03] }));
+      if (c.squareLamps) put('bumper_front', beam, box(r * 1.9, r * 1.5, 0.03, 0.012, { at: [px, py, z - 0.035] }));
+      else put('bumper_front', beam, solid(new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), { at: [px, py, z - 0.045], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.55] }));
     }
   }
 
@@ -559,7 +560,7 @@ function buildCar(id, c) {
     const [patch] = cut(uncut, (p) => (p.h > 1.04 && p.z > c.cowl ? Math.max(Math.abs(p.x) - 0.5, Math.abs(p.z - (c.cowl + 0.3)) - 0.13) : 1));
     const zs = patch.v.map((v) => v[2]);
     const [n0, n1] = [Math.min(...zs), Math.max(...zs)];
-    put('hood', 'livery_nose', offset(patch, 0.004), (v) => [(0.5 - v[0]) / 1 > 1 ? 1 : 1 - (v[0] + 0.5), 1 - (v[2] - n0) / (n1 - n0)]);
+    put('hood', 'livery_nose', offset(patch, 0.004), (v) => [v[0] + 0.5, 1 - (v[2] - n0) / (n1 - n0)]);
   }
 
   const roofTop = (z) => cabin.roof((z - cabin.mid) / ((g.cowl - g.rearBase) / 2)) + g.crown;
@@ -593,14 +594,18 @@ function buildCar(id, c) {
       put('chassis', 'livery', solid(new THREE.PlaneGeometry(len - 0.1, 0.62), { at: [s * (w + 0.0045), 1.33, mid], turn: [0, (s * Math.PI) / 2, 0] }), (v) => [(s > 0 ? f - 0.05 - v[2] : v[2] - r - 0.05) / (len - 0.1), (v[1] - 1.02) / 0.62]);
     }
     // Rear: two doors with windows, step and lamps
-    trim('chassis', 'blackMatte', join(box(0.012, 1.55, 0.006, 0.001, { at: [0, 1.55, r - 0.001] }), ...[-0.72, 0.72].map((x) => box(0.012, 1.55, 0.006, 0.001, { at: [x, 1.55, r - 0.001] })), box(1.44, 0.012, 0.006, 0.001, { at: [0, 2.33, r - 0.001] })));
+    trim('chassis', 'cabin', box(1.46, 1.57, 0.006, 0.001, { at: [0, 1.55, r - 0.002] }));
     for (const s of [1, -1]) {
-      put('chassis', 'glass_tinted', box(0.44, 0.42, 0.01, 0.004, { at: [s * 0.36, 1.94, r - 0.003] }));
+      const door = s > 0 ? 'rear_door_l' : 'rear_door_r';
+      node(door, 'chassis', [s * 0.715, 0, r - 0.02]);
+      put(door, 'paint_body', box(0.705, 1.54, 0.03, 0.01, { at: [s * 0.36, 1.55, r - 0.022] }));
+      put(door, 'glass_tinted', box(0.44, 0.42, 0.01, 0.004, { at: [s * 0.36, 1.94, r - 0.036] }));
+      trim(door, 'chrome', box(0.025, 0.2, 0.02, 0.006, { at: [s * 0.06, 1.42, r - 0.045] }));
       put('chassis', 'lightbar_red', box(0.2, 0.12, 0.05, 0.012, { at: [s * 0.88, high - 0.16, r - 0.01] }));
       put('chassis', 'brakelight', box(0.14, 0.14, 0.03, 0.01, { at: [s * 0.9, 1.05, r - 0.01] }));
       put('chassis', s > 0 ? 'indicator_l' : 'indicator_r', box(0.14, 0.09, 0.03, 0.01, { at: [s * 0.9, 1.2, r - 0.01] }));
     }
-    trim('chassis', 'steel', box(1.7, 0.05, 0.28, 0.015, { at: [0, 0.5, -L + 0.02] }));
+    trim('chassis', 'steel', box(1.7, 0.05, 0.24, 0.015, { at: [0, 0.6, r - 0.09] }));
     beacon(g.header - 0.3, 1.5);
     const white = [];
     for (const x of [-0.6, 0.6]) white.push(box(0.3, 0.1, 0.05, 0.012, { at: [x, high - 0.14, f + 0.012] }));
@@ -897,7 +902,9 @@ async function write(id, c, file) {
       const reduce = name !== 'far';
       const groups = new Map();
       for (const item of list) {
-        const key = item.uv ? item.uv.toString() + (mat === 'trim' || mat === 'far_trim' ? item.uv([0, 0, 0, 0, 0, 0]).join() : '') : '';
+        // Palette colours are told apart by their swatch, pictures by their own mapping: the
+        // two sides of a car share the code of it but not the direction
+        const key = !item.uv ? '' : mat === 'trim' || mat === 'far_trim' ? item.uv([0, 0, 0, 0, 0, 0]).join() : item.uv;
         groups.set(key, [...(groups.get(key) ?? []), item]);
       }
       for (const items of groups.values()) {
@@ -924,7 +931,7 @@ async function write(id, c, file) {
       if (uv.some(([a, b]) => a || b)) prim.setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(uv.flat())));
       const mesh = doc.createMesh(`${name}_${mat}`).addPrimitive(prim);
       if (n.share) shared.set(mat, mesh);
-      const direct = ['body_hull', 'hood', 'roof_cap'].includes(name);
+      const direct = ['body_hull', 'hood', 'roof_cap'].includes(name) && !gn.getMesh();
       if (direct) gn.setMesh(mesh);
       else gn.addChild(doc.createNode(`${name}_${mat}`).setMesh(mesh));
     }

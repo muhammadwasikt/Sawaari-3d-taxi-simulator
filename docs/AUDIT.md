@@ -128,10 +128,11 @@ When a new version is ready, the title screen offers it. It never interrupts a r
 
 - Hatchback with a shorter cabin and higher roof; SUV with a higher body and more air below; modern taxi with a bonnet crease and one black panel for the lower lamps; small upright saloon; boxy micro-van with the driver over the front wheels; coupe in the family of the electric fastback.
 - Ambulance: one-box high-roof van with a red swoosh, light bar and rear doors that open for the stretcher. New York has a pickup cab with a tall square box instead.
+- [Both ambulances](audit/ambulances.jpg): words read correctly on both sides. A fault in the generator had printed one side of the police car, too, in mirror writing; that is corrected.
 - Motorcycle: a slim 70 cc style commuter with spoked wheels, and a faired sport bike. New in traffic: motorcycle rickshaw with two passengers and decorated truck (Cairo), cyclist with pedalling legs (the other cities).
 - Joints between panels no longer break up into dots at a distance.
 
-The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. Riders and cyclists are simple figures, not the detailed people.
+The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. Riders and cyclists are simple figures, not the detailed people. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
 
 ## People scenes
 
@@ -142,11 +143,13 @@ Pictures: [a ride in London, driver on the right](audit/scene-ride.jpg), [a ride
 - **Drop-off**: door, legs, up, door shut, to the front window, notes from hand to hand, a wave if the ride was good, and away along the pavement. The wallet grows when the notes change hands and the result follows.
 - **Accident**: the injured person lies on the back, people nearby stop and look, traffic waits, hazard lights flash. Two paramedics bring a stretcher, kneel, lift, take the patient in and leave with siren.
 - **Police**: the officer, in a uniform of no real force, comes to the window, the driver gets out, the fine is written and paid from hand to hand, a receipt is given and both go back. The fine leaves the wallet at the hand-over.
-- The camera glides to a free side view. A tap, Space or Enter skips. "Short scenes" in Settings turns the camera off; "Easy boarding" still leaves the scenes out.
+- The camera always stands on the side of the passenger. `node scripts/check-scene-views.mjs <url>` tries every stop that ride offers use: 502 stops in the four cities, none with a wall, the taxi or a post in the way.
+- After an accident the ambulance is shown first, then the police, one at a time.
+- The camera glides to its place. A tap, Space or Enter skips. "Short scenes" in Settings turns the camera off; "Easy boarding" still leaves the scenes out.
 
 Tested in a real browser: skipping at eight moments of boarding and drop-off, pausing at three, easy boarding, scenes switched off, skipping the police stop at nine moments, the waiting passenger being knocked down, and changing city during an accident. Every ride ended, every fare and every fine was booked exactly once. Unit tests cover the step order, skipping at each step and the way round the car.
 
-Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats. The rear doors of the present ambulance do not open yet; they come with its new body. If a passenger's model has not loaded in time, the ride goes on without the scene.
+Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats. If a passenger's model has not loaded in time, the ride goes on without the scene.
 
 ## Inside view
 

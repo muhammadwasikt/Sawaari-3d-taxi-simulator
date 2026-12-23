@@ -157,9 +157,9 @@ export class AlightingScene {
         { name: 'aside', seconds: 0.5 },
         { name: 'close', seconds: 0.5 * slow },
         { name: 'window', seconds: 4, until: () => this.walk?.arrived ?? false },
-        { name: 'offer', seconds: 0.55 },
-        { name: 'pay', seconds: 0.55 },
-        { name: 'thanks', seconds: 0.9 },
+        { name: 'offer', seconds: 0.8 },
+        { name: 'pay', seconds: 0.9 },
+        { name: 'thanks', seconds: 1.7 },
         { name: 'leave', seconds: 14, until: () => this.away.length === 0 },
       ],
       (name) => {
@@ -272,7 +272,7 @@ export class AlightingScene {
 
 /** A few folded notes of no country's currency. */
 export function banknotes(): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.006, 0.062), new THREE.MeshStandardMaterial({ color: 0x9cc09a, roughness: 0.8 }));
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.085), new THREE.MeshStandardMaterial({ color: 0xa9d6a4, roughness: 0.8, emissive: 0x2c4a2a }));
   mesh.castShadow = true;
   return mesh;
 }

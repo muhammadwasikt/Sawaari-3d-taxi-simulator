@@ -611,5 +611,7 @@ body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap 
 .scene .skip-scene { display: block; }
 .scene .hud-left, .scene .alerts, .scene .hud-right, .scene .dash, .scene .touch-steer, .scene .touch-wheel, .scene .touch-pedals, .scene .offer { visibility: hidden; }
 .scene .caption { bottom: calc(var(--sb) + 4%); }
+/* One message at a time: a spoken line comes before a notice */
+body.speaking[data-state='playing'] .toast { visibility: hidden; }
 body.in-scene[data-state='playing'] .toast { top: var(--st); left: 50% !important; }
 body.in-scene .hint { display: none !important; }

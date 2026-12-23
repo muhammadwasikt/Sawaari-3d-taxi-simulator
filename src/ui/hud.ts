@@ -192,6 +192,7 @@ export class Hud {
     const words = line ? text(this.ctx().settings.language, line as TextKey, { price: this.ctx().money(status!.fineAmount) }) : '';
     if (caption.textContent !== words) caption.textContent = words;
     caption.hidden = !words;
+    document.body.classList.toggle('speaking', words !== '');
   }
 
   private drawMap(t: TelemetrySnapshot): void {

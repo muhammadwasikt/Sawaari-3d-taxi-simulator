@@ -39,7 +39,7 @@ export class PoliceStop {
     this.side = car.driverSide;
     this.seat = new SeatMove(car, driver, car.driverDoor, car.driverSeat, this.side);
     const paper = new THREE.MeshStandardMaterial({ color: 0xf3efe2, roughness: 0.9 });
-    this.slip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.003, 0.14), paper);
+    this.slip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.004, 0.18), paper);
     this.pad = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.16), new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6 }));
     const sheet = this.slip.clone();
     sheet.position.y = 0.008;
@@ -58,9 +58,9 @@ export class PoliceStop {
       { name: 'accuse', seconds: 1.9 },
       { name: 'sorry', seconds: 1.6 },
       { name: 'write', seconds: 2 },
-      { name: 'wallet', seconds: 0.8 },
-      { name: 'pay', seconds: 0.8 },
-      { name: 'receipt', seconds: 1 },
+      { name: 'wallet', seconds: 1 },
+      { name: 'pay', seconds: 1.3 },
+      { name: 'receipt', seconds: 1.5 },
       { name: 'return', seconds: 2.4, until: () => this.driverWalk?.arrived ?? false },
       { name: 'sit', seconds: 0.7 },
       { name: 'legs', seconds: 0.55 },

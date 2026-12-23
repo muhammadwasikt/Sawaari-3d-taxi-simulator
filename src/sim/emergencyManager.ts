@@ -99,6 +99,8 @@ export class EmergencyManager {
 
   private stop: PoliceStop | null = null;
   private stopTimer = 0;
+  /** The ambulance has had its turn on the screen, or was skipped. */
+  private rescueShown = false;
   private officer: { actor: Actor; undress: () => void } | null = null;
   private medics: [Actor, Actor] | null = null;
   private rescue: Rescue | null = null;
@@ -134,7 +136,7 @@ export class EmergencyManager {
   }
 
   get stopLine(): string | undefined {
-    return this.policeState !== 'stop_sequence' ? undefined : (this.stop?.line ?? (this.stopTimer < 1.4 ? 'sayPolice' : undefined));
+    return this.policeState !== 'stop_sequence' ? undefined : (this.stop?.line ?? (this.rescue?.timeline.is('load', 'shut') ? 'rescued' : this.stopTimer < 2.2 ? 'sayPolice' : undefined));
   }
 
   /** The driver is part of the scene now and not steering. */
@@ -142,7 +144,37 @@ export class EmergencyManager {
     return this.stop !== null;
   }
 
+  /** Rescue first, then the police: one scene at a time. */
+  get showing(): 'rescue' | 'police' {
+    return this.policeState === 'stop_sequence' && !this.stop && !this.rescueShown && this.ambulanceNear ? 'rescue' : 'police';
+  }
+
+  /** Still at the place of the accident, or only just driving off. */
+  private get ambulanceNear(): boolean {
+    const a = this.ambulance;
+    if (!a) return false;
+    if (this.ambulanceState === 'departing') return Math.hypot(a.x - this.accidentX, a.z - this.accidentZ) < 16;
+    return Boolean(a.park) && (this.ambulanceState === 'en_route' || this.ambulanceState === 'rescuing');
+  }
+
+  /** The camera must not stand inside the ambulance. */
+  insideAmbulance(x: number, z: number): boolean {
+    const a = this.ambulance;
+    if (!a || this.ambulanceState === 'idle') return false;
+    const [dx, dz, sin, cos] = [x - a.x, z - a.z, Math.sin(a.headingRad), Math.cos(a.headingRad)];
+    return Math.abs(dx * cos - dz * sin) < 1.3 && Math.abs(dx * sin + dz * cos) < 3.2;
+  }
+
+  /** The injured person as the middle of a picture, with the side that faces away from the ambulance. */
+  get rescueStage(): { x: number; z: number; headingRad: number; side: 1 | -1 } | null {
+    const a = this.ambulance?.park;
+    if (!a || this.ambulanceState === 'departing') return null;
+    const [dx, dz] = [a.x - this.accidentX, a.z - this.accidentZ];
+    return { x: this.accidentX, z: this.accidentZ, headingRad: a.headingRad, side: dx * Math.cos(a.headingRad) - dz * Math.sin(a.headingRad) > 0 ? -1 : 1 };
+  }
+
   skipStop(): void {
+    if (!this.stop && !this.rescueShown) this.rescueShown = true;
     this.stop?.skip();
   }
 
@@ -300,6 +332,7 @@ export class EmergencyManager {
     this.endStop();
     this.policeState = 'stop_sequence';
     this.stopTimer = 0;
+    this.rescueShown = false;
   }
 
   private endStop(): void {
@@ -464,7 +497,7 @@ export class EmergencyManager {
           a.departDirX = Math.sin(a.headingRad);
           a.departDirZ = Math.cos(a.headingRad);
           if (rescuedIdx >= 0) callbacks.onAmbulanceRescued(rescuedIdx);
-          callbacks.onNotice('rescued');
+          if (this.policeState !== 'stop_sequence') callbacks.onNotice('rescued');
         }
       } else if (this.ambulanceState === 'departing') {
         a.speedMs = 15.5;
@@ -540,7 +573,9 @@ export class EmergencyManager {
       unit.z += (playerZ - fz * gap - fx * side * 0.35 - unit.z) * k;
       unit.headingRad += shortestAngleDiff(headingRad, unit.headingRad) * Math.min(1, dt * 5);
       unit.speedMs *= Math.max(0, 1 - dt * 4);
-      if (this.stopTimer < 1.4) return;
+      const helping = this.ambulanceNear || this.ambulanceState === 'en_route';
+      if (this.stopTimer < 1.4 || (helping && !this.rescueShown && this.stopTimer < 24)) return;
+      this.rescueShown = true;
       const pay = () => {
         this.offenseCount = Math.max(0, this.offenseCount - 1);
         callbacks.onPoliceFine(this.currentFine);
@@ -552,7 +587,7 @@ export class EmergencyManager {
         this.stop = new PoliceStop(car, driver, this.officer.actor, door, floor, pay);
         this.stop.holdWheel = stage.holdWheel;
         this.group.add(this.stop.props);
-      } else if (this.stopTimer > 5) {
+      } else if (this.stopTimer > 26) {
         // Nobody could be loaded, so the fine is settled without a scene
         pay();
         this.leaveStop(unit, fx, fz);

@@ -9,6 +9,7 @@ import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
 import { loadAndBuildHumanRig } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
+import { kerbStage, pickSpot, sideSpots, type Spot, type Surroundings } from './scenes/sceneView';
 import { AdaptiveQuality, type QualityStep, type QualityTier } from './adaptiveQuality';
 import { startingQuality } from '../game/saveManager';
 import {
@@ -54,6 +55,8 @@ import type {
   TelemetrySnapshot,
   VehicleSpec,
 } from '../types';
+
+type SceneKind = 'kerb' | 'police' | 'rescue';
 
 export interface EngineCallbacks {
   onStateChange: (state: GameState) => void;
@@ -166,7 +169,7 @@ export class SawariGameEngine {
   private carFrame: CarFrame | null = null;
   private driver: Actor | null = null;
   private driverEpoch = 0;
-  /** Camera place and aim of the running scene, in the car's axes. */
+  /** Camera place and aim of the running scene, in the world. */
   private shot: { kind: string; from: THREE.Vector3; to: THREE.Vector3 } | null = null;
   private sceneBusy = false;
   /** The fare is paid and the passenger is saying goodbye; the result waits for this. */
@@ -1420,7 +1423,7 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
       // The money is in the wallet now; the bill is shown after the goodbye
       this.callbacks.onRideCompleted(jobProgress.fare);
-      this.farewell = { left: this.settings.simplifiedBoarding ? 0 : 1.5 };
+      this.farewell = { left: this.settings.simplifiedBoarding ? 0 : 1.9 };
       if (this.settings.simplifiedBoarding) this.pedestrians.clearPassengerRig();
     }
     if (this.farewell && (this.farewell.left -= dt) <= 0) {
@@ -1431,7 +1434,7 @@ export class SawariGameEngine {
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     if (!this.xrActive) {
-      const kind = stopping ? 'police' : passengerSync.busy || this.farewell ? 'kerb' : null;
+      const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : null;
       if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     }
 
@@ -1626,45 +1629,71 @@ export class SawariGameEngine {
     return true;
   }
 
-  /** Picks a side view of the scene with nothing in the way and glides there. */
-  private updateSceneCamera(dt: number, kind: 'kerb' | 'police' | null): boolean {
+  /** Where the action is and from where it may be watched, in the axes of the car or the ambulance. */
+  private sceneStage(kind: SceneKind): { x: number; z: number; headingRad: number; targets: Spot[]; spots: Spot[]; car: Surroundings['car'] } | null {
     const car = this.carFrame;
-    if (!kind || !car || !this.settings.shortScenes || this.xrActive) {
+    if (!car) return null;
+    if (kind === 'rescue') {
+      const a = this.emergency.rescueStage;
+      if (!a) return null;
+      // Seen from the side away from the ambulance
+      const side = a.side;
+      return { x: a.x, z: a.z, headingRad: a.headingRad, targets: [{ x: 0, y: 0.5, z: 0 }, { x: 0, y: 1, z: 1.4 }], spots: sideSpots(side, 1.4, -0.4), car: null };
+    }
+    const { x, z } = car.model.root.position;
+    const frame = { x, z, headingRad: car.heading, car: { halfW: car.halfW, halfL: car.halfL, height: car.cabin.roof } };
+    const w = car.halfW;
+    if (kind === 'kerb') return { ...frame, ...kerbStage(car.kerb, w, car.rearSeat.z, car.driverSeat.z) };
+    const s = car.driverSide;
+    const at = car.driverSeat.z - 0.6;
+    return { ...frame, targets: [{ x: s * (w + 0.7), y: 1.1, z: at }, { x: s * (w + 0.9), y: 1.3, z: at - 0.6 }], spots: sideSpots(s, w + 0.6, at) };
+  }
+
+  /** The free view of a scene, in the scene's axes. Public so that a check can try every stop of a city. */
+  findSceneView(stage: { x: number; z: number; headingRad: number; targets: Spot[]; spots: Spot[]; car: Surroundings['car'] }): { spot: Spot; hidden: number } {
+    const [sin, cos] = [Math.sin(stage.headingRad), Math.cos(stage.headingRad)];
+    return pickSpot(stage.spots, stage.targets, {
+      toWorld: (x, z) => ({ x: stage.x + cos * x + sin * z, z: stage.z - sin * x + cos * z }),
+      inBuilding: (x, z) => (this.cityWorld?.isInsideBuilding?.(x, z) ?? false) || this.emergency.insideAmbulance(x, z),
+      posts: (this.cityWorld?.staticColliders ?? []).filter((c) => c.kind === 'cylinder' && Math.hypot(c.x - stage.x, c.z - stage.z) < 9),
+      car: stage.car,
+    });
+  }
+
+  /** Glides to a side view of the scene with nothing in the way. */
+  private updateSceneCamera(dt: number, kind: SceneKind | null): boolean {
+    if (!kind || !this.settings.shortScenes || this.xrActive) {
       this.shot = null;
       return false;
     }
     if (this.shot?.kind !== kind) {
-      const s = kind === 'kerb' ? car.kerb : car.driverSide;
-      const z = kind === 'kerb' ? (car.rearSeat.z + car.driverSeat.z) / 2 : car.driverSeat.z - 0.6;
-      const w = car.halfW;
-      const to = new THREE.Vector3(s * (w + (kind === 'kerb' ? 0.15 : 0.75)), 0.98, z);
-      const spots: [number, number, number][] = [
-        ...(kind === 'kerb' ? ([[s * (w + 2.7), 1.6, z - 2.7], [s * (w + 3.3), 1.6, z - 1.7], [s * (w + 1.9), 1.7, z - 3.6], [s * (w + 3.4), 1.6, z + 0.6]] as [number, number, number][]) : []),
-        [s * (w + 3.5), 1.62, z + 2.3], [s * (w + 3.4), 1.62, z - 2.5], [s * (w + 2.4), 1.7, z + 3.4], [s * (w + 1.2), 1.9, car.halfL + 2.6], [s * (w + 1.2), 1.9, -car.halfL - 2.6], [-s * (w + 2.6), 2.5, z + 1.5],
-      ];
-      const root = car.model.root;
-      root.updateWorldMatrix(true, false);
-      const aim = root.localToWorld(to.clone());
-      const blocked = (p: THREE.Vector3) => {
-        for (let k = 0.35; k <= 1.05; k += 0.1) {
-          const x = aim.x + (p.x - aim.x) * k;
-          const zz = aim.z + (p.z - aim.z) * k;
-          if (this.cityWorld?.isInsideBuilding?.(x, zz)) return true;
-          for (const c of this.cityWorld?.staticColliders ?? []) if (c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - zz) < 0.5 + k * 0.9) return true;
-        }
-        return false;
-      };
-      const from = spots.map((v) => new THREE.Vector3(...v)).find((v) => !blocked(root.localToWorld(v.clone()))) ?? new THREE.Vector3(...spots.at(-1)!);
-      this.shot = { kind, from, to };
+      const stage = this.sceneStage(kind);
+      if (!stage) return this.shot !== null && this.holdShot(dt);
+      const { spot } = this.findSceneView(stage);
+      const n = stage.targets.length;
+      const aim = stage.targets.reduce<THREE.Vector3>((v, t) => v.add(new THREE.Vector3(t.x, t.y, t.z).divideScalar(n)), new THREE.Vector3());
+      const place = new THREE.Matrix4().makeRotationY(stage.headingRad).setPosition(stage.x, 0, stage.z);
+      const cut = this.shot !== null;
+      this.shot = { kind, from: new THREE.Vector3(spot.x, spot.y, spot.z).applyMatrix4(place), to: aim.setY(Math.min(aim.y, 1)).applyMatrix4(place) };
+      // From one scene to the next it is a cut: a glide would pass through the ambulance
+      if (cut) {
+        this.camPos.copy(this.shot.from);
+        this.camTarget.copy(this.shot.to);
+      }
     }
+    return this.holdShot(dt);
+  }
+
+  private holdShot(dt: number): boolean {
     this.updateInsideCamera(dt, false);
-    const { root } = car.model;
     const k = 1 - Math.exp(-4.2 * dt);
-    this.camPos.lerp(root.localToWorld(this._v1.copy(this.shot.from)), k);
-    this.camTarget.lerp(root.localToWorld(this._v2.copy(this.shot.to)), k);
+    this.camPos.lerp(this.shot!.from, k);
+    this.camTarget.lerp(this.shot!.to, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
-    const fov = THREE.MathUtils.lerp(this.camera.fov, 40, k);
+    // Nearer places need a wider view
+    const wanted = THREE.MathUtils.clamp(170 / Math.max(2.5, this.shot!.from.distanceTo(this.shot!.to)), 38, 62);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, k);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

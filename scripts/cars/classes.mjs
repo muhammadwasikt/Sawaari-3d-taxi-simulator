@@ -251,7 +251,7 @@ const rickshaw = {
     planFront: 3.4, planRear: 7, edge: 0.08, crown: 0.05, bowFront: 0.02, bowRear: 0, roof: [[-1, 1.6], [0, 1.66], [1, 1.63]],
   },
   pillars: [-0.42], door: { front: 0.42, split: -0.34, rear: -0.34 }, glassRear: 0.3, dloEnd: -1.1,
-  lamp: [[0.22, 0.67], [0.22, 0.79], [0.3, 0.8], [0.36, 0.77], [0.36, 0.69], [0.3, 0.665]], roundLamps: true,
+  lamp: [[0.2, 0.67], [0.2, 0.785], [0.36, 0.785], [0.37, 0.67]], roundLamps: true, squareLamps: true,
   grille: null, intake: { y: 0.735, w: 0.1, h: 0.03 },
   tail: [[0.46, 0.52], [0.46, 0.7], [0.56, 0.705], [0.63, 0.7], [0.65, 0.68], [0.63, 0.52]],
   bumperY: 0.5, rearBumperY: 0.44, lid: { w: 0.4, y: 0.47 }, plateRear: 0.6, plateFront: 0.64,
