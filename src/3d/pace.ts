@@ -1,5 +1,11 @@
 /** Longest piece of work in one go while somebody may be touching a menu, in milliseconds. */
 const PIECE_MS = 12;
+/** Nobody can touch anything behind the full loading screen: fewer breaks, sooner done. */
+const HURRY_MS = 60;
+let piece = PIECE_MS;
+export const hurry = (on: boolean): void => {
+  piece = on ? HURRY_MS : PIECE_MS;
+};
 let since = 0;
 
 const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel();
@@ -25,7 +31,7 @@ export function breathe(): Promise<void> {
 
 /** For long loops: breathes only when a piece of work is long enough. */
 export async function rest(): Promise<void> {
-  if (performance.now() - since > PIECE_MS) await breathe();
+  if (performance.now() - since > piece) await breathe();
 }
 
 /** Finds things near a place in a list that keeps growing, without looking at all of them. */

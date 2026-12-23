@@ -5,6 +5,9 @@ import { Loader } from './ui/loader';
 import { loadSettings, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
 import { breathe } from './3d/pace';
+import { loadSurfacePhotos } from './3d/surfacePhotos';
+import { asset } from './config/paths';
+import { VEHICLE_CATALOG } from './constants';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SoundEngine } from './audio/soundEngine';
@@ -150,6 +153,12 @@ async function bootstrap(): Promise<void> {
   }
   const code = import('./sim/gameEngine');
   code.catch(() => {});
+  // What the city needs first comes beside the code, not after it
+  void loadSurfacePhotos();
+  const car = VEHICLE_CATALOG.find((v) => v.id === saveData.selectedVehicleId) ?? VEHICLE_CATALOG[0];
+  for (const file of [`models/${car.vehicleClass}`, 'people/man_a']) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: asset(`assets/${file}.glb`) }));
+  }
 
   await pwa.init();
   const start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
@@ -189,6 +198,7 @@ async function bootstrap(): Promise<void> {
   void game.nextPicture().then(() => {
     loader.step('ready');
     loader.done();
+    pwa.startServiceWorker();
   });
   if (start.unavailableCityId) {
     say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
@@ -210,6 +220,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (document.body.dataset.state === 'plain') return;
   bootstrap().catch((err: unknown) => {
     console.error('The game could not start:', err);
+    // Files of an older version could be the reason, and only the service worker brings new ones
+    void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
     window.sawariPlain(!document.createElement('canvas').getContext('webgl2'));
   });
 });

@@ -61,6 +61,11 @@ export class GarageView {
     this.render();
     this.resize = new ResizeObserver(() => this.fitStage());
     this.resize.observe(this.el);
+    // Opened before the game is ready: the dark room at once, the car when it comes
+    if (!this.host.engine.getShowroom()) {
+      this.el.classList.add('waiting');
+      this.el.dataset.wait = text(this.host.language(), 'loadCar');
+    }
     this.showCar(1);
     this.el.querySelector<HTMLElement>('[data-g="close"]')?.focus({ preventScroll: true });
   }
@@ -93,6 +98,7 @@ export class GarageView {
   refresh(): void {
     this.fitStage();
     this.showCar(1);
+    this.el?.classList.remove('waiting');
   }
 
   private showCar(side: number): void {

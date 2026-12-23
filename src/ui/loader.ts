@@ -1,3 +1,4 @@
+import { hurry } from '../3d/pace';
 import { text, type TextKey } from './strings';
 import type { LanguageCode } from '../types';
 
@@ -28,6 +29,7 @@ export class Loader {
   readonly marks: [LoadStep | 'menu' | 'city', number][] = [];
 
   constructor(private language: () => LanguageCode) {
+    hurry(true);
     this.speak();
   }
 
@@ -70,11 +72,13 @@ export class Loader {
     if (!this.root) return;
     this.root.querySelector('.ld-foot')?.remove();
     this.root.classList.add('behind');
+    hurry(false);
     this.marks.push(['menu', Math.round(performance.now())]);
   }
 
   /** Drive was pressed before the city was there: the whole screen once more, the bar where it is. */
   front(): void {
+    hurry(true);
     this.root?.classList.remove('behind');
   }
 

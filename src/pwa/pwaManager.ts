@@ -111,6 +111,24 @@ export class PWAManager {
     return null;
   }
 
+  /**
+   * Stores everything for playing offline. On a first visit that is some 15 MB, so it waits until
+   * the city stands. Never reloads in the middle of a game when a new version arrives.
+   */
+  startServiceWorker(): void {
+    try {
+      this.updateSwFn = registerSW({
+        immediate: true,
+        onNeedRefresh: () => {
+          this.updateAvailable = true;
+          this.emit();
+        },
+      });
+    } catch {
+      // Ignore in unsupported contexts
+    }
+  }
+
   async init(): Promise<void> {
     if (typeof window !== 'undefined') {
       let persistedInstalled = false;
@@ -190,20 +208,6 @@ export class PWAManager {
         this.online = false;
         this.emit();
       });
-
-      try {
-        // Register SW immediately so Chromium detects installability right away.
-        // Never auto-reload mid-game when a new SW build arrives; keep offline cache ready silently.
-        this.updateSwFn = registerSW({
-          immediate: true,
-          onNeedRefresh: () => {
-            this.updateAvailable = true;
-            this.emit();
-          },
-        });
-      } catch {
-        // Ignore in unsupported contexts
-      }
 
       // Check Chromium's getInstalledRelatedApps() so already-installed devices stay clean even in a browser tab
       const navWithRelated = window.navigator as Navigator & {

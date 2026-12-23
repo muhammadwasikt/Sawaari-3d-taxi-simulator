@@ -359,6 +359,8 @@ export class SawariGameEngine {
    * game would otherwise do all of that at once, and the menu in front of it would stand still.
    */
   private async warmUp(): Promise<void> {
+    // Somebody who waits to drive is served best by the picture itself
+    if (this.firstState() === 'playing') return;
     const pictures = new Set<THREE.Texture>();
     this.scene.traverse((o) => {
       const { material } = o as THREE.Mesh;

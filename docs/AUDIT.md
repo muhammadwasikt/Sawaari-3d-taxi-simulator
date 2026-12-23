@@ -436,6 +436,10 @@ What was in the way:
 
 - The physics program was carried as text inside the code. It is a file of its own now, 1.6 MB, and the game's code went from 3.4 to 1.2 MB. The table was measured before this step.
 
+- The car, one person and the photos of road and walls were asked for only when the game's code had arrived. They now come beside it. The files for offline play, some 15 MB, wait until the city stands.
+
+At 9 Mbit/s and a processor four times slower the time from Drive to the first picture was 21.0 s (the build of the table above), 20.0 s with the physics apart, both the middle of three runs, and 16.4 and 18.6 s with all of this, against 20.0 s twice for the earlier build in the same round. The runs scatter by some two seconds.
+
 Not done: preparing the city's shapes when the site is built.
 
 ## Portal build
