@@ -442,6 +442,17 @@ At 9 Mbit/s and a processor four times slower the time from Drive to the first p
 
 Not done: preparing the city's shapes when the site is built.
 
+## Starting over a bad connection
+
+One failed request was enough to end the start: without the car, a person or the physics the page for browsers without 3D appeared, on a phone whose graphics were fine. It cannot be proved that this happened on the owner's phone, but it gives exactly the page seen there.
+
+- Every file of the start is asked for again with growing pauses, at once when the connection returns, and goes on where it stopped if the server allows it. The loading screen says so, and Drive stays pressed, even if the page has to load again.
+- Nobody waits for a person, the photos or the details of the streets; they come later. If the own car does not arrive within about ten seconds, another car takes its place until it does.
+- The page to read appears only without 3D, or for a fault of another kind, which it then names in small letters.
+- The service worker stores first what the start has used. It no longer reloads a start page that shows the old version, because Drive may just have been pressed there; the next start brings the new one.
+
+`scripts/check-connection.mjs` starts the game in 47 ways: nine files failing once, three times, breaking off or missing for ever, no connection for 1, 5 and 20 seconds at three moments, a phone offline, slow 3G, with everything stored, upright and sideways, Drive at once and later. 46 were right at the first run; the one with a broken style sheet was repaired and passed. Where the code, the physics or the map never come, the game waits and says so.
+
 ## Damage without a crash
 
 On the live version the car took damage in turns and on letting go of the pedal. The game called every change of speed by more than 2.4 m/s within one picture a crash, without asking whether anything was touched. On a slow phone a picture lasts up to an eighth of a second, and ordinary braking reaches that. With pictures that long, 13 of 20 reported crashes in New York had nothing beside the car.

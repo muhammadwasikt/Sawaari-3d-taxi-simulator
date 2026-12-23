@@ -87,7 +87,7 @@ function physicsFilePlugin(): Plugin {
       const inside = /\w+\.toByteArray\("([A-Za-z0-9+/=]{100000,})"\)\.buffer/.exec(code);
       if (!inside) throw new Error('The physics engine is packed differently now: see physicsFilePlugin');
       const ref = this.emitFile({ type: 'asset', name: 'physics.wasm', source: Buffer.from(inside[1], 'base64') });
-      return { code: code.replace(inside[0], () => `(yield fetch(import.meta.ROLLUP_FILE_URL_${ref}).then((r)=>{if(!r.ok)throw Error("physics "+r.status);return r.arrayBuffer()}))`), map: null };
+      return { code: code.replace(inside[0], () => `(yield (globalThis.sawariFetch||fetch)(import.meta.ROLLUP_FILE_URL_${ref}).then((r)=>{if(!r.ok)throw Error("physics "+r.status);return r.arrayBuffer()}))`), map: null };
     },
   };
 }

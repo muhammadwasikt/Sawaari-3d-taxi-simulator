@@ -6,6 +6,10 @@ import { PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import type { VehicleSpec } from '../types';
 import { PhysicsSimulation, type CollisionImpactEvent, type VehicleControlInput } from './vehiclePhysics';
 
+// The breaks in the building of a city do not keep Node alive by themselves (src/3d/pace.ts)
+const awake = setInterval(() => {}, 1000);
+test.after(() => clearInterval(awake));
+
 const NONE = { engine: 0, handling: 0, armor: 0 };
 const REST: VehicleControlInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 /** Lengths of frames in seconds: even ones, and a slow phone that stutters. */

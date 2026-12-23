@@ -12,7 +12,6 @@ const NOTES = 'sawari-worker-notes';
 const EXTRA = 'sawari-extra-v3';
 /** So long a page may take before the stored copy is shown. */
 const PAGE_MS = 4000;
-const STARTED = Date.now();
 
 const { origin } = self.location;
 /** Address → the name it is stored under. A file without a hash in its name gets its revision added. */
@@ -45,16 +44,12 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-/** Windows that still show the old version. It cannot be asked whether a ride is going on. */
+/**
+ * Windows of the old version that stand on the address of a guide. The start page is left alone:
+ * the game there may just have been told to drive. Its next start comes from the network anyway.
+ */
 async function bringOver(windows) {
-  const home = windows.filter((w) => isHome(new URL(w.url).pathname));
-  for (const w of windows) {
-    // The old version put the game under every address; a guide is never a ride
-    const lost = !home.includes(w);
-    // Opening this one window is what brought the new worker, so it has only just been opened
-    const fresh = windows.length === 1 && w.visibilityState === 'visible' && Date.now() - STARTED < 15000;
-    if (lost || fresh) await w.navigate(w.url).catch(() => {});
-  }
+  for (const w of windows) if (!isHome(new URL(w.url).pathname)) await w.navigate(w.url).catch(() => {});
 }
 
 self.addEventListener('fetch', (event) => {
@@ -109,9 +104,23 @@ async function file(request, pathname, event) {
   const name = stored.get(pathname);
   const hit = await cache.match(name);
   if (hit) return hit;
-  const answer = await fetch(request);
-  if (answer.ok && answer.status === 200) event.waitUntil(cache.put(name, answer.clone()).catch(() => {}));
-  return answer;
+  try {
+    const answer = await fetch(request);
+    if (answer.status === 200) event.waitUntil(cache.put(name, answer.clone()).catch(() => {}));
+    if (answer.ok) return answer;
+    return (await elsewhere(pathname)) ?? answer;
+  } catch (err) {
+    const other = await elsewhere(pathname);
+    if (other) return other;
+    throw err;
+  }
+}
+
+/** The same file from any store: by its hash, or the copy of an earlier version of this worker's time. */
+async function elsewhere(pathname) {
+  const hashed = stored.get(pathname) === pathname;
+  if (hashed) return caches.match(pathname, { ignoreSearch: true });
+  return (await caches.open(FILE_CACHE)).match(pathname, { ignoreSearch: true });
 }
 
 /** Files of another version: of an old window from its store, of a newer one from the network. */
@@ -135,12 +144,13 @@ async function extra(request) {
 }
 
 let storing = null;
-/** Everything for playing offline. What an earlier version already stored unchanged is not loaded again. */
-function store() {
+/** Everything for playing offline, `first` what the game starts with. What an earlier version already stored unchanged is not loaded again. */
+function store(first = []) {
   storing ??= (async () => {
     const cache = await caches.open(FILE_CACHE);
     const have = new Set((await cache.keys()).map((r) => r.url.slice(origin.length)));
-    const todo = [...stored].filter(([, name]) => !have.has(name));
+    const rank = new Map(first.map((pathname, i) => [pathname, i - first.length]));
+    const todo = [...stored].filter(([, name]) => !have.has(name)).sort(([a], [b]) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
     let failed = 0;
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (let next = todo.shift(); next; next = todo.shift()) {
@@ -170,14 +180,14 @@ async function tidy() {
 }
 
 self.addEventListener('message', (event) => {
-  const { type, code } = event.data ?? {};
+  const { type, code, first } = event.data ?? {};
   // The button of the versions before
   if (type === 'SKIP_WAITING') return self.skipWaiting();
   if (type !== 'store') return undefined;
   /** Is the window that asks of the same version as this worker? */
   const current = stored.has(code);
   event.waitUntil((async () => {
-    const done = await store().catch(() => false);
+    const done = await store(first).catch(() => false);
     if (done && current) await tidy();
     event.ports[0]?.postMessage({ done, current });
   })());

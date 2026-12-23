@@ -706,7 +706,17 @@ export class SawariGameEngine {
     this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.75 : -0.75);
     this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
     this.applyAtmosphere();
-    void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));
+    const dress = (): void => {
+      if (this.disposed || this.cityWorld !== cityWorld) return;
+      void cityWorld.loadDetail?.().then(
+        () => this.applyAtmosphere(),
+        (err) => {
+          console.warn('The streets stay plain for now:', err);
+          window.setTimeout(dress, 15000);
+        }
+      );
+    };
+    dress();
 
     this.callbacks.onLoadStep('traffic');
     await nextPaint();
@@ -783,6 +793,23 @@ export class SawariGameEngine {
     this.lastTelemetryMs = 0;
   }
 
+  /** Another car's body until the player's own has come through; everything else is already that of the own one. */
+  private async buildCarOrStandIn(spec: VehicleSpec, options: Parameters<typeof loadAndBuildVehicleModel>[1]): Promise<VehicleModelInstance> {
+    const own = spec.model ?? spec.vehicleClass;
+    const body = await assetLoader.loadCarOrStandIn(own);
+    if (body === own) return loadAndBuildVehicleModel(spec, options);
+    void assetLoader.loadVehicleGLB(own).then(() => {
+      const swap = (): void => {
+        if (this.disposed || this.saveData.selectedVehicleId !== spec.id || !this.playerModel) return;
+        // Not while somebody drives or a passenger sits in it
+        if (this.cityLoading || this.isRideActive() || this.speedKmh > 2) window.setTimeout(swap, 2000);
+        else void this.placePlayerVehicle({ x: this.lastPlayerX, z: this.lastPlayerZ, headingRad: this.getPlayerHeadingRad() }, true);
+      };
+      swap();
+    });
+    return loadAndBuildVehicleModel(VEHICLE_CATALOG.find((v) => v.vehicleClass === body)!, options);
+  }
+
   /** Puts the selected vehicle on the road. Returns false when a newer request replaced this one. */
   private async placePlayerVehicle(
     { x: spawnX, z: spawnZ, headingRad }: { x: number; z: number; headingRad: number },
@@ -804,7 +831,7 @@ export class SawariGameEngine {
       };
       const built =
         buildVehicleModelFromCached(spec, modelOptions) ??
-        (await loadAndBuildVehicleModel(spec, modelOptions));
+        (await this.buildCarOrStandIn(spec, modelOptions));
       if (this.disposed || this.playerSpawnEpoch !== epoch) {
         built.dispose();
         return false;

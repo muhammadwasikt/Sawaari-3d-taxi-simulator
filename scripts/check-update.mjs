@@ -100,8 +100,8 @@ async function visit(oldDir, address, tabs, slow) {
     const began = Date.now();
     await page.goto(s.url + address, { waitUntil: 'commit' });
     const patience = 45000;
-    // With other windows of the game open it is left alone, because one of them could hold a ride
-    const alone = address !== '/' || tabs === 1;
+    // The start page is left alone: Drive may just have been pressed there
+    const alone = address !== '/';
     let ok = alone && (await isNew(page, address, patience));
     let how = `on the first visit, after ${((Date.now() - began) / 1000).toFixed(1)} s`;
     if (!ok && address === '/') {

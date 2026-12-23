@@ -1,4 +1,5 @@
 import { asset } from '../config/paths';
+import { patientBytes } from '../net/patient';
 
 const NAMES = [
   'asphalt',
@@ -19,8 +20,9 @@ let request: Promise<SurfacePhotos | null> | null = null;
 export function loadSurfacePhotos(): Promise<SurfacePhotos | null> {
   request ??= Promise.all(
     NAMES.map(async (name) => {
+      const { bytes } = await patientBytes(asset(`assets/surfaces/${name}.webp`), { tries: 5 });
       const image = new Image();
-      image.src = asset(`assets/surfaces/${name}.webp`);
+      image.src = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
       await image.decode();
       return [name, image] as const;
     })

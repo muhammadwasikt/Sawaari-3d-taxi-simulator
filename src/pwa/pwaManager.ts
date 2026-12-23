@@ -119,6 +119,8 @@ export class PWAManager {
     if (PORTAL || !serviceWorker || !import.meta.env.PROD) return;
     const code = new URL(document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? location.href).pathname;
     let tries = 0;
+    // Stored before everything else: what this start has used
+    const first = ['/index.html', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin).map((u) => u.pathname)];
     const store = async (): Promise<void> => {
       const { active } = await serviceWorker.ready;
       const { port1, port2 } = new MessageChannel();
@@ -130,7 +132,7 @@ export class PWAManager {
         // The browser may stop a worker that is busy for minutes, or the connection breaks off
         if (!data.done && ++tries < 6) window.setTimeout(() => void store(), 20000);
       };
-      active?.postMessage({ type: 'store', code }, [port2]);
+      active?.postMessage({ type: 'store', code, first }, [port2]);
     };
     serviceWorker.addEventListener('controllerchange', () => void store());
     serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(store).catch(() => {
@@ -380,7 +382,7 @@ export class PWAManager {
     const stored = await saveManager.loadCityGeography(cityId);
     if (stored && MAPPED_CITY_IDS.has(cityId) && stored.version < CITY_MAP_VERSION) {
       // Downloaded before real maps existed: upgrade it, or keep playing the old layout offline
-      const upgraded = await fetchCityMap(cityId).catch(() => null);
+      const upgraded = await fetchCityMap(cityId, undefined, navigator.onLine ? 3 : 1).catch(() => null);
       if (!upgraded) return stored;
       await saveManager.saveCityGeography(upgraded);
       return upgraded;

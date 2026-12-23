@@ -3,6 +3,10 @@ import test from 'node:test';
 import { VEHICLE_CATALOG } from '../constants';
 import { PhysicsSimulation } from './vehiclePhysics';
 
+// The breaks in the building of a city do not keep Node alive by themselves (src/3d/pace.ts)
+const awake = setInterval(() => {}, 1000);
+test.after(() => clearInterval(awake));
+
 async function drive(fps: number): Promise<{ x: number; z: number; speed: number }> {
   const physics = new PhysicsSimulation();
   await physics.init();

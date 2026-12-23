@@ -8,6 +8,7 @@ import { breathe } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
 import { asset } from './config/paths';
 import { VEHICLE_CATALOG } from './constants';
+import { driveWasPressed, NotReached, offerPatientFetch, onWeakConnection, patientBytes, pause, rememberDrive, restart, startedWell } from './net/patient';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SoundEngine } from './audio/soundEngine';
@@ -38,6 +39,29 @@ function syncCanonicalAndSocialUrls(): void {
   if (twImage) twImage.content = imageUrl;
 }
 
+/** The game's code. Some browsers remember a failed attempt until the page is loaded again. */
+async function loadGame(): Promise<typeof import('./sim/gameEngine')> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await import('./sim/gameEngine');
+    } catch (err) {
+      const file = document.querySelector<HTMLLinkElement>('link[rel="modulepreload"]')?.href;
+      if (!file) throw err;
+      try {
+        // Waits until the file can be had
+        await patientBytes(file);
+      } catch (gone) {
+        // A newer version has taken its place
+        if (gone instanceof NotReached && restart()) return new Promise(() => {});
+        throw gone;
+      }
+      if (attempt < 1) continue;
+      if (restart()) return new Promise(() => {});
+      throw err;
+    }
+  }
+}
+
 /** For the line of `?debug=1`: milliseconds from Drive to the first driven picture. */
 const startTimes = { drive: 0 };
 
@@ -50,6 +74,7 @@ async function bootstrap(): Promise<void> {
 
   const settings = loadSettings();
   const loader = new Loader(() => settings.language);
+  onWeakConnection((weak) => loader.weak(weak));
   const { save: whole, repaired } = repairOnce(await saveManager.loadSave());
   let saveData = whole;
   if (repaired) await saveManager.writeSave(saveData);
@@ -134,7 +159,10 @@ async function bootstrap(): Promise<void> {
 
   const sound = new SoundEngine(settings);
   let game: SawariGameEngine | null = null;
-  const late: LateEngine = new LateEngine(sound, () => saveData, () => loader.front());
+  const late: LateEngine = new LateEngine(sound, () => saveData, () => {
+    rememberDrive(true);
+    loader.front();
+  });
   const { engine } = late;
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {
@@ -154,7 +182,7 @@ async function bootstrap(): Promise<void> {
     loader.behind();
   }
   if (repaired) ui.notifyToast(text(settings.language, 'freeRepair'), 8000);
-  const code = import('./sim/gameEngine');
+  const code = loadGame();
   code.catch(() => {});
   // What the city needs first comes beside the code, not after it
   void loadSurfacePhotos();
@@ -163,8 +191,18 @@ async function bootstrap(): Promise<void> {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: asset(`assets/${file}.glb`) }));
   }
 
+  // The page was loaded again after Drive had been pressed
+  if (!autostart && driveWasPressed()) engine.setGameState('playing');
+
   await pwa.init();
-  const start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  let start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  // Without a map there is no city; the connection will come back
+  for (let i = 0; !start.geography && i < 1000; i++) {
+    loader.weak(true);
+    await pause(i);
+    start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  }
+  loader.weak(false);
   const wanted = saveData.selectedCityId;
   if (start.cityId !== wanted) {
     saveData = { ...saveData, selectedCityId: start.cityId };
@@ -179,6 +217,7 @@ async function bootstrap(): Promise<void> {
   game.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
   game.firstState = () => (autostart || late.wantsToDrive ? 'playing' : 'title');
   await game.initialize(start.cityId, start.geography ?? undefined);
+  startedWell();
 
   const win = window as unknown as {
     __sawariDebug?: () => Record<string, unknown>;
@@ -221,10 +260,15 @@ function showStatus(engine: SawariGameEngine, loader: Loader): void {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (document.body.dataset.state === 'plain') return;
+  offerPatientFetch();
   bootstrap().catch((err: unknown) => {
     console.error('The game could not start:', err);
-    // Files of an older version could be the reason, and only the service worker brings new ones
+    // Files of an older version could be the reason
+    if (err instanceof NotReached && restart()) return;
     void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
-    window.sawariPlain(!document.createElement('canvas').getContext('webgl2'));
+    const { name, message, stack } = err instanceof Error ? err : { name: 'Error', message: String(err), stack: '' };
+    // Enough for a screenshot to tell where it happened, without addresses
+    const place = /([\w.-]+\.(?:js|ts|wasm))[^\s)]*?(:\d+:\d+)/.exec(stack ?? '');
+    window.sawariPlain(!document.createElement('canvas').getContext('webgl2'), `${name}: ${message}`.replace(/https?:\/\/\S+/g, '…').slice(0, 140) + (place ? ` (${place[1]}${place[2]})` : ''));
   });
 });

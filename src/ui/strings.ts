@@ -273,6 +273,7 @@ const TEXT = {
   // Loading
   backAgain: ['Go back once more to leave the game', 'Vuelve atrás otra vez para salir del juego', 'Revenez encore une fois en arrière pour quitter le jeu', 'ارجع مرة أخرى للخروج من اللعبة', 'もう一度戻るとゲームを終了します'],
   loadStart: ['Starting', 'Arrancando', 'Démarrage', 'جارٍ البدء', '起動中'],
+  loadWeak: ['The connection is weak, trying again', 'La conexión es débil, reintentando', 'Connexion faible, nouvel essai', 'الاتصال ضعيف، نحاول مرة أخرى', '接続が不安定です。再試行しています'],
   loadCar: ['Bringing the taxi', 'Trayendo el taxi', 'On amène le taxi', 'نحضر سيارة الأجرة', 'タクシーを準備中'],
   loadStreets: ['Building the streets', 'Construyendo las calles', 'Construction des rues', 'نبني الشوارع', '街をつくっています'],
   loadTraffic: ['Sending out traffic and people', 'Llegan el tráfico y la gente', 'Arrivée du trafic et des passants', 'تصل السيارات والناس', '車と人を配置中'],

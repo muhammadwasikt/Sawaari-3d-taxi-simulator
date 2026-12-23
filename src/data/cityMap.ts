@@ -1,4 +1,5 @@
 import { asset } from '../config/paths';
+import { patientJson } from '../net/patient';
 import type { CityGeographyData, CityMapFile, RoadClass, RoadNode, RoadSegment } from '../types';
 import { computeGeographyChecksum } from './cities';
 
@@ -97,10 +98,8 @@ export function decodeCityMap(file: CityMapFile): CityGeographyData {
   return { ...data, checksum: computeGeographyChecksum(data) };
 }
 
-export async function fetchCityMap(cityId: string, signal?: AbortSignal): Promise<CityGeographyData> {
-  const response = await fetch(cityMapUrl(cityId), { signal });
-  if (!response.ok) throw new Error(`City map could not be downloaded (${response.status}).`);
-  const file = (await response.json()) as CityMapFile;
+export async function fetchCityMap(cityId: string, signal?: AbortSignal, tries?: number): Promise<CityGeographyData> {
+  const file = await patientJson<CityMapFile>(cityMapUrl(cityId), { signal, tries });
   if (file.format !== 1 || file.city !== cityId) throw new Error('City map file is not valid.');
   return decodeCityMap(file);
 }

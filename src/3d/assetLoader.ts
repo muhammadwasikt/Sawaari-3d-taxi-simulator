@@ -2,6 +2,7 @@ import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { patientBytes } from '../net/patient';
 import type { VehicleClass } from '../types';
 import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } from './vehicles/externalModels';
 
@@ -72,30 +73,20 @@ class SawariAssetLoader {
     return { loaded: this.loadedItems, total: this.totalItems };
   }
 
-  loadGLTF(url: string, external?: ExternalVehicleModel): Promise<GLTF> {
+  loadGLTF(url: string, external?: ExternalVehicleModel, tries = 5): Promise<GLTF> {
     const existing = this.cache.get(url);
     if (existing) return existing;
 
-    const promise = new Promise<GLTF>((resolve, reject) => {
-      this.loader.load(
-        url,
-        (loaded) => {
-          try {
-            if (this.smallTextures) halveTextures(loaded.scene);
-            const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
-            this.resolved.set(url, gltf);
-            resolve(gltf);
-          } catch (err) {
-            reject(err);
-          }
-        },
-        undefined,
-        (err) => {
-          this.cache.delete(url);
-          reject(err);
-        }
-      );
-    });
+    const promise = (async () => {
+      const { bytes } = await patientBytes(url, { tries });
+      const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1));
+      if (this.smallTextures) halveTextures(loaded.scene);
+      const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
+      this.resolved.set(url, gltf);
+      return gltf;
+    })();
+    // Asked for again another time, it may come
+    promise.catch(() => this.cache.delete(url));
     this.cache.set(url, promise);
     return promise;
   }
@@ -112,6 +103,28 @@ class SawariAssetLoader {
 
   getCachedVehicleGLB(body: string): GLTF | null {
     return this.resolved.get(this.getVehicleUrl(body)) ?? null;
+  }
+
+  /**
+   * The player's car, or another one while it does not come through. It is asked for until it
+   * is there, because without any car there is nothing to drive.
+   */
+  async loadCarOrStandIn(own: string): Promise<string> {
+    const wanted = this.loadGLTF(this.getVehicleUrl(own), EXTERNAL_VEHICLES[own as VehicleClass], Infinity).then(() => own);
+    const other = async (): Promise<string> => {
+      await new Promise((r) => setTimeout(r, 9000));
+      for (const body of ['hatchback', 'sedan', 'tuk_tuk'].filter((b) => b !== own)) {
+        if (this.getCachedVehicleGLB(own)) return own;
+        try {
+          await this.loadVehicleGLB(body);
+          return body;
+        } catch (err) {
+          console.warn('No stand-in either:', err);
+        }
+      }
+      return wanted;
+    };
+    return Promise.race([wanted, other()]);
   }
 
   /** Hands and sleeves of the driver, seen only from the driver's seat. */
@@ -140,10 +153,9 @@ class SawariAssetLoader {
     onProgress?: AssetProgressCallback
   ): Promise<void> {
     this.setProgressListener(onProgress ?? null);
-    await Promise.all([
-      ...Array.from({ length: FIRST_PEOPLE }, (_, i) => this.loadHumanGLB(i)),
-      this.loadVehicleGLB(playerClass),
-    ]);
+    // Nobody waits for a person: they join when they are there
+    for (let i = 0; i < FIRST_PEOPLE; i++) this.loadHumanGLB(i).catch(() => {});
+    await this.loadCarOrStandIn(playerClass);
   }
 }
 

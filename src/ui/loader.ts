@@ -46,6 +46,20 @@ export class Loader {
     if (line) line.textContent = text(this.language(), TIPS[this.tip++ % TIPS.length]);
   }
 
+  private says: TextKey = 'loadStart';
+  private isWeak = false;
+  private write(): void {
+    const line = this.root?.querySelector('.ld-step');
+    if (line) line.textContent = text(this.language(), this.isWeak ? 'loadWeak' : this.says);
+  }
+
+  /** A file that the start waits for does not come through; it is asked for again by itself. */
+  weak(on: boolean): void {
+    if (this.isWeak === on) return;
+    this.isWeak = on;
+    this.write();
+  }
+
   private shown(): number {
     const m = this.bar && new DOMMatrixReadOnly(getComputedStyle(this.bar).transform);
     return m ? m.a : 0;
@@ -57,7 +71,8 @@ export class Loader {
     if (!root || !bar) return;
     this.marks.push([name, Math.round(performance.now())]);
     const { to, seconds, says } = STEPS[name];
-    root.querySelector('.ld-step')!.textContent = text(this.language(), says);
+    this.says = says;
+    this.write();
     const from = this.shown();
     bar.style.animation = 'none';
     bar.style.transition = 'none';

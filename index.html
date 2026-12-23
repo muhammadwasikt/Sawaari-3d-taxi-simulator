@@ -63,6 +63,9 @@
   <link rel="preload" as="image" href="/assets/ui/logo.webp" />
   <link rel="stylesheet" href="/src/index.css" />
   <script>
+    // Files that fail before the page is read to its end; looked at below, beside the loading screen
+    window.__failedEarly = [];
+    window.addEventListener('error', function (e) { if (window.__failedEarly) window.__failedEarly.push(e); }, true);
     window.__sawariEarlyBip = null;
     window.__sawariEarlyInstalled = false;
     // Not cancelled, so the browser shows its own install banner when it sees fit
@@ -115,18 +118,18 @@
     // Where 3D cannot start, a page to read takes the place of the loading screen
     (() => {
       const WORDS = {
-        en: ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.'],
-        es: ['El juego 3D no funciona en este navegador', 'El juego 3D no pudo iniciarse', 'Está tardando mucho. Puedes esperar o volver a cargar la página.'],
-        fr: ['Le jeu 3D ne fonctionne pas dans ce navigateur', 'Le jeu 3D n’a pas pu démarrer', 'C’est long. Vous pouvez attendre ou recharger la page.'],
-        ar: ['لا يمكن تشغيل اللعبة ثلاثية الأبعاد في هذا المتصفح', 'تعذر بدء اللعبة ثلاثية الأبعاد', 'يستغرق التحميل وقتًا طويلًا. يمكنك الانتظار أو إعادة تحميل الصفحة.'],
-        ja: ['このブラウザーでは3Dゲームを実行できません', '3Dゲームを開始できませんでした', '時間がかかっています。このまま待つか、ページを再読み込みしてください。'],
+        en: ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.', 'The connection is weak, trying again'],
+        es: ['El juego 3D no funciona en este navegador', 'El juego 3D no pudo iniciarse', 'Está tardando mucho. Puedes esperar o volver a cargar la página.', 'La conexión es débil, reintentando'],
+        fr: ['Le jeu 3D ne fonctionne pas dans ce navigateur', 'Le jeu 3D n’a pas pu démarrer', 'C’est long. Vous pouvez attendre ou recharger la page.', 'Connexion faible, nouvel essai'],
+        ar: ['لا يمكن تشغيل اللعبة ثلاثية الأبعاد في هذا المتصفح', 'تعذر بدء اللعبة ثلاثية الأبعاد', 'يستغرق التحميل وقتًا طويلًا. يمكنك الانتظار أو إعادة تحميل الصفحة.', 'الاتصال ضعيف، نحاول مرة أخرى'],
+        ja: ['このブラウザーでは3Dゲームを実行できません', '3Dゲームを開始できませんでした', '時間がかかっています。このまま待つか、ページを再読み込みしてください。', '接続が不安定です。再試行しています'],
       };
       let words = WORDS.en;
       try {
         words = WORDS[JSON.parse(localStorage.getItem('sawari_settings_v1')).language] ?? words;
       } catch {}
       const loader = document.getElementById('loader');
-      window.sawariPlain = (no3d) => {
+      window.sawariPlain = (no3d, reason) => {
         const page = document.getElementById('plain');
         if (!page || document.body.dataset.state === 'plain') return;
         document.body.dataset.state = 'plain';
@@ -141,18 +144,56 @@
           const why = document.getElementById('plain-why');
           why.textContent = words[no3d ? 0 : 1];
           why.dir = 'auto';
+          // So that a screenshot tells what happened
+          if (reason) document.querySelector('.notice').append(Object.assign(document.createElement('p'), { className: 'meta', textContent: reason }));
         };
         document.head.append(css);
       };
-      // The game's own file did not arrive or cannot be read by this browser
-      addEventListener('error', (e) => {
-        const file = e.target?.tagName === 'SCRIPT' ? (e.target.type === 'module' ? e.target.src : '') : e.filename;
-        if (!window.__sawariLoader && file && new URL(file).origin === location.origin && /\/(assets|src)\//.test(file)) window.sawariPlain(false);
-      }, true);
+      // The first file of the game or its style did not arrive: ask until it can be had, then load the page again
+      const step = loader.querySelector('.ld-step');
+      const reachable = async (file) => {
+        step.textContent = words[3];
+        for (let i = 0; ; i++) {
+          await new Promise((go) => {
+            const soon = () => (removeEventListener('online', soon), clearTimeout(timer), go());
+            const timer = setTimeout(soon, [800, 2000, 4000, 8000][Math.min(i, 3)]);
+            addEventListener('online', soon);
+          });
+          try {
+            const answer = await fetch(file, { cache: 'reload' });
+            await answer.arrayBuffer();
+            // Not there any more: a newer version has replaced it, which the page itself then names
+            if (answer.ok || answer.status === 404) return answer.ok;
+          } catch {}
+        }
+      };
+      let asking = false;
+      const failed = async ({ target, filename, message, lineno }) => {
+        if (target?.tagName === 'LINK' && target.rel === 'stylesheet') {
+          if (document.body.dataset.state === 'plain') return;
+          if (!(await reachable(target.href))) return location.reload();
+          // The game may be running by now, so only the style is put in again
+          const next = target.cloneNode();
+          next.href = `${target.href.split('?')[0]}?again=${Date.now()}`;
+          target.replaceWith(next);
+        } else if (window.__sawariLoader || asking) {
+          // From here on the game looks after itself (src/index.ts)
+        } else if (target?.tagName === 'SCRIPT' && target.type === 'module') {
+          asking = true;
+          await reachable(target.src);
+          location.reload();
+        } else if (filename && new URL(filename).origin === location.origin && /\/(assets|src)\//.test(filename)) {
+          // The browser cannot read the game's code
+          window.sawariPlain(false, `${message} (${filename.split('/').pop()}:${lineno})`);
+        }
+      };
+      const before = window.__failedEarly ?? [];
+      window.__failedEarly = null;
+      addEventListener('error', failed, true);
+      setTimeout(() => before.forEach(failed), 0);
       let said = '';
       let since = performance.now();
       const watch = setInterval(() => {
-        const step = loader.querySelector('.ld-step');
         if (loader.classList.contains('done') || document.hidden || step.textContent !== said) {
           said = step.textContent;
           since = performance.now();
