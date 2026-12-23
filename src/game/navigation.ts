@@ -770,13 +770,33 @@ export function findNearestLanePose(
 }
 
 /** Starting pose for a shift: a wide, reasonably long road as close to the city centre as possible. */
-export function findSpawnPose(graph: RoadGraph): { x: number; z: number; headingRad: number } {
+/** Share of the road ahead that has houses beside it, from 0 to 1. */
+function builtUp(edge: DirectedEdge, isHouse: (x: number, z: number) => boolean): number {
+  let seen = 0;
+  let all = 0;
+  for (let d = 4; d < Math.min(edge.distance, 90); d += 8) {
+    const p = edge.path.poseAt(d);
+    for (const side of [-1, 1]) {
+      all++;
+      for (const o of [3, 5, 7, 9, 12]) {
+        const off = side * (edge.segment.width / 2 + o);
+        if (!isHouse(p.x - p.dirZ * off, p.z + p.dirX * off)) continue;
+        seen++;
+        break;
+      }
+    }
+  }
+  return all ? seen / all : 0;
+}
+
+/** A street near the middle of the map; with `isHouse`, one with houses on both sides. */
+export function findSpawnPose(graph: RoadGraph, isHouse?: (x: number, z: number) => boolean): { x: number; z: number; headingRad: number } {
   let best: { edge: DirectedEdge; score: number } | null = null;
   for (const edges of graph.adjacency.values()) {
     for (const edge of edges) {
       const mid = edge.path.poseAt(edge.distance / 2);
       const score =
-        Math.hypot(mid.x, mid.z) - Math.min(edge.distance, 90) * 1.2 - Math.min(edge.segment.width, 15) * 8;
+        Math.hypot(mid.x, mid.z) - Math.min(edge.distance, 90) * 1.2 - Math.min(edge.segment.width, 15) * 8 - (isHouse ? builtUp(edge, isHouse) * 320 : 0);
       if (!best || score < best.score) best = { edge, score };
     }
   }

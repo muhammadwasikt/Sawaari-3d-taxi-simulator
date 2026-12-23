@@ -7,6 +7,7 @@ import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '..
 import { createCityDetailTextures, SHOP_BAYS, SIGN_COLUMNS, SIGN_ROWS } from './cityTextures';
 import { assetLoader } from './assetLoader';
 import { CityKit, type KitSpot, type KitWall } from './cityKit';
+import { KIT_RULES } from './kitRules';
 import { MeshBuffer } from './meshBuffer';
 import { createSurfaceMaterials } from './surfaceMaterials';
 import type { TextureBundle } from './textures';
@@ -22,13 +23,6 @@ const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
 const DETAIL_RANGE = { near: 1, far: 2 };
 const BAY_M = 3.2;
-/** Cities whose streets have modelled parts, and the colours of awnings, doors and boxes there. */
-const KITS: Record<string, { file: string; cloth: string[] }> = {
-  metro_central: { file: 'new_york', cloth: ['#1f4d3a', '#7c1f22', '#1d2f52', '#23272a', '#8a5a1f', '#4a2f5a', '#2f5d66', '#8c2f1c'] },
-};
-
-/** What stands along a pavement, by chance; null leaves a gap. */
-const PAVEMENT = ['hydrant', null, 'bin', 'news', null, 'mailbox', 'sign', null, 'rack', 'planter', null, 'bin', 'bench', null, 'utility', 'sign', null, 'cart', null];
 
 type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof';
 const KINDS: Kind[] = ['plain', 'work', 'home', 'transport', 'civic', 'roof'];
@@ -263,8 +257,11 @@ export function buildMappedCity(
     })()
   );
   const acUnits: THREE.Matrix4[] = [];
+  const rules = KIT_RULES[city.id];
   const kitWalls: KitWall[] = [];
   const kitSpots: KitSpot[] = [];
+  /** Warm reddish tones are brick, everything else is render, as in the painted walls. */
+  const isBrick = (t: THREE.Color) => (t.getHex() >> 16) - (t.getHex() & 255) > 42 && t.getHex() >> 16 < 190;
   const tones = city.palette.buildingTones.map((hex) => new THREE.Color(hex));
   const scratch = new THREE.Object3D();
   const place = (x: number, y: number, z: number, rotY = 0, sx = 1, sy = 1, sz = 1): THREE.Matrix4 => {
@@ -313,7 +310,9 @@ export function buildMappedCity(
       const mx = (a.x + from.x) / 2;
       const mz = (a.y + from.y) / 2;
       let facesRoad = false;
-      for (let d = 1.5; d <= 15 && !facesRoad; d += 1.5) {
+      let space = 0;
+      for (let d = 0.5; d <= 15 && !facesRoad; d += 0.5) {
+        space = d;
         const [px, pz] = [mx + nx * d, mz + nz * d];
         facesRoad = roads.has(px, pz);
         // A courtyard does not see the street behind the next house
@@ -330,16 +329,16 @@ export function buildMappedCity(
       if (facesRoad && !blank && b.grounded && b.kind !== 'roof' && upperHeight > 2) {
         const index = surfaces.facades.indexOf(facade);
         const t = tones[Math.max(0, index) % tones.length];
-        const [r, , bl] = [t.getHex() >> 16, 0, t.getHex() & 255];
         kitWalls.push({
           x: from.x, z: from.y, dx: (a.x - from.x) / len, dz: (a.y - from.y) / len, length: len,
           base, upperFrom, top: b.height, floors, bays, style: facade === glassMat ? 3 : index % 3,
-          tone: t.clone().multiplyScalar(tint * 1.12), brick: r - bl > 42 && r < 190, seed: seed + i, home: b.kind === 'home',
+          tone: t.clone().multiplyScalar(tint * 1.12), brick: isBrick(t), seed: seed + i, home: b.kind === 'home',
           ends: [-1, 1].map((s) => {
             const end = s < 0 ? from : a;
             const [ux, uz] = [((a.x - from.x) / len) * s, ((a.y - from.y) / len) * s];
             return !solidMask.has(end.x + ux * 0.9 - nx * 0.7, end.y + uz * 0.9 - nz * 0.7);
           }) as [boolean, boolean],
+          space,
           units: Math.max(1, Math.round(len / SHOP_BAY_M)), firstCell: (seed * 5 + i * 3) % SHOP_BAYS,
           shop: b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8)),
         });
@@ -373,7 +372,7 @@ export function buildMappedCity(
       }
     });
 
-    const roofTone = (KITS[city.id] ? 0.2 : 0.45) + ((seed * 53) % 100) / 170;
+    const roofTone = (rules ? 0.2 : 0.45) + ((seed * 53) % 100) / 170;
     buffer(g, roofMat).floor([ring], b.height, ASPHALT_TILE_M, roofTone);
     if (!b.grounded || b.underside > 1) {
       // Underside of raised volumes
@@ -399,11 +398,11 @@ export function buildMappedCity(
         if (!insideRing(ring, x, z)) continue;
         const s = 0.8 + ((seed + k) % 5) * 0.28;
         const edge = ring[1].clone().sub(ring[0]);
-        if (KITS[city.id] && b.height < 90) {
+        if (rules && b.height < 90) {
           const area = (Math.max(...ring.map((p) => p.x)) - Math.min(...ring.map((p) => p.x))) * (Math.max(...ring.map((p) => p.y)) - Math.min(...ring.map((p) => p.y)));
-          const tank = k === 0 && b.height > 14 && b.height < 70 && area > 90 && seed % 5 < 3;
+          const tank = rules.roof.tank !== null && k === 0 && b.height > 10 && b.height < 70 && area > 90 && seed % 5 < rules.roof.tankOfFive;
           const tone = tones[seed % tones.length];
-          kitSpots.push({ part: tank ? 'tank' : k === 1 && area > 60 ? 'hut' : 'plant', x, y: b.height, z, turn: -Math.atan2(edge.y, edge.x), seed: seed + k, scale: tank ? 1 : 0.75 + 0.1 * (seed % 4), tone, brick: false, far: true });
+          kitSpots.push({ part: tank ? rules.roof.tank! : k === 1 && area > 60 ? rules.roof.hut : rules.roof.small[(seed + k) % rules.roof.small.length], x, y: b.height, z, turn: -Math.atan2(edge.y, edge.x), seed: seed + k, scale: tank ? 1 : 0.75 + 0.1 * (seed % 4), tone, brick: isBrick(tone), far: true });
           continue;
         }
         acUnits.push(place(x, b.height + 0.55 * s, z, -Math.atan2(edge.y, edge.x), 1.5 * s, 1.1 * s, 1.0 * s));
@@ -543,7 +542,7 @@ export function buildMappedCity(
         const p = path.poseAt(d + (s > 0 ? 2.5 : 0));
         const pick = Math.abs(Math.round(p.x * 13 + p.z * 7 + s * 31)) % 97;
         const shelter = rank >= 3 && n % 24 === 11 && s === -side;
-        const part = shelter ? 'shelter' : PAVEMENT[pick % PAVEMENT.length];
+        const part = shelter ? 'shelter' : rules.pavement[pick % rules.pavement.length];
         if (!part) continue;
         const off = segment.width / 2 + (shelter ? 2.1 : part === 'cart' ? 1.7 : 0.95);
         const x = p.x - p.dirZ * off * s;
@@ -565,7 +564,7 @@ export function buildMappedCity(
       }
     }
   };
-  if (KITS[city.id]) for (const segment of graph.segments) furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
+  if (rules) for (const segment of graph.segments) furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
 
   const crossings: { x: number; z: number; width: number }[] = [];
   const crossing = (node: RoadNode, edge: DirectedEdge) => {
@@ -811,23 +810,25 @@ export function buildMappedCity(
   }
 
   freeze(world);
-  const kitSource = KITS[city.id];
   let kit: CityKit | null = null;
-  let kitRange = 0;
+  let streetDetail: 0 | 1 | 2 | 3 = 0;
   let disposed = false;
   return {
     async loadDetail() {
       const { brickMap, plasterMap } = textures;
-      if (!kitSource || !brickMap || !plasterMap || kit) return;
-      const gltf = await assetLoader.loadGLTF(`/assets/kits/${kitSource.file}.glb`);
+      if (!rules || !brickMap || !plasterMap || kit) return;
+      const gltf = await assetLoader.loadGLTF(`/assets/kits/${rules.file}.glb`);
       if (disposed || kit) return;
-      kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map }, kitSource.cloth, kitWalls, kitSpots);
-      kit.setRange(kitRange);
+      kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map }, rules, kitWalls, kitSpots);
+      kit.setDetail(streetDetail);
       world.add(kit.root);
     },
-    setDetailRange(metres) {
-      kitRange = metres;
-      kit?.setRange(metres);
+    setStreetDetail(level) {
+      streetDetail = level;
+      kit?.setDetail(level);
+    },
+    setAllRound(on) {
+      if (kit) kit.allRound = on;
     },
     worldGroup: world,
     buildingColliders: [],
@@ -845,9 +846,9 @@ export function buildMappedCity(
       kit?.material.setNight(darkness);
       for (const p of [whitePaint, yellowPaint]) p.roughness = conditions.wet ? 0.3 : 0.7;
     },
-    updateStreaming(playerX, playerZ, _camera, radius = DETAIL_RANGE.far) {
+    updateStreaming(playerX, playerZ, camera, radius = DETAIL_RANGE.far) {
       const range = radius <= 1 ? DETAIL_RANGE.near : DETAIL_RANGE.far;
-      kit?.update(playerX, playerZ);
+      kit?.update(playerX, playerZ, camera);
       for (const s of swaps) {
         const away = Math.hypot(Math.max(s.box.min.x - playerX, 0, playerX - s.box.max.x), Math.max(s.box.min.z - playerZ, 0, playerZ - s.box.max.z));
         s.mesh.geometry = away < (radius > 1 ? 35 : 5) ? s.near : s.far;

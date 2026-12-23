@@ -3,19 +3,22 @@
  * Lets the traffic of every city run for some minutes and looks for vehicles that stand
  * inside each other, with their real outlines rather than the distance of their middles.
  *
- * Usage: node scripts/check-traffic.mjs <url of a running build> [minutes] [-v]. Needs playwright.
+ * Usage: node scripts/check-traffic.mjs <url of a running build> [minutes] [-v] [--dense]. Needs playwright.
+ * `--dense` fills the streets far beyond what the game itself does.
  */
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const minutes = Number(process.argv[3] ?? 3);
 const verbose = process.argv.includes('-v');
+const dense = process.argv.includes('--dense');
 const browser = await chromium.launch();
 let bad = 0;
 await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'].map(async (city) => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.on('pageerror', (e) => console.log(city, 'PAGE ERROR', e.message));
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
+  if (dense) await page.addInitScript(() => localStorage.setItem('sawari_settings_v1', JSON.stringify({ graphicsQuality: 'high', trafficDensity: 1.6 })));
   await page.goto(`${process.argv[2]}?debug=1&autostart=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 90000 });
   const r = await page.evaluate((minutes) => {

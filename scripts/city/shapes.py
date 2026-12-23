@@ -4,6 +4,9 @@ import math
 # What a surface is made of; the game's shader draws each kind in its own way
 WALL, STONE, PAINT, WINDOW, SHOP, SIGN, LAMP, CLOTH = range(8)
 
+# The light twin of a part, for some way off: no rods, no chamfers, nothing smaller than a hand
+LITE = [False]
+
 
 def srgb(hex_colour):
     out = []
@@ -29,6 +32,11 @@ class Part:
 
     def box(self, x0, x1, y0, y1, z0, z1, colour='ffffff', kind=PAINT, bevel=0.0, skip=''):
         """`skip` names faces that nobody can see: l r b t (bottom, top) n (near) f (far)."""
+        w, h, d = sorted((x1 - x0, y1 - y0, z1 - z0))
+        if LITE[0]:
+            bevel = 0
+            if h * d < 0.05 or h < 0.09:
+                return
         b = bevel
         f = z1
         if b > 0 and 'n' not in skip:
@@ -59,6 +67,7 @@ class Part:
 
     def wall(self, w, h, holes, z, back, colour='ffffff', kind=WALL, margin=0.14, y0=0.0):
         """A wall face with openings and the sides of each opening. Extra cuts keep the shade in the corners."""
+        margin = 0 if LITE[0] else margin
         xs, ys = {0.0, w}, {y0, h}
         for a, b, c, d in holes:
             xs |= {a, b, max(0.0, a - margin), min(w, b + margin)}
@@ -79,6 +88,8 @@ class Part:
                 self.quad([(a, c, z), (b, c, z), (b, c, back), (a, c, back)], colour, kind)
 
     def rod(self, a, b, r, colour='2a2d30', kind=PAINT, sides=6, r2=None, caps=False):
+        if LITE[0]:
+            return
         ax, ay, az = [b[i] - a[i] for i in range(3)]
         n = math.sqrt(ax * ax + ay * ay + az * az) or 1
         d = (ax / n, ay / n, az / n)
@@ -99,6 +110,10 @@ class Part:
 
     def lathe(self, x, z, profile, colour, kind=PAINT, sides=14):
         """Turns (radius, height) pairs, listed from the bottom up, round an upright line."""
+        if LITE[0]:
+            if max(r for r, _ in profile) < 0.3:
+                return
+            sides = 8
         for (r0, y0), (r1, y1) in zip(profile, profile[1:]):
             for k in range(sides):
                 a, b = k / sides * math.tau, (k + 1) / sides * math.tau
@@ -112,6 +127,11 @@ class Part:
 
     def profile(self, x0, x1, points, colour, kind=STONE, ends=True):
         """A moulding: (z, y) points from bottom to top, drawn along the wall."""
+        if LITE[0]:
+            if x1 - x0 < 0.5:
+                return
+            points = [points[0], max(points, key=lambda p: p[0]), points[-1]] if len(points) > 3 else points
+            ends = False
         for (z0, y0), (z1, y1) in zip(points, points[1:]):
             self.quad([(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], colour, kind)
         if ends:

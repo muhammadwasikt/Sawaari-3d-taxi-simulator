@@ -6,18 +6,29 @@ export interface QualityStep {
   tier: QualityTier;
   /** Share of the tier's normal resolution. */
   scale: number;
+  /** Modelled streets: 0 none, 1 plain panes and few parts, 2 simple rooms, 3 everything. */
+  streets: StreetDetail;
 }
 
-/** From the lightest to the richest picture. Resolution gives way before the next tier down does. */
+export type StreetDetail = 0 | 1 | 2 | 3;
+
+/** What a quality that the player has chosen shows. */
+export const streetsOf = (tier: QualityTier): StreetDetail => ({ lowest: 0, low: 1, medium: 2, high: 3, ultra: 3 } as const)[tier];
+
+/** From the lightest to the richest picture. The streets lose their costly part
+ * first, then resolution gives way, then the tier. */
 const LADDER: readonly QualityStep[] = [
-  { tier: 'lowest', scale: 0.72 },
-  { tier: 'lowest', scale: 0.9 },
-  { tier: 'low', scale: 0.8 },
-  { tier: 'low', scale: 1 },
-  { tier: 'medium', scale: 0.8 },
-  { tier: 'medium', scale: 1 },
-  { tier: 'high', scale: 0.8 },
-  { tier: 'high', scale: 1 },
+  { tier: 'lowest', scale: 0.72, streets: 0 },
+  { tier: 'lowest', scale: 0.9, streets: 0 },
+  { tier: 'low', scale: 0.8, streets: 0 },
+  { tier: 'low', scale: 1, streets: 0 },
+  { tier: 'low', scale: 1, streets: 1 },
+  { tier: 'medium', scale: 0.8, streets: 1 },
+  { tier: 'medium', scale: 1, streets: 1 },
+  { tier: 'medium', scale: 1, streets: 2 },
+  { tier: 'high', scale: 0.8, streets: 1 },
+  { tier: 'high', scale: 1, streets: 1 },
+  { tier: 'high', scale: 1, streets: 3 },
 ];
 
 /** Frames per measurement; the median ignores single hitches such as a texture upload. */

@@ -10,7 +10,7 @@ import { Actor } from '../3d/actor';
 import { loadAndBuildHumanRig } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
 import { kerbStage, pickSpot, sideSpots, type Spot, type Surroundings } from './scenes/sceneView';
-import { AdaptiveQuality, type QualityStep, type QualityTier } from './adaptiveQuality';
+import { AdaptiveQuality, streetsOf, type QualityStep, type QualityTier } from './adaptiveQuality';
 import { startingQuality } from '../game/saveManager';
 import {
   setDriverSide,
@@ -530,7 +530,7 @@ export class SawariGameEngine {
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
-    const pose = findSpawnPose(this.roadGraph);
+    const pose = findSpawnPose(this.roadGraph, this.cityWorld?.isInsideBuilding);
     if (!(await this.placePlayerVehicle(pose, rebuildModel))) return;
     // Snap chase camera cleanly behind player facing forward
     const fwdX = Math.sin(pose.headingRad);
@@ -861,7 +861,7 @@ export class SawariGameEngine {
 
   private get quality(): QualityStep {
     const chosen = this.settings.graphicsQuality;
-    if (chosen !== 'auto') return { tier: chosen, scale: chosen === 'lowest' ? 0.85 : 1 };
+    if (chosen !== 'auto') return { tier: chosen, scale: chosen === 'lowest' ? 0.85 : 1, streets: streetsOf(chosen) };
     return this.adaptive.step;
   }
 
@@ -955,7 +955,7 @@ export class SawariGameEngine {
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
     setVehicleConditions(weather === 'rain', this.lightsOn);
-    this.cityWorld?.setDetailRange?.({ lowest: 0, low: 34, medium: 62, high: 90, ultra: 120 }[this.tier]);
+    this.cityWorld?.setStreetDetail?.(this.quality.streets);
     this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
     this.nightLights.configure(this.tier, darkness, this.isSoftwareGl);
     this.post?.setDarkness(darkness);
@@ -1282,6 +1282,7 @@ export class SawariGameEngine {
     this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
+    this.cityWorld?.setAllRound?.(this.xrActive || Boolean(this.cockpit?.shown));
     this.cityWorld?.updateStreaming(
       phys.position.x,
       phys.position.z,

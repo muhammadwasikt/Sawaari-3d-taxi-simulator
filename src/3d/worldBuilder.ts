@@ -56,8 +56,10 @@ export interface CityWorldResult {
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
   /** Loads the modelled parts of the streets, once the game is running. */
   loadDetail?: () => Promise<void>;
-  /** How far round the player those parts are shown, in metres. */
-  setDetailRange?: (metres: number) => void;
+  /** How much of them is shown: 0 nothing, 3 everything. */
+  setStreetDetail?: (detail: 0 | 1 | 2 | 3) => void;
+  /** Mirrors and headsets look behind the player too, so nothing may be left out there. */
+  setAllRound?: (on: boolean) => void;
   dispose: () => void;
 }
 

@@ -30,7 +30,7 @@ test('a fast device climbs slowly to the ceiling', () => {
   play(q, device(4), 10);
   assert.equal(q.step.tier, 'low');
   play(q, device(4), 120, 10000);
-  assert.deepEqual(q.step, { tier: 'high', scale: 1 });
+  assert.deepEqual(q.step, { tier: 'high', scale: 1, streets: 3 });
   const phone = new AdaptiveQuality('low', 'medium');
   play(phone, device(4), 200);
   assert.equal(phone.step.tier, 'medium');

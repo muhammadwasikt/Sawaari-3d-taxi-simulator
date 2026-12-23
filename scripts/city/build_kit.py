@@ -15,7 +15,21 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 name, out = sys.argv[1], sys.argv[2]
-kit = importlib.import_module(name)
+import shapes  # noqa: E402
+
+parts = dict(importlib.import_module(name).KIT)
+STANDING = set(importlib.import_module(name).STANDING)
+# Once more with the light versions of what makes up a wall
+WALL_PARTS = ('win', 'glass', 'quoin', 'cornice', 'parapet', 'belt', 'shop', 'shutter', 'garage', 'entry', 'gwin')
+shapes.LITE[0] = True
+for module in ('kit_newyork', name):
+    if module in sys.modules:
+        importlib.reload(sys.modules[module])
+for key, part in sys.modules[name].KIT.items():
+    if key.startswith(WALL_PARTS):
+        parts[key + '_lite'] = part
+        if key in STANDING:
+            STANDING.add(key + '_lite')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -48,9 +62,9 @@ def to_object(key, part):
 
 manifest, blobs = {}, []
 offset = 0
-for key, part in kit.KIT.items():
+for key, part in parts.items():
     obj = to_object(key, part)
-    ground.hide_render = key not in kit.STANDING
+    ground.hide_render = key not in STANDING
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj

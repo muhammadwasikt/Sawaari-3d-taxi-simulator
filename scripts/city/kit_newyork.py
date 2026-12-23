@@ -1,7 +1,7 @@
 """Building parts and street furniture of the New York streets. Everything is invented; nothing copies a brand."""
 import math
 
-from shapes import CLOTH, LAMP, PAINT, SHOP, SIGN, STONE, WALL, WINDOW, Part
+from shapes import CLOTH, LAMP, LITE, PAINT, SHOP, SIGN, STONE, WALL, WINDOW, Part
 
 W = H = 3.2   # one window bay, one floor
 G = 4.0       # a shop unit and the ground floor
@@ -234,7 +234,7 @@ def shutter(sign=True):
     for x in (0.24, G - 0.32):
         p.box(x, x + 0.08, 0, 2.93, 0.02, D - 0.03, '6a7075', skip='fbt')
     p.box(0.24, G - 0.24, 2.66, 3.0, 0.02, D, '7d8489', PAINT, 0.02, 'f')
-    n = 22
+    n = 1 if LITE[0] else 22
     for i in range(n):
         y0, y1 = 0.06 + 2.6 * i / n, 0.06 + 2.6 * (i + 1) / n
         p.profile(0.32, G - 0.32, [(0.07, y0), (0.1, y0 + 0.03), (0.1, y1 - 0.03), (0.07, y1)], '99a0a4', PAINT, ends=False)
@@ -413,6 +413,26 @@ def bike_rack():
     return p
 
 
+def route_map(p, x):
+    """A made-up bus map on both sides of a panel that faces along the street."""
+    for s in (-1, 1):
+        e = x + s * 0.004
+        def patch(z0, z1, y0, y1, colour, lift=0.0):
+            q = [(e + s * lift, y0, z0), (e + s * lift, y0, z1), (e + s * lift, y1, z1), (e + s * lift, y1, z0)]
+            p.quad(q if s < 0 else q[::-1], colour, PAINT)
+        patch(-0.56, 0.52, 2.0, 2.22, '20456b')
+        patch(-0.5, -0.1, 2.07, 2.15, 'f3f3ee', 0.002)
+        for i, (z, y, w, h) in enumerate(((-0.42, 0.95, 0.24, 0.2), (0.1, 1.45, 0.3, 0.24), (-0.3, 1.55, 0.2, 0.16), (0.2, 0.85, 0.2, 0.3))):
+            patch(z, z + w, y, y + h, ('cfe0c4', 'd9e3ea', 'cfe0c4', 'e6dcc8')[i], 0.001)
+        for y, colour in ((1.12, 'c8372d'), (1.62, '2d6fb0'), (0.72, '3f8f4d')):
+            patch(-0.5, 0.46, y, y + 0.03, colour, 0.003)
+        for z, colour in ((-0.18, 'e0a92e'), (0.24, 'c8372d')):
+            patch(z, z + 0.03, 0.6, 1.85, colour, 0.004)
+        for z, y in ((-0.18, 1.12), (0.24, 1.12), (-0.18, 1.62), (0.24, 1.62), (0.24, 0.72), (-0.4, 1.12), (0.4, 1.62)):
+            patch(z - 0.012, z + 0.042, y - 0.012, y + 0.042, '1b1d1f', 0.005)
+        patch(-0.5, 0.46, 0.36, 0.5, 'c9ccc6', 0.001)
+
+
 def bus_shelter():
     p = Part()
     c = '3a4146'
@@ -420,9 +440,12 @@ def bus_shelter():
         p.box(x - 0.045, x + 0.045, 0, 2.45, -0.68, -0.59, c)
     for x in (-2, 2):
         p.box(x - 0.045, x + 0.045, 0, 2.45, 0.55, 0.64, c)
+        glass = x < 0
         q = [(x, 0.25, 0.55), (x, 0.25, -0.59), (x, 2.25, -0.59), (x, 2.25, 0.55)]
         for r in (q, q[::-1]):
-            p.quad(r, '9fb4b8' if x < 0 else 'ffffff', PAINT if x < 0 else CLOTH)
+            p.quad(r, '9fb4b8' if glass else 'eef0ea', PAINT)
+        if not glass:
+            route_map(p, x)
     for x0 in (-1.95, 0.05):
         p.pane(x0, x0 + 1.9, 0.25, 2.25, -0.63, WINDOW, (0, 0, 1, 1))
         p.quad([(x0 + 1.9, 0.25, -0.64), (x0, 0.25, -0.64), (x0, 2.25, -0.64), (x0 + 1.9, 2.25, -0.64)], '8fa3a8', PAINT)

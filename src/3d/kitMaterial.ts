@@ -44,7 +44,7 @@ float kitHash(vec2 p) {
 }
 
 /** A room behind the glass: the line of sight is followed to a wall, the floor or the ceiling. */
-vec3 kitRoom(vec3 p, vec3 d, vec3 size, float seed, bool shop) {
+vec3 kitRoom(vec3 p, vec3 d, vec3 size, float seed, bool shop, float trade) {
   d.z = min(d.z, -1e-3);
   vec3 far = vec3(d.x > 0.0 ? size.x : 0.0, d.y > 0.0 ? size.y : 0.0, -size.z);
   vec3 t = (far - p) / (d + vec3(equal(d, vec3(0.0))) * 1e-4);
@@ -57,17 +57,40 @@ vec3 kitRoom(vec3 p, vec3 d, vec3 size, float seed, bool shop) {
   if (s == t.y) c = d.y > 0.0 ? vec3(0.78, 0.76, 0.7) : vec3(0.27, 0.19, 0.13);
   else {
     c = wall;
+#if KIT_LEVEL == 2
     if (shop) {
-      // Shelves with goods
-      float along = s == t.x ? q.z : q.x;
-      vec2 shelf = vec2(floor(along / 0.21), floor(q.y / 0.46));
-      vec2 at = vec2(fract(along / 0.21), fract(q.y / 0.46));
+      // The goods go with the word over the door: books, flowers, folded cloth, jars and boxes
+      bool books = trade == 3.0;
+      bool cloth = trade >= 6.0;
+      bool flowers = trade == 4.0;
+      bool food = trade == 0.0 || trade == 5.0;
+      vec2 size1 = books ? vec2(0.055, 0.4) : cloth ? vec2(0.42, 0.17) : flowers ? vec2(0.3, 0.6) : vec2(0.15, 0.36);
+      vec2 shelf = floor(q.xy / size1);
+      vec2 at = fract(q.xy / size1);
       float kind = kitHash(shelf + seed);
-      if (s == t.z && q.y < 2.1 && at.y > 0.1) {
-        vec3 goods = 0.42 + 0.3 * cos(6.283 * (kitHash(shelf + seed + 7.0) + vec3(0.0, 0.33, 0.67)));
-        float full = step(0.12, at.x) * step(at.x, 0.9) * step(at.y, 0.45 + kind * 0.5);
-        c = mix(wall * 0.45, mix(goods, vec3(dot(goods, vec3(0.33))), 0.62), full);
-      } else if (s == t.z && q.y < 2.1) c = vec3(0.32, 0.25, 0.19);
+      vec3 dye = 0.45 + 0.3 * cos(6.283 * (kitHash(shelf + seed + 7.0) + vec3(0.0, 0.33, 0.67)));
+      if (s == t.z && !food && q.y < 2.15 && q.y > 0.3) {
+        c = vec3(0.3, 0.23, 0.17);
+        if (flowers) {
+          float r = length((at - vec2(0.5, 0.62)) * vec2(1.0, 1.4));
+          float dots = kitHash(floor(q.xy * 26.0));
+          c = r < 0.36 ? (dots > 0.55 ? dye * 1.3 : vec3(0.16, 0.33, 0.13)) : at.y < 0.34 && abs(at.x - 0.5) < 0.2 ? vec3(0.45, 0.42, 0.38) : wall * 0.8;
+        } else if (books) {
+          if (at.y > 0.08 && at.y < 0.62 + kind * 0.28) c = mix(dye, vec3(dot(dye, vec3(0.33))), 0.35) * (at.x < 0.12 ? 0.55 : 1.0);
+        } else if (cloth) {
+          if (at.x > 0.08 && at.x < 0.92 && at.y > 0.12) c = mix(dye, vec3(0.6, 0.57, 0.5), 0.5) * (at.y < 0.28 ? 0.7 : 1.0);
+        } else {
+          // Jars with lids, and cartons between them
+          bool jar = kind > 0.45;
+          float half1 = jar ? (at.y > 0.58 ? 0.16 : 0.32) : 0.44;
+          if (abs(at.x - 0.5) < half1 && at.y > 0.08 && at.y < 0.5 + kind * 0.3) c = at.y > 0.24 && at.y < 0.42 ? vec3(0.72, 0.7, 0.64) : mix(dye, vec3(0.62), 0.45);
+        }
+      }
+      if (s == t.z && food) {
+        // A menu board over the counter
+        if (abs(q.x - 2.0) < 1.2 && abs(q.y - 2.2) < 0.32) c = kitHash(floor(q.xy * vec2(9.0, 14.0))) > 0.6 ? vec3(0.66, 0.63, 0.55) : vec3(0.09, 0.1, 0.09);
+        else if (q.y < 1.1) c = mix(vec3(0.33, 0.24, 0.16), vec3(0.6, 0.52, 0.4), step(1.02, q.y));
+      }
       // A counter across the room
       if (s != t.z && q.y < 1.0 && q.z < -1.6) c = vec3(0.3, 0.22, 0.16);
     } else if (s == t.z) {
@@ -76,6 +99,7 @@ vec3 kitRoom(vec3 p, vec3 d, vec3 size, float seed, bool shop) {
       if (m.x < 0.42 && m.y < 0.3) c *= 0.4 + 0.5 * kitHash(vec2(seed, 13.0));
       if (q.y < 0.85 && kitHash(vec2(seed, 17.0)) > 0.4) c = vec3(0.2, 0.15, 0.12);
     }
+#endif
   }
   // Light falls in through the window, and from the ceiling when it is on
   return c * mix(1.0, 0.3, depth);
@@ -114,12 +138,12 @@ const FRAGMENT_BODY = `
   vec2 kitFlat = kitN.z > 0.6 ? vKitPos.xy : kitN.x > kitN.y ? vKitPos.zy : vKitPos.xz;
   if (kitKind == KIT_WALL) {
     vec3 photo = kitIsBrick ? texture2D(kitBrick, kitFlat / 3.2).rgb / kitBrickMean : texture2D(kitPlaster, kitFlat / 3.2).rgb / kitPlasterMean;
-    // Rain and dust: darker low down, streaked below ledges
-    float streak = kitHash(vec2(floor(kitFlat.x * 7.0), kitSeed));
-    kitBase *= vKitInst.rgb * min(photo, vec3(1.7)) * (0.94 + 0.09 * streak);
+    kitBase *= vKitInst.rgb * min(photo, vec3(1.7));
     kitRough = 0.9;
   } else if (kitKind == KIT_STONE) {
+#if KIT_LEVEL > 0
     kitBase *= mix(vec3(1.0), texture2D(kitPlaster, kitFlat / 1.7).rgb / kitPlasterMean, 1.4);
+#endif
     kitRough = 0.82;
   } else if (kitKind == KIT_PAINT) {
     kitRough = 0.5;
@@ -136,7 +160,13 @@ const FRAGMENT_BODY = `
   } else {
     bool shop = kitKind == KIT_SHOP;
     float room = kitSeed;
-    vec3 inside = kitRoom(vKitPos, normalize(vKitDir), shop ? vec3(4.0, 3.4, 4.2) : vec3(3.2, 3.0, 3.4), room, shop);
+    // Without a room, or too far away to look into one: light that fades towards the floor
+    vec3 inside = mix(vec3(0.2, 0.17, 0.14), vec3(0.5, 0.46, 0.38), vKitUv.y) * (0.75 + 0.5 * fract(room * 0.37));
+#if KIT_LEVEL > 0
+    float away = length(vKitDir);
+    float reach = KIT_LEVEL == 2 ? 58.0 : 15.0;
+    if (away < reach) inside = mix(kitRoom(vKitPos, vKitDir / away, shop ? vec3(4.0, 3.4, 4.2) : vec3(3.2, 3.0, 3.4), room, shop, kitCell), inside, smoothstep(reach * 0.75, reach, away));
+#endif
     float on = shop ? 1.0 : step(kitHash(vec2(room, 1.0)), 0.42);
     float glow = shop ? 0.24 + 1.3 * kitNight : on * 1.15 * kitNight;
     float lit = shop ? 0.5 : 0.3;
@@ -163,6 +193,8 @@ const FRAGMENT_BODY = `
 
 export interface KitMaterial extends THREE.MeshStandardMaterial {
   setNight(darkness: number): void;
+  /** 0 plain panes, 1 simple rooms nearby, 2 furnished rooms. */
+  setLevel(level: number): void;
 }
 
 /** Average colour of a picture, so that it can be shifted to any tone. */
@@ -209,7 +241,13 @@ export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (kitKind == KIT_WINDOW || kitKind == KIT_SHOP) { material.specularColor = vec3(kitKind == KIT_SHOP ? 0.1 : 0.2); material.specularColorBlended = material.specularColor; }')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += kitGlow;');
   };
+  material.defines = { ...material.defines, KIT_LEVEL: 2 };
   material.customProgramCacheKey = () => 'city-kit';
+  material.setLevel = (level) => {
+    if (material.defines!.KIT_LEVEL === level) return;
+    material.defines!.KIT_LEVEL = level;
+    material.needsUpdate = true;
+  };
   material.setNight = (darkness) => {
     night.value = darkness;
   };

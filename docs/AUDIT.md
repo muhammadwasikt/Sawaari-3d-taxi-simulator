@@ -124,12 +124,36 @@ When a new version is ready, the title screen offers it. It never interrupts a r
 
 ## Streets with real depth
 
-[New York before and after](audit/city-new-york.jpg). The street map and the outlines of the buildings are unchanged.
+[New York before and after](audit/city-new-york.jpg), [London](audit/city-london.jpg), [Tokyo](audit/city-tokyo.jpg), [Cairo](audit/city-cairo.jpg). The street maps and the outlines of the buildings are unchanged.
 
-- Walls that face a street carry a thin skin of modelled parts: recessed sash, ribbon and tall windows with frames, lintels and sills, balconies, fire escapes, air conditioners, cornices and parapets, glass walls with fins, and at street level shops with awnings, shutters, house doors and barred windows. Behind every pane is a calculated room, with curtains, blinds and shelves; many are lit at night.
-- On the roofs stand tanks, ventilation and stair huts; on the pavements hydrants, bins, benches, letter and news boxes, signs, planters, bus shelters and food carts. Trees have limbs and leaves in clumps.
-- 34 parts, 7,154 triangles, 170 KB, loaded after the game has started. They are drawn round the taxi only: 90 m at high, 62 m at medium, 34 m at low, not at all at lowest. Farther away the painted walls stay.
-- Measured at one place in New York at high: 356 draw calls and 264,000 triangles before, 358 and 310,000 after. Script time per frame did not change beyond the noise of the measurement. How fast a phone's graphics chip draws the rooms was not measured.
+- Walls that face a street carry a thin skin of modelled parts. New York: sash windows, fire escapes, cornices, striped awnings, water tanks. London: glazing bars, stucco surrounds, corner stones, balustrades, timber shopfronts, columned doors with railings, chimneys. Tokyo: balconies with washing, coolers, outside stairs, lanterns and tiled eaves, vending machines, bicycles. Cairo: louvred shutters, balustrades and iron balconies, cloth shades, fruit stands, dishes and drums on the roofs.
+- Behind near panes is a calculated room. Shops hold what the word over the door says: books, flowers, cloth, jars, or a menu board over a counter.
+- The parts are built and shaded in Blender (`scripts/city/`), 220 to 290 KB for each city, loaded after the game has started. Each part of a wall has a light twin for some way off.
+- A game now starts in a street with houses on both sides; Tokyo and Cairo used to begin beside empty squares.
+
+One view at the start of each city, 844x390:
+
+| | low | medium | high |
+| --- | --- | --- | --- |
+| New York | 254 calls, 190k triangles | 395, 290k | 395, 342k |
+| London | 198, 153k | 205, 260k | 205, 397k |
+| Tokyo | 236, 228k | 374, 334k | 374, 506k |
+| Cairo | 271, 200k | 342, 287k | 339, 396k |
+
+The textures in the scene come to about 62 MB at low and 125 to 130 MB at medium and high, counted from their sizes.
+
+**What it costs.** Time to draw one picture with a software renderer, 640x360, medium, at the same place in the build before this work (135f967) and now. It stands in for the work per pixel; it is not the speed of a phone.
+
+| | before | now |
+| --- | --- | --- |
+| New York | 135 ms | 132 ms |
+| London | 131 ms | 138 ms |
+| Tokyo | 130 ms | 130 ms |
+| Cairo | 120 ms | 115 ms |
+
+The single readings vary by about 5 ms, in London before by 14. At low the frame counts over 8 seconds were within 5 percent of the old build in New York, London and Tokyo before the light twins were added, and lower after that. High costs 20 to 40 percent more than medium; the automatic quality gives up the rooms and small pieces first, then resolution. Script time per step rose from 0.35 to 0.44 ms in New York; cells that go out of sight are hidden as a whole, so nothing is counted anew in every picture.
+
+Not done: parked cars. No street has a parking lane beside the lanes the traffic uses. The highest floors keep painted walls, and the change can be seen from a tall camera.
 
 ## Steering
 
@@ -155,7 +179,7 @@ Not tested: a real motion sensor. The poses of the phone are calculated, so the 
 - [Riders, cyclists and rickshaw passengers](audit/riders.jpg) are the same people as on the pavement, set down in a fixed pose, so each costs one draw call and no extra download; the cyclist's legs follow the pedals. Their hands lie on the grips without closing.
 - Joints between panels no longer break up into dots at a distance.
 
-Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before.
+Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before. With the density raised far beyond the game's own (`--dense`, 30 to 35 vehicles, two minutes) there was one overlap of 0.3 seconds in Tokyo and none elsewhere.
 
 The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
 
