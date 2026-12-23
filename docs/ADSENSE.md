@@ -6,9 +6,10 @@ Yeh note owner ke liye hai. Yahan se kisi AdSense account mein kuch nahi kiya ga
 
 Google ka qaida hai ke **ek publisher ka sirf ek AdSense account** ho. Aap ka doosre e-mail par bhi account hai. Yeh inkaar ki apni wajah ho sakti hai.
 
-1. Faisla karein ke kaunsa account rakhna hai.
-2. Doosra account band karein.
-3. Phir rakhe hue account mein sign in kar ke dekhein ke duplicate ka masla khatam hua.
+**Faisla ho chuka:** `pub-1730401157876982` wala account rehta hai, jo site par laga hai.
+
+1. Doosre e-mail wala account band karein. Pehle dekh lein ke us ka number upar wala nahi.
+2. Phir rakhe hue account mein sign in kar ke dekhein ke duplicate ka masla khatam hua.
 
 Agar aap **doosra** account rakhte hain to publisher ID badlega. Tab:
 
@@ -21,7 +22,7 @@ Aur kahin yeh number nahi likha.
 
 | Pehle (live site) | Ab (is branch par) |
 | --- | --- |
-| Taqreeban 2,600 alfaz, kai safhe bohat chhote | Taqreeban 12,000 alfaz, 20 safhe, har ek alag |
+| Taqreeban 2,600 alfaz, kai safhe bohat chhote | 22 safhe, har ek alag |
 | Contact page nahi | Contact page hai |
 | Ghalat address par bhi 200 | Asli 404 |
 | Meta tag sirf JavaScript se | Meta tag har safhe ke pehle HTML mein |
@@ -31,7 +32,7 @@ Safhon ke tables game ke asal data se bante hain. `features.html` aur `promo.htm
 
 ## 3. Resubmit se pehle yeh karein
 
-1. **Yeh branch live karein.** Google live site dekhta hai. Abhi wahan purana version hai.
+1. **Naya version live hona chahiye.** Google live site dekhta hai.
 2. Vercel mein yeh settings dekhein:
    - `VITE_SITE_URL` = `https://www.playsawari.online`
    - `VITE_ADSENSE_CLIENT` = aap ka `ca-pub-...`
@@ -62,7 +63,7 @@ Game ke andar ad na lagayein. Google ka mashwara hai ke ad game se kam az kam 15
 
 ## 6. vercel.app wala address
 
-Wahi safhe vercel.app par bhi khulte hain. Har safha batata hai ke asal address `www.playsawari.online` hai, is liye yeh bara masla nahi. Behtar yeh hai ke Vercel mein Settings, Domains par production wale vercel.app address ko `www.playsawari.online` par redirect kar dein. Hamein us address ka naam project mein nahi mila, is liye code mein nahi kiya.
+Wahi safhe vercel.app par bhi khulte hain. Har safha batata hai ke asal address `www.playsawari.online` hai, is liye yeh bara masla nahi. Behtar yeh hai ke Vercel mein Settings, Domains par `sawaari-3d-taxi-simulator.vercel.app` ko `www.playsawari.online` par redirect kar dein.
 
 ## Yeh baatein kahan se hain
 

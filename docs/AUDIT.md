@@ -396,11 +396,15 @@ Someone who had the old version kept its models in the browser, and the new game
 
 ## Pages and video
 
-The information pages are now built from `site/`: 20 pages with about 12,000 words in place of about 2,600, with one menu, one footer, breadcrumbs, and related pages. Street names, lengths, limits, fares, prices and weights in their tables come from the game's own data when the site is built. Their sentences were checked against the code and the maps by hand, and claims that could not be backed were taken out. `features.html` and `promo.html` were merged into other pages and redirect there.
+The information pages are now built from `site/`: 22 pages in place of a few short ones, with one menu, one footer, breadcrumbs, and related pages. Street names, lengths, limits, fares, prices and weights in their tables come from the game's own data when the site is built. Their sentences were checked against the code and the maps by hand, and claims that could not be backed were taken out. `features.html` and `promo.html` were merged into other pages and redirect there.
 
 Tests look for dead links, pages without a link to them, double titles or sentences, structured data that is not on the page, and the publisher account. At 360 and 1280 pixels no page is wider than the screen and no picture is missing. Inside the game the pages open as sheets, offline too, but then without the pictures that were not looked at before.
 
-The start page carries its introduction and 12 links as visible text on the loading screen; on low screens the second paragraph is left out.
+Where WebGL 2 is missing, or the game's file does not arrive or fails, a page to read with one heading, pictures and links takes the place of the loading screen; six such cases were tried. Before, the bar stood still for ever. On an imitated phone with slow 4G and a processor four times slower the first paint of the start page came after 1.3 seconds and that of the guides after 0.5, without layout shifts (`scripts/check-speed.mjs`). That is an imitation, not a measurement on real phones.
+
+The figures on the page about real taxi rules come from search summaries of the official pages and one newspaper, because those sites could not be opened from here.
+
+The start page carries its introduction and 14 links as visible text on the loading screen; on low screens the second paragraph is left out.
 
 The game itself shows no ads any more. The account's meta tag stands in the first HTML of every page when `VITE_ADSENSE_CLIENT` is set. In the EEA, the United Kingdom and Switzerland storage for ads and measuring is denied by default until somebody agrees. What the owner has to do is in [ADSENSE.md](ADSENSE.md). Google's help pages could not be opened from here; what is said about them there comes from search results.
 

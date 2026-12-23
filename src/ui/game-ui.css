@@ -185,6 +185,7 @@ button.g-chip:hover { background: rgb(48 54 64 / 0.95); }
 .title-about .short, .small .title-about .long { display: none; }
 .small .title-about .short { display: inline; }
 .title-about > div { position: absolute; z-index: 3; inset-inline-start: 0; bottom: 100%; width: min(620px, 74cqw); max-height: calc(100cqh - 90px); overflow: auto; padding: 14px 18px; background: rgb(14 17 22 / 0.97); border-radius: 4px; color: var(--ink); font-size: 16px; line-height: 1.45; }
+.title-about:not([open]) > div { display: none; }
 .title-about h1 { font: 700 21px/1.2 system-ui, sans-serif; margin-bottom: 8px; }
 .title-about p { margin-bottom: 8px; }
 .title-about nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 14px; }
