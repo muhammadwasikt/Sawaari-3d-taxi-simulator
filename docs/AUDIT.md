@@ -122,9 +122,21 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## Sounds to be listened to
+
+Every sound is made by the game itself. Their levels and timing were checked in the code and the running game, but **nobody has heard them**. Please listen to:
+
+1. Engine: standing, pulling away, changing gear, full speed; in a small car, the rickshaw and the sports car.
+2. The same from the driver's seat, where outside sound is muffled.
+3. Tyres and wind on the road, in rain and beside the road.
+4. Horn: a short tap and a long press on the wheel, the horn button, the H key.
+5. Light and hard collisions.
+6. Police siren and the fine.
+7. Pick-up, fare, buying in the garage, and the menu clicks.
+
 ## Streets with real depth
 
-[New York before and after](audit/city-new-york.jpg), [London](audit/city-london.jpg), [Tokyo](audit/city-tokyo.jpg), [Cairo](audit/city-cairo.jpg). The street maps and the outlines of the buildings are unchanged.
+[New York before and after](audit/city-new-york.jpg), [London](audit/city-london.jpg), [Tokyo](audit/city-tokyo.jpg), [Cairo](audit/city-cairo.jpg), [from the driver's seat](audit/city-drivers-seat.jpg). The street maps and the outlines of the buildings are unchanged.
 
 - Walls that face a street carry a thin skin of modelled parts. New York: sash windows, fire escapes, cornices, striped awnings, water tanks. London: glazing bars, stucco surrounds, corner stones, balustrades, timber shopfronts, columned doors with railings, chimneys. Tokyo: balconies with washing, coolers, outside stairs, lanterns and tiled eaves, vending machines, bicycles. Cairo: louvred shutters, balustrades and iron balconies, cloth shades, fruit stands, dishes and drums on the roofs.
 - Behind near panes is a calculated room. Shops hold what the word over the door says: books, flowers, cloth, jars, or a menu board over a counter.
@@ -151,7 +163,9 @@ The textures in the scene come to about 62 MB at low and 125 to 130 MB at medium
 | Tokyo | 130 ms | 130 ms |
 | Cairo | 120 ms | 115 ms |
 
-The single readings vary by about 5 ms, in London before by 14. At low the frame counts over 8 seconds were within 5 percent of the old build in New York, London and Tokyo before the light twins were added, and lower after that. High costs 20 to 40 percent more than medium; the automatic quality gives up the rooms and small pieces first, then resolution. Script time per step rose from 0.35 to 0.44 ms in New York; cells that go out of sight are hidden as a whole, so nothing is counted anew in every picture.
+At low, by the same method, the new build took 115 ms in New York (before 118), 112 in London (115), 112 in Tokyo (118) and 89 in Cairo (113).
+
+The single readings vary by about 5 ms, in London before by 14. High costs 20 to 40 percent more than medium; the automatic quality gives up the rooms and small pieces first, then resolution. Script time per step rose from 0.35 to 0.44 ms in New York; cells that go out of sight are hidden as a whole, so nothing is counted anew in every picture.
 
 Not done: parked cars. No street has a parking lane beside the lanes the traffic uses. The highest floors keep painted walls, and the change can be seen from a tall camera.
 
