@@ -121,7 +121,8 @@ export default defineConfig(({ mode }) => {
           orientation: 'landscape',
           screenshots: (['wide', 'narrow'] as const).flatMap((form_factor) =>
             [
-              ['drive', 'Follow the route through Tokyo'],
+              ['drive', 'Follow the route through London'],
+              ['inside', 'Drive from the driver\'s seat in Tokyo'],
               ['garage', 'Choose, upgrade and paint your taxi'],
               ['cities', 'Four cities with real street maps'],
             ].map(([name, label]) => ({

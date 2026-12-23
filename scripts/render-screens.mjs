@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+/**
+ * Takes the pictures that show the game elsewhere, from the game itself: city cards, the
+ * screenshots of the install dialogue and the picture for shared links.
+ *
+ * Usage: node scripts/render-screens.mjs <url of a running build> [public folder] [only: cards, shared, screens]
+ * The screenshot of the city list shows the cards, so build again between the two.
+ * Needs playwright and sharp, outside the game's own dependencies (TOOLS_DIR for sharp).
+ */
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const sharp = createRequire(path.join(process.env.TOOLS_DIR ?? process.cwd(), 'package.json'))('sharp');
+const [, , url, out = 'public', only = 'cards,shared,screens'] = process.argv;
+const wanted = (name) => only.split(',').includes(name);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+async function open(city, { w = 1280, h = 720, ...settings } = {}, start = true) {
+  const page = await browser.newPage({ viewport: { width: w, height: h } });
+  await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
+  await page.addInitScript((s) => {
+    localStorage.setItem('sawari_first_ride_done_v1', '1');
+    localStorage.setItem('sawari_settings_v1', JSON.stringify({ graphicsQuality: 'high', limitFps: false, trafficDensity: 1, ...s }));
+  }, settings);
+  await page.goto(`${url}?debug=1${start ? '&autostart=1' : ''}&city=${city}`);
+  await page.waitForFunction((s) => window.__sawariEngine && document.body.dataset.state === s, start ? 'playing' : 'title', { timeout: 90000 });
+  await page.waitForTimeout(9000);
+  return page;
+}
+
+/** The taxi from ahead at the kerb, with the street behind it. */
+const portrait = (page, [angle, distance, height, fov, aside]) => page.evaluate(([angle, distance, height, fov, aside]) => {
+  const e = window.__sawariEngine;
+  e.stopSoftwareGlLoop();
+  document.getElementById('ui-fit').style.display = 'none';
+  const p = e.playerModel.root.position;
+  const h = e.getPlayerHeadingRad();
+  const side = e.currentCity.drivingSide === 'left' ? -1 : 1;
+  const a = h + angle * side;
+  e.camera.clearViewOffset();
+  e.camera.fov = fov;
+  e.camera.position.set(p.x + Math.sin(a) * distance, height, p.z + Math.cos(a) * distance);
+  const b = a + Math.PI / 2;
+  e.camera.lookAt(p.x + Math.sin(b) * aside * side, 1.55, p.z + Math.cos(b) * aside * side);
+  e.camera.updateProjectionMatrix();
+  e.camera.updateMatrixWorld(true);
+  e.cityWorld.setAllRound?.(true);
+  for (let i = 0; i < 90; i++) e.cityWorld.updateStreaming(p.x, p.z, e.camera, 2);
+  e.renderer.render(e.scene, e.camera);
+}, [angle, distance, height, fov, aside]);
+
+const VIEW = [0.5, 6.4, 1.5, 52, 0.6];
+for (const city of wanted('cards') ? ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'] : []) {
+  const page = await open(city, { timeOfDay: 'sunset' });
+  await portrait(page, VIEW);
+  await sharp(await page.screenshot()).resize(960, 540).webp({ quality: 80 }).toFile(`${out}/assets/ui/cities/${city}.webp`);
+  await page.close();
+}
+
+if (wanted('shared')) {
+  const shared = await open('tokyo_shibuya', { w: 1200, h: 630, timeOfDay: 'day' });
+  await portrait(shared, [0.5, 6.9, 1.5, 50, 2.1]);
+  await shared.evaluate(() => {
+    const card = document.createElement('div');
+    card.innerHTML = '<b>Sawari</b><span>3D taxi game</span><i>New York · London · Tokyo · Cairo</i>';
+    card.style.cssText = "position:fixed;left:44px;bottom:40px;z-index:99;padding:18px 28px 20px;background:rgb(14 17 22 / 0.88);border-left:10px solid #ffb21a;color:#f4f1ea;font:600 30px/1.15 'Sawari Display';display:grid";
+    card.querySelector('b').style.cssText = 'font:800 italic 92px/0.95 "Sawari Display"';
+    card.querySelector('i').style.cssText = 'font-style:normal;color:#ffb21a;margin-top:6px';
+    document.body.append(card);
+  });
+  await shared.waitForTimeout(600);
+  await sharp(await shared.screenshot()).jpeg({ quality: 84, mozjpeg: true }).toFile(`${out}/social-preview.jpg`);
+  await shared.close();
+}
+
+const save = async (page, name) => {
+  await sharp(await page.screenshot()).webp({ quality: 82 }).toFile(`${out}/assets/ui/screens/${name}.webp`);
+  await page.close();
+};
+const ride = async (page) => {
+  await page.evaluate(() => window.__sawariEngine.acceptDispatchOffer());
+  await page.waitForTimeout(5000);
+};
+if (wanted('screens')) {
+  const drive = await open('london_thames');
+  await ride(drive);
+  await save(drive, 'drive');
+  const inside = await open('tokyo_shibuya', { cameraMode: 'inside' });
+  await inside.waitForFunction(() => document.body.dataset.view === 'inside');
+  await ride(inside);
+  await save(inside, 'inside');
+  for (const name of ['garage', 'cities']) {
+    const page = await open('metro_central', {}, false);
+    await page.click(`[data-open-modal=${name}]`);
+    await page.waitForTimeout(5000);
+    await save(page, name);
+  }
+}
+await browser.close();

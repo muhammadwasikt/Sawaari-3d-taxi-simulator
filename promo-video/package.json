@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio",
+    "render:streets": "remotion render src/index.ts SawariStreets ../public/promo/sawari-gameplay.mp4 --codec=h264 --pixel-format=yuv420p --crf=26",
     "render": "remotion render src/index.ts SawariPromo ../public/promo/sawari-promo.mp4 --codec=h264 --pixel-format=yuv420p"
   },
   "dependencies": {

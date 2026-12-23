@@ -6,7 +6,7 @@
     <title>Sawari FAQ – Common Questions &amp; Answers</title>
     <meta
       name="description"
-      content="Frequently asked questions about Sawari 3D Taxi Simulator: how to play free in your browser, mobile controls, offline PWA limits, developer info, cities, and earnings."
+      content="Answers about the free 3D taxi game Sawari: phones, real street maps, driver's seat view, tips and fines, offline play, saved progress and languages."
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="__SAWARI_BASE__/faq.html" />
@@ -14,14 +14,14 @@
     <meta property="og:title" content="Sawari FAQ – Common Questions &amp; Answers" />
     <meta
       property="og:description"
-      content="Frequently asked questions about Sawari 3D Taxi Simulator: how to play free in your browser, mobile controls, offline PWA limits, developer info, cities, and earnings."
+      content="Answers about the free 3D taxi game Sawari: phones, real street maps, driver's seat view, tips and fines, offline play, saved progress and languages."
     />
     <meta property="og:type" content="article" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:image" content="__SAWARI_BASE__/social-preview.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="A yellow taxi in the Sawari 3D taxi game" />
+    <meta property="og:image:alt" content="A yellow taxi in a Tokyo street in the game Sawari" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -32,66 +32,90 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is Sawari Simulator?",
+            "name": "What is Sawari?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sawari is a free browser-based 3D taxi driving simulator built with Three.js and Rapier3D physics. Players accept dispatch ride offers, transport passengers across four global city districts, obey local traffic rules, avoid police fines, and unlock 9 taxi classes."
+              "text": "Sawari is a free 3D taxi game that runs in the browser. You pick up passengers in New York, London, Tokyo and Cairo, follow the route, keep to the local side of the road, and spend your fares on nine vehicles, upgrades and paint."
             }
           },
           {
             "@type": "Question",
-            "name": "Who developed Sawari?",
+            "name": "Do I have to download or pay for anything?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sawari is developed and published by Muhammad Wasi Imran Khatri. The official website is __SAWARI_BASE__/ and the contact email is __SAWARI_EMAIL__."
+              "text": "No. Open __SAWARI_BASE__/ and press Drive. The game is free, and you can install it from the browser if you like."
             }
           },
           {
             "@type": "Question",
-            "name": "Can I play Sawari without downloading an app?",
+            "name": "Does it work on phones?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Sawari runs directly in modern web browsers at __SAWARI_BASE__/ with zero app store download required, and can optionally be installed as a Progressive Web App (PWA)."
+              "text": "Yes, in landscape. If your browser cannot turn the screen, the game turns its picture, and you hold the phone sideways. You steer with arrows, a steering wheel, or by turning the phone."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Sawari support mobile phones and touch controls?",
+            "name": "Are the cities real?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Sawari works in both portrait and landscape mobile orientations with on-screen pedals, steering buttons, a drag steering wheel, and optional gyroscope tilt controls."
+              "text": "The streets, one-way rules and building outlines come from open map data by OpenStreetMap contributors and the Overture Maps Foundation, for about 1 km around the centre of each city. Shop names, facades, road widths and many building heights are invented, and the ground is flat."
             }
           },
           {
             "@type": "Question",
-            "name": "Which cities are included in Sawari?",
+            "name": "Can I drive from inside the car?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sawari includes Metro Central (USA, drives on the right, USD), London Thames (UK, drives on the left, GBP), Tokyo Shibuya (Japan, drives on the left, JPY), and Cairo Nile Quarter (Egypt, drives on the right, EGP)."
+              "text": "Yes. Choose Inside under Settings, Camera, or press C until you sit in the driver's seat. Dials, mirrors, fare meter and route screen work there."
             }
           },
           {
             "@type": "Question",
-            "name": "What are the exact limitations of offline play?",
+            "name": "How do I get tips?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "You need an internet connection on your first visit to load and cache the game. Metro Central is bundled for offline play by default, while London Thames, Tokyo Shibuya, and Cairo Nile Quarter must be downloaded once while online before offline use."
+              "text": "A satisfaction of 85% or more adds an 18% tip, 65% or more adds 8%, and arriving in time adds 10%. Collisions lower satisfaction and the fare. You keep 85% of what the passenger pays."
             }
           },
           {
             "@type": "Question",
-            "name": "How do earnings and tips work in Sawari?",
+            "name": "What happens after an accident?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Drivers keep 85% of the gross fare (15% platform fee). Accepting dispatch offers adds +5 Driver Priority, maintaining 85%+ satisfaction awards a +18% tip bonus, and beating estimated arrival times awards a +10% speed bonus. Collisions and police fines reduce earnings."
+              "text": "The car is damaged and drives worse until you repair it. If somebody is hurt, an ambulance comes, and the police stop you and take a fine from your wallet."
             }
           },
           {
             "@type": "Question",
-            "name": "Where is my game progress saved?",
+            "name": "Can I play offline?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Career progress, wallet credits, unlocked taxis, settings, and downloaded offline city packages are stored locally in your browser via IndexedDB and localStorage."
+              "text": "Yes, after a first visit with a connection. Metro Central is stored by itself; London, Tokyo and Cairo have to be downloaded once under Cities."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where is my progress saved?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In your browser on this device. Clearing the browser's data for this site deletes it, and it does not move to another device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which languages are there?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "English, Spanish, French, Arabic and Japanese."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Who makes Sawari?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Muhammad Wasi Imran Khatri. Write to __SAWARI_EMAIL__."
             }
           }
         ]
@@ -141,41 +165,52 @@
       </header>
 
       <main>
-        <h1>Sawari Frequently Asked Questions</h1>
-        <p>Direct, factual answers about the live browser version of <strong>Sawari</strong>.</p>
-
+        <h1>Questions About Sawari</h1>
         <div class="faq-item">
-          <h2>What is Sawari Simulator?</h2>
-          <p>Sawari is a free browser-based 3D taxi driving simulator built with Three.js and Rapier3D physics. Players accept dispatch ride offers, transport passengers across four global city districts, obey local traffic rules, avoid police fines, and unlock 9 taxi classes.</p>
+          <h2>What is Sawari?</h2>
+          <p>Sawari is a free 3D taxi game that runs in the browser. You pick up passengers in New York, London, Tokyo and Cairo, follow the route, keep to the local side of the road, and spend your fares on nine vehicles, upgrades and paint.</p>
         </div>
         <div class="faq-item">
-          <h2>Who developed Sawari?</h2>
-          <p>Sawari is developed and published by <strong>Muhammad Wasi Imran Khatri</strong>. The official website is <a href="/">__SAWARI_BASE__/</a> and the contact email is <a href="mailto:__SAWARI_EMAIL__">__SAWARI_EMAIL__</a>.</p>
+          <h2>Do I have to download or pay for anything?</h2>
+          <p>No. Open __SAWARI_BASE__/ and press Drive. The game is free, and you can install it from the browser if you like.</p>
         </div>
         <div class="faq-item">
-          <h2>Can I play Sawari without downloading an app?</h2>
-          <p>Yes. Sawari runs directly in modern web browsers at <a href="/">__SAWARI_BASE__/</a> with zero app store download required, and can optionally be installed as a Progressive Web App (PWA).</p>
+          <h2>Does it work on phones?</h2>
+          <p>Yes, in landscape. If your browser cannot turn the screen, the game turns its picture, and you hold the phone sideways. You steer with arrows, a steering wheel, or by turning the phone.</p>
         </div>
         <div class="faq-item">
-          <h2>Does Sawari support mobile phones and touch controls?</h2>
-          <p>Yes. Sawari works in both portrait and landscape mobile orientations with on-screen pedals, steering buttons, a drag steering wheel, and optional gyroscope tilt controls.</p>
+          <h2>Are the cities real?</h2>
+          <p>The streets, one-way rules and building outlines come from open map data by OpenStreetMap contributors and the Overture Maps Foundation, for about 1 km around the centre of each city. Shop names, facades, road widths and many building heights are invented, and the ground is flat.</p>
         </div>
         <div class="faq-item">
-          <h2>Which cities are included in Sawari?</h2>
-          <p>Sawari includes Metro Central (USA, drives on the right, USD), London Thames (UK, drives on the left, GBP), Tokyo Shibuya (Japan, drives on the left, JPY), and Cairo Nile Quarter (Egypt, drives on the right, EGP).</p>
+          <h2>Can I drive from inside the car?</h2>
+          <p>Yes. Choose Inside under Settings, Camera, or press C until you sit in the driver's seat. Dials, mirrors, fare meter and route screen work there.</p>
         </div>
         <div class="faq-item">
-          <h2>What are the exact limitations of offline play?</h2>
-          <p>You need an internet connection on your first visit to load and cache the game. Metro Central is bundled for offline play by default, while London Thames, Tokyo Shibuya, and Cairo Nile Quarter must be downloaded once while online before offline use.</p>
+          <h2>How do I get tips?</h2>
+          <p>A satisfaction of 85% or more adds an 18% tip, 65% or more adds 8%, and arriving in time adds 10%. Collisions lower satisfaction and the fare. You keep 85% of what the passenger pays.</p>
         </div>
         <div class="faq-item">
-          <h2>How do earnings and tips work in Sawari?</h2>
-          <p>Drivers keep 85% of the gross fare (15% platform fee). Accepting dispatch offers adds +5 Driver Priority, maintaining 85%+ satisfaction awards a +18% tip bonus, and beating estimated arrival times awards a +10% speed bonus. Collisions and police fines reduce earnings.</p>
+          <h2>What happens after an accident?</h2>
+          <p>The car is damaged and drives worse until you repair it. If somebody is hurt, an ambulance comes, and the police stop you and take a fine from your wallet.</p>
         </div>
         <div class="faq-item">
-          <h2>Where is my game progress saved?</h2>
-          <p>Career progress, wallet credits, unlocked taxis, settings, and downloaded offline city packages are stored locally in your browser via IndexedDB and localStorage.</p>
+          <h2>Can I play offline?</h2>
+          <p>Yes, after a first visit with a connection. Metro Central is stored by itself; London, Tokyo and Cairo have to be downloaded once under Cities.</p>
         </div>
+        <div class="faq-item">
+          <h2>Where is my progress saved?</h2>
+          <p>In your browser on this device. Clearing the browser's data for this site deletes it, and it does not move to another device.</p>
+        </div>
+        <div class="faq-item">
+          <h2>Which languages are there?</h2>
+          <p>English, Spanish, French, Arabic and Japanese.</p>
+        </div>
+        <div class="faq-item">
+          <h2>Who makes Sawari?</h2>
+          <p>Muhammad Wasi Imran Khatri. Write to __SAWARI_EMAIL__.</p>
+        </div>
+        <p>More: <a href="/how-to-play.html">How to play</a> · <a href="/about.html">Guide</a></p>
       </main>
 
       <footer>
