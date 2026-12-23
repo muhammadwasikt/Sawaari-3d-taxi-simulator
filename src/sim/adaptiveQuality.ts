@@ -94,6 +94,7 @@ export class AdaptiveQuality {
       if (falls >= 2) this.reach = Math.min(this.reach, this.index - 1);
       this.waiting = false;
       this.index = Math.max(0, this.index - (median > limitMs(this.step.tier) * 1.7 ? 2 : 1));
+      this.note(nowMs, median);
       this.pause(nowMs);
       return true;
     }
@@ -111,6 +112,15 @@ export class AdaptiveQuality {
     return this.climb(nowMs);
   }
 
+  /** The last changes, for a picture sent from a phone. */
+  readonly history: string[] = [];
+
+  private note(nowMs: number, frameMs: number): void {
+    const { tier, scale, streets } = this.step;
+    this.history.push(`${Math.round(nowMs / 1000)}s ${tier} ${scale}/${streets} at ${Math.round(frameMs)}ms`);
+    if (this.history.length > 5) this.history.shift();
+  }
+
   /** For a moment in which nobody looks at the street, such as a menu: takes the step that brings shadows. */
   rest(nowMs: number): boolean {
     if (!this.waiting) return false;
@@ -121,6 +131,7 @@ export class AdaptiveQuality {
   private climb(nowMs: number): boolean {
     this.index++;
     this.climbedAt = nowMs;
+    this.note(nowMs, 0);
     this.pause(nowMs);
     return true;
   }

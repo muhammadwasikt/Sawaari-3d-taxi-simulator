@@ -123,6 +123,8 @@ async function bootstrap(): Promise<void> {
   };
   if (params.get('debug') === '1') {
     Object.assign(window, { __sawariEngine: engine, __sawariUi: ui });
+    // Not in automatic tests, whose pictures it would cover
+    if (!navigator.webdriver || params.has('line')) showStatus(engine);
   }
   win.__sawariDebug = () => engine.getDebugInfo();
   win.__sawariTestWarp = () => engine.warpToActiveJobTargetForTest();
@@ -133,6 +135,14 @@ async function bootstrap(): Promise<void> {
   if (start.unavailableCityId) {
     say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
   }
+}
+
+/** Small lines over the game, so that a screenshot from a phone tells what it was doing. */
+function showStatus(engine: SawariGameEngine): void {
+  const line = document.createElement('pre');
+  line.style.cssText = 'position:fixed;left:50%;bottom:2px;translate:-50% 0;z-index:99999;margin:0;padding:3px 7px;pointer-events:none;background:rgb(0 0 0 / 0.72);color:#7dffb0;font:10px/1.25 monospace;white-space:pre';
+  (document.getElementById('stage') ?? document.body).append(line);
+  window.setInterval(() => (line.textContent = engine.statusLines().join('\n')), 500);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

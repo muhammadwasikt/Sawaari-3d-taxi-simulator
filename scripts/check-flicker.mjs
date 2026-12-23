@@ -122,6 +122,7 @@ async function steps(timeOfDay) {
       const e = window.__sawariEngine;
       e.adaptive.index = i;
       e.applyQualityToRenderer();
+      e.settleLight();
       e.applyAtmosphere();
     }, i);
     if (i === 10) await page.waitForTimeout(3000);

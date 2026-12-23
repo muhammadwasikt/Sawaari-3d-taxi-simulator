@@ -53,6 +53,24 @@ function softShadowBorder(): void {
 }
 softShadowBorder();
 
+/** One bad number in a shader spreads: through blurs and reflections into every surface. None leaves a material. */
+THREE.ShaderChunk.tonemapping_fragment = `gl_FragColor = min( max( gl_FragColor, vec4( 0.0 ) ), vec4( 64.0 ) );\n${THREE.ShaderChunk.tonemapping_fragment}`;
+
+/** Brightest light the reflections may take from the sky. The sun itself is a lamp of its own. */
+const SKY_MAX = 12;
+
+/** The sky of three.js without numbers that a phone's graphics chip cannot hold. */
+function safeSky(): Sky {
+  const sky = new Sky();
+  const { material } = sky;
+  material.fragmentShader = material.fragmentShader
+    // The cosine of the zenith can come out a hair above 1, and its angle is then not a number
+    .replaceAll('acos( max( 0.0, direction.y ) )', 'acos( clamp( direction.y, 0.0, 1.0 ) )')
+    .replaceAll('acos( direction.y )', 'acos( clamp( direction.y, -1.0, 1.0 ) )')
+    .replace(/gl_FragColor = vec4\( texColor, 1\.0 \);/, `gl_FragColor = vec4( min( max( texColor, vec3( 0.0 ) ), vec3( ${SKY_MAX.toFixed(1)} ) ), 1.0 );`);
+  return sky;
+}
+
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const rain = weather === 'rain';
   if (time === 'night') {
@@ -103,13 +121,13 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       sunElevation: 7,
       sunColor: 0xffa261,
       sunIntensity: 3.4,
-      hemiSky: 0xc7b3c4,
+      hemiSky: 0xe6bda6,
       hemiGround: 0x3a2d2a,
-      hemiIntensity: 0.55,
+      hemiIntensity: 1.8,
       envIntensity: 0.42,
       exposure: 0.92,
       sunlit: 0.2,
-      plain: [1, 5],
+      plain: [0.75, 4.2],
       fog: '#c79a83',
       fogNear: 70,
       fogFar: 620,
@@ -123,7 +141,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
     sunIntensity: 4.4,
     hemiSky: 0xf1f1ee,
     hemiGround: 0x8f867a,
-    hemiIntensity: 1.15,
+    hemiIntensity: 2.3,
     envIntensity: 0.16,
     exposure: 0.78,
     sunlit: 0.4,
@@ -182,10 +200,13 @@ export class Atmosphere {
   private share = 0;
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
-  private sky = new Sky();
+  private sky = safeSky();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private pmrem: THREE.PMREMGenerator;
   private environment: THREE.WebGLRenderTarget | null = null;
+  private environmentFor = '';
+  /** Set when this device's reflections came out as nonsense; the plain light takes over for good. */
+  reflectionsBroken = false;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -256,15 +277,30 @@ export class Atmosphere {
       this.hemi.groundColor.setHex(0xa98a68);
       this.hemi.intensity = 1.5;
     }
-    if (this.plainLight) {
-      this.scene.environment = null;
-      this.environment?.dispose();
-      this.environment = null;
+    const wanted = `${time}|${weather}|${palette.sidewalk}`;
+    if (!this.plainLight && !this.reflectionsBroken && this.environmentFor !== wanted) {
+      this.captureReflections(palette, look.darkness);
+      this.environmentFor = wanted;
+    }
+    // The picture is kept for the next time, so that no change of quality has to make it anew
+    this.scene.environment = this.plain ? null : (this.environment?.texture ?? null);
+    if (this.plain) {
       this.sun.intensity = look.sunIntensity * look.plain[0];
       if (look.darkness < 1) this.hemi.intensity = look.plain[1];
-      return;
     }
-    this.captureReflections(palette, look.darkness);
+  }
+
+  private get plain(): boolean {
+    return this.plainLight || this.reflectionsBroken;
+  }
+
+  get reflects(): boolean {
+    return this.scene.environment !== null;
+  }
+
+  /** After a lost graphics context nothing drawn before is left. */
+  forgetReflections(): void {
+    this.environmentFor = '';
   }
 
   /** Reflect the outdoor sky above and the street below, instead of an indoor studio. */
@@ -283,14 +319,38 @@ export class Atmosphere {
     );
     ground.position.y = -2;
     probe.add(ground);
+    const disc = this.sky.material.uniforms.showSunDisc;
+    disc.value = 0;
     const next = this.pmrem.fromScene(probe, 0.01, 1, 2000);
+    disc.value = 1;
     home?.add(source);
     source.position.copy(homePosition);
     ground.geometry.dispose();
     ground.material.dispose();
+    if (!this.sane(next)) {
+      console.warn('Reflections do not work on this device; the plain light is used');
+      this.reflectionsBroken = true;
+      next.dispose();
+      return;
+    }
+    const old = this.environment;
     this.scene.environment = next.texture;
-    this.environment?.dispose();
     this.environment = next;
+    old?.dispose();
+  }
+
+  /** Looks at samples of the finished picture: on some phones a bad number would paint the whole city white. */
+  private sane(target: THREE.WebGLRenderTarget): boolean {
+    const px = new Uint16Array(16 * 16 * 4);
+    try {
+      for (const [u, v] of [[0.1, 0.1], [0.5, 0.3], [0.8, 0.6], [0.3, 0.75], [0.1, 0.9], [0.6, 0.93]]) {
+        this.renderer.readRenderTargetPixels(target, Math.floor(u * (target.width - 16)), Math.floor(v * (target.height - 16)), 16, 16, px);
+        for (const half of px) if (!(THREE.DataUtils.fromHalfFloat(half) <= SKY_MAX * 2)) return false;
+      }
+    } catch {
+      return true;
+    }
+    return true;
   }
 
   /** How much of the street in front of the camera lies in the sun, from the height of the buildings. */
@@ -319,7 +379,7 @@ export class Atmosphere {
     if (this.shadows || !this.look) return;
     this.share += (share - this.share) * ease;
     const { look } = this;
-    const k = this.plainLight ? look.plain[0] * (0.4 + 0.6 * Math.min(1.6, this.share / look.sunlit)) : this.share;
+    const k = this.plain ? look.plain[0] * (0.4 + 0.6 * Math.min(1.6, this.share / look.sunlit)) : this.share;
     this.sun.intensity = look.sunIntensity * k;
   }
 
@@ -328,8 +388,8 @@ export class Atmosphere {
     const { look } = this;
     if (this.shadows || !look || look.darkness < 0.4) return;
     const near = Math.min(1.8, glow / 2.5);
-    const dusk = this.plainLight ? look.plain[1] : look.hemiIntensity;
-    const wanted = look.darkness === 1 ? LAMP_FILL[0] + LAMP_FILL[1] * near : dusk + (this.plainLight ? 0.4 : 0.65) + 1.1 * near;
+    const dusk = this.plain ? look.plain[1] : look.hemiIntensity;
+    const wanted = look.darkness === 1 ? LAMP_FILL[0] + LAMP_FILL[1] * near : dusk + (this.plain ? 0.4 : 0.65) + 1.1 * near;
     this.hemi.intensity += (wanted - this.hemi.intensity) * ease;
   }
 

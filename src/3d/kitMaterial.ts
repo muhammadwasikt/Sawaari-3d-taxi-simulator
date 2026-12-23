@@ -108,7 +108,12 @@ vec3 kitRoom(vec3 p, vec3 d, vec3 size, float seed, bool shop, float trade) {
 
 const VERTEX_BODY = `
 #ifdef USE_BATCHING
+  // three.js has the colours only once a part has been given one
+  #ifdef USE_BATCHING_COLOR
   vKitInst = getBatchingColor(getIndirectIndex(gl_DrawID));
+  #else
+  vKitInst = vec4(1.0);
+  #endif
   mat4 kitMatrix = modelMatrix * batchingMatrix;
 #else
   vKitInst = vec4(1.0);
@@ -117,6 +122,7 @@ const VERTEX_BODY = `
   vec3 kitScale = vec3(length(kitMatrix[0].xyz), length(kitMatrix[1].xyz), length(kitMatrix[2].xyz));
   vKitPos = position * kitScale;
   vec3 kitView = (kitMatrix * vec4(position, 1.0)).xyz - cameraPosition;
+  kitScale = max(kitScale, vec3(1e-4));
   vKitDir = vec3(dot(kitMatrix[0].xyz, kitView) / kitScale.x, dot(kitMatrix[1].xyz, kitView) / kitScale.y, dot(kitMatrix[2].xyz, kitView) / kitScale.z);
   vKitNormal = normal;
   vKitUv = uv;
@@ -163,7 +169,7 @@ const FRAGMENT_BODY = `
     // Without a room, or too far away to look into one: light that fades towards the floor
     vec3 inside = mix(vec3(0.2, 0.17, 0.14), vec3(0.5, 0.46, 0.38), vKitUv.y) * (0.75 + 0.5 * fract(room * 0.37));
 #if KIT_LEVEL > 0
-    float away = length(vKitDir);
+    float away = max(length(vKitDir), 1e-3);
     float reach = KIT_LEVEL == 2 ? 58.0 : 15.0;
     if (away < reach) inside = mix(kitRoom(vKitPos, vKitDir / away, shop ? vec3(4.0, 3.4, 4.2) : vec3(3.2, 3.0, 3.4), room, shop, kitCell), inside, smoothstep(reach * 0.75, reach, away));
 #endif

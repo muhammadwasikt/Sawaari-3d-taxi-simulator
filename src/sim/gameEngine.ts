@@ -11,7 +11,7 @@ import { loadAndBuildHumanRig } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
 import { kerbStage, pickSpot, sideSpots, type Spot, type Surroundings } from './scenes/sceneView';
 import { AdaptiveQuality, streetsOf, type QualityStep, type QualityTier } from './adaptiveQuality';
-import { startingQuality } from '../game/saveManager';
+import { rememberQuality, startingQuality } from '../game/saveManager';
 import {
   setDriverSide,
   applyVehicleDamageVisuals,
@@ -192,6 +192,9 @@ export class SawariGameEngine {
   private adaptive!: AdaptiveQuality;
   private smallTextures = false;
   private contextLost = false;
+  private contextsLost = 0;
+  private shaderFaults: string[] = [];
+  private frameMsShown = 16;
   /** While a city is being built its roads and its traffic do not belong together. */
   private cityLoading = false;
   /** Normal and roughness maps taken off the city's surfaces on the lightest quality. */
@@ -217,6 +220,7 @@ export class SawariGameEngine {
     this.sound = new SoundEngine(settings);
     const start = startingQuality();
     this.adaptive = new AdaptiveQuality(start, start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high');
+    this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
 
@@ -262,6 +266,11 @@ export class SawariGameEngine {
     this.camera.aspect = initAspect;
     this.camera.updateProjectionMatrix();
 
+    this.renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
+      const text = `${gl.getShaderInfoLog(vertex) ?? ''} ${gl.getShaderInfoLog(fragment) ?? ''}`.trim();
+      console.error('THREE.WebGLProgram: Shader Error', text);
+      this.shaderFaults.push(text.slice(0, 90));
+    };
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.localClippingEnabled = true;
@@ -364,6 +373,7 @@ export class SawariGameEngine {
   private onContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
+    this.contextsLost++;
     if (this.gameState === 'playing') this.setGameState('paused');
   };
 
@@ -376,6 +386,7 @@ export class SawariGameEngine {
     if (this.disposed) return;
     // three.js uploads pictures and shapes again by itself; what was drawn on the card has to be made anew
     this.contextLost = false;
+    this.atmosphere?.forgetReflections();
     this.post?.dispose();
     this.post = null;
     this.applyQualityToRenderer();
@@ -393,6 +404,21 @@ export class SawariGameEngine {
     this.camera.getWorldDirection(this._fwd).setY(0).normalize();
     const reach = SHADOW_HALF_M * 0.62;
     this.atmosphere.shadeAround(this.camera.position.x + this._fwd.x * reach, 0, this.camera.position.z + this._fwd.z * reach);
+  }
+
+  /** What a picture sent from a phone should tell. */
+  statusLines(): string[] {
+    const { tier, scale, streets } = this.quality;
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const { calls, triangles } = this.renderer.info.render;
+    return [
+      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets} light ${this.lightTier} ${this.atmosphere.reflects ? 'env on' : 'env off'}${this.atmosphere.reflectionsBroken ? ' BROKEN' : ''} shadows ${this.atmosphere.shadows ? 'on' : 'off'}`,
+      `${this.frameMsShown.toFixed(0)} ms, ${calls} calls, ${Math.round(triangles / 1000)}k, ratio ${this.renderer.getPixelRatio().toFixed(2)}, lost ${this.contextsLost}, shader faults ${this.shaderFaults.length}`,
+      String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      ...this.adaptive.history,
+      ...this.shaderFaults.slice(-2),
+    ];
   }
 
   private drawScene(): void {
@@ -414,7 +440,7 @@ export class SawariGameEngine {
     this.atmosphere = new Atmosphere(this.renderer, this.scene);
     this.nightLights = new NightLights(this.scene);
     const sun = this.atmosphere.sun;
-    sun.castShadow = this.atmosphere.shadows = !this.isSoftwareGl && this.tier !== 'low' && this.tier !== 'lowest';
+    sun.castShadow = this.atmosphere.shadows = !this.isSoftwareGl && this.lightTier !== 'low' && this.lightTier !== 'lowest';
     const shadowSize = this.isSoftwareGl
       ? 512
       : this.isMobileHardware || this.tier !== 'high'
@@ -656,6 +682,7 @@ export class SawariGameEngine {
     this.sound.updateSettings(next);
 
     if (prevQuality !== next.graphicsQuality) {
+      this.lightTier = this.tier;
       this.applyQualityToRenderer();
     }
     if (prevTime !== next.timeOfDay || prevWeather !== next.weather || prevQuality !== next.graphicsQuality) {
@@ -878,6 +905,20 @@ export class SawariGameEngine {
     return this.quality.tier;
   }
 
+  /**
+   * The quality that light, shadows and surfaces follow. It stands still while somebody drives:
+   * only size, traffic and street parts change then, never the way the city is lit.
+   */
+  private lightTier: QualityTier = 'medium';
+
+  /** In a menu or behind the bill the light may catch up with the quality. */
+  private settleLight(): void {
+    if (this.lightTier === this.tier) return;
+    this.lightTier = this.tier;
+    this.applyQualityToRenderer();
+    this.applyAtmosphere();
+  }
+
   private get quality(): QualityStep {
     const chosen = this.settings.graphicsQuality;
     if (chosen !== 'auto') return { tier: chosen, scale: chosen === 'lowest' ? 0.85 : 1, streets: streetsOf(chosen) };
@@ -888,15 +929,15 @@ export class SawariGameEngine {
   private measureFrame(frameMs: number, nowMs: number): void {
     if (this.settings.graphicsQuality !== 'auto' || this.isSoftwareGl) return;
     if (this.gameState !== 'playing' || this.xrActive || this.garagePreviewActive || frameMs > 1000) {
-      if (this.adaptive.rest(nowMs)) {
-        this.applyQualityToRenderer();
-        this.applyAtmosphere();
-      }
+      if (this.adaptive.rest(nowMs)) this.applyQualityToRenderer();
+      this.settleLight();
       this.adaptive.pause(nowMs);
       return;
     }
+    this.frameMsShown += (frameMs - this.frameMsShown) * 0.05;
     const before = this.tier;
     if (!this.adaptive.sample(frameMs, nowMs, this.settings.limitFps)) return;
+    rememberQuality(this.tier);
     if (this.tier === before) {
       this.renderer.setPixelRatio(this.getTargetPixelRatio());
       this.post?.resize(this.renderer);
@@ -933,7 +974,7 @@ export class SawariGameEngine {
     const q = this.tier;
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
 
-    const allowShadows = !this.isSoftwareGl && q !== 'low' && q !== 'lowest';
+    const allowShadows = !this.isSoftwareGl && this.lightTier !== 'low' && this.lightTier !== 'lowest';
     this.traffic.maxActive = q === 'lowest' ? 8 : q === 'low' ? 13 : 99;
     this.pedestrians.maxActive = q === 'lowest' ? 9 : q === 'low' ? 16 : 99;
     this.renderer.shadowMap.enabled = allowShadows;
@@ -941,7 +982,7 @@ export class SawariGameEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (this.atmosphere) {
       this.atmosphere.sun.castShadow = this.atmosphere.shadows = allowShadows;
-      this.nightLights.configure(q, this.atmosphere.darkness, this.isSoftwareGl);
+      this.nightLights.configure(this.lightTier, this.atmosphere.darkness, this.isSoftwareGl);
     }
 
     if (this.camera) {
@@ -966,9 +1007,9 @@ export class SawariGameEngine {
   private applyAtmosphere(): void {
     if (!this.scene || !this.currentCity) return;
     const { weather } = this.settings;
-    const lowest = this.tier === 'lowest';
+    const lowest = this.lightTier === 'lowest';
     this.atmosphere.plainLight = lowest;
-    this.atmosphere.viewRangeM = lowest ? 300 : this.tier === 'low' ? 560 : Infinity;
+    this.atmosphere.viewRangeM = lowest ? 300 : this.lightTier === 'low' ? 560 : Infinity;
     this.setPlainSurfaces(lowest);
     const timeOfDay = this.timeOfDayNow();
     this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
@@ -979,7 +1020,7 @@ export class SawariGameEngine {
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
     this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
-    this.nightLights.configure(this.tier, darkness, this.isSoftwareGl);
+    this.nightLights.configure(this.lightTier, darkness, this.isSoftwareGl);
     this.post?.setDarkness(darkness);
 
     if (this.rainMesh) {

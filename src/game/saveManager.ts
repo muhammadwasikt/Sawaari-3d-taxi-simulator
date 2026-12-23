@@ -102,8 +102,32 @@ export function verifyCityGeography(data: CityGeographyData | null | undefined):
 }
 
 /** Where automatic quality starts on this device, before anything has been measured. */
-export function startingQuality(): 'low' | 'medium' | 'high' {
+const QUALITY_KEY = 'sawari_auto_quality_v1';
+
+/** Automatic quality starts the next time where it settled, so a weak phone need not find out again. */
+export function rememberQuality(tier: string): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, tier);
+  } catch {
+    // Private windows may refuse; then it is measured again
+  }
+}
+
+export function startingQuality(): 'lowest' | 'low' | 'medium' | 'high' {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'high';
+  const guess = guessQuality();
+  const order = ['lowest', 'low', 'medium', 'high'] as const;
+  let settled: string | null = null;
+  try {
+    settled = localStorage.getItem(QUALITY_KEY);
+  } catch {
+    // as above
+  }
+  const known = order.find((q) => q === settled);
+  return known && order.indexOf(known) < order.indexOf(guess) ? known : guess;
+}
+
+function guessQuality(): 'low' | 'medium' | 'high' {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
   const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
