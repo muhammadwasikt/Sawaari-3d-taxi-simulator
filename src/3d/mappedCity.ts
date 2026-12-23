@@ -50,14 +50,17 @@ class Mask {
   private readonly size: number;
   private readonly data: Uint8ClampedArray;
 
-  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>) {
+  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>, heights?: number[]) {
     this.size = half * 2;
     const canvas = document.createElement('canvas');
     canvas.width = this.size;
     canvas.height = this.size;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.fillStyle = '#fff';
+    let n = 0;
     for (const rings of polygons) {
+      // The alpha of the picture holds whole metres
+      if (heights) ctx.fillStyle = `rgb(255 255 255 / ${Math.min(255, Math.round(heights[n++])) / 255})`;
       ctx.beginPath();
       for (const ring of rings) {
         ring.forEach((p, i) => (i ? ctx.lineTo(p.x + half, p.y + half) : ctx.moveTo(p.x + half, p.y + half)));
@@ -68,6 +71,13 @@ class Mask {
     const rgba = ctx.getImageData(0, 0, this.size, this.size).data;
     this.data = new Uint8ClampedArray(this.size * this.size);
     for (let i = 0; i < this.data.length; i++) this.data[i] = rgba[i * 4 + 3];
+  }
+
+  /** What was drawn at a place, 0 to 255. */
+  at(x: number, z: number): number {
+    const px = Math.floor(x + this.half);
+    const pz = Math.floor(z + this.half);
+    return px < 0 || pz < 0 || px >= this.size || pz >= this.size ? 0 : this.data[pz * this.size + px];
   }
 
   has(x: number, z: number): boolean {
@@ -256,6 +266,7 @@ export function buildMappedCity(
       for (const b of buildings) if (b.grounded && b.kind !== 'roof') yield [b.ring];
     })()
   );
+  const skyline = new Mask(maskHalf, buildings.map((b) => [b.ring]), buildings.map((b) => b.height));
   const acUnits: THREE.Matrix4[] = [];
   const rules = KIT_RULES[city.id];
   const kitWalls: KitWall[] = [];
@@ -837,6 +848,7 @@ export function buildMappedCity(
     lampHeads,
     isRoad: (x, z) => roads.has(x, z),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
+    roofAt: (x, z) => skyline.at(x, z),
     setConditions(conditions) {
       surfaces.setConditions(conditions);
       const { darkness } = conditions;

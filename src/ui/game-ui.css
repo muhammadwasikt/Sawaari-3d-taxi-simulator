@@ -634,8 +634,10 @@ body[data-view='inside'][data-state='playing'] #ui-fit .with-wheel .dash { left:
 body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap { display: none; }
 
 /* Short scenes: only the ride card, the words and a way to go on */
-.skip-scene { display: none; position: absolute; right: var(--sr); bottom: var(--sb); padding: 8px 14px; border-radius: 4px; background: rgb(14 17 22 / 0.62); font: 700 18px/1 var(--display); }
-.scene .skip-scene { display: block; }
+/* Away from the pedals, where a finger still rests from braking */
+.skip-scene { display: none; position: absolute; right: var(--sr); top: var(--st); min-width: 88px; min-height: calc(46px / var(--fit, 1)); align-items: center; justify-content: center; gap: 8px; padding: 0 12px 0 16px; border: 0; border-radius: 4px; background: rgb(14 17 22 / 0.78); color: inherit; font: 700 20px/1 var(--display); }
+.ui .g.hud > .skip-scene { pointer-events: auto; }
+.scene .skip-scene { display: inline-flex; }
 .scene .hud-left, .scene .alerts, .scene .hud-right, .scene .dash, .scene .offer { visibility: hidden; }
 .scene .caption { bottom: calc(var(--sb) + 4%); }
 /* One message at a time: a spoken line comes before a notice */

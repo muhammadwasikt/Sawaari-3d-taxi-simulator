@@ -46,7 +46,7 @@ export class Hud {
       </div>
       <div id="hud-emergency-banner" class="alerts" aria-live="polite"></div>
       <div id="hud-stop-caption" class="caption" dir="auto" hidden></div>
-      <p class="skip-scene" dir="auto">${t(touch ? 'skipTap' : 'skipKey')}</p>
+      <button type="button" class="skip-scene" data-action="skip-scene" tabindex="-1">${t('skip')}${touch ? '' : ' <kbd>Space</kbd>'}${icon('next', 20)}</button>
       <div class="hud-right">
         <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${ctx.xr ? tool('toggle-xr', 'headset', t('enterVr'), true) : ''}${tool('pause-game', 'pause', t('pauseKey'))}</div>
         <canvas id="hud-minimap" width="300" height="300" aria-hidden="true"></canvas>

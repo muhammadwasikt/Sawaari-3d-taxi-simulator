@@ -583,6 +583,9 @@ export class SawariUI {
         target.blur();
         this.engine.sound.setMuted(!this.engine.sound.isMuted());
         this.render();
+      } else if (action === 'skip-scene') {
+        target.blur();
+        this.engine.skipScene();
       } else if (action === 'cycle-camera') {
         target.blur();
         this.engine.cycleCameraMode();

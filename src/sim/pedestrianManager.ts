@@ -1,3 +1,4 @@
+import { assetLoader } from '../3d/assetLoader';
 import * as THREE from 'three';
 import { Actor } from '../3d/actor';
 import type { CarFrame } from './scenes/carFrame';
@@ -97,6 +98,7 @@ export class PedestrianManager {
   private passengerPos = new THREE.Vector3();
   private passengerEpoch = 0;
   private passengerSeed = -1;
+  private heldFor = 0;
   private passengerLoading = false;
   private passengerKnockVelX = 0;
   private passengerKnockVelZ = 0;
@@ -374,13 +376,18 @@ export class PedestrianManager {
     physics?.syncPedestrianBody(passengerColliderIdx, this.passengerPos.x, 0, this.passengerPos.z, waiting);
 
     const { car, floor } = stage;
+    if (job && !this.passenger && (job.state !== 'EN_ROUTE_PICKUP' || Math.hypot(job.pickupX - playerPos.x, job.pickupZ - playerPos.z) < 70)) this.standIn();
     const actor = this.passenger;
     if (!actor || !car) {
-      // Still loading: the ride goes on without the scene
-      result.boardingDone = job?.state === 'BOARDING';
-      result.exitingDone = job?.state === 'EXITING';
+      // Without a car or a person to show, the ride waits a little and then goes on
+      result.busy = job?.state === 'BOARDING' || job?.state === 'EXITING';
+      this.heldFor = result.busy ? this.heldFor + dt : 0;
+      const enough = this.heldFor > 6;
+      result.boardingDone = enough && job?.state === 'BOARDING';
+      result.exitingDone = enough && job?.state === 'EXITING';
       return result;
     }
+    this.heldFor = 0;
     if (!job) {
       // The last passenger is still walking away
       if (this.alighting && !this.alighting.update(dt)) actor.rig.root.visible = true;
@@ -394,6 +401,8 @@ export class PedestrianManager {
     actor.rig.root.visible = true;
 
     if (job.state === 'EN_ROUTE_PICKUP') {
+      // A new ride does not take the last passenger off the pavement
+      if (this.passengerFor !== job.id && this.alighting && !this.alighting.update(dt)) return result;
       if (this.passengerFor !== job.id) {
         this.passengerFor = job.id;
         this.dropScenes();
@@ -471,6 +480,16 @@ export class PedestrianManager {
   }
 
   /** Ends the running scene at once, with everything it stands for done. */
+  /** Easy boarding: no payment at the window, but the passenger is still seen leaving. */
+  letOut(job: PassengerJob, playerPos: THREE.Vector3, stage: PassengerStage): void {
+    if (!this.passenger || !stage.car) return;
+    this.dropScenes();
+    this.passenger.rig.root.visible = true;
+    this.alighting = new AlightingScene(stage.car, this.passenger, stage.driver, stage.floor, true, this.wayFrom(job, playerPos), () => {});
+    this.group.add(this.alighting.note);
+    this.alighting.skip();
+  }
+
   skipScene(): void {
     this.boarding?.skip();
     this.alighting?.skip();
@@ -484,7 +503,11 @@ export class PedestrianManager {
   }
 
   private ensurePassengerRig(job: PassengerJob): void {
-    if (this.passengerFor !== job.id && this.alighting) return;
+    if (this.passengerFor !== job.id && this.alighting) {
+      // The last passenger is still in sight; the next one is fetched meanwhile
+      void assetLoader.loadHumanGLB(job.passengerSeed).catch(() => {});
+      return;
+    }
     if (this.passengerSeed === job.passengerSeed && (this.passenger || this.passengerLoading)) return;
     this.clearPassengerRig();
     this.passengerSeed = job.passengerSeed;
@@ -502,7 +525,17 @@ export class PedestrianManager {
         this.passengerLoading = false;
         mount(loaded);
       }
-    });
+    }, (err) => console.warn('This passenger could not be loaded:', err));
+  }
+
+  /** Somebody always gets in: the person who came with the first download takes the place of one still on the way. */
+  private standIn(): void {
+    const rig = buildHumanRig(0, this.textures);
+    if (!rig) return;
+    this.passengerEpoch++;
+    this.passengerLoading = false;
+    this.passenger = new Actor(rig);
+    this.group.add(rig.root);
   }
 
   clearPassengerRig(): void {

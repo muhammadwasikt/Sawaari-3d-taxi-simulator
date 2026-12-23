@@ -36,7 +36,8 @@ const WINDOW = 45;
 /** After a change the new picture needs a moment before it can be judged. */
 const SETTLE_MS = 1800;
 const CLIMB_AFTER_MS = 12000;
-const CLIMB_AFTER_MAX_MS = 240000;
+
+const shaded = (s: QualityStep) => s.tier !== 'low' && s.tier !== 'lowest';
 
 /** Slowest acceptable median frame: rich pictures must earn their place, plain ones only have to hold 30 fps. */
 const limitMs = (tier: QualityTier) => (tier === 'high' || tier === 'medium' ? 27 : 37);
@@ -47,8 +48,11 @@ export class AdaptiveQuality {
   private samples: number[] = [];
   private settleUntil = 0;
   private calmSince = -1;
-  private climbAfter = CLIMB_AFTER_MS;
   private climbedAt = -Infinity;
+  /** The richest step still worth trying: one that proved too heavy is not tried again. */
+  private reach = LADDER.length - 1;
+  private falls = new Map<number, number>();
+  private waiting = false;
 
   constructor(
     start: QualityTier,
@@ -83,18 +87,38 @@ export class AdaptiveQuality {
 
     if (median > limitMs(this.step.tier) + (capped ? 5 : 0)) {
       if (this.index === 0) return false;
-      // Coming straight back down means the last climb was a mistake: wait much longer next time
-      if (nowMs - this.climbedAt < 30000) this.climbAfter = Math.min(CLIMB_AFTER_MAX_MS, this.climbAfter * 3);
+      // A step that proves too heavy soon after the climb, or twice at any time, is given up for good:
+      // a picture that keeps changing is worse than a plain one
+      const falls = (this.falls.get(this.index) ?? 0) + (nowMs - this.climbedAt < 90000 ? 2 : 1);
+      this.falls.set(this.index, falls);
+      if (falls >= 2) this.reach = Math.min(this.reach, this.index - 1);
+      this.waiting = false;
       this.index = Math.max(0, this.index - (median > limitMs(this.step.tier) * 1.7 ? 2 : 1));
       this.pause(nowMs);
       return true;
     }
-    if (capped || median > 19 || this.index >= this.top(this.ceiling)) {
+    if (capped || median > 19 || this.index >= Math.min(this.reach, this.top(this.ceiling))) {
       this.calmSince = -1;
       return false;
     }
     if (this.calmSince < 0) this.calmSince = nowMs;
-    if (nowMs - this.calmSince < this.climbAfter) return false;
+    if (nowMs - this.calmSince < CLIMB_AFTER_MS) return false;
+    // Shadows do not appear in the middle of the road
+    if (!shaded(this.step) && shaded(LADDER[this.index + 1])) {
+      this.waiting = true;
+      return false;
+    }
+    return this.climb(nowMs);
+  }
+
+  /** For a moment in which nobody looks at the street, such as a menu: takes the step that brings shadows. */
+  rest(nowMs: number): boolean {
+    if (!this.waiting) return false;
+    this.waiting = false;
+    return this.climb(nowMs);
+  }
+
+  private climb(nowMs: number): boolean {
     this.index++;
     this.climbedAt = nowMs;
     this.pause(nowMs);

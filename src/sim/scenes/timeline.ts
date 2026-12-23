@@ -65,6 +65,12 @@ export class Timeline<N extends string> {
     while (!this.done) this.next();
   }
 
+  /** Leaves out everything up to the named step. */
+  skipTo(name: N): void {
+    const to = this.steps.findIndex((s) => s.name === name);
+    while (this.index < to) this.next();
+  }
+
   private next(): void {
     this.index++;
     this.time = 0;

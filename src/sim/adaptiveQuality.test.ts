@@ -29,10 +29,16 @@ test('a fast device climbs slowly to the ceiling', () => {
   const q = new AdaptiveQuality('low');
   play(q, device(4), 10);
   assert.equal(q.step.tier, 'low');
-  play(q, device(4), 120, 10000);
+  play(q, device(4), 60, 10000);
+  // Shadows wait for a menu
+  assert.equal(q.step.tier, 'low');
+  assert.equal(q.rest(70000), true);
+  play(q, device(4), 120, 70000);
   assert.deepEqual(q.step, { tier: 'high', scale: 1, streets: 3 });
   const phone = new AdaptiveQuality('low', 'medium');
-  play(phone, device(4), 200);
+  play(phone, device(4), 100);
+  phone.rest(100000);
+  play(phone, device(4), 100, 100000);
   assert.equal(phone.step.tier, 'medium');
 });
 
@@ -40,7 +46,8 @@ test('a device between two steps does not flap', () => {
   const q = new AdaptiveQuality('medium');
   const cost = (s: QualityStep) => (rank[s.tier] >= 2 ? 40 : 15);
   play(q, cost, 60);
-  assert.ok(play(q, cost, 600, 60000) <= 6);
+  assert.equal(q.step.tier, 'low');
+  assert.equal(play(q, cost, 600, 60000), 0);
 });
 
 test('single hitches do not lower the picture, and a frame limit never raises it', () => {
@@ -49,4 +56,21 @@ test('single hitches do not lower the picture, and a frame limit never raises it
   for (let i = 0; i < 2000; i++) assert.equal(q.sample(i % 20 === 0 ? 180 : 16.7, (now += 5)), false);
   const capped = new AdaptiveQuality('low');
   for (let i = 0; i < 3000; i++) assert.equal(capped.sample(33.4, (now += 33), true), false);
+});
+
+test('the picture settles for good, whatever the device', () => {
+  for (const speed of [0.3, 0.5, 0.7, 0.9, 1.1, 1.4, 1.8, 2.5]) for (const start of ['low', 'medium', 'high'] as const) {
+    const q = new AdaptiveQuality(start);
+    // Streets cost more in some places than in others
+    let now = 0;
+    const late: number[] = [];
+    for (let minute = 0; minute < 20; minute++) {
+      const cost = (s: QualityStep) => ((5 + 9 * rank[s.tier] + 3 * s.streets) * s.scale * (minute % 2 ? 1.25 : 1)) / speed;
+      const n = play(q, cost, 60, now);
+      now += 60000;
+      if (q.rest(now) || n) late.push(minute);
+    }
+    assert.ok(late.length <= 8, `${start} at ${speed}: changed in ${late.length} minutes`);
+    assert.ok(late.every((m) => m < 14), `${start} at ${speed}: still changing in minute ${late.at(-1)}`);
+  }
 });

@@ -75,6 +75,8 @@ export interface EngineCallbacks {
 }
 
 const PARTICLE_COUNT = 48;
+/** Half the side of the shadow area, which lies ahead of the camera. */
+const SHADOW_HALF_M = 58;
 const RAIN_COUNT = 260;
 
 export class SawariGameEngine {
@@ -179,6 +181,9 @@ export class SawariGameEngine {
   /** Camera place and aim of the running scene, in the world. */
   private shot: { kind: string; from: THREE.Vector3; to: THREE.Vector3 } | null = null;
   private sceneBusy = false;
+  private sunCheckIn = 0;
+  /** Seconds since the current scene began. */
+  private sceneTime = 0;
   /** The fare is paid and the passenger is saying goodbye; the result waits for this. */
   private farewell: { left: number } | null = null;
   private lastForwardMs = 0;
@@ -378,6 +383,18 @@ export class SawariGameEngine {
     this.adaptive.pause(performance.now());
   };
 
+  /** The shadow area covers what the camera sees, with a little behind it for the mirrors. */
+  private shadeAhead(dt = 0): void {
+    if (this.xrActive) return;
+    if (!this.atmosphere.shadows && this.cityWorld?.roofAt && (dt === 0 || (this.sunCheckIn -= dt) <= 0)) {
+      this.sunCheckIn = 0.25;
+      this.atmosphere.setSunShare(this.atmosphere.sunShare(this.camera, this.cityWorld.roofAt), dt === 0 ? 1 : 0.16);
+    }
+    this.camera.getWorldDirection(this._fwd).setY(0).normalize();
+    const reach = SHADOW_HALF_M * 0.62;
+    this.atmosphere.shadeAround(this.camera.position.x + this._fwd.x * reach, 0, this.camera.position.z + this._fwd.z * reach);
+  }
+
   private drawScene(): void {
     if (this.garagePreviewActive && this.showroom && !this.xrActive) {
       const exposure = this.renderer.toneMappingExposure;
@@ -386,7 +403,9 @@ export class SawariGameEngine {
       this.renderer.toneMappingExposure = exposure;
       return;
     }
-    if (this.cockpit?.shown) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
+    // The mirrors borrow the shadows of the last picture; without any yet they would come out white
+    const { sun } = this.atmosphere;
+    if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
     if (this.post && !this.xrActive) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -395,20 +414,20 @@ export class SawariGameEngine {
     this.atmosphere = new Atmosphere(this.renderer, this.scene);
     this.nightLights = new NightLights(this.scene);
     const sun = this.atmosphere.sun;
-    sun.castShadow = !this.isSoftwareGl && this.tier !== 'low' && this.tier !== 'lowest';
+    sun.castShadow = this.atmosphere.shadows = !this.isSoftwareGl && this.tier !== 'low' && this.tier !== 'lowest';
     const shadowSize = this.isSoftwareGl
       ? 512
       : this.isMobileHardware || this.tier !== 'high'
         ? 1024
         : 2048;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
-    const d = 52;
+    const d = SHADOW_HALF_M;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 260;
+    sun.shadow.camera.far = 340;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.03;
 
@@ -869,6 +888,10 @@ export class SawariGameEngine {
   private measureFrame(frameMs: number, nowMs: number): void {
     if (this.settings.graphicsQuality !== 'auto' || this.isSoftwareGl) return;
     if (this.gameState !== 'playing' || this.xrActive || this.garagePreviewActive || frameMs > 1000) {
+      if (this.adaptive.rest(nowMs)) {
+        this.applyQualityToRenderer();
+        this.applyAtmosphere();
+      }
       this.adaptive.pause(nowMs);
       return;
     }
@@ -914,12 +937,10 @@ export class SawariGameEngine {
     this.traffic.maxActive = q === 'lowest' ? 8 : q === 'low' ? 13 : 99;
     this.pedestrians.maxActive = q === 'lowest' ? 9 : q === 'low' ? 16 : 99;
     this.renderer.shadowMap.enabled = allowShadows;
-    this.renderer.shadowMap.type =
-      q === 'high' && !this.isMobileHardware
-        ? THREE.PCFSoftShadowMap
-        : THREE.PCFShadowMap;
+    // Only this one: three.js no longer has the soft kind, and asking for it leaves streets undrawn, a white void
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (this.atmosphere) {
-      this.atmosphere.sun.castShadow = allowShadows;
+      this.atmosphere.sun.castShadow = this.atmosphere.shadows = allowShadows;
       this.nightLights.configure(q, this.atmosphere.darkness, this.isSoftwareGl);
     }
 
@@ -952,6 +973,7 @@ export class SawariGameEngine {
     const timeOfDay = this.timeOfDayNow();
     this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
     this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
+    if (this.camera) this.shadeAhead();
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
     setVehicleConditions(weather === 'rain', this.lightsOn);
@@ -1099,6 +1121,10 @@ export class SawariGameEngine {
     // Pause / Ride summary stops physics simulation
     if (this.gameState === 'paused' || this.gameState === 'ride_summary') {
       if (this.garagePreviewActive) this.updateShowroom(dt);
+      else if (this.gameState === 'ride_summary') {
+        // Behind the bill the passenger walks on
+        this.pedestrians.syncPassengerForJob(null, dt, playerPos, { car: this.carFrame, driver: this.driver, floor: this.floorAt, speedMs: 0, accel: 0, sideAccel: 0, bumped: false });
+      }
       return;
     }
 
@@ -1290,6 +1316,7 @@ export class SawariGameEngine {
       this.getActiveChunkRadius()
     );
     this.atmosphere.follow(phys.position.x, 0, phys.position.z);
+    this.shadeAhead(dt);
     if (this.rainMesh.visible) {
       this.updateRain(dt, phys.position);
     }
@@ -1438,24 +1465,21 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
     }
 
-    const passengerSync = this.pedestrians.syncPassengerForJob(
-      this.jobs.activeJob,
-      dt,
-      phys.position,
-      {
-        car: this.carFrame,
-        driver: this.driver,
-        floor: this.floorAt,
-        speedMs: phys.speedKmh / 3.6,
-        accel: dt > 0 ? (phys.forwardSpeedMs - this.lastForwardMs) / dt : 0,
-        sideAccel: phys.forwardSpeedMs * phys.steerAngleRad * 1.6,
-        bumped: this.trauma > 0.25,
-      },
-      this.physics
-    );
+    const ending = this.jobs.activeJob;
+    const passengerStage = {
+      car: this.carFrame,
+      driver: this.driver,
+      floor: this.floorAt,
+      speedMs: phys.speedKmh / 3.6,
+      accel: dt > 0 ? (phys.forwardSpeedMs - this.lastForwardMs) / dt : 0,
+      sideAccel: phys.forwardSpeedMs * phys.steerAngleRad * 1.6,
+      bumped: this.trauma > 0.25,
+    };
+    const passengerSync = this.pedestrians.syncPassengerForJob(ending, dt, phys.position, passengerStage, this.physics);
     this.lastForwardMs = phys.forwardSpeedMs;
     const stopping = this.emergency.isStopSequenceActive();
     this.sceneBusy = passengerSync.busy || stopping;
+    this.sceneTime = this.sceneBusy || this.farewell ? this.sceneTime + dt : 0;
     this.updateDriver(dt, stopping && this.emergency.actsDriver);
 
     const jobProgress = this.jobs.updateProgress({
@@ -1477,8 +1501,8 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
       // The money is in the wallet now; the bill is shown after the goodbye
       this.callbacks.onRideCompleted(jobProgress.fare);
-      this.farewell = { left: this.settings.simplifiedBoarding ? 0 : 1.9 };
-      if (this.settings.simplifiedBoarding) this.pedestrians.clearPassengerRig();
+      this.farewell = { left: this.settings.simplifiedBoarding ? 1.4 : 1.9 };
+      if (this.settings.simplifiedBoarding && ending) this.pedestrians.letOut(ending, phys.position, passengerStage);
     }
     if (this.farewell && (this.farewell.left -= dt) <= 0) {
       this.farewell = null;
@@ -1824,7 +1848,6 @@ export class SawariGameEngine {
   }
 
   private onLookDown = (e: PointerEvent): void => {
-    if (this.gameState === 'playing' && this.skipScene()) return;
     if (!this.cockpit?.shown || this.look.held >= 0) return;
     const at = toStage(e.clientX, e.clientY);
     Object.assign(this.look, { held: e.pointerId, x: at.x, y: at.y });
@@ -2037,7 +2060,10 @@ export class SawariGameEngine {
       );
       this.particlePositions[i * 3 + 2] += this.particleVelocities[i * 3 + 2] * dt;
 
-      const s = Math.max(0, this.particleLife[i] * 1.6);
+      // Never a disc across the windscreen: small on the screen, and none inside the car
+      const [px, py, pz] = this.particlePositions.subarray(i * 3, i * 3 + 3);
+      const away = this.camera.position.distanceTo(this._v2.set(px, py, pz));
+      const s = this.cockpit?.shown && away < 2.6 ? 0 : THREE.MathUtils.clamp(this.particleLife[i] * 1.6, 0, away * 0.055);
       this._dummy.position.set(
         this.particlePositions[i * 3],
         this.particlePositions[i * 3 + 1],
@@ -2190,7 +2216,8 @@ export class SawariGameEngine {
     }
 
     if (this.gameState !== 'playing') return;
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.skipScene()) {
+    // A key still held or tapped from braking is not meant for the scene
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.sceneTime > 1.5 && this.skipScene()) {
       e.preventDefault();
       return;
     }
@@ -2246,6 +2273,8 @@ export class SawariGameEngine {
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
     this.post?.resize(this.renderer);
+    // A new size empties the picture, and the next frame may be left out by the frame limit
+    if (!this.disposed && !this.contextLost && !this.cityLoading && this.gameState !== 'loading') this.drawScene();
   };
 
   private onOrientationChange = () => {

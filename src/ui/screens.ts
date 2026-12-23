@@ -204,7 +204,7 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
     graphics: `${choice('graphicsQuality', t('graphics'), same(['auto', 'lowest', 'low', 'medium', 'high', 'ultra']))}
       <p class="set-note">${t('autoSub')}</p>
       <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>
-      <label class="set"><span>${t('shortScenes')}</span><input type="checkbox" class="switch" data-setting-check="shortScenes" ${s.shortScenes ? 'checked' : ''}></label>`,
+      <label class="set"><span>${t('shortScenes')}<small>${t('shortScenesSub')}</small></span><input type="checkbox" class="switch" data-setting-check="shortScenes" ${s.shortScenes ? 'checked' : ''}></label>`,
   };
   return sheet(ctx, t('settings'), tabbed('settings', tab, tabs, pages[tab]));
 }

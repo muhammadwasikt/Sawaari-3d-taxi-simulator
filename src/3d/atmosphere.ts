@@ -12,6 +12,10 @@ interface SkyLook {
   hemiIntensity: number;
   envIntensity: number;
   exposure: number;
+  /** Share of the street that the sun reaches; stands in for shadows where none are drawn. */
+  sunlit: number;
+  /** Sun share and sky light on the lightest quality, which has no reflections to light the street with. */
+  plain: [sun: number, hemi: number];
   fog: string;
   fogNear: number;
   fogFar: number;
@@ -22,6 +26,30 @@ interface SkyLook {
     | { turbidity: number; rayleigh: number; mie: number; mieG: number }
     | { zenith: string; horizon: string; stars: boolean };
 }
+
+const [_at, _right, _over, _back, _zero] = Array.from({ length: 5 }, () => new THREE.Vector3());
+const _up = new THREE.Vector3(0, 1, 0);
+const _axes = new THREE.Matrix4();
+
+/**
+ * Beyond the shadow area three.js lights everything fully, which shows as a pale band that
+ * runs ahead of the car. Here the shadows fade into the average light of the street instead.
+ * A light asks for it with `shadow.intensity` = 1 + that light.
+ */
+function softShadowBorder(): void {
+  const whole = 'return mix( 1.0, shadow, shadowIntensity );';
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  if (!chunk.includes(whole)) return;
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replaceAll(
+    whole,
+    `if ( shadowIntensity > 1.0 ) {
+				vec2 border = abs( shadowCoord.xy * 2.0 - 1.0 );
+				return mix( shadow, shadowIntensity - 1.0, smoothstep( 0.78, 0.99, max( border.x, border.y ) ) );
+			}
+			${whole}`
+  );
+}
+softShadowBorder();
 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const rain = weather === 'rain';
@@ -35,6 +63,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       hemiIntensity: rain ? 2.1 : 1.1,
       envIntensity: rain ? 2.4 : 1.6,
       exposure: 1.25,
+      sunlit: rain ? 0.5 : 0.1,
+      plain: rain ? [0.5, 3.6] : [0.1, 1.6],
       fog: rain ? '#171b22' : '#141a26',
       fogNear: rain ? 25 : 60,
       fogFar: rain ? 260 : 480,
@@ -55,6 +85,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       hemiIntensity: 0.35,
       envIntensity: sunset ? 0.6 : 0.95,
       exposure: 0.95,
+      sunlit: 0.5,
+      plain: sunset ? [0.5, 1.8] : [0.5, 4.6],
       fog: sunset ? '#77706f' : '#9aa3ab',
       fogNear: 30,
       fogFar: 380,
@@ -74,6 +106,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       hemiIntensity: 0.55,
       envIntensity: 0.42,
       exposure: 0.92,
+      sunlit: 0.2,
+      plain: [1, 5],
       fog: '#c79a83',
       fogNear: 70,
       fogFar: 620,
@@ -90,6 +124,8 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
     hemiIntensity: 1.15,
     envIntensity: 0.16,
     exposure: 0.78,
+    sunlit: 0.4,
+    plain: [0.8, 3],
     fog: palette.fogColor,
     fogNear: 110,
     fogFar: 900,
@@ -138,6 +174,10 @@ export class Atmosphere {
   viewRangeM = Infinity;
   /** Plain sky light instead of reflections, the cheapest way to light everything. */
   plainLight = false;
+  /** Without shadows the sun is dimmed, so that the street is as bright on average as with them. */
+  shadows = true;
+  private look: SkyLook | null = null;
+  private share = 0;
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
   private sky = new Sky();
@@ -198,18 +238,23 @@ export class Atmosphere {
     const far = Math.min(look.fogFar, this.viewRangeM);
     this.scene.fog = new THREE.Fog(look.fog, Math.min(look.fogNear, far * 0.35), far);
     this.renderer.toneMappingExposure = look.exposure;
+    this.look = look;
+    this.share = look.sunlit;
     this.sun.color.setHex(look.sunColor);
-    this.sun.intensity = look.sunIntensity;
+    this.sun.intensity = look.sunIntensity * (this.shadows ? 1 : look.sunlit);
+    // More than 1 hands the shader the light beyond the shadow area, see `softShadowBorder`
+    this.sun.shadow.intensity = 1 + look.sunlit;
     this.hemi.color.setHex(look.hemiSky);
     this.hemi.groundColor.setHex(look.hemiGround);
-    this.hemi.intensity = look.hemiIntensity;
+    // At night the plain picture comes out a little brighter for want of shaded corners
+    this.hemi.intensity = look.hemiIntensity * (!this.shadows && look.darkness === 1 ? 0.82 : 1);
     this.scene.environmentIntensity = look.envIntensity;
     if (this.plainLight) {
       this.scene.environment = null;
       this.environment?.dispose();
       this.environment = null;
-      // Matched by eye and by mean brightness to the picture with reflections
-      this.hemi.intensity += look.envIntensity * (look.darkness === 0 ? 4.5 : look.darkness < 1 ? 2.4 : 0.7);
+      this.sun.intensity = look.sunIntensity * look.plain[0];
+      this.hemi.intensity = look.plain[1];
       return;
     }
     this.captureReflections(palette, look.darkness);
@@ -241,12 +286,54 @@ export class Atmosphere {
     this.environment = next;
   }
 
+  /** How much of the street in front of the camera lies in the sun, from the height of the buildings. */
+  sunShare(camera: THREE.Camera, roofAt: (x: number, z: number) => number): number {
+    const { x: sx, y: sy, z: sz } = this.sunDirection;
+    const flat = Math.hypot(sx, sz) || 1;
+    const rise = (sy / flat) * 4;
+    camera.getWorldDirection(_at).setY(0).normalize();
+    const { x, z } = camera.position;
+    let lit = 0;
+    let rays = 0;
+    for (const ahead of [5, 11, 19, 30, 45]) for (const aside of [-11, -4, 4, 11]) for (const from of [0, 7]) {
+      let px = x + _at.x * ahead - _at.z * aside;
+      let pz = z + _at.z * ahead + _at.x * aside;
+      if (roofAt(px, pz) > from) continue;
+      rays++;
+      let free = true;
+      for (let y = from + rise, i = 0; free && i < 40 && y < 160; i++, y += rise) free = roofAt((px += (sx / flat) * 4), (pz += (sz / flat) * 4)) <= y;
+      if (free) lit++;
+    }
+    return rays ? lit / rays : 0;
+  }
+
+  /** Without shadows the sun follows the share of the street that it really reaches. */
+  setSunShare(share: number, ease = 1): void {
+    if (this.shadows || !this.look) return;
+    this.share += (share - this.share) * ease;
+    const { look } = this;
+    const k = this.plainLight ? look.plain[0] * (0.4 + 0.6 * Math.min(1.6, this.share / look.sunlit)) : this.share;
+    this.sun.intensity = look.sunIntensity * k;
+  }
+
   /** Keeps the sky and the shadow area centred on the taxi. */
   follow(x: number, y: number, z: number): void {
     this.sky.position.set(x, 0, z);
     this.dome.position.set(x, 0, z);
-    this.sun.target.position.set(x, y, z);
-    this.sun.position.set(x, y, z).addScaledVector(this.sunDirection, 120);
+    this.shadeAround(x, y, z);
+  }
+
+  /** Moves the shadow area in whole texels of its picture; anything finer makes every edge crawl. */
+  shadeAround(x: number, y: number, z: number): void {
+    const { camera, mapSize } = this.sun.shadow;
+    const texel = (camera.right - camera.left) / mapSize.x;
+    const at = _at.set(x, y, z);
+    _axes.lookAt(this.sunDirection, _zero, _up);
+    _axes.extractBasis(_right, _over, _back);
+    const [r, o] = [at.dot(_right), at.dot(_over)];
+    at.addScaledVector(_right, Math.round(r / texel) * texel - r).addScaledVector(_over, Math.round(o / texel) * texel - o);
+    this.sun.target.position.copy(at);
+    this.sun.position.copy(at).addScaledVector(this.sunDirection, 160);
   }
 
   dispose(): void {

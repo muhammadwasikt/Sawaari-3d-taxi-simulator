@@ -256,8 +256,14 @@ export class AlightingScene {
   }
 
   skip(): void {
-    // Straight to the pavement with the fare paid
-    this.timeline.skip();
+    // The fare is paid and the passenger stands at the kerb, ready to walk away
+    const { car, actor, side } = this;
+    if (!this.paid) {
+      const at = car.world(side * (car.halfW + 0.7), 0, car.rearSeat.z, _v);
+      actor.place(at.x, this.floor(at.x, at.z), at.z, car.heading + side * (Math.PI / 2)).play({ idle: 1 }, true);
+      actor.tilt.identity();
+    }
+    this.timeline.skipTo('leave');
     this.car.swing(this.car.rearDoor, 0);
     this.note.visible = false;
     this.driver?.reach('l', null).reach('r', null).lookAt(null);
