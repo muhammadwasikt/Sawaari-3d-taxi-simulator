@@ -75,6 +75,7 @@ const TEXT = {
   installSub: ['Full screen, works offline', 'Pantalla completa, sin conexión', 'Plein écran, hors ligne', 'ملء الشاشة ودون اتصال', '全画面・オフライン対応'],
   feedback: ['Send feedback', 'Enviar comentarios', 'Envoyer un avis', 'إرسال ملاحظات', 'ご意見を送る'],
   credits: ['Credits', 'Créditos', 'Crédits', 'الحقوق', 'クレジット'],
+  aboutGame: ['About the game', 'Sobre el juego', 'À propos du jeu', 'عن اللعبة', 'ゲームについて'],
   guide: ['Driver guide', 'Guía', 'Guide', 'الدليل', 'ガイド'],
   privacy: ['Privacy', 'Privacidad', 'Confidentialité', 'الخصوصية', 'プライバシー'],
   terms: ['Terms', 'Condiciones', 'Conditions', 'الشروط', '利用規約'],

@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/llms.txt",
+      "source": "/(llms|llms-full).txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "Cache-Control", "value": "public, max-age=3600" }
@@ -70,12 +70,12 @@
     { "source": "/promo", "destination": "/gameplay.html", "permanent": true },
     { "source": "/promo.html", "destination": "/gameplay.html", "permanent": true },
     {
-      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)",
       "destination": "/:page.html",
       "permanent": true
     },
     {
-      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)/",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)/",
       "destination": "/:page.html",
       "permanent": true
     }

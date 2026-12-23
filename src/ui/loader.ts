@@ -84,7 +84,10 @@ export class Loader {
     window.clearInterval(this.tipTimer);
     root.classList.add('done');
     window.setTimeout(() => {
-      if (root.classList.contains('done')) root.hidden = true;
+      if (!root.classList.contains('done')) return;
+      root.hidden = true;
+      // The menu has the introduction from here on, with the one main heading
+      root.querySelector('.ld-foot')?.remove();
     }, 600);
   }
 }

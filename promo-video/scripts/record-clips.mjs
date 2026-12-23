@@ -25,6 +25,8 @@ const CLIPS = {
   inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
   wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 5, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
   // Only for the pages of the site
+  tuktuk: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(5, 9); } },
+  tuktukinside: { city: 'cairo_nile', car: 'city_tuk_tuk', settings: { cameraMode: 'inside' }, sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 9); } },
   shibuya: { city: 'tokyo_shibuya', sec: 0.4, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
   cairo: { city: 'cairo_nile', sec: 4.5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3.5, 11); } },
   paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },

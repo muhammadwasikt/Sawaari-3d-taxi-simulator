@@ -1,3 +1,4 @@
+import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../config/about';
 import { earnedToday, fuelOffer } from '../game/economy';
 import { ACHIEVEMENTS, VEHICLE_CATALOG } from '../constants';
 import { getCityDefinition, GLOBAL_CITIES } from '../data/cities';
@@ -64,7 +65,8 @@ export function titleScreen(ctx: ScreenContext): string {
       <span class="g-chip">${icon('wallet', 18)}${esc(ctx.money(save.wallet))}</span>
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
-    <footer class="title-foot"><h1>Free 3D taxi game in the streets of New York, London, Tokyo and Cairo</h1>
+    <footer class="title-foot"><details class="title-about"><summary><span class="long">${HEADING}</span><span class="short">${t('aboutGame')}</span></summary>
+        <div dir="ltr"><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</nav></div></details>
       <p>${MAP_CREDIT} · <a href="/guide.html">${t('guide')}</a> · <a href="/privacy.html">${t('privacy')}</a> · <a href="/terms.html">${t('terms')}</a></p></footer>
   </section>`;
 }

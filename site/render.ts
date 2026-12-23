@@ -8,6 +8,7 @@ import { limitOnSign, usesMiles } from '../src/game/units';
 import { calculateFareBreakdown, calculateUpgradeCost, xpRequiredForLevel } from '../src/game/economy';
 import { VEHICLE_CATALOG } from '../src/constants';
 import type { VehicleSpec } from '../src/types';
+import { SUMMARY } from '../src/config/about';
 import { TAG_BODY, TAG_HEAD } from './tagManager';
 import { AUTHOR, FAQ, PAGES, type Page } from './pages';
 
@@ -60,6 +61,13 @@ function cityFacts(id: string) {
 const PARTS: Record<string, (arg: string) => string> = {
   vehicles: () => table(['Vehicle', 'Price', 'From level', 'Fare', 'Top speed', 'Seats'], byPrice.map((v) => [v.name, v.price ? n(v.price) : 'free', v.unlockLevel, `×${v.baseFareMultiplier.toFixed(2)}`, `${v.topSpeedKmh} km/h`, SEATS[v.id]])),
   handling: () => table(['Vehicle', 'Weight', 'Push per tonne', 'Brakes per tonne', 'Grip', 'Length'], byPrice.map((v: VehicleSpec) => [v.name, `${n(v.massKg)} kg`, (v.accelerationForce / v.massKg).toFixed(2), (v.brakeForce / v.massKg).toFixed(2), v.handlingGrip.toFixed(2), `${v.chassisLength.toFixed(2)} m`])),
+  tuktuk: () => {
+    const [tuk, car, van] = ['city_tuk_tuk', 'compact_hatch', 'city_van'].map((id) => VEHICLE_CATALOG.find((v) => v.id === id)!);
+    const row = (label: string, f: (v: VehicleSpec) => string) => [label, f(tuk), f(car), f(van)];
+    return table(['', 'Tuk-tuk', 'Starting hatchback', 'Shuttle van'], [
+      row('Weight', (v) => `${n(v.massKg)} kg`), row('Length', (v) => `${v.chassisLength.toFixed(2)} m`), row('Width', (v) => `${v.chassisWidth.toFixed(2)} m`), row('Top speed', (v) => `${v.topSpeedKmh} km/h`),
+      row('Push per tonne', (v) => (v.accelerationForce / v.massKg).toFixed(2)), row('Brakes per tonne', (v) => (v.brakeForce / v.massKg).toFixed(2)), row('Grip', (v) => v.handlingGrip.toFixed(2)), row('Fare', (v) => `×${v.baseFareMultiplier.toFixed(2)}`)]);
+  },
   upgrades: () => table(['Vehicle', 'Engine, steps 1 / 2 / 3', 'Handling', 'Strength'], byPrice.map((v) => [v.name, ...(['engine', 'handling', 'armor'] as const).map((k) => [0, 1, 2].map((l) => n(calculateUpgradeCost(k, l, v))).join(' / '))])),
   levels: () => {
     let sum = 0;
@@ -97,6 +105,10 @@ const PARTS: Record<string, (arg: string) => string> = {
 };
 
 const cards = (pages: Page[]) => `<ul class="cards">${pages.map((p) => `<li><a href="/${p.file}"><strong>${esc(p.name)}</strong><span>${esc(p.teaser)}</span></a></li>`).join('')}</ul>`;
+/** The maker and the publisher, the same on all pages. */
+export const authorEntity = (s: SiteSettings) => ({ '@type': 'Person', '@id': `${s.base}/about.html#author`, name: AUTHOR, url: `${s.base}/about.html`, description: 'Maker of the browser game Sawari' });
+export const publisherEntity = (s: SiteSettings) => ({ '@type': 'Organization', '@id': `${s.base}/#publisher`, name: 'Sawari', url: `${s.base}/`, logo: { '@type': 'ImageObject', url: `${s.base}/pwa-512x512.png` }, email: s.email, founder: { '@id': `${s.base}/about.html#author` } });
+const strip = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length;
 
@@ -113,27 +125,61 @@ function ad(s: SiteSettings, long: boolean): string {
       <script>(adsbygoogle = window.adsbygoogle || []).push({});</script></aside>`;
 }
 
-function layout(p: Page, s: SiteSettings): string {
+export const header = (current: string) => `<a class="skip" href="#text">To the text</a>
+  <header class="top">
+    <a class="brand" href="/">SAWARI</a>
+    <nav aria-label="Main">${MENU.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <a class="cta" href="/">Play now</a>
+  </header>`;
+
+export const footer = () => `<footer class="foot">
+    <nav aria-label="All pages">
+      <div><strong>City guides</strong>${PAGES.filter((q) => q.city).map((q) => `<a href="/${q.file}">${esc(q.name)} taxi guide</a>`).join('')}</div>
+      <div><strong>Playing</strong>${PAGES.filter((q) => q.section === 'guide' && !q.city).map((q) => `<a href="/${q.file}">${esc(q.name)}</a>`).join('')}</div>
+      <div><strong>Sawari</strong>${PAGES.filter((q) => q.section === 'about').map((q) => `<a href="/${q.file}">${esc(q.name)}</a>`).join('')}</div>
+    </nav>
+    <p>© 2026 ${AUTHOR}. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer">OpenStreetMap contributors</a> and <a href="https://overturemaps.org" rel="noopener noreferrer">Overture Maps Foundation</a>.</p>
+  </footer>`;
+
+/** The text of a page with its tables filled in. */
+function bodyOf(p: Page, s: SiteSettings): string {
   const raw = fs.readFileSync(path.join(here, 'site/pages', p.file), 'utf8');
   const body = raw.replace(/\{\{(\w+)(?::(\w+))?\}\}/g, (_, name: string, arg = '') => {
     if (!PARTS[name]) throw new Error(`${p.file}: unknown part ${name}`);
     return PARTS[name](arg);
   }).replaceAll('__SAWARI_EMAIL__', s.email);
+  // A small file for phones; the first picture at once, the others when they come into view
+  let first = true;
+  return body.trim().replace(/<img src="(\/assets\/[^"]+\.webp)"( width="\d+" height="\d+")(?: loading="lazy")?/g, (_, src: string, size: string) => {
+    const when = first ? 'fetchpriority="high"' : 'loading="lazy"';
+    first = false;
+    return `<img src="${src}" srcset="/assets/site/640/${path.basename(src)} 640w, ${src} 1280w" sizes="(max-width: 1040px) 100vw, 1000px"${size} ${when}`;
+  });
+}
+
+/** Picture for links in messengers: a JPEG, because not all of them read WebP. */
+const social = (p: Page) => (p.image ? `/social/${path.basename(p.image).replace(/\.\w+$/, '')}.jpg` : '/social-preview.jpg');
+
+function layout(p: Page, s: SiteSettings): string {
+  const body = bodyOf(p, s);
   const parent = PAGES.find((q) => q.file === p.parent);
   const crumbs: [string, string][] = [['Sawari', '/'], ...(parent ? [[parent.name, `/${parent.file}`] as [string, string]] : []), [p.name, `/${p.file}`]];
+  // Questions with their answers, read from the text itself
+  const questions = [...body.matchAll(/<section class="faq-item"><h[23]>([\s\S]*?)<\/h[23]><p>([\s\S]*?)<\/p><\/section>/g)].map(([, q, a]) => [strip(q), strip(a)]);
   const ld: object[] = p.noindex ? [] : [
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, href], i) => ({ '@type': 'ListItem', position: i + 1, name, item: s.base + href })) },
-    ...(p.kind === 'article' ? [{ '@context': 'https://schema.org', '@type': 'Article', headline: p.h1, description: p.description, image: s.base + (p.image ?? '/social-preview.jpg'), datePublished: p.published, dateModified: p.updated, author: { '@type': 'Person', name: AUTHOR, url: `${s.base}/about.html` }, publisher: { '@type': 'Organization', name: 'Sawari', logo: { '@type': 'ImageObject', url: `${s.base}/pwa-512x512.png` } }, mainEntityOfPage: `${s.base}/${p.file}` }] : []),
-    ...(p.file === 'faq.html' ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a.replace(/<[^>]+>/g, '').replaceAll('__SAWARI_EMAIL__', s.email) } })) }] : []),
+    ...(p.kind === 'article' ? [{ '@context': 'https://schema.org', '@type': 'Article', headline: p.h1, description: p.description, image: s.base + social(p), inLanguage: 'en', datePublished: p.published, dateModified: p.updated, author: authorEntity(s), publisher: publisherEntity(s), about: { '@id': `${s.base}/#game` }, mainEntityOfPage: `${s.base}/${p.file}` }] : []),
+    ...(p.file === 'about.html' ? [{ '@context': 'https://schema.org', '@type': 'AboutPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: authorEntity(s) }] : []),
+    ...(questions.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: questions.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : []),
     ...(p.file === 'contact.html' ? [{ '@context': 'https://schema.org', '@type': 'ContactPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: { '@type': 'Organization', name: 'Sawari', email: s.email, url: `${s.base}/` } }] : []),
-    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-23T12:00:00Z', duration: 'PT53S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
+    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', '@id': `${s.base}/gameplay.html#video`, name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-23T12:00:00Z', duration: 'PT53S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
   ];
   const related = (p.related ?? []).map((f) => {
     const q = PAGES.find((x) => x.file === f);
     if (!q) throw new Error(`${p.file}: no page ${f}`);
     return q;
   });
-  const image = s.base + (p.image ?? '/social-preview.jpg');
+  const image = s.base + social(p);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -149,6 +195,11 @@ function layout(p: Page, s: SiteSettings): string {
   <meta property="og:type" content="${p.kind === 'article' ? 'article' : 'website'}" />
   <meta property="og:site_name" content="Sawari" />
   <meta property="og:image" content="${image}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  ${p.kind === 'article' ? `<meta property="article:published_time" content="${p.published}" />
+  <meta property="article:modified_time" content="${p.updated}" />
+  ` : ''}<meta name="author" content="${AUTHOR}" />
   <meta name="twitter:card" content="summary_large_image" />`}
   ${accountMeta(s)}
   <meta name="theme-color" content="#0b0d11" />
@@ -161,39 +212,57 @@ ${ld.map((o) => `  <script type="application/ld+json">${JSON.stringify(o)}</scri
 </head>
 <body>
   ${TAG_BODY}
-  <a class="skip" href="#text">To the text</a>
-  <header class="top">
-    <a class="brand" href="/">SAWARI</a>
-    <nav aria-label="Main">${MENU.map(([href, label]) => `<a href="${href}"${href === `/${p.file}` ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <a class="cta" href="/">Play now</a>
-  </header>
+  ${header(`/${p.file}`)}
   ${p.noindex ? '' : `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([name, href], i) => (i < crumbs.length - 1 ? `<a href="${href}">${esc(name)}</a>` : `<span aria-current="page">${esc(name)}</span>`)).join(' › ')}</nav>`}
   <main id="text">
     <h1>${esc(p.h1)}</h1>
-    ${p.kind === 'article' ? `<p class="meta">By <a href="/about.html">${AUTHOR}</a> · ${p.updated === p.published ? `<time datetime="${p.published}">${day(p.published)}</time>` : `<time datetime="${p.published}">${day(p.published)}</time>, updated <time datetime="${p.updated}">${day(p.updated)}</time>`}</p>` : ''}
-${body.trim()}
+    ${p.kind === 'article' ? `<p class="meta">By <a href="/about.html">${AUTHOR}</a> · Last updated <time datetime="${p.updated}">${day(p.updated)}</time></p>` : ''}
+    ${p.answer ? `<p class="answer">${p.answer}</p>` : ''}
+${body}
 ${related.length ? `<section class="related"><h2>Read on</h2>${cards(related)}</section>` : ''}
   </main>
-  ${ad(s, p.kind === 'article' && words(body) > 500)}
-  <footer class="foot">
-    <nav aria-label="All pages">
-      <div><strong>Cities</strong>${PAGES.filter((q) => q.city).map((q) => `<a href="/${q.file}">${esc(q.name)}</a>`).join('')}</div>
-      <div><strong>Guide</strong>${PAGES.filter((q) => q.section === 'guide' && !q.city).map((q) => `<a href="/${q.file}">${esc(q.name)}</a>`).join('')}</div>
-      <div><strong>Sawari</strong>${PAGES.filter((q) => q.section === 'about').map((q) => `<a href="/${q.file}">${esc(q.name)}</a>`).join('')}</div>
-    </nav>
-    <p>© 2026 ${AUTHOR}. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer">OpenStreetMap contributors</a> and <a href="https://overturemaps.org" rel="noopener noreferrer">Overture Maps Foundation</a>.</p>
-  </footer>
+  ${ad(s, p.kind === 'article' && words(body) > 400)}
+  ${footer()}
 </body>
 </html>
 `;
 }
 
+/** The text of a page for programs that read rather than render: headings, lists and tables as Markdown. */
+function plainText(html: string, base: string): string {
+  return html
+    .replace(/<video[\s\S]*?<\/video>/g, '')
+    .replace(/<img[^>]*alt="([^"]*)"[^>]*>/g, '')
+    .replace(/<a [^>]*href="(\/?[^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (_, href: string, label: string) => `[${strip(label)}](${href.startsWith('/') ? base + href : href})`)
+    .replace(/<tr>([\s\S]*?)<\/tr>/g, (_, row: string) => `\n| ${[...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((c) => c[1]).join(' | ')} |`)
+    .replace(/<\/thead>/g, (_, at: number, all: string) => `\n|${' --- |'.repeat((all.slice(0, at).split('\n').at(-1)!.match(/ \| /g)?.length ?? 0) + 1)}`)
+    .replace(/<h2[^>]*>/g, '\n\n### ').replace(/<h3[^>]*>/g, '\n\n#### ').replace(/<li>/g, '\n- ').replace(/<(p|ul|ol|table|figcaption)[^>]*>/g, '\n\n')
+    .replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function renderSite(s: SiteSettings): Map<string, string> {
   const out = new Map<string, string>();
   for (const p of PAGES) out.set(p.file, layout(p, s));
-  const url = (loc: string, mod: string) => `  <url>\n    <loc>${s.base}${loc}</loc>\n    <lastmod>${mod}</lastmod>\n  </url>`;
+  const open = PAGES.filter((p) => !p.noindex);
+  const picture = (src: string) => `\n    <image:image><image:loc>${s.base}${src}</image:loc></image:image>`;
+  const video = PAGES.find((p) => p.file === 'gameplay.html')!;
+  const film = `\n    <video:video><video:thumbnail_loc>${s.base}/promo/poster.jpg</video:thumbnail_loc><video:title>${esc(video.h1)}</video:title><video:description>${esc(video.description)}</video:description><video:content_loc>${s.base}/promo/sawari-promo.mp4</video:content_loc><video:duration>53</video:duration><video:publication_date>2026-12-23</video:publication_date></video:video>`;
+  const url = (loc: string, mod: string, more = '') => `  <url>\n    <loc>${s.base}${loc}</loc>\n    <lastmod>${mod}</lastmod>${more}\n  </url>`;
   const latest = PAGES.map((p) => p.updated).sort().at(-1)!;
-  out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[url('/', latest), ...PAGES.filter((p) => !p.noindex).map((p) => url(`/${p.file}`, p.updated))].join('\n')}\n</urlset>\n`);
+  const pictures = (p: Page) => [...new Set([...bodyOf(p, s).matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]))].map(picture).join('');
+  out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${[url('/', latest, picture('/social-preview.jpg')), ...open.map((p) => url(`/${p.file}`, p.updated, pictures(p) + (p === video ? film : '')))].join('\n')}\n</urlset>\n`);
+  const facts = fs.readFileSync(path.join(here, 'site/llms.txt'), 'utf8')
+    .replace('{{summary}}', SUMMARY)
+    .replace('{{vehicles}}', byPrice.map((v, i) => `${i + 1}. **${v.name}**: ${v.topSpeedKmh} km/h, fare ×${v.baseFareMultiplier.toFixed(2)}, ${SEATS[v.id]} seats, level ${v.unlockLevel}, ${v.price ? `${n(v.price)} credits` : 'free'}`).join('\n'))
+    .replace('{{cities}}', GLOBAL_CITIES.map((c) => {
+      const f = cityFacts(c.id);
+      return `- **${c.name}** (${c.country}): traffic on the ${c.drivingSide}, ${(f.total / 1000).toFixed(1)} km of streets, ${Math.round((f.oneWay / f.total) * 100)} % one-way, ${f.signals} signals, prices in ${c.currencyCode}`;
+    }).join('\n'))
+    .replace('{{updated}}', day(latest))
+    .replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
+  out.set('llms.txt', facts.replace('{{pages}}', open.map((p) => `- [${p.h1}](${s.base}/${p.file}): ${p.description}`).join('\n')));
+  out.set('llms-full.txt', `${facts.replace('{{pages}}', 'The full text of the guides follows below.')}\n${open.filter((p) => !['privacy.html', 'terms.html', 'contact.html', 'guide.html'].includes(p.file)).map((p) => `\n## ${p.h1}\n\n${s.base}/${p.file} · last updated ${day(p.updated)} · by ${AUTHOR}\n\n${p.answer ? `${strip(p.answer)}\n\n` : ''}${plainText(bodyOf(p, s), s.base)}\n`).join('')}`);
   return out;
 }
 

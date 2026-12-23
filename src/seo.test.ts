@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { PAGES } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
-import { GTM_ID, withTagManager } from '../site/tagManager';
+import { HOME_DESCRIPTION, HOME_TITLE, renderHome } from '../site/home';
+import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
+import { GTM_ID } from '../site/tagManager';
 import { homeCanonicalUrl } from './seo';
 
 const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as {
@@ -20,7 +22,8 @@ test('home canonical is always the site root', () => {
 
 const SETTINGS = { base: 'https://example.org', email: 'somebody@example.org', adsense: '', adSlot: '' };
 const site = renderSite(SETTINGS);
-const home = fs.readFileSync('index.html', 'utf8');
+const rawHome = fs.readFileSync('index.html', 'utf8');
+const home = renderHome(rawHome, SETTINGS);
 const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf('</main>'));
 const textOf = (html: string) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
@@ -52,7 +55,8 @@ test('no link inside the site leads nowhere, and no page is left without one', (
 });
 
 test('titles, descriptions and texts are the page\'s own and long enough', () => {
-  const seen = new Set<string>();
+  const seen = new Set<string>([HOME_TITLE, HOME_DESCRIPTION, HEADING]);
+  assert.ok(HOME_TITLE.length <= 65 && HOME_DESCRIPTION.length <= 160);
   for (const p of PAGES) {
     for (const s of [p.title, p.description, p.h1]) {
       assert.ok(!seen.has(s), `used twice: ${s}`);
@@ -61,8 +65,13 @@ test('titles, descriptions and texts are the page\'s own and long enough', () =>
     if (p.noindex) continue;
     const html = site.get(p.file)!;
     assert.ok(p.title.length <= 65, `${p.file}: title of ${p.title.length}`);
-    assert.ok(p.description.length >= 60 && p.description.length <= 165, `${p.file}: description of ${p.description.length}`);
+    assert.ok(p.description.length >= 60 && p.description.length <= 160, `${p.file}: description of ${p.description.length}`);
     assert.equal(html.match(/<h1/g)?.length, 1);
+    if (p.section === 'guide') {
+      const count = p.answer?.split(/(?<=[.!?])\s+/).length ?? 0;
+      assert.ok(count >= 2 && count <= 4, `${p.file}: ${count} sentences of answer`);
+      assert.ok(html.indexOf('class="answer"') < html.indexOf('<h2'), p.file);
+    }
     assert.ok(words(mainOf(html)) >= (p.kind === 'article' ? 500 : 230), `${p.file}: ${words(mainOf(html))} words`);
     assert.ok(html.includes(`<link rel="canonical" href="https://example.org/${p.file}" />`));
     assert.ok(!/\{\{|__SAWARI|undefined|NaN/.test(html), p.file);
@@ -107,8 +116,8 @@ test('the publisher account stands in the head and in ads.txt only from the sett
 });
 
 test('every page has the consent default and then Tag Manager, once each, from one source', () => {
-  assert.ok(!home.includes(GTM_ID), 'the ID stands only in site/tagManager.ts');
-  for (const [file, html] of [...site, ['index.html', withTagManager(home)] as const]) {
+  assert.ok(!rawHome.includes(GTM_ID), 'the ID stands only in site/tagManager.ts');
+  for (const [file, html] of [...site, ['index.html', home] as const]) {
     if (!file.endsWith('.html')) continue;
     const once = (what: string) => {
       assert.equal(html.split(what).length, 2, `${file}: ${what}`);
@@ -124,4 +133,47 @@ test('every page has the consent default and then Tag Manager, once each, from o
 
 test('the seats in the table are those of the game', () => {
   assert.deepEqual(Object.keys(SEATS).sort(), VEHICLE_CATALOG.map((v) => v.id).sort());
+});
+
+test('the start page: one heading in the raw text, the same words everywhere, and a page for browsers without 3D', () => {
+  const [before, after] = home.split('<template id="plain">');
+  const plain = after.slice(0, after.indexOf('</template>'));
+  assert.equal((before + after.slice(plain.length)).match(/<h1/g)?.length, 1);
+  assert.equal(plain.match(/<h1/g)?.length, 1);
+  for (const part of [before, plain]) for (const s of [HEADING, SUMMARY]) assert.ok(part.includes(s));
+  assert.ok(before.includes(DETAILS));
+  for (const [href] of HOME_LINKS) assert.ok(plain.includes(`href="${href}"`) && site.has(href.slice(1)), href);
+  assert.ok(!/__SAWARI/.test(home));
+  const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(before)![1])['@graph'] as Record<string, unknown>[];
+  const ids = new Set(graph.map((x) => x['@id']));
+  const game = graph[0];
+  for (const key of ['applicationCategory', 'browserRequirements', 'offers', 'playMode', 'inLanguage', 'screenshot', 'trailer', 'author', 'datePublished', 'dateModified']) assert.ok(game[key], key);
+  for (const key of ['trailer', 'author', 'publisher']) assert.ok(ids.has((game[key] as { '@id': string })['@id']), key);
+  assert.ok(!/aggregateRating|reviewRating|"review"/i.test(JSON.stringify(graph)));
+  for (const url of [...(game.screenshot as string[]), game.image as string]) assert.ok(fs.existsSync(`public${url.slice(SETTINGS.base.length)}`), url);
+});
+
+test('every page is three clicks away at most, has a picture for messengers, and small pictures exist', () => {
+  let reached = new Set([...home.matchAll(/href="\/([\w-]+\.html)"/g)].map((m) => m[1]));
+  for (let click = 1; click < 3; click++) reached = new Set([...reached, ...[...reached].flatMap((f) => [...(site.get(f) ?? '').matchAll(/href="\/([\w-]+\.html)"/g)].map((m) => m[1]))]);
+  for (const p of PAGES) {
+    if (!p.noindex) assert.ok(reached.has(p.file), p.file);
+    const html = site.get(p.file)!;
+    for (const [, src] of html.matchAll(/(?:og:image" content="https:\/\/example\.org|srcset=")(\/[^" ]+)/g)) assert.ok(fs.existsSync(`public${src}`), `${p.file}: ${src}`);
+    for (const [tag] of html.matchAll(/<img[^>]*>/g)) assert.match(tag, /width="\d+" height="\d+".*alt="[^"]{15,}"/, `${p.file}: ${tag}`);
+  }
+});
+
+test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
+  const map = site.get('sitemap.xml')!;
+  for (const [, loc] of map.matchAll(/<(?:image:loc|video:thumbnail_loc|video:content_loc)>https:\/\/example\.org([^<]+)</g)) assert.ok(fs.existsSync(`public${loc}`), loc);
+  assert.equal(map.match(/<url>/g)?.length, PAGES.filter((p) => !p.noindex).length + 1);
+  assert.match(map, /<video:duration>53</);
+  const [short, full] = [site.get('llms.txt')!, site.get('llms-full.txt')!];
+  for (const text of [short, full]) assert.ok(text.includes(SUMMARY) && !/\{\{|__SAWARI|undefined|<\/?[a-z]/.test(text));
+  for (const p of PAGES) if (!p.noindex) assert.ok(short.includes(`/${p.file})`), p.file);
+  for (const p of PAGES) if (p.answer && p.file !== 'guide.html') assert.ok(full.includes(p.answer), p.file);
+  const keys = fs.readdirSync('public').filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
+  assert.equal(keys.length, 1);
+  assert.equal(fs.readFileSync(`public/${keys[0]}`, 'utf8'), keys[0].slice(0, -4));
 });

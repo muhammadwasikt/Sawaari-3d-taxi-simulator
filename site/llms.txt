@@ -1,0 +1,43 @@
+# Sawari — 3D Taxi Game
+
+> {{summary}}
+
+Last updated {{updated}}. The full text of all guides: __SAWARI_BASE__/llms-full.txt
+
+- Play, free: __SAWARI_BASE__/
+- Developer / Publisher: Muhammad Wasi Imran Khatri
+- Contact: __SAWARI_EMAIL__
+
+## Cities
+Each district covers about 1 km around its centre. Streets, one-way rules and building outlines come from open map data (© OpenStreetMap contributors, Overture Maps Foundation). Shop names, facades, road widths and many building heights are invented. The ground is flat.
+
+{{cities}}
+
+## Vehicles
+Designs made for the game, not models of real makes.
+
+{{vehicles}}
+
+## How it plays
+- Ride offers stay for 30 seconds. Accepting adds 5 to the driver's priority; declining or missing one takes 5 away.
+- The driver keeps 85% of the fare. Satisfaction of 85% or more adds an 18% tip, 65% or more adds 8%, and arriving in time adds 10%. Collisions lower the fare.
+- Passengers walk to the taxi, get in, and pay at the window. After a serious accident an ambulance comes and the police collect a fine. Scenes can be skipped or switched off.
+- Traffic rules: signals, speed limits, driving side and one-way streets count. A warning comes first, then a small fine; the third fine in a ride brings the police. A clean ride earns 8% extra. Can be set to warnings only.
+- Fuel is bought in the pause menu. Offers and ride times stand still while the game is paused.
+- Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter and route screen.
+- Computer: W A S D or arrow keys, Space handbrake, C view, H horn, R back onto the road, Esc pause.
+- Phone and tablet: landscape only. Steering with arrows, a steering wheel, or by tilting the phone.
+- Day, evening, night and rain can be chosen. Languages: English, Spanish, French, Arabic, Japanese.
+- Progress is saved in the browser on the device.
+
+## Devices
+Phones, tablets and computers with a current browser (from about 2023) that has WebGL 2. Tested most in Chrome. Free, no account, nothing to buy.
+
+## Offline
+The first visit needs a connection. It stores about 15 MB. After that New York and Tokyo work offline; London and Cairo have to be downloaded once under Cities (200 to 400 KB each). Safari on iPhone and iPad installs through Share → Add to Home Screen.
+
+## Credits
+City files: Open Database License (ODbL) 1.0. Surface photos: Poly Haven (CC0). People: MakeHuman (CC0). Lettering: Barlow Condensed (SIL Open Font License 1.1). Full list in the game under More → Credits.
+
+## Pages
+{{pages}}

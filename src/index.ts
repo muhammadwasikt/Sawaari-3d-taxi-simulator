@@ -171,5 +171,9 @@ function showStatus(engine: SawariGameEngine): void {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  void bootstrap();
+  if (document.body.dataset.state === 'plain') return;
+  bootstrap().catch((err: unknown) => {
+    console.error('The game could not start:', err);
+    window.sawariPlain(!document.createElement('canvas').getContext('webgl2'));
+  });
 });

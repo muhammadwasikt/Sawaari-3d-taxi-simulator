@@ -3,8 +3,8 @@ import path from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { accountMeta, adsTxt, renderSite, type SiteSettings } from './site/render';
-import { withTagManager } from './site/tagManager';
+import { adsTxt, renderSite, type SiteSettings } from './site/render';
+import { renderHome } from './site/home';
 
 function normalizeSiteUrl(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
@@ -22,7 +22,7 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 }
 
 /** Files in `public` that carry the address of the site or the e-mail address. */
-const STATIC_TOKEN_FILES = ['robots.txt', 'llms.txt'];
+const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
 function sitePagesPlugin(settings: SiteSettings): Plugin {
@@ -36,7 +36,7 @@ function sitePagesPlugin(settings: SiteSettings): Plugin {
       outDir = path.resolve(config.root, config.build.outDir);
     },
     transformIndexHtml(html) {
-      return withTagManager(applySitePlaceholders(html, base, email)).replace('</title>', `</title>\n  ${accountMeta(settings)}`);
+      return renderHome(html, settings);
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -82,7 +82,6 @@ export default defineConfig(({ mode }) => {
         includeAssets: [
           'ads.txt',
           'robots.txt',
-          'llms.txt',
         ],
         manifest: {
           id: '/',

@@ -1,0 +1,99 @@
+import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
+import { AUTHOR, PAGES } from './pages';
+import { accountMeta, authorEntity, footer, header, publisherEntity, type SiteSettings } from './render';
+import { withTagManager } from './tagManager';
+
+export const HOME_TITLE = 'Free 3D Taxi Simulator Game – Play Online, No Download | Sawari';
+export const HOME_DESCRIPTION = 'Drive a taxi through real streets of New York, London, Tokyo and Cairo. Free 3D browser game for computer and phone: nine cars, traffic rules, offline play.';
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+/** What the start page is, for search engines. Nothing in here that the page or the game does not show. */
+function data(s: SiteSettings): object {
+  const { base } = s;
+  const updated = PAGES.map((p) => p.updated).sort().at(-1)!;
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': ['VideoGame', 'WebApplication'],
+        '@id': `${base}/#game`,
+        name: 'Sawari',
+        alternateName: 'Sawari 3D Taxi Simulator',
+        url: `${base}/`,
+        description: SUMMARY,
+        image: `${base}/social-preview.jpg`,
+        screenshot: ['/assets/site/new-york-taxi-game.webp', '/assets/site/london-taxi-game.webp', '/assets/site/tokyo-taxi-game.webp', '/assets/site/cairo-taxi-game.webp', '/assets/ui/screens/garage.webp'].map((p) => base + p),
+        trailer: { '@id': `${base}/gameplay.html#video` },
+        applicationCategory: 'GameApplication',
+        applicationSubCategory: 'Driving simulator',
+        operatingSystem: 'Any',
+        browserRequirements: 'Requires JavaScript and WebGL 2',
+        gamePlatform: ['Web browser', 'Mobile browser'],
+        genre: ['Simulation', 'Driving'],
+        playMode: 'SinglePlayer',
+        inLanguage: ['en', 'es', 'fr', 'ar', 'ja'],
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: { '@id': `${base}/about.html#author` },
+        publisher: { '@id': `${base}/#publisher` },
+        datePublished: '2026-12-18',
+        dateModified: updated,
+      },
+      { '@type': 'VideoObject', '@id': `${base}/gameplay.html#video`, name: 'Sawari gameplay video', description: PAGES.find((p) => p.file === 'gameplay.html')!.description, thumbnailUrl: `${base}/promo/poster.jpg`, uploadDate: '2026-12-23T12:00:00Z', duration: 'PT53S', contentUrl: `${base}/promo/sawari-promo.mp4` },
+      { '@type': 'WebSite', '@id': `${base}/#site`, name: 'Sawari', url: `${base}/`, inLanguage: 'en', publisher: { '@id': `${base}/#publisher` } },
+      publisherEntity(s),
+      authorEntity(s),
+    ],
+  };
+}
+
+const picture = (name: string, alt: string, caption: string) => `<figure><img src="/assets/site/${name}.webp" width="1280" height="720" loading="lazy" alt="${alt}" /><figcaption>${caption}</figcaption></figure>`;
+
+/** The page for browsers in which the game cannot start; a person or a crawler sees it in place of the loading screen. */
+const plain = (): string => `<template id="plain">
+  ${header('/')}
+  <main id="text">
+    <h1>${HEADING}</h1>
+    <p>${SUMMARY}</p>
+    <section class="notice"><h2 id="plain-why">The 3D game could not start in this browser</h2>
+    <ul>
+      <li>Bring the browser up to date. The game needs WebGL 2, which current versions of Chrome, Edge, Firefox and Safari have.</li>
+      <li>Switch on graphics or hardware acceleration in the browser’s settings, then restart the browser.</li>
+      <li>Close other tabs with games or video, or try another browser or device.</li>
+    </ul>
+    <p><a class="cta" href="/">Try again</a></p></section>
+    <h2>What you do in the game</h2>
+    <p>Take an offer, follow the arrows, and stop where the passenger waits. They walk to the car, get in, and pay at the window when you arrive. ${DETAILS}</p>
+    <div class="two">
+    ${picture('new-york-taxi-game', 'A yellow taxi on a New York avenue between brick houses and glass towers', 'New York: Midtown Manhattan, on the right.')}
+    ${picture('london-taxi-game', 'A yellow taxi on the left side of a London street between stone houses', 'London: round Trafalgar Square, on the left.')}
+    ${picture('tokyo-taxi-game', 'A yellow taxi in a Tokyo street under upright shop signs', 'Tokyo: the main roads and lanes of Shibuya.')}
+    ${picture('cairo-taxi-game', 'A yellow taxi in a Cairo street with palms and balconies', 'Cairo: the streets round Tahrir Square.')}
+    </div>
+    <h2>Guides you can read here</h2>
+    <ul class="links">${HOME_LINKS.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul>
+  </main>
+  ${footer()}
+  </template>`;
+
+/** Fills index.html: title, data for search engines, introduction, Tag Manager, and the page for browsers without 3D. */
+export function renderHome(html: string, s: SiteSettings): string {
+  const put = (name: string, text: string) => {
+    if (!html.includes(`<!-- ${name} -->`)) throw new Error(`index.html: no place for ${name}`);
+    html = html.replace(`<!-- ${name} -->`, () => text);
+  };
+  put('title and data', `<title>${esc(HOME_TITLE)}</title>
+  <meta name="description" content="${esc(HOME_DESCRIPTION)}" />
+  <meta name="author" content="${AUTHOR}" />
+  <meta property="og:title" content="${esc(HOME_TITLE)}" />
+  <meta property="og:description" content="${esc(HOME_DESCRIPTION)}" />
+  <meta name="twitter:title" content="${esc(HOME_TITLE)}" />
+  <meta name="twitter:description" content="${esc(HOME_DESCRIPTION)}" />
+  ${accountMeta(s)}
+  <script type="application/ld+json">${JSON.stringify(data(s))}</script>`);
+  put('introduction', `<h1>${HEADING}</h1>
+      <p>${SUMMARY}</p>
+      <p class="ld-more">${DETAILS}</p>`);
+  put('plain page', plain());
+  return withTagManager(html).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
+}

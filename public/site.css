@@ -26,6 +26,13 @@ h2 { font-size: 26px; line-height: 1.2; margin: 40px 0 8px; }
 h3 { font-size: 20px; margin: 26px 0 4px; }
 p, ul, ol { margin-block: 0 16px; }
 li { margin-bottom: 6px; }
+/* The short answer at the top of every guide */
+.answer { font-size: 1.12em; line-height: 1.55; border-inline-start: 4px solid var(--amber); padding-inline-start: 16px; margin-block: 14px 20px; }
+.notice { max-width: none; background: #161b23; border-radius: 4px; padding: 4px 20px 14px; margin-block: 20px; }
+.notice h2 { margin-top: 14px; }
+.notice .cta { display: inline-block; }
+.links { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 20px; max-width: none; }
+.links a { display: block; padding-block: 7px; }
 .meta { color: var(--soft); font-size: 15px; }
 figure { margin: 20px 0 24px; }
 img, video { display: block; width: 100%; height: auto; border-radius: 4px; background: #14181f; }
@@ -43,7 +50,7 @@ kbd, code { background: rgb(255 255 255 / 0.12); border-radius: 3px; padding: 1p
 .cards a:hover { background: #1f2631; }
 .cards strong { display: block; color: #ffc14a; }
 .cards span { font-size: 15px; color: var(--soft); }
-.faq-item h2 { font-size: 21px; margin-top: 28px; }
+.faq-item h2, .faq-item h3 { font-size: 21px; margin-top: 28px; }
 .related { margin-top: 44px; border-top: 1px solid var(--line); }
 .ad { padding-block: 24px; margin-top: 60px; }
 .ad p { font-size: 14px; color: var(--soft); margin-bottom: 6px; }
