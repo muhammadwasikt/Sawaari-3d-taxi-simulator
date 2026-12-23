@@ -1,6 +1,6 @@
 # Upgrade audit
 
-Date: 2026-12-22. Branch: `claude/realistic-3d-upgrade`. "Before" is the code this branch started from.
+Date: 2026-12-23. Branch: `claude/realistic-3d-upgrade`. "Before" is the code this branch started from. The sections follow the order of the work, so early ones describe the game as it was then; what is open today stands at the end.
 
 ## Before and after
 
@@ -193,7 +193,7 @@ Not tested: a real motion sensor. The poses of the phone are calculated, so the 
 - [Riders, cyclists and rickshaw passengers](audit/riders.jpg) are the same people as on the pavement, set down in a fixed pose, so each costs one draw call and no extra download; the cyclist's legs follow the pedals. Their hands lie on the grips without closing.
 - Joints between panels no longer break up into dots at a distance.
 
-Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before. With the density raised far beyond the game's own (`--dense`, 30 to 35 vehicles, two minutes) there was one overlap of 0.3 seconds in Tokyo and none elsewhere.
+Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before. With the density raised far beyond the game's own (`--dense`, 30 to 35 vehicles, two minutes) there are also 0. One overlap of 0.3 seconds in Tokyo came from a path that made a loop at the end of a tight turn; such paths are smoothed now and cars turn only as fast as they drive.
 
 The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
 
@@ -208,11 +208,13 @@ Pictures: [a ride in London, driver on the right](audit/scene-ride.jpg), [a ride
 - **Police**: the officer, in a uniform of no real force, comes to the window, the driver gets out, the fine is written and paid from hand to hand, a receipt is given and both go back. The fine leaves the wallet at the hand-over.
 - The camera always stands on the side of the passenger. `node scripts/check-scene-views.mjs <url>` tries every stop that ride offers use: 502 stops in the four cities, none with a wall, the taxi or a post in the way.
 - After an accident the ambulance is shown first, then the police, one at a time.
-- The camera glides to its place. A tap, Space or Enter skips. "Short scenes" in Settings turns the camera off; "Easy boarding" still leaves the scenes out.
+- The camera glides to its place. A Skip button at the top right goes on, or a fresh press of Space or Enter after 1.5 seconds. "Short scenes" in Settings turns the camera off; "Easy boarding" leaves out getting in and paying, but the passenger is seen walking away.
 
 Tested in a real browser: skipping at eight moments of boarding and drop-off, pausing at three, easy boarding, scenes switched off, skipping the police stop at nine moments, the waiting passenger being knocked down, and changing city during an accident. Every ride ended, every fare and every fine was booked exactly once. Unit tests cover the step order, skipping at each step and the way round the car.
 
-Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats. If a passenger's model has not loaded in time, the ride goes on without the scene.
+Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats.
+
+**Reported by the owner: "at drop-off the passenger is not seen getting out".** Two causes. Any touch, also a finger going back to the brake, skipped the scene; and when the passenger's model was still loading, the scene was left out. Now only the button and the keys skip, and a person from the first download stands in for one still on the way. `node scripts/check-dropoff.mjs <url>` rides eight times: finger back on the brake, Space held, people that never load, inside view, short scenes off, easy boarding, and the button. The passenger is drawn for the whole 7.2 seconds and walks on behind the bill.
 
 ## Inside view
 
@@ -269,29 +271,52 @@ The interface is laid out at one of two design sizes (phone 693x390, large 1180x
 - A lost graphics context pauses the game and is restored. Changing cities four times left memory use unchanged.
 - The longest block that remains is the shader compiler of this machine's software renderer; on phones shaders are prepared in the background, which could not be tested here.
 
+## White flashes and sudden changes of brightness
+
+**Reported by the owner: "a white shadow reflects again and again".** All earlier tests ran without shadows and effects, because the game leaves them out where it finds no graphics card. `node scripts/check-flicker.mjs <url> [city]` makes the game believe in one, drives by day and at night and compares every picture with the next. It found:
+
+| Fault | Where | Before | Now |
+| --- | --- | --- | --- |
+| Each street lamp filled the picture with white haze as the taxi came near, and the haze vanished as it passed | high, at night | brightness jumped by 61 of 255 at every lamp | 3 |
+| Streets not drawn at all, a white void | high on computers, inside view | brightness 221 of 255 | 57, as it should be |
+| Everything more than 52 m away lit as if there were no shadows, a pale edge ahead of the car | medium and high | visible | shadows fade into the average light |
+| One picture without streets in the mirrors | first moment of the inside view | yes | no |
+| The few real lights jumped from lamp to lamp | medium and high, at night | yes | they fade out first |
+| Streets turned pale or dark when automatic quality changed | between low and medium | by day about 30 percent, at night two to four times | about 10 percent; at night up to a quarter in single places, equal over a ride |
+| Automatic quality changed back and forth for as long as one played | automatic | every 40 to 90 s | a step that failed is not tried again, and shadows appear only behind a menu |
+
+The first is the likeliest meaning of the report, but **the owner has not confirmed it, and no real graphics card was available.** Sparks after a collision no longer cross the windscreen.
+
+## Returning players
+
+Someone who had the old version kept its models in the browser, and the new game then stopped before it started. Files without a fingerprint in their name are now compared by content. `node scripts/check-update.mjs <old build> <new build>` plays this through: 110 stored files, none from the old build, and a save made by the old version, with money, level, 61 rides and four vehicles with paint, upgrades and damage, is unchanged. The new version takes over when all tabs of the game have been closed once.
+
 ## Failed or incomplete
 
-- **Vehicles look much closer to real cars, but not photorealistic.** They are the game's own designs. The owner decided against buying a set; see `docs/VEHICLE_ASSETS.md`.
-- New York goes over the 500 draw-call target from the air on high quality: 540. All other measured views are under it, Cairo included (335 by day, 405 from the air).
-- The autopilot does not drive cleanly everywhere. Over four rides it got stuck 12 times in New York, 6 in Tokyo, 3 in London and never in Cairo, and hit something 15, 17, 23 and 3 times. It is a crude driver, but tight lanes may be hard for players too.
-- Photographed textures cover roads, pavements, grass, walls and bark. The sky is generated, not an HDRI, and textures are WebP, not KTX2.
-- No specially modelled landmarks. Tall buildings are real outlines and heights with generic facades.
-- The world is flat. Tunnels are left out and slopes are not shown.
-- The published promo video probably still shows the inverted driving-side captions. Its source text is fixed; the video was not rendered again.
+- **Better, but not photorealistic.** Vehicles, people and houses are the game's own simple models.
+- From the air on high quality the target of 500 draw calls has not been measured again since the streets got depth. From the driver's height every measured view is under it (at most 395).
+- Low quality stays near its target of 250 calls: 254 in New York and 271 in Cairo at the start.
+- 41 turns in the four cities are still tight for traffic: cars take them slowly and with a visible swing.
+- The autopilot does not drive cleanly everywhere; tight lanes may be hard for players too.
+- No parked cars, no lowered kerbs, no landmarks modelled by hand. The world is flat and tunnels are left out.
+- The sky is generated, not photographed; textures are WebP, not KTX2.
+- Vehicle descriptions, street and city names, police lines, credits and the feedback form are English in every language. The other translations were not read by a native speaker.
+- Tailwind is still among the build tools although the game no longer needs it.
 
 ## Not checked
 
-- Frame rate, on any device. The build machine has no graphics card.
-- Real phones, real headsets, Safari and Firefox.
-- A real Vercel deployment. Redirects were checked with Vercel's routing library and a local server.
+- **Frame rate on any device, real graphics cards, real phones and tablets, headsets, Safari and Firefox.**
+- Tilt in the hand, the lock to landscape, the back gesture and the notch on real phones.
+- **All sounds.** Nobody has listened to them.
+- A real Vercel deployment, and Chrome's own install banner.
 - Sending feedback to Firebase and what Tag Manager loads: both were blocked in tests so no test data reached the owner.
 
 ## What still looks unreal
 
-- Vehicles in close-up: body shapes are simple and rounded, the same nose returns on several classes, and panels have no fine detail such as badges, seals or lettering. The cabin and driver are plain shapes, the driver does not move, and mirrors show no real reflection.
-- Lorries, the ambulance and the bus are plainer than the cars; their large panels are nearly empty.
-- Facades repeat, and walls are flat: windows, balconies and shopfronts have no depth.
-- The square around Shibuya station is an empty paved area without tracks or station details.
+- Car bodies in close-up: panels without seals, badges or fine edges, and broad smooth surfaces. Lorries and buses are the plainest.
+- People: hands do not close, faces do not move, clothes are stiff, and there are nine different people besides officers and paramedics. Feet can slide a little.
+- The highest floors have painted walls, and parts of houses repeat within a street.
 - Leaves at the edge of tree crowns stick out as flat pieces.
+- The square around Shibuya station is an empty paved area.
 - Many building heights are estimates: about half in Tokyo, a quarter in London, nearly all in Cairo.
-- Hands stay open, faces do not move, and there are nine different people. The police officer wears a dark suit instead of a uniform.
+- On low quality there are no shadows, and at night the light of the lamps is spread evenly.

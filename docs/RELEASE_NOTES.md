@@ -1,0 +1,64 @@
+# Sawari ka naya version: owner ke liye notes
+
+Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne nahi chheda.
+
+## Kya badla
+
+- **Shehr:** New York, London, Tokyo aur Cairo ab asli street maps par hain. Khirkiyan, balcony, dukanein aur seerhiyan 3D hain.
+- **Gaariyan:** 9 gaariyan naye andaaz mein. Traffic mein bus, truck, motorcycle, cycle, ambulance aur Cairo mein rickshaw.
+- **Andar ka view:** driver ki seat se chalayein. Meter, sheeshay, wiper aur horn kaam karte hain.
+- **Steering:** arrows, wheel ya phone ghuma kar. Settings mein sensitivity bhi hai.
+- **Sawaari:** gaari tak aati hai, darwaza kholti hai, baithti hai, utarti hai aur paise deti hai.
+- **Accident:** ambulance aati hai, police rokti hai aur jurmana leti hai.
+- **Menu aur garage:** sab screens naye. Chhote aur bare phone par ek jaisi tarteeb.
+- **Sirf landscape:** phone khara ho to game khud ghoom jata hai.
+- **Install:** Chrome ka apna install message aata hai. iPhone par Share, phir Add to Home Screen.
+- **Slow phone:** game khud quality kam ya zyada karta hai.
+- **Website ke safhe:** about, FAQ, how to play waghera ab naye game ke mutabiq hain.
+
+## Aap ke bataye hue do masle
+
+1. **"Drop-off par sawaari utarti nazar nahi aati."** Theek hai. Pehle screen par koi bhi touch scene kaat deta tha. Ab sirf Skip button se katega.
+2. **"White shadow baar baar."** Hamein yeh mila: high quality mein raat ko har street lamp ke paas poori screen safed ho jaati thi. Yeh theek hai. Kuch aur chamak ke masle bhi theek kiye. Lekin aap ka device hamare paas nahi, is liye **aap dekh kar batayein** ke masla gaya ya nahi.
+
+## Asli phone par yeh zaroor try karein
+
+1. Kya game smooth chalta hai? Hum ne asli phone par speed **naap nahi ki**.
+2. Raat ka waqt aur High quality: safed chamak to nahi?
+3. Tilt steering: phone dayein ghumayein to gaari dayein jaye.
+4. Wheel steering, andar ke view mein bhi. Beech mein tap karein to horn baje.
+5. Sab awaazein. **Abhi tak kisi ne nahi suni.**
+6. Phone khara karein, phir lamba. Tasveer seedhi rahe.
+7. Install karein, internet band karein, phir kholein.
+8. Drop-off par sawaari ka utarna, bahar aur andar dono view se.
+9. iPhone par Safari mein bhi khol kar dekhein.
+
+## Purane players
+
+- Paise, level, gaariyan aur settings mehfooz rehti hain. Test kiya hai.
+- Naya version tab aata hai jab player game ke sab tab band kar ke dobara kholay.
+
+## Licences aur credits
+
+| Cheez | Licence | Aap ko kya karna hai |
+| --- | --- | --- |
+| Shehron ke maps (OpenStreetMap, Overture) | ODbL 1.0 | Credit game mein likha hai. Isay **na hatayein**. Map files isi licence par khuli rehni chahiyen. |
+| Log (MakeHuman) | CC0 | Kuch nahi |
+| Sarak aur deewar ki photos (Poly Haven) | CC0 | Kuch nahi |
+| Likhai ka font (Barlow Condensed) | SIL OFL 1.1 | Font alag se na bechein |
+| Gaariyan, buildings, awaazein | Is game ke liye banayi gayin | Kuch nahi |
+
+Poori list: `docs/ASSET_LICENSES.md`.
+
+## Wapas jaana ho to
+
+- **Abhi:** kuch nahi karna. Live game `main` se chalta hai aur `main` wahi purana hai (`2d9e02c`).
+- **Merge ke baad:** Vercel mein purani deployment kholein aur "Instant Rollback" dabayein. Ya GitHub par merge ko "Revert" karein.
+- Rollback ke baad bhi player ka purana save game mein rahega. Is ulte raaste ka alag test nahi hua.
+
+## Jo abhi baqi hai
+
+- Yeh game pehle se bohat behtar hai, lekin **bilkul asli photo jaisa nahi**.
+- Parked gaariyan aur mashhoor imaratein nahi hain.
+- Pahaar, dhalaan aur tunnel nahi hain.
+- Poori imaandar list: `docs/AUDIT.md`.
