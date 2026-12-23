@@ -16,7 +16,7 @@ const [, , url, shots, only] = process.argv;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 let bad = 0;
 const browser = await chromium.launch();
-const PAGES = { about: 'Shibuya', 'how-to-play': 'Brake', features: 'taxi', faq: 'free', gameplay: 'Captions', privacy: 'data', terms: 'game' };
+const PAGES = { guide: 'your first ride', 'how-to-play': 'hatchback', cities: 'one-way', vehicles: 'credits', 'earn-more': 'formula', 'traffic-rules': 'fine', controls: 'thumb', faq: 'free', about: 'Urdu', contact: 'e-mail', privacy: 'Vercel', terms: 'Credits' };
 
 /** How the phone is held, whether it turns the window by itself, and what the browser allows. */
 const PHONES = [
@@ -155,12 +155,12 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   await page.waitForSelector('.ld-foot a');
   for (const key of Object.keys(PAGES)) {
     early[key] = await read(`.ld-foot a[href="/${key}.html"]`, key);
-    if (key === 'about') await snap('loading-about');
-    if (key === 'about') await back();
+    if (key === 'guide') await snap('loading-guide');
+    if (key === 'guide') await back();
     else await page.locator('.page-top button').tap();
     if (await open()) early[key] = false;
   }
-  check('all links on the loading screen', Object.keys(early).length === 7 && Object.values(early).every(Boolean), early);
+  check('all links on the loading screen', Object.keys(early).length === Object.keys(PAGES).length && Object.values(early).every(Boolean), early);
   await context.unroute(/\.glb/, never);
   await page.goto('about:blank');
   documents = 0;
@@ -174,7 +174,7 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
 
   // Title, its menus and its pages
   await page.waitForTimeout(400);
-  for (const key of ['about', 'privacy', 'terms']) {
+  for (const key of ['guide', 'privacy', 'terms']) {
     const ok = await read(`.title-foot a[href="/${key}.html"]`, key);
     await back();
     check(`title, ${key}`, ok && !(await open()) && (await state()) === 'title:none', await state());
@@ -213,14 +213,14 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
     check(`title, ${modal} and back`, there === `title:${modal}` && (await state()) === 'title:none', [there, await state()]);
   }
   await page.locator('.title [data-open-modal="more"]').first().tap();
-  const guide = await read('.more a[href="/about.html"]', 'about');
+  const guide = await read('.more a[href="/guide.html"]', 'guide');
   const next = await read('.page-body a[href="/how-to-play.html"]', 'how-to-play');
   await snap('how-to-play');
   await swipe([0.5, 0.85], [0.5, 0.35]);
   const scrolled = await page.evaluate(() => document.querySelector('.page-body').scrollTop);
   check('a page scrolls with the finger', scrolled > 60, scrolled);
   await back();
-  const first = await page.evaluate(() => document.querySelector('.page-body')?.textContent.includes('Shibuya'));
+  const first = await page.evaluate(() => document.querySelector('.page-body')?.textContent.includes('your first ride'));
   await back();
   check('from page to page and back to "More"', guide && next && !(await open()) && (await state()) === 'title:more', [guide, next, first, await state()]);
   await page.locator('[data-open-modal="credits"]').tap();
@@ -326,7 +326,7 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   await back();
   await page.locator('[data-action="back-to-title"]').tap();
   await page.waitForTimeout(400);
-  await read('.title-foot a[href="/about.html"]', 'about');
+  await read('.title-foot a[href="/guide.html"]', 'guide');
   await back();
   check('from the result back to the title and its pages', (await state()) === 'title:none', await state());
 
@@ -402,7 +402,7 @@ await stored.setOffline(true);
 await game.reload();
 await game.waitForFunction(() => document.body.dataset.state === 'title' && document.getElementById('loader').hidden, null, { timeout: 60000 });
 const offline = {};
-for (const key of ['about', 'privacy', 'terms']) {
+for (const key of ['guide', 'privacy', 'terms']) {
   await game.locator(`.title-foot a[href="/${key}.html"]`).tap();
   offline[key] = await game.waitForFunction((word) => document.querySelector('.page-body')?.textContent.includes(word), PAGES[key], { timeout: 5000 }).then(() => true, () => false);
   await game.locator('.page-top button').tap();

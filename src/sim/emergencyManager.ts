@@ -125,6 +125,7 @@ export class EmergencyManager {
   private accidentZ = 0;
   private call: TriggerAccidentArgs | null = null;
   private plan: RescuePlan | null = null;
+  private taxiAt = { x: 0, z: 0 };
   /** Until the next look for a way or a place. */
   private policeWait = 0;
   private ambulanceWait = 0;
@@ -183,7 +184,7 @@ export class EmergencyManager {
 
   /** Rescue first, then the police: one scene at a time. */
   get showing(): 'rescue' | 'police' {
-    return this.policeState === 'stop_sequence' && !this.stop && !this.rescueShown && this.ambulanceNear ? 'rescue' : 'police';
+    return this.policeState === 'stop_sequence' && !this.stop && !this.rescueShown && this.ambulanceNear && this.inSight ? 'rescue' : 'police';
   }
 
   /** Still at the place of the accident, or only just driving off. */
@@ -204,9 +205,14 @@ export class EmergencyManager {
     return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : []));
   }
 
+  /** Far from the taxi there is nothing to show: the streets there may not even be drawn. */
+  private get inSight(): boolean {
+    return Math.hypot(this.taxiAt.x - this.accidentX, this.taxiAt.z - this.accidentZ) < 40;
+  }
+
   /** People are at work at the place of the accident, or about to be. */
   get atWork(): boolean {
-    return this.plan !== null && (this.ambulanceState === 'rescuing' || (this.ambulanceState === 'en_route' && (this.ambulance?.way.left ?? 99) < 14));
+    return this.plan !== null && this.inSight && (this.ambulanceState === 'rescuing' || (this.ambulanceState === 'en_route' && (this.ambulance?.way.left ?? 99) < 14));
   }
 
   /** What traffic has to keep clear of: the vehicles, and the ground on which people work. */
@@ -426,7 +432,7 @@ export class EmergencyManager {
 
   /** The rescue comes first; until it is over the police wait. */
   private get helping(): boolean {
-    if (this.ambulanceNear || this.ambulanceState === 'en_route') return true;
+    if (this.inSight && (this.ambulanceNear || this.ambulanceState === 'en_route')) return true;
     return Boolean(this.ambulance && this.police && gapBetween(this.ambulance.way.box, this.police.way.box) < 6);
   }
 
@@ -563,6 +569,17 @@ export class EmergencyManager {
     return far + blocked * 4;
   }
 
+  private putNear(unit: EmergencyUnit, car: CarFrame, stage: EmergencyStage): void {
+    const others = [...this.around('police', stage), ...stage.cars];
+    for (const reach of [17, 32]) {
+      const [place] = choosePlaces(stage.streets, stage.taxi, reach, unit.way.size, others, (p) => this.officerWay(p.box, car, stage) ?? (reach > 17 ? 100 + Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) : null));
+      if (!place) continue;
+      this.makeshift.police++;
+      unit.way.putAt(stage.streets, place);
+      return;
+    }
+  }
+
   /** Drives the police car to a place from which the officer can walk to the driver. */
   private parkPolice(unit: EmergencyUnit, car: CarFrame, stage: EmergencyStage): boolean {
     const { taxi, streets } = stage;
@@ -628,6 +645,7 @@ export class EmergencyManager {
     strobePhaseSec: number;
   } {
     this.strobeTime += dt;
+    this.taxiAt = { x: playerX, z: playerZ };
     const blinkLeft = Math.floor(this.strobeTime * 8) % 2 === 0;
     let policeDist = 999;
     let ambDist = 999;
@@ -887,6 +905,8 @@ export class EmergencyManager {
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
       this.rescueShown = true;
+      // Nobody walks half a street to the taxi: a car that found no way near is put where it should stand
+      if (car && Math.hypot(unit.way.x - stage.taxi.x, unit.way.z - stage.taxi.z) > 19) this.putNear(unit, car, stage);
       const pay = () => {
         this.offenseCount = Math.max(0, this.offenseCount - 1);
         callbacks.onPoliceFine(this.currentFine);

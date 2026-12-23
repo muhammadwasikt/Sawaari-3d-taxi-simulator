@@ -45,7 +45,7 @@
       ]
     },
     {
-      "source": "/assets/(kits|people|surfaces|ui)/(.*)",
+      "source": "/assets/(kits|people|surfaces|ui|site)/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
@@ -65,13 +65,17 @@
     }
   ],
   "redirects": [
+    { "source": "/features", "destination": "/about.html", "permanent": true },
+    { "source": "/features.html", "destination": "/about.html", "permanent": true },
+    { "source": "/promo", "destination": "/gameplay.html", "permanent": true },
+    { "source": "/promo.html", "destination": "/gameplay.html", "permanent": true },
     {
-      "source": "/:page(about|how-to-play|features|faq|gameplay|privacy|terms|promo)",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)",
       "destination": "/:page.html",
       "permanent": true
     },
     {
-      "source": "/:page(about|how-to-play|features|faq|gameplay|privacy|terms|promo)/",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)/",
       "destination": "/:page.html",
       "permanent": true
     }

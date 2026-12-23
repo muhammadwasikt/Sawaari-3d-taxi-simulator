@@ -3,6 +3,7 @@ import path from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { accountMeta, adsTxt, renderSite, type SiteSettings } from './site/render';
 
 function normalizeSiteUrl(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
@@ -19,67 +20,43 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
     .replaceAll('__SAWARI_EMAIL__', supportEmail);
 }
 
-const STATIC_TOKEN_FILES = [
-  'about.html',
-  'how-to-play.html',
-  'features.html',
-  'faq.html',
-  'gameplay.html',
-  'privacy.html',
-  'terms.html',
-  'promo.html',
-  '404.html',
-  'sitemap.xml',
-  'robots.txt',
-  'llms.txt',
-];
+/** Files in `public` that carry the address of the site or the e-mail address. */
+const STATIC_TOKEN_FILES = ['robots.txt', 'llms.txt'];
 
-function sawariDomainSeoPlugin(siteUrl: string, supportEmail: string): Plugin {
+/** The address of the site in all texts, the information pages from `site`, and ads.txt. */
+function sitePagesPlugin(settings: SiteSettings): Plugin {
   let outDir = path.resolve(process.cwd(), 'dist');
+  const { base, email } = settings;
+  const mime: Record<string, string> = { '.html': 'text/html', '.xml': 'application/xml', '.txt': 'text/plain' };
 
   return {
-    name: 'sawari-domain-seo-plugin',
+    name: 'sawari-site-pages',
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
     },
     transformIndexHtml(html) {
-      return applySitePlaceholders(html, siteUrl, supportEmail);
+      return applySitePlaceholders(html, base, email).replace('</title>', `</title>\n  ${accountMeta(settings)}`);
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const cleanPath = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
-        if (!STATIC_TOKEN_FILES.includes(cleanPath)) {
-          next();
-          return;
-        }
-        const filePath = path.resolve(server.config.publicDir, cleanPath);
-        if (!fs.existsSync(filePath)) {
-          next();
-          return;
-        }
-        const raw = fs.readFileSync(filePath, 'utf8');
-        const transformed = applySitePlaceholders(raw, siteUrl, supportEmail);
-        const ext = path.extname(cleanPath);
-        const mime =
-          ext === '.html'
-            ? 'text/html; charset=utf-8'
-            : ext === '.xml'
-              ? 'application/xml; charset=utf-8'
-              : 'text/plain; charset=utf-8';
-        res.setHeader('Content-Type', mime);
-        res.end(transformed);
+        const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
+        const file = path.resolve(server.config.publicDir, name);
+        const text = renderSite(settings).get(name) ?? (STATIC_TOKEN_FILES.includes(name) ? applySitePlaceholders(fs.readFileSync(file, 'utf8'), base, email) : undefined);
+        if (text === undefined) return next();
+        res.setHeader('Content-Type', `${mime[path.extname(name)]}; charset=utf-8`);
+        res.end(text);
       });
     },
-    closeBundle() {
-      for (const fileName of STATIC_TOKEN_FILES) {
-        const target = path.join(outDir, fileName);
-        if (!fs.existsSync(target)) continue;
-        const raw = fs.readFileSync(target, 'utf8');
-        const transformed = applySitePlaceholders(raw, siteUrl, supportEmail);
-        if (transformed !== raw) {
-          fs.writeFileSync(target, transformed, 'utf8');
-        }
+    generateBundle() {
+      for (const [fileName, source] of renderSite(settings)) this.emitFile({ type: 'asset', fileName, source });
+    },
+    writeBundle() {
+      for (const name of STATIC_TOKEN_FILES) {
+        const target = path.join(outDir, name);
+        fs.writeFileSync(target, applySitePlaceholders(fs.readFileSync(target, 'utf8'), base, email));
       }
+      const ads = path.join(outDir, 'ads.txt');
+      fs.writeFileSync(ads, adsTxt(settings.adsense, fs.readFileSync(ads, 'utf8')));
     },
   };
 }
@@ -92,18 +69,18 @@ export default defineConfig(({ mode }) => {
       process.env.VERCEL_PROJECT_PRODUCTION_URL ||
       process.env.VERCEL_URL
   );
+  const setting = (name: string) => (env[name] || process.env[name] || '').trim();
   const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
 
   return {
     plugins: [
-      sawariDomainSeoPlugin(siteUrl, supportEmail),
+      sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }),
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
         includeAssets: [
           'ads.txt',
           'robots.txt',
-          'sitemap.xml',
           'llms.txt',
         ],
         manifest: {
@@ -171,8 +148,14 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
-          globIgnores: ['assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html', 'assets/cities/{london,tokyo,cairo}*.json'],
+          globIgnores: ['assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/cities/{london,tokyo,cairo}*.json'],
           runtimeCaching: [
+            {
+              // Pictures of the guides, once they have been looked at
+              urlPattern: /\/assets\/site\//,
+              handler: 'CacheFirst',
+              options: { cacheName: 'sawari-guide-pictures', expiration: { maxEntries: 30 } },
+            },
             {
               urlPattern: /\/assets\/feedback\//,
               handler: 'CacheFirst',

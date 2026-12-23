@@ -2,14 +2,27 @@
 
 > Free 3D taxi game in the browser. Drive through districts of New York, London, Tokyo and Cairo built on real street maps, pick up passengers, follow the route, and spend fares on nine vehicles, upgrades and paint. Playable on computers, phones and tablets (landscape), and offline after the first visit.
 
-- Play Now: __SAWARI_BASE__/
-- About Sawari: __SAWARI_BASE__/about.html
-- How to Play: __SAWARI_BASE__/how-to-play.html
-- Game Features: __SAWARI_BASE__/features.html
+- Play: __SAWARI_BASE__/
+- Guide, all pages: __SAWARI_BASE__/guide.html
+- How to play: __SAWARI_BASE__/how-to-play.html
+- Cities compared: __SAWARI_BASE__/cities.html
+- New York: __SAWARI_BASE__/city-new-york.html
+- London: __SAWARI_BASE__/city-london.html
+- Tokyo: __SAWARI_BASE__/city-tokyo.html
+- Cairo: __SAWARI_BASE__/city-cairo.html
+- Vehicles compared: __SAWARI_BASE__/vehicles.html
+- Fares and earning more: __SAWARI_BASE__/earn-more.html
+- Traffic rules and police: __SAWARI_BASE__/traffic-rules.html
+- Controls: __SAWARI_BASE__/controls.html
+- Slow phones and offline: __SAWARI_BASE__/phones-and-offline.html
+- About: __SAWARI_BASE__/about.html
+- How it was made: __SAWARI_BASE__/making-of.html
+- Changelog: __SAWARI_BASE__/changelog.html
+- Gameplay video: __SAWARI_BASE__/gameplay.html
 - FAQ: __SAWARI_BASE__/faq.html
-- Gameplay Video: __SAWARI_BASE__/gameplay.html
-- Privacy Policy: __SAWARI_BASE__/privacy.html
-- Terms of Use: __SAWARI_BASE__/terms.html
+- Contact: __SAWARI_BASE__/contact.html
+- Privacy: __SAWARI_BASE__/privacy.html
+- Terms: __SAWARI_BASE__/terms.html
 - Developer / Publisher: Muhammad Wasi Imran Khatri
 - Contact: __SAWARI_EMAIL__
 

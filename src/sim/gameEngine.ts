@@ -209,6 +209,8 @@ export class SawariGameEngine {
   /** Forward speed one step ago. */
   private rolledMs = 0;
   private shotAge = 0;
+  /** Where the taxi stood when the picture was chosen. */
+  private shotTaxi = { x: 0, z: 0 };
   private streets: Streets | null = null;
   private sceneBusy = false;
   private standingShade: boolean | null = null;
@@ -2013,8 +2015,14 @@ export class SawariGameEngine {
     };
     const { aspect } = this.camera;
     this.shotAge += dt;
-    const now = this.emergency.castNow(kind, this.driver);
-    let pick = this.shot?.kind !== kind;
+    // Somebody who still comes from further off is not worth a wider picture
+    const now = this.emergency.castNow(kind, this.driver).filter((p) => kind === 'rescue' || Math.hypot(p.x - x, p.z - z) < 14);
+    // A taxi that still rolls would leave the picture
+    if (kind === 'police' && this.speedKmh > 4) {
+      this.shot = null;
+      return false;
+    }
+    let pick = this.shot?.kind !== kind || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
     if (!pick && this.shot && now.length) {
       this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
       pick = this.shotDark > 0.5 && this.shotAge > 1.6;
@@ -2027,6 +2035,12 @@ export class SawariGameEngine {
       const people = again ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
       if (kind === 'police') world.boxes = [...world.boxes, ...this.emergency.claims];
       const { eye, aim, fov } = pickShot(people, aspect, world);
+      // Never a place without the taxi's surroundings
+      if (Math.hypot(aim.x - x, aim.z - z) > 40) {
+        this.shot = null;
+        return false;
+      }
+      this.shotTaxi = { x, z };
       this.cutTo(kind, new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(aim.x, aim.y, aim.z), fov, true);
     }
     return this.holdShot(dt);

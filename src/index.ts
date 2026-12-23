@@ -7,7 +7,6 @@ import { resolveStartCity } from './game/startCity';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SawariGameEngine } from './sim/gameEngine';
-import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
 import { guideSliders } from './ui/slider';
 import { text, type TextKey } from './ui/strings';
@@ -39,7 +38,6 @@ async function bootstrap(): Promise<void> {
   if (!canvasMount || !uiRoot) return;
 
   syncCanonicalAndSocialUrls();
-  initWebAds();
 
   const settings = loadSettings();
   const loader = new Loader(() => settings.language);

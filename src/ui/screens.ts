@@ -44,7 +44,7 @@ function levelBadge(ctx: ScreenContext): string {
 
 // ---- Title ------------------------------------------------------------------
 
-export function titleScreen(ctx: ScreenContext, adHtml: string): string {
+export function titleScreen(ctx: ScreenContext): string {
   const t = say(ctx);
   const { save } = ctx;
   const city = getCityDefinition(save.selectedCityId);
@@ -57,7 +57,6 @@ export function titleScreen(ctx: ScreenContext, adHtml: string): string {
         <button type="button" class="g-btn g-btn-main title-play" data-start="true">${icon('play', 28)}${t(save.totalRidesCompleted > 0 ? 'resumeDrive' : 'play')}</button>
         ${item('garage', 'car', t('garage'))}${item('cities', 'pin', t('cities'))}${item('career', 'trophy', t('career'))}${item('settings', 'gear', t('settings'))}${item('more', 'more', t('more'))}
       </nav>
-      ${adHtml}
     </div>
     <div class="title-hud">
       ${ctx.pwa.hasUpdateAvailable() ? `<button type="button" class="g-chip" data-action="update-game">${icon('refresh', 18)}${t('update')}</button>` : ''}
@@ -66,7 +65,7 @@ export function titleScreen(ctx: ScreenContext, adHtml: string): string {
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
     <footer class="title-foot"><h1>Free 3D taxi game in the streets of New York, London, Tokyo and Cairo</h1>
-      <p>${MAP_CREDIT} · <a href="/about.html">${t('guide')}</a> · <a href="/privacy.html">${t('privacy')}</a> · <a href="/terms.html">${t('terms')}</a></p></footer>
+      <p>${MAP_CREDIT} · <a href="/guide.html">${t('guide')}</a> · <a href="/privacy.html">${t('privacy')}</a> · <a href="/terms.html">${t('terms')}</a></p></footer>
   </section>`;
 }
 
@@ -217,7 +216,7 @@ export function moreScreen(ctx: ScreenContext): string {
   const link = (href: string, name: IconName, label: string) => `<a class="menu-item" href="${href}">${icon(name, 24)}<span>${label}</span></a>`;
   return sheet(ctx, t('more'), `<div class="more">
       ${ctx.pwa.shouldShowInstallButton() ? row('data-action="install-pwa"', 'download', t('install'), t('installSub')) : ''}
-      ${row('data-open-modal="feedback"', 'chat', t('feedback'))}${link('/about.html', 'book', t('guide'))}${row('data-open-modal="credits"', 'info', t('credits'))}
+      ${row('data-open-modal="feedback"', 'chat', t('feedback'))}${link('/guide.html', 'book', t('guide'))}${row('data-open-modal="credits"', 'info', t('credits'))}
       ${link('/privacy.html', 'shield', t('privacy'))}${link('/terms.html', 'shield', t('terms'))}</div>`);
 }
 
@@ -291,7 +290,7 @@ export interface RideResult {
   missions: string[];
 }
 
-export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }: RideResult, adHtml: string): string {
+export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }: RideResult): string {
   const t = say(ctx);
   const before = levelProgress(xpBefore);
   const after = levelProgress(ctx.save.xp);
@@ -313,5 +312,5 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
       </div><div>
       <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.cleanBonus ? row(t('cleanDrive'), f.cleanBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
       ${news.length ? `<ul class="news">${news.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
-      <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button>${adHtml}</div></div></div></section>`;
+      <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button></div></div></div></section>`;
 }

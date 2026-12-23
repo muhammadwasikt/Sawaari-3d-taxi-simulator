@@ -53,13 +53,14 @@
     #loader .ld-step { margin-top: 9px; font-weight: 700; }
     #loader .ld-tip { min-height: 1.4em; max-width: min(64ch, 60cqw); color: #dcd8cf; transition: opacity 0.3s; }
     #loader .ld-foot { margin-top: clamp(8px, 2cqh, 18px); padding-bottom: max(12px, var(--b)); font-size: 12px; color: #cbc7be; }
-    #loader .ld-foot h1 { font-size: 12px; font-weight: 600; display: inline; }
-    #loader .ld-foot p { display: inline; }
-    #loader .ld-foot a { color: inherit; margin-inline-start: 8px; line-height: 2; }
+    #loader .ld-foot h1 { font-size: 13px; font-weight: 600; }
+    #loader .ld-foot p { max-width: min(78ch, 50cqw); line-height: 1.35; margin-top: 2px; }
+    #loader .ld-foot a { color: inherit; margin-inline-end: 9px; line-height: 2; }
     /* Room for two lines, so that nothing moves when the tip changes */
     @container loader (max-width: 1100px) { #loader .ld-tip { min-height: 2.8em; } }
     @container loader (max-width: 620px) { #loader .ld-bar { width: 60cqw; } }
-    @container loader (max-height: 360px) { #loader .ld-foot p { font-size: 11px; } #loader .ld-logo { width: clamp(130px, 20cqw, 200px); } }
+    @container loader (max-height: 360px) { #loader .ld-foot p { font-size: 11px; max-width: 54cqw; } }
+    @container loader (max-height: 384px) and (max-width: 800px) { #loader .ld-more { display: none; } #loader .ld-logo { width: clamp(130px, 20cqw, 200px); } }
   </style>
   <noscript><style>#loader .ld-art { opacity: 1; }</style></noscript>
   <link rel="preload" as="image" href="/assets/ui/logo.webp" />
@@ -149,6 +150,15 @@
       }
   </script>
   <!-- Google Tag Manager -->
+  <script>
+    // Nothing is stored for advertising or measuring in Europe until somebody agrees (Consent Mode)
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('consent', 'default', {
+      ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500,
+      region: ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH'],
+    });
+  </script>
   <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
   new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
   j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
@@ -182,9 +192,9 @@
     </div>
     <footer class="ld-foot" dir="ltr">
       <h1>Free 3D taxi game in the streets of New York, London, Tokyo and Cairo</h1>
-      <p>Pick up passengers, mind the traffic rules, and spend your fares on nine vehicles.
-        <a href="/about.html">About</a> <a href="/how-to-play.html">How to play</a> <a href="/features.html">Features</a> <a href="/faq.html">FAQ</a>
-        <a href="/gameplay.html">Video</a> <a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a></p>
+      <p>Drive a taxi through districts built on real street maps. Take an offer, follow the arrows, keep to the local side of the road, and pick up passengers who walk to the car and pay at the window. Fares buy nine vehicles, upgrades and paint.</p>
+      <p class="ld-more">Red lights, speed limits and one-way streets count, for you and for everybody else. Steer with keys, arrows, a wheel under your thumb, or by turning the phone. No account and nothing to buy, and it works offline after the first visit.</p>
+      <nav aria-label="About the game"><a href="/guide.html">Guide</a> <a href="/how-to-play.html">How to play</a> <a href="/cities.html">Cities</a> <a href="/vehicles.html">Vehicles</a> <a href="/earn-more.html">Fares</a> <a href="/traffic-rules.html">Rules</a> <a href="/controls.html">Controls</a> <a href="/faq.html">FAQ</a> <a href="/about.html">About</a> <a href="/contact.html">Contact</a> <a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a></nav>
       <noscript><p>The game needs JavaScript.</p></noscript>
     </footer>
   </div>
@@ -196,7 +206,7 @@
     // works while the game is still loading. Its shape is described in src/ui/shell.ts.
     (() => {
       const host = document.getElementById('pages');
-      const PAGES = /^\/(about|how-to-play|features|faq|gameplay|privacy|terms)(\.html)?$/;
+      const PAGES = /^\/(?!index)[a-z][a-z0-9-]*\.html$/;
       const WORDS = {
         en: ['Back', 'This page could not be loaded. Please try again with a connection.'],
         es: ['Atrás', 'No se pudo cargar la página. Inténtalo de nuevo con conexión.'],
@@ -252,7 +262,7 @@
       function open(path, label) {
         if (trail.length) trail[trail.length - 1].scroll = body().scrollTop;
         else opener = document.activeElement;
-        trail.push({ path: path.endsWith('.html') ? path : `${path}.html`, label, scroll: 0 });
+        trail.push({ path, label, scroll: 0 });
         void show();
       }
 

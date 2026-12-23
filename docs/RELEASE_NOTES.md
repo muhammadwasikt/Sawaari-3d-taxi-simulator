@@ -9,7 +9,7 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **Andar ka view:** driver ki seat se chalayein. Meter, sheeshay, wiper aur horn kaam karte hain.
 - **Steering:** arrows, wheel ya phone ghuma kar. Settings mein sensitivity bhi hai.
 - **Sawaari:** gaari tak aati hai, darwaza kholti hai, baithti hai, utarti hai aur paise deti hai.
-- **Accident:** ambulance aati hai, police rokti hai aur jurmana leti hai.
+- **Accident:** ambulance aur police sarak se aati hain, khaali jagah par rukti hain, aur sab log nazar aate hain.
 - **Tasveer:** ab har quality par saaf kinare aur asli saaye hain. Rang bhi zinda hain.
 - **Traffic rules:** laal batti, speed limit aur sahi side. Pehle warning, phir chhota jurmana. Achhi driving par bonus. Settings mein "Warnings only" bhi hai.
 - **Speed:** New York aur London mein mph, Tokyo aur Cairo mein km/h.
@@ -21,7 +21,9 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **Install:** Chrome ka apna install message aata hai. iPhone par Share, phir Add to Home Screen.
 - **Slow phone:** game khud quality kam ya zyada karta hai.
 - **Loading:** ab sirf ek loading screen hai, din ki roshan tasveer ke saath. Bar shuru se aakhir tak aage hi barhti hai, phir seedha menu.
-- **Website ke safhe:** about, FAQ, how to play waghera ab naye game ke mutabiq hain.
+- **Website ke safhe:** 20 naye safhe: har shehar ki guide, sab gaariyan, kiraya, traffic rules, controls, contact waghera.
+- **AdSense:** Resubmit se pehle `docs/ADSENSE.md` zaroor parhein. Sab se aham: ek shakhs ka sirf ek AdSense account ho.
+- **Ads:** game ke andar koi ad nahi.
 
 ## Aap ke bataye hue masle
 

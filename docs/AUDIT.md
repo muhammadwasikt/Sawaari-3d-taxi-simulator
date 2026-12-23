@@ -338,6 +338,8 @@ Now both come along the streets from out of sight, with the siren also against a
 
 `node scripts/check-accidents.mjs <url> [cities] [number] [folder]` plays accidents in lanes, narrow streets, junctions, dead ends, on the pavement, facing a wall, crosswise and near water, and looks at every step. In the last run of 239 accidents in four cities no vehicle was in a house or in another vehicle at any moment, none stood closer than 1.5 m, and at least two thirds of the people were seen for 85 to 100 percent of each scene, 94 to 96 on average. One dead end in Tokyo had no way for an ambulance, so the injured person gets up without one. In one dead end in London the ambulance needed 45 seconds to get out again. What blocks the view is worked out from outlines of houses, vehicles, trunks and crowns, not from the drawn picture.
 
+A scene is never shown more than 40 m from the taxi, where the street may not be drawn, and not while the taxi still rolls. If the police find no way near, their car is put on the nearest free place. Before, the officer could set out 70 m away, and the camera then showed the empty street between him and the taxi.
+
 [audit/accidents.jpg](audit/accidents.jpg) shows twelve accidents picked by chance.
 
 People on foot now walk round a standing taxi. Before, somebody who walked into it counted as run over. A standing car also no longer creeps when a wheel is on the kerb.
@@ -394,7 +396,15 @@ Someone who had the old version kept its models in the browser, and the new game
 
 ## Pages and video
 
-The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 16.2 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
+The information pages are now built from `site/`: 20 pages with about 12,000 words in place of about 2,600, with one menu, one footer, breadcrumbs, and related pages. Street names, lengths, limits, fares, prices and weights in their tables come from the game's own data when the site is built. Their sentences were checked against the code and the maps by hand, and claims that could not be backed were taken out. `features.html` and `promo.html` were merged into other pages and redirect there.
+
+Tests look for dead links, pages without a link to them, double titles or sentences, structured data that is not on the page, and the publisher account. At 360 and 1280 pixels no page is wider than the screen and no picture is missing. Inside the game the pages open as sheets, offline too, but then without the pictures that were not looked at before.
+
+The start page carries its introduction and 12 links as visible text on the loading screen; on low screens the second paragraph is left out.
+
+The game itself shows no ads any more. The account's meta tag stands in the first HTML of every page when `VITE_ADSENSE_CLIENT` is set. In the EEA, the United Kingdom and Switzerland storage for ads and measuring is denied by default until somebody agrees. What the owner has to do is in [ADSENSE.md](ADSENSE.md). Google's help pages could not be opened from here; what is said about them there comes from search results.
+
+The gameplay video is 53 seconds and 16.2 MB, from the running game. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. It was made before the accident scenes were changed, so the ambulance in it still stands where it used to.
 
 ## Last full run
 

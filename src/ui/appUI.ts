@@ -5,7 +5,6 @@ import { persistSettings } from '../game/saveManager';
 import type { PWAManager } from '../pwa/pwaManager';
 import type { SawariGameEngine } from '../sim/gameEngine';
 import type { GameSettings, GameState, PlayerSaveData, SteeringMode, TelemetrySnapshot } from '../types';
-import { activateAdSlotsIn, renderAdSlotHtml } from './adManager';
 import { TouchControls } from './controls/touchControls';
 import { FirstRide } from './firstRide';
 import { GarageView } from './garageView';
@@ -304,9 +303,9 @@ export class SawariUI {
           max: FEEDBACK_CONSTRAINTS.messageMaxLength,
         });
     }
-    if (this.gameState === 'title') return titleScreen(ctx, renderAdSlotHtml('menu'));
+    if (this.gameState === 'title') return titleScreen(ctx);
     if (this.gameState === 'paused') return pauseScreen(ctx, this.engine.fuel);
-    if (this.gameState === 'ride_summary') return this.result ? resultScreen(ctx, this.result, renderAdSlotHtml('summary')) : '';
+    if (this.gameState === 'ride_summary') return this.result ? resultScreen(ctx, this.result) : '';
     return this.hud.html(this.showTouchControls ? this.settings.steeringMode : null);
   }
 
@@ -367,7 +366,6 @@ export class SawariUI {
   private bindRenderedReferences(): void {
     this.toastEl = this.root.querySelector('#hud-toast');
     this.hud.bind(this.root);
-    activateAdSlotsIn(this.root);
 
     // Start CTA
     this.root.querySelectorAll<HTMLElement>('[data-start="true"]').forEach((el) => {

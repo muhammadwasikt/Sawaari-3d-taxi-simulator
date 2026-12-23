@@ -430,7 +430,6 @@ body[data-view='inside'] [data-mode='wheel'] .touch-steer, body[data-view='insid
 .small .result h2 { font-size: 30px; }
 .small .earned b { font-size: 40px; }
 /* Shown until the game's code has loaded, and to readers without scripts */
-.ad { width: 100%; max-width: 100%; overflow: hidden; font-size: 14px; color: var(--ink-2); }
 /* Settings tabs */
 .tabs { position: sticky; top: -6px; z-index: 1; display: flex; gap: 4px; background: #0d1015; padding: 4px 0 8px; }
 .tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: 700 20px/1 var(--display); }
@@ -669,3 +668,11 @@ body.in-scene .hint { display: none !important; }
 .page-body img, .page-body video { display: block; width: 100%; height: auto; border-radius: 3px; }
 .page-body .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 24px; }
 .page-body .meta { color: #cbc7be; font-size: 14px; }
+.page-body figure { margin: 12px auto 18px; }
+.page-body figcaption, .page-body .cards span { color: #cbc7be; font-size: 14px; }
+.page-body .scroll { overflow: auto; }
+.page-body kbd { background: rgb(255 255 255 / 0.12); border-radius: 3px; padding: 1px 6px; }
+.page-body .two, .page-body .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.page-body .cards { list-style: none; padding: 0; }
+.page-body .cards a { display: block; padding: 12px 14px; background: #1b2028; border-radius: 3px; text-decoration: none; color: inherit; }
+.page-body .cards strong { display: block; color: #ffc14a; }
