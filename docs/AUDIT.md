@@ -291,13 +291,23 @@ The first is the likeliest meaning of the report, but **the owner has not confir
 
 Someone who had the old version kept its models in the browser, and the new game then stopped before it started. Files without a fingerprint in their name are now compared by content. `node scripts/check-update.mjs <old build> <new build>` plays this through: 110 stored files, none from the old build, and a save made by the old version, with money, level, 61 rides and four vehicles with paint, upgrades and damage, is unchanged. The new version takes over when all tabs of the game have been closed once.
 
+## Pages and video
+
+The information pages, the FAQ and its structured data, `llms.txt`, the shared picture and the install screenshots describe the game as it is now. The gameplay video is new: 53 seconds and 14.5 MB, from the running game, in place of 80 seconds and 19.8 MB of the old one with inverted driving sides. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. The old video is in the history of the repository.
+
+## Last full run
+
+On the build of 23 December 2026: 83 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; autopilot in four cities; steering 57 of 57; layout with 2,772 screens; 502 stops with a free view; drop-off in New York, London and Cairo, eight ways each; traffic without overlaps, also dense; pictures without flashes in four cities by day and at night; an old save after the update; Chrome's installability check. In a first run beside other tests two steering checks failed on timing, and all passed when run again.
+
+Three checks had to be corrected on the way: `--dense` without a number of minutes measured nothing and still passed, two buttons were 42 px high at 568x300, and the limit for changes of brightness at night was raised after looking at the pictures (a dark tree leaving the view).
+
 ## Failed or incomplete
 
 - **Better, but not photorealistic.** Vehicles, people and houses are the game's own simple models.
 - From the air on high quality the target of 500 draw calls has not been measured again since the streets got depth. From the driver's height every measured view is under it (at most 395).
 - Low quality stays near its target of 250 calls: 254 in New York and 271 in Cairo at the start.
 - 41 turns in the four cities are still tight for traffic: cars take them slowly and with a visible swing.
-- The autopilot does not drive cleanly everywhere; tight lanes may be hard for players too.
+- The simple autopilot finishes four rides in every city but does not drive cleanly: it had to reverse or use "Back onto the road" 14 times in New York, 9 in London, 44 in Tokyo and 5 in Cairo, and hit something 20, 8, 23 and 2 times. Tight lanes may be hard for players too.
 - No parked cars, no lowered kerbs, no landmarks modelled by hand. The world is flat and tunnels are left out.
 - The sky is generated, not photographed; textures are WebP, not KTX2.
 - Vehicle descriptions, street and city names, police lines, credits and the feedback form are English in every language. The other translations were not read by a native speaker.

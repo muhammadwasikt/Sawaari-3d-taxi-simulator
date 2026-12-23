@@ -104,7 +104,8 @@ async function drive(graphicsQuality, cameraMode, timeOfDay = 'day') {
   }, [Number(seconds), Boolean(shots)]);
   if (shots) film.forEach((u, i) => fs.writeFileSync(`${shots}/${city}-${name.replaceAll(' ', '-')}-${i}.jpg`, Buffer.from(u.split(',')[1], 'base64')));
   console.log(`${city} ${name}: picture jump ${r.jump.toFixed(1)}, flash ${r.flash.toFixed(1)} (${r.flashAt}), blinking at walking pace ${(r.sparkle * 100).toFixed(2)} %, white at most ${(r.white * 100).toFixed(0)} %, reached ${r.kmh} km/h`);
-  if (r.jump > 4) failures.push(`${name}: the whole picture jumped by ${r.jump.toFixed(1)}`);
+  // At night a dark tree that leaves the picture beside the camera already makes 5 to 6; the haze round a lamp made 61
+  if (r.jump > (timeOfDay === 'night' ? 8 : 4)) failures.push(`${name}: the whole picture jumped by ${r.jump.toFixed(1)}`);
   if (r.flash > 14) failures.push(`${name}: a flash of ${r.flash.toFixed(1)}`);
   if (r.sparkle > 0.008) failures.push(`${name}: ${(r.sparkle * 100).toFixed(1)} % of the picture blinks`);
   if (r.white > 0.3) failures.push(`${name}: ${(r.white * 100).toFixed(0)} % of the picture is white`);

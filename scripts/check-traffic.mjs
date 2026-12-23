@@ -9,7 +9,7 @@
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const minutes = Number(process.argv[3] ?? 3);
+const minutes = Number(process.argv.slice(3).find((a) => Number(a) > 0) ?? 3);
 const verbose = process.argv.includes('-v');
 const dense = process.argv.includes('--dense');
 const browser = await chromium.launch();
@@ -76,6 +76,8 @@ await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nil
     return { vehicles: T.agents.length, overlapFrames: frames, overlaps: events.size, closeButClear: near, median: Math.round(travelled.sort((x, y) => x - y)[travelled.length >> 1]), moved, events: [...events.values()].sort((x, y) => y.last - y.first - x.last + x.first).slice(0, 14).map((v) => `${v.way} ${v.a} ${v.b} ${((v.last - v.first) / 60).toFixed(1)}s ${v.depth.toFixed(1)}m turn ${v.turn} push ${v.push} v ${v.speed} seen ${v.seen}`) };
   }, minutes);
   bad += r.overlaps;
+  // Standing traffic cannot collide and proves nothing
+  if (!(r.median > 0)) bad++;
   console.log(city, JSON.stringify({ ...r, events: undefined }));
   if (verbose) for (const v of r.events) console.log('   ', v);
   await page.close();

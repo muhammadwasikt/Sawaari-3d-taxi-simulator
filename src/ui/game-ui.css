@@ -558,8 +558,8 @@ body[data-view='inside'] [data-mode='wheel'] .touch-steer, body[data-view='insid
 .small .touch-wheel { width: 156px; height: 156px; }
 .small .with-touch.with-wheel .dash { bottom: var(--sb); left: calc(var(--sl) + 162px); }
 .small .tilt-box { gap: 8px; width: 170px; }
-.small .tilt-centre { height: 56px; }
-.small .try { min-width: 58px; height: 54px; }
+.small .tilt-centre { height: max(56px, calc(45px / var(--fit, 1))); }
+.small .try { min-width: 58px; height: max(54px, calc(45px / var(--fit, 1))); }
 .small .dash { width: 130px; height: 130px; }
 .small .speed { padding-bottom: 8px; }
 .small .speed b { font-size: 46px; }
