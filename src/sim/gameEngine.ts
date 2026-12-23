@@ -631,6 +631,8 @@ export class SawariGameEngine {
     this.nightLights.setLampHeads(this.cityWorld.lampHeads);
     // The sun stands behind the taxi's shoulder at the start: light on the road and on one row of houses
     const start = findSpawnPose(this.roadGraph, this.cityWorld.isInsideBuilding);
+    // In the evening, and on the title, it shines into the taxi's face
+    this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.75 : -0.75);
     this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
     this.applyAtmosphere();
     void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));

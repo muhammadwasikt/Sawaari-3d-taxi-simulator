@@ -100,7 +100,10 @@ function safeSky(): Sky {
     .replaceAll('acos( direction.y )', 'acos( clamp( direction.y, -1.0, 1.0 ) )')
     .replace(/gl_FragColor = vec4\( texColor, 1\.0 \);/, `vec3 skyLight = min( max( texColor, vec3( 0.0 ) ), vec3( ${SKY_MAX.toFixed(1)} ) );
 			// A clear blue down to the roofs; as calculated it is nearly white there
-			gl_FragColor = vec4( max( mix( vec3( dot( skyLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), skyLight, 1.35 ), vec3( 0.0 ) ) * 0.62, 1.0 );`);
+			float glare = dot( skyLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+			// Around a low sun the colour stays: gold instead of a white hole
+			skyLight = mix( vec3( glare ), skyLight, 1.0 + 0.35 + 0.5 * smoothstep( 0.8, 3.0, glare ) ) / ( 1.0 + 0.6 * max( glare - 0.7, 0.0 ) );
+			gl_FragColor = vec4( max( skyLight, vec3( 0.0 ) ) * 0.62, 1.0 );`);
   return sky;
 }
 
@@ -160,7 +163,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
       envIntensity: 0.42,
       exposure: 1.08,
       sunlit: 0.2,
-      plain: [1, 3.6],
+      plain: [1, 3.1],
       fog: '#c79a83',
       fogNear: 70,
       fogFar: 620,
@@ -225,6 +228,7 @@ export class Atmosphere {
   readonly sunDirection = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
   /** Compass direction of the sun; every city has its own, so that it shines into the street where the game starts. */
   sunAzimuth = THREE.MathUtils.degToRad(148);
+  eveningAzimuth = THREE.MathUtils.degToRad(148);
   darkness = 0;
   /** Haze closes in at this distance on weak devices. */
   viewRangeM = Infinity;
@@ -270,7 +274,7 @@ export class Atmosphere {
     this.sunDirection.setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - look.sunElevation),
-      this.sunAzimuth
+      time === 'sunset' ? this.eveningAzimuth : this.sunAzimuth
     );
 
     const physical = 'turbidity' in look.sky;
