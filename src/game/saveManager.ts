@@ -168,6 +168,7 @@ const CHOICES: { [K in keyof GameSettings]?: readonly GameSettings[K][] } = {
   steeringMode: ['buttons', 'wheel', 'tilt'],
   timeOfDay: ['day', 'sunset', 'night'],
   weather: ['clear', 'rain'],
+  trafficRules: ['full', 'warn'],
   language: ['en', 'es', 'fr', 'ar', 'ja'],
 };
 const RANGES: { [K in keyof GameSettings]?: [number, number] } = {

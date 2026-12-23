@@ -34,7 +34,9 @@ export class PoliceStop {
     /** Where the officer gets out and back in, in the taxi's axes. */
     private officerCar: [number, number],
     private floor: Floor,
-    onPaid: () => void
+    onPaid: () => void,
+    /** What it is about: somebody was hit, or only a rule was broken. */
+    private about: 'person' | 'rules' = 'person'
   ) {
     this.side = car.driverSide;
     this.seat = new SeatMove(car, driver, car.driverDoor, car.driverSeat, this.side);
@@ -81,7 +83,10 @@ export class PoliceStop {
 
   get line(): string | undefined {
     const step = this.timeline.step;
-    return step && !this.timeline.done ? LINES[step] : undefined;
+    if (!step || this.timeline.done) return undefined;
+    if (this.about === 'rules' && step === 'accuse') return 'sayRules';
+    if (this.about === 'rules' && step === 'sorry') return 'sayRulesSorry';
+    return LINES[step];
   }
 
   private get window(): [number, number] {

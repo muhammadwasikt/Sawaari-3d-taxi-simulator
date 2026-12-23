@@ -15,15 +15,14 @@ export type StreetDetail = 0 | 1 | 2 | 3;
 /** What a quality that the player has chosen shows. */
 export const streetsOf = (tier: QualityTier): StreetDetail => ({ lowest: 0, low: 1, medium: 2, high: 3, ultra: 3 } as const)[tier];
 
-/** From the lightest to the richest picture. The streets lose their costly part
- * first, then resolution gives way, then the tier. */
+/** From the lightest to the richest picture. Parts of the streets, traffic and distance give way
+ * before resolution: a sharp plain picture looks better than a blurred rich one. */
 const LADDER: readonly QualityStep[] = [
-  { tier: 'lowest', scale: 0.72, streets: 0 },
-  { tier: 'lowest', scale: 0.9, streets: 0 },
-  { tier: 'low', scale: 0.8, streets: 0 },
+  { tier: 'lowest', scale: 0.67, streets: 0 },
+  { tier: 'lowest', scale: 0.84, streets: 0 },
+  { tier: 'lowest', scale: 1, streets: 0 },
   { tier: 'low', scale: 1, streets: 0 },
   { tier: 'low', scale: 1, streets: 1 },
-  { tier: 'medium', scale: 0.8, streets: 1 },
   { tier: 'medium', scale: 1, streets: 1 },
   { tier: 'medium', scale: 1, streets: 2 },
   { tier: 'high', scale: 0.8, streets: 1 },

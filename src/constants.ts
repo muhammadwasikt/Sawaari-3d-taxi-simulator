@@ -611,6 +611,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   pedestrianDensity: 0.75,
   timeOfDay: 'day',
   weather: 'clear',
+  trafficRules: 'full',
   simplifiedBoarding: false,
   shortScenes: true,
   language: 'en',

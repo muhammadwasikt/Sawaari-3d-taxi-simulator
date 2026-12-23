@@ -1,3 +1,4 @@
+import { limitOnSign, speedIn, usesMiles } from '../game/units';
 import { sampleRouteGuidancePoints } from '../game/navigation';
 import type { SawariGameEngine } from '../sim/gameEngine';
 import type { DispatchOfferView, SteeringMode, TelemetrySnapshot, TurnManeuver } from '../types';
@@ -36,6 +37,7 @@ export class Hud {
   html(touch: SteeringMode | null): string {
     const { t } = this;
     const ctx = this.ctx();
+    const miles = usesMiles(ctx.save.selectedCityId);
     const muted = this.engine.sound.isMuted();
     const tool = (action: string, name: IconName, label: string, extra = false) =>
       `<button type="button" class="tool ${extra ? 'extra' : ''}" data-action="${action}" aria-label="${label}" title="${label}" tabindex="-1">${icon(name, 24)}</button>`;
@@ -56,7 +58,8 @@ export class Hud {
         <svg viewBox="0 0 150 150" aria-hidden="true"><g transform="rotate(135 75 75)"><circle cx="75" cy="75" r="62" class="dial" stroke-dasharray="${ARC.toFixed(1)} 999"/>
           <circle cx="75" cy="75" r="62" class="red" stroke-dasharray="${(ARC * 0.14).toFixed(1)} 999" stroke-dashoffset="${(-ARC * 0.86).toFixed(1)}"/>
           <circle cx="75" cy="75" r="62" id="hud-rpm-arc" class="revs" stroke-dasharray="0 999"/></g></svg>
-        <div class="speed"><b id="hud-speed" class="g-num">0</b><span>km/h</span></div>
+        <div class="speed"><b id="hud-speed" class="g-num">0</b><span>${miles ? 'mph' : 'km/h'}</span></div>
+        <b id="hud-limit" class="limit g-num" hidden></b><i id="hud-signal" class="signal" hidden></i>
         <b id="hud-gear" class="gear g-num">N</b>
         <div class="gauges"><span title="Fuel">${icon('fuel', 16)}<i><i id="hud-fuel"></i></i></span><span title="${t('condition')}">${icon('car', 16)}<i><i id="hud-cond"></i></i></span></div>
         <span id="hud-surface" class="surface" hidden></span>
@@ -70,7 +73,7 @@ export class Hud {
     this.shown = '';
     this.offerId = '';
     this.map = root.querySelector<HTMLCanvasElement>('#hud-minimap')?.getContext('2d') ?? null;
-    for (const id of ['trip', 'dispatch-offer', 'emergency-banner', 'stop-caption', 'wallet', 'priority', 'rpm-arc', 'speed', 'gear', 'fuel', 'cond', 'surface']) {
+    for (const id of ['trip', 'dispatch-offer', 'emergency-banner', 'stop-caption', 'wallet', 'priority', 'rpm-arc', 'speed', 'limit', 'signal', 'gear', 'fuel', 'cond', 'surface']) {
       this.el[id] = root.querySelector(`#hud-${id}`);
     }
   }
@@ -87,7 +90,15 @@ export class Hud {
   update(t: TelemetrySnapshot): void {
     if (!this.root) return;
     const { el } = this;
-    el.speed!.textContent = String(Math.round(Math.abs(t.speedKmh)));
+    const miles = usesMiles(this.ctx().save.selectedCityId);
+    el.speed!.textContent = String(Math.round(speedIn(Math.abs(t.speedKmh), miles)));
+    el.limit!.hidden = !t.road;
+    if (t.road) {
+      el.limit!.textContent = String(limitOnSign(t.road.limitKmh, miles));
+      el.limit!.classList.toggle('over', Math.abs(t.speedKmh) > t.road.limitKmh + 4);
+    }
+    el.signal!.hidden = !t.road?.signal;
+    el.signal!.dataset.colour = t.road?.signal ?? '';
     el.gear!.textContent = t.gear;
     const revs = Math.max(0, Math.min(1, t.rpmNormalized));
     el['rpm-arc']!.setAttribute('stroke-dasharray', `${(revs * ARC).toFixed(1)} 999`);

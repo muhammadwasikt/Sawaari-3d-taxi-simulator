@@ -323,6 +323,15 @@ export class JobManager {
     this.scheduleNextAutoOffer(nowMs, DISPATCH_OFFER_DELAY_MS);
   }
 
+  /** A broken rule makes the passenger uneasy. */
+  recordOffence(): void {
+    const job = this.activeJob;
+    if (job?.state === 'EN_ROUTE_DROPOFF') job.satisfaction = Math.max(15, job.satisfaction - 4);
+  }
+
+  /** Set by the game when the ride broke no rule. */
+  cleanDrive = false;
+
   recordCollisionDuringRide(severity: number): void {
     if (!this.activeJob || this.activeJob.state !== 'EN_ROUTE_DROPOFF') return;
     this.activeJob.collisionsDuringRide += 1;
@@ -453,6 +462,7 @@ export class JobManager {
       satisfaction: job.satisfaction,
       collisionsDuringRide: job.collisionsDuringRide,
       vehicleBaseFareMultiplier: vehicleSpec.baseFareMultiplier,
+      cleanDrive: this.cleanDrive && job.collisionsDuringRide === 0,
     });
     this.activeJob = null;
     this.activeRouteNodeIds = [];

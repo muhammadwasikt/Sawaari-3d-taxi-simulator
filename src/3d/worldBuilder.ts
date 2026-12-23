@@ -12,8 +12,10 @@ import { ASPHALT_TILE_M, PAVING_TILE_M, withFacadeUv, withSurfaceUv } from './wo
 
 export interface TrafficLightVisual {
   nsGreenMat: THREE.MeshBasicMaterial;
+  nsAmberMat: THREE.MeshBasicMaterial;
   nsRedMat: THREE.MeshBasicMaterial;
   ewGreenMat: THREE.MeshBasicMaterial;
+  ewAmberMat: THREE.MeshBasicMaterial;
   ewRedMat: THREE.MeshBasicMaterial;
 }
 
@@ -54,8 +56,6 @@ export interface CityWorldResult {
   isInsideBuilding?: (x: number, z: number) => boolean;
   /** Water, and everything behind the fence at the end of the map. */
   isOutOfBounds?: (x: number, z: number) => boolean;
-  /** Height in metres of the building at a place, 0 for open ground. */
-  roofAt?: (x: number, z: number) => number;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;
   /** Loads the modelled parts of the streets, once the game is running. */
@@ -361,8 +361,10 @@ export function buildCityWorld(
   // Every junction runs on the same clock, so four lamp materials serve the whole city
   const signalLamps: TrafficLightVisual = {
     nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
+    nsAmberMat: track(new THREE.MeshBasicMaterial({ color: 0x3a2a10 })),
     nsRedMat: track(new THREE.MeshBasicMaterial({ color: 0x3f1515 })),
     ewGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x14331d })),
+    ewAmberMat: track(new THREE.MeshBasicMaterial({ color: 0x3a2a10 })),
     ewRedMat: track(new THREE.MeshBasicMaterial({ color: 0xef4444 })),
   };
   const { nsGreenMat, nsRedMat, ewGreenMat, ewRedMat } = signalLamps;

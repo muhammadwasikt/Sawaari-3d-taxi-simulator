@@ -96,6 +96,7 @@ export class EmergencyManager {
   private policeEvadeTimer = 0;
   private offenseCount = 0;
   private currentFine = 150;
+  private about: 'person' | 'rules' = 'person';
 
   private stop: PoliceStop | null = null;
   private stopTimer = 0;
@@ -133,6 +134,14 @@ export class EmergencyManager {
   /** What people nearby stop to look at. */
   get attention(): { x: number; z: number } | null {
     return this.ambulanceState === 'en_route' || this.ambulanceState === 'rescuing' ? { x: this.accidentX, z: this.accidentZ } : null;
+  }
+
+  /** Units that drive with their siren on. */
+  get sirens(): { x: number; z: number; headingRad: number }[] {
+    const out: { x: number; z: number; headingRad: number }[] = [];
+    if (this.police && this.policeState === 'chasing') out.push(this.police);
+    if (this.ambulance && (this.ambulanceState === 'en_route' || this.ambulanceState === 'departing')) out.push(this.ambulance);
+    return out;
   }
 
   get stopLine(): string | undefined {
@@ -201,7 +210,9 @@ export class EmergencyManager {
     }
   }
 
-  triggerAccidentResponse(args: TriggerAccidentArgs, callbacks: EmergencyCallbacks): void {
+  /** `about` 'rules' brings only the police, for somebody who will not hear a warning. */
+  triggerAccidentResponse(args: TriggerAccidentArgs, callbacks: EmergencyCallbacks, about: 'person' | 'rules' = 'person'): void {
+    if (about === 'rules' && this.policeState !== 'idle' && this.policeState !== 'departing') return;
     const fwdX = Math.sin(args.playerHeadingRad);
     const fwdZ = Math.cos(args.playerHeadingRad);
     const leftX = Math.cos(args.playerHeadingRad);
@@ -212,7 +223,8 @@ export class EmergencyManager {
     // 1. Dispatch or escalate Police pursuit (do not interrupt an active stop cutscene)
     if (this.policeState !== 'stop_sequence') {
       this.offenseCount++;
-      this.currentFine = Math.min(350, 150 + (this.offenseCount - 1) * 50);
+      this.about = about;
+      this.currentFine = about === 'rules' ? 80 : Math.min(350, 150 + (this.offenseCount - 1) * 50);
 
       if (!this.police || this.policeState !== 'chasing') {
         this.removeUnit(this.police);
@@ -245,6 +257,8 @@ export class EmergencyManager {
         callbacks.onNotice('fineHigher');
       }
     }
+
+    if (about === 'rules') return;
 
     // 2. Dispatch Ambulance to injured pedestrian
     this.accidentX = args.accidentX;
@@ -584,7 +598,7 @@ export class EmergencyManager {
       if (car && driver && this.officer) {
         const door: [number, number] = [side * (unit.spec.chassisWidth / 2 + 0.75), -gap + 0.45];
         this.officer.actor.rig.root.visible = true;
-        this.stop = new PoliceStop(car, driver, this.officer.actor, door, floor, pay);
+        this.stop = new PoliceStop(car, driver, this.officer.actor, door, floor, pay, this.about);
         this.stop.holdWheel = stage.holdWheel;
         this.group.add(this.stop.props);
       } else if (this.stopTimer > 26) {

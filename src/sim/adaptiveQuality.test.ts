@@ -20,9 +20,12 @@ const device = (speed: number) => (s: QualityStep) => ((6 + 12 * rank[s.tier]) *
 test('a slow phone reaches a playable picture within seconds and stays there', () => {
   const q = new AdaptiveQuality('high');
   play(q, device(0.4), 25);
-  assert.equal(q.step.tier, 'low');
+  assert.equal(q.step.tier, 'lowest');
+  assert.equal(q.step.scale, 1);
   assert.ok(device(0.4)(q.step) <= 37);
-  assert.equal(play(q, device(0.4), 60, 25000), 0);
+  // One look at the next step, and never again
+  assert.ok(play(q, device(0.4), 60, 25000) <= 2);
+  assert.equal(play(q, device(0.4), 300, 85000), 0);
 });
 
 test('a fast device climbs slowly to the ceiling', () => {

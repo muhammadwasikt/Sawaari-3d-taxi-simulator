@@ -193,6 +193,7 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
   const pages: Record<SettingsTab, string> = {
     game: `${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
       ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
+      ${choice('trafficRules', t('trafficRules'), same(['full', 'warn']))}
       <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}
       <p class="set-note">${t(`how_${s.steeringMode}`)}</p>${range('steeringSensitivity', t('sensitivity'), 0.5, 1.75)}
@@ -323,7 +324,7 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
       <p class="earned"><span>${t('youEarned')}</span><b class="g-num" dir="ltr" data-count="${f.driverShare}">${esc(ctx.money(f.driverShare))}</b></p>
       <div class="xp"><span>${t('level', { n: after.level })}</span><b dir="ltr">+${f.xpEarned} XP</b><div class="load-bar"><i data-from="${up ? 0 : ((before.into / before.need) * 100).toFixed(1)}" data-to="${((after.into / after.need) * 100).toFixed(1)}" style="width:${((after.into / after.need) * 100).toFixed(1)}%"></i></div></div>
       </div><div>
-      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
+      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.cleanBonus ? row(t('cleanDrive'), f.cleanBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
       ${news.length ? `<ul class="news">${news.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
       <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button>${adHtml}</div></div></div></section>`;
 }

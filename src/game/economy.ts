@@ -74,6 +74,8 @@ export function calculateFareBreakdown(params: {
   satisfaction: number;
   collisionsDuringRide: number;
   vehicleBaseFareMultiplier: number;
+  /** No rule broken and nothing hit. */
+  cleanDrive?: boolean;
   timestamp?: number;
 }): FareBreakdown {
   const clampedSat = Math.max(0, Math.min(100, Math.round(params.satisfaction)));
@@ -88,7 +90,8 @@ export function calculateFareBreakdown(params: {
     params.collisionsDuringRide * 14
   );
 
-  const grossFare = Math.max(20, scaledBase + tipBonus - damagePenalty);
+  const cleanBonus = params.cleanDrive ? Math.max(5, Math.round(scaledBase * 0.08)) : 0;
+  const grossFare = Math.max(20, scaledBase + tipBonus + cleanBonus - damagePenalty);
   const driverShare = Math.round(grossFare * DRIVER_SHARE_RATIO);
   const platformFee = grossFare - driverShare;
 
@@ -103,6 +106,7 @@ export function calculateFareBreakdown(params: {
     durationSec: Math.round(params.durationSec),
     baseFare: scaledBase,
     tipBonus,
+    cleanBonus,
     damagePenalty,
     grossFare,
     driverShare,

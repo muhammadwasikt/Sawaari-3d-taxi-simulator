@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { speedIn } from '../game/units';
 import { CRACK_FROM, crackShows } from './vehicles/crack';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -140,7 +141,8 @@ export class Cockpit {
     private side: 1 | -1,
     arms: GLTF,
     crackMap: THREE.Texture,
-    private map: () => HTMLCanvasElement | null
+    private map: () => HTMLCanvasElement | null,
+    private miles = false
   ) {
     this.c = (cabins as Record<string, Cabin>)[vehicleClass] ?? cabins.sedan;
     this.style = STYLES[vehicleClass] ?? STYLES.sedan;
@@ -400,7 +402,7 @@ export class Cockpit {
       face.add(pivot);
       this.needles.push({ mesh: pivot, from, to, value, shown: 0 });
     };
-    const speed = (s: CockpitState) => s.speedKmh / 200;
+    const speed = (s: CockpitState) => (this.miles ? speedIn(s.speedKmh, true) / 120 : s.speedKmh / 200);
     if (style.gauges === 'twin') {
       needle(-w * 0.27, 0, h * 0.4, speed);
       needle(w * 0.27, 0, h * 0.4, (s) => s.revs);
@@ -681,7 +683,7 @@ export class Cockpit {
     pivot.position.z = -0.004;
     pivot.add(new THREE.Mesh(this.keep(new THREE.PlaneGeometry(0.004, w * 0.44).translate(0, w * 0.17, 0).rotateY(Math.PI)), red));
     pod.add(pivot);
-    this.needles.push({ mesh: pivot, from: -2.25, to: 2.25, value: (s) => s.speedKmh / 100, shown: 0 });
+    this.needles.push({ mesh: pivot, from: -2.25, to: 2.25, value: (s) => (this.miles ? speedIn(s.speedKmh, true) / 60 : s.speedKmh / 100), shown: 0 });
     // Roof bows and cloth
     const cloth = new THREE.Mesh(this.keep(new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, -0.62, 1.24).rotateX(Math.PI / 2)), M.roof);
     M.roof.side = THREE.DoubleSide;
@@ -995,7 +997,7 @@ export class Cockpit {
     this.drawMeter(s);
     if (this.screen && (this.screen.age += dt) > 0.16) this.drawScreen(s);
     const glow = s.lamps ? 0.95 : 1;
-    for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0;
+    for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0.45;
     for (const m of this.lit) if (m.map) m.color.setScalar(glow);
 
     // Rain and wipers
@@ -1037,7 +1039,7 @@ export class Cockpit {
     const hurt = s.damage.overallCondition < 45;
     const key = [s.gear, s.left && s.blink, s.right && s.blink, s.handbrake, low, hurt, s.lamps, this.style.gauges === 'digital' ? Math.round(s.fuelPercent / 4) : 0, this.style.gauges === 'digital' ? Math.round(s.revs * 24) : 0].join();
     if (this.digits) {
-      const speed = String(Math.round(s.speedKmh));
+      const speed = String(Math.round(speedIn(s.speedKmh, this.miles)));
       if (speed !== this.digits.key) {
         this.digits.key = speed;
         const d = this.digits.ctx;
@@ -1119,17 +1121,17 @@ export class Cockpit {
     };
     const g = this.style.gauges;
     if (g === 'twin') {
-      dial(W * 0.23, H / 2, H * 0.42, 200, 40, 'km/h');
+      dial(W * 0.23, H / 2, H * 0.42, this.miles ? 120 : 200, this.miles ? 20 : 40, this.miles ? 'mph' : 'km/h');
       dial(W * 0.77, H / 2, H * 0.42, 7, 1, 'x1000', 0.84);
       dial(W / 2, H * 0.7, H * 0.18, 1, 0.5, 'E      F', 2, -1, 1);
       gear(W / 2, H * 0.3, 74);
     } else if (g === 'triple') {
       dial(W / 2, H / 2, H * 0.46, 8, 1, 'x1000', 0.82);
-      dial(W * 0.16, H * 0.53, H * 0.34, 200, 40, 'km/h');
+      dial(W * 0.16, H * 0.53, H * 0.34, this.miles ? 120 : 200, this.miles ? 20 : 40, this.miles ? 'mph' : 'km/h');
       dial(W * 0.84, H * 0.53, H * 0.34, 1, 0.5, 'FUEL', 2, -1.6, 1.6);
       gear(W / 2, H * 0.36, 60);
     } else if (g === 'single') {
-      dial(W / 2, H / 2, H * 0.43, 100, 20, 'km/h');
+      dial(W / 2, H / 2, H * 0.43, this.miles ? 60 : 100, this.miles ? 10 : 20, this.miles ? 'mph' : 'km/h');
       gear(W / 2, H * 0.34, 50);
     } else {
       const bar = (x: number, k: number, colour: string, label: string) => {
@@ -1145,7 +1147,7 @@ export class Cockpit {
       bar(W * 0.88, s.fuelPercent / 100, low ? '#ff4a2e' : '#4fd6a0', 'FUEL');
       ctx.fillStyle = 'rgba(255,255,255,.6)';
       ctx.font = `600 30px ${FONT}`;
-      ctx.fillText('km/h', W / 2, H * 0.72);
+      ctx.fillText(this.miles ? 'mph' : 'km/h', W / 2, H * 0.72);
       gear(W * 0.27, H * 0.46, 84);
     }
     const y = g === 'single' ? H * 0.72 : H * 0.1;

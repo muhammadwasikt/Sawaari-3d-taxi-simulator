@@ -86,6 +86,20 @@ async function bootstrap(): Promise<void> {
       ui.showRideResult({ fare, xpBefore, missions: newlyUnlocked });
     },
     onFuelLow: () => say('fuelLow'),
+    onRule: (kind, offence, fine) => {
+      if (kind !== 'fine') {
+        say(kind === 'warn' ? `rule_${offence}` : 'policeAlerted');
+        return;
+      }
+      const now = Date.now();
+      const entry = { id: `tx_rule_${now}`, type: 'traffic_fine' as const, label: `Traffic fine: ${offence}`, amount: -Math.min(fine, saveData.wallet), timestamp: now };
+      saveData = { ...saveData, wallet: Math.max(0, saveData.wallet - fine), transactions: [entry, ...saveData.transactions].slice(0, 50), lastSavedAt: now };
+      void saveManager.writeSave(saveData);
+      engine.refreshPlayerAppearance(saveData);
+      ui?.setSaveData(saveData);
+      const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
+      say('ruleFined', { why: text(settings.language, `rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString()}` });
+    },
     onAccident: () => say('hitPerson'),
     onPoliceFine: (amount) => {
       const nextWallet = Math.max(0, saveData.wallet - amount);

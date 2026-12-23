@@ -315,6 +315,8 @@ export interface FareBreakdown {
   durationSec: number;
   baseFare: number;
   tipBonus: number;
+  /** For a ride without a broken rule; missing in rides from before. */
+  cleanBonus?: number;
   damagePenalty: number;
   grossFare: number;
   driverShare: number; // 85%
@@ -326,7 +328,7 @@ export interface FareBreakdown {
 
 export interface WalletTransaction {
   id: string;
-  type: 'ride_fare' | 'vehicle_purchase' | 'upgrade' | 'repair' | 'fuel' | 'accident_penalty';
+  type: 'ride_fare' | 'vehicle_purchase' | 'upgrade' | 'repair' | 'fuel' | 'accident_penalty' | 'traffic_fine';
   label: string;
   amount: number;
   timestamp: number;
@@ -381,6 +383,8 @@ export interface GameSettings {
   pedestrianDensity: number;
   timeOfDay: TimeOfDay;
   weather: WeatherMode;
+  /** Fines for broken rules, or only a word. */
+  trafficRules: 'full' | 'warn';
   simplifiedBoarding: boolean;
   /** The camera shows boarding, paying and the police stop from the side. */
   shortScenes: boolean;
@@ -424,6 +428,8 @@ export interface TelemetrySnapshot {
   activeRouteNodeIds: string[];
   navInstruction: TurnInstruction | null;
   pendingDispatchOffer: DispatchOfferView | null;
+  /** What the street asks for: limit in km/h and the signal ahead. */
+  road: { limitKmh: number; signal: 'green' | 'amber' | 'red' | null } | null;
   /** The game's own clock, see `JobManager.clock`. */
   playMs: number;
   driverPriority: number;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { limitOnSign, usesMiles } from '../game/units';
 import { cityEdge } from './cityEdge';
 import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
@@ -51,17 +52,14 @@ class Mask {
   private readonly size: number;
   private readonly data: Uint8ClampedArray;
 
-  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>, heights?: number[]) {
+  constructor(private readonly half: number, polygons: Iterable<THREE.Vector2[][]>) {
     this.size = half * 2;
     const canvas = document.createElement('canvas');
     canvas.width = this.size;
     canvas.height = this.size;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.fillStyle = '#fff';
-    let n = 0;
     for (const rings of polygons) {
-      // The alpha of the picture holds whole metres
-      if (heights) ctx.fillStyle = `rgb(255 255 255 / ${Math.min(255, Math.round(heights[n++])) / 255})`;
       ctx.beginPath();
       for (const ring of rings) {
         ring.forEach((p, i) => (i ? ctx.lineTo(p.x + half, p.y + half) : ctx.moveTo(p.x + half, p.y + half)));
@@ -72,13 +70,6 @@ class Mask {
     const rgba = ctx.getImageData(0, 0, this.size, this.size).data;
     this.data = new Uint8ClampedArray(this.size * this.size);
     for (let i = 0; i < this.data.length; i++) this.data[i] = rgba[i * 4 + 3];
-  }
-
-  /** What was drawn at a place, 0 to 255. */
-  at(x: number, z: number): number {
-    const px = Math.floor(x + this.half);
-    const pz = Math.floor(z + this.half);
-    return px < 0 || pz < 0 || px >= this.size || pz >= this.size ? 0 : this.data[pz * this.size + px];
   }
 
   has(x: number, z: number): boolean {
@@ -108,6 +99,43 @@ function insideRing(ring: THREE.Vector2[], x: number, z: number): boolean {
     if (a.y > z !== b.y > z && x < ((b.x - a.x) * (z - a.y)) / (b.y - a.y) + a.x) hit = !hit;
   }
   return hit;
+}
+
+/** The sign in the manner of the city: a white board in New York, a red ring elsewhere, blue figures in Tokyo. */
+function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  const board = cityId === 'metro_central';
+  canvas.width = 128;
+  canvas.height = board ? 162 : 128;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#f7f6f1';
+  c.fillRect(0, 0, 128, 162);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  if (board) {
+    c.strokeStyle = '#111';
+    c.lineWidth = 5;
+    c.strokeRect(6, 6, 116, 150);
+    c.fillStyle = '#111';
+    c.font = '700 25px Arial, sans-serif';
+    c.fillText('SPEED', 64, 32);
+    c.fillText('LIMIT', 64, 59);
+    c.font = '700 74px Arial, sans-serif';
+    c.fillText(String(value), 64, 112);
+  } else {
+    c.strokeStyle = '#cf1f1a';
+    c.lineWidth = 17;
+    c.beginPath();
+    c.arc(64, 64, 54, 0, Math.PI * 2);
+    c.stroke();
+    c.fillStyle = cityId === 'tokyo_shibuya' ? '#1d3fa8' : '#111';
+    c.font = '700 58px Arial, sans-serif';
+    c.fillText(String(value), 64, 68);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 /** Builds a city from real footprints, roads, water and parks. */
@@ -278,7 +306,6 @@ export function buildMappedCity(
       for (const b of buildings) if (b.grounded && b.kind !== 'roof') yield [b.ring];
     })()
   );
-  const skyline = new Mask(maskHalf, buildings.map((b) => [b.ring]), buildings.map((b) => b.height));
   // ---- The end of the map: site fences where the last streets stop --------
   const hoarding = plain(0x3f5a55, 0.7, 0.1);
   const band = plain(0xd8d4c8, 0.6);
@@ -470,8 +497,10 @@ export function buildMappedCity(
   const side = graph.drivingSide === 'right' ? 1 : -1;
   const lampMats: TrafficLightVisual = {
     nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
+    nsAmberMat: track(new THREE.MeshBasicMaterial({ color: 0x3a2a10 })),
     nsRedMat: track(new THREE.MeshBasicMaterial({ color: 0x3f1515 })),
     ewGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x14331d })),
+    ewAmberMat: track(new THREE.MeshBasicMaterial({ color: 0x3a2a10 })),
     ewRedMat: track(new THREE.MeshBasicMaterial({ color: 0xef4444 })),
   };
   const lampParts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -656,17 +685,26 @@ export function buildMappedCity(
     const pz = stop.z + stop.dirX * kerb;
     // In wide or angled junctions this spot can be on another street
     if (!free(px, pz)) return;
-    signalPosts.push(place(px, LAND_Y, pz, inHeading));
-    staticColliders.push({ kind: 'cylinder', x: px, y: 2.6, z: pz, radius: 0.16, halfHeight: 2.6, friction: 0.25, restitution: 0.2 });
     const axis = node.signalAxisRad ?? 0;
     const first = Math.abs(stop.dirX * Math.sin(axis) + stop.dirZ * Math.cos(axis)) >= Math.SQRT1_2;
     // Lamp faces look back at arriving drivers; the arm reaches over the lane
     const reach = 1.7 * side;
     const right = { x: -Math.cos(inHeading), z: Math.sin(inHeading) };
-    const hx = px - right.x * reach + stop.dirX * 0.17;
-    const hz = pz - right.z * reach + stop.dirZ * 0.17;
-    addLamp(first ? lampMats.nsRedMat : lampMats.ewRedMat, hx + right.x * 0.36 * side, LAND_Y + 5, hz + right.z * 0.36 * side, inHeading);
-    addLamp(first ? lampMats.nsGreenMat : lampMats.ewGreenMat, hx - right.x * 0.36 * side, LAND_Y + 5, hz - right.z * 0.36 * side, inHeading);
+    const signal = (sx: number, sz: number) => {
+      signalPosts.push(place(sx, LAND_Y, sz, inHeading));
+      staticColliders.push({ kind: 'cylinder', x: sx, y: 2.6, z: sz, radius: 0.16, halfHeight: 2.6, friction: 0.25, restitution: 0.2 });
+      const hx = sx - right.x * reach + stop.dirX * 0.17;
+      const hz = sz - right.z * reach + stop.dirZ * 0.17;
+      const lamp = (mat: THREE.Material, off: number) => addLamp(mat, hx + right.x * off * side, LAND_Y + 5, hz + right.z * off * side, inHeading);
+      lamp(first ? lampMats.nsRedMat : lampMats.ewRedMat, 0.36);
+      lamp(first ? lampMats.nsAmberMat : lampMats.ewAmberMat, 0);
+      lamp(first ? lampMats.nsGreenMat : lampMats.ewGreenMat, -0.36);
+    };
+    signal(px, pz);
+    // The same signal again behind the junction, where somebody who waits at the line can see it
+    const over = stopAt + at + 1.2;
+    const [fx, fz] = [px - stop.dirX * over, pz - stop.dirZ * over];
+    if (free(fx, fz) && !signalPosts.some((m) => Math.hypot(m.elements[12] - fx, m.elements[14] - fz) < 1.4)) signal(fx, fz);
   };
   for (const node of geo.nodes) {
     if (!node.hasTrafficLight) continue;
@@ -678,6 +716,33 @@ export function buildMappedCity(
         crossing(node, { ...arriving, fromNodeId: node.id, toNodeId: segment.from, path: arriving.path.reversed() });
       }
     }
+  }
+
+  // ---- Speed limit signs, at the start of every longer street on the driver's kerb
+  const miles = usesMiles(city.id);
+  const limitFaces = new Map<number, THREE.BufferGeometry[]>();
+  const limitPosts: THREE.Matrix4[] = [];
+  for (const segment of graph.segments) {
+    const forth = graph.adjacency.get(segment.from)!.find((e) => e.segment === segment);
+    if (!forth || forth.path.length < 55) continue;
+    for (const path of segment.oneWay ? [forth.path] : [forth.path, forth.path.reversed()]) {
+      const p = path.poseAt(path.length * 0.5 > 26 ? 26 : path.length * 0.4);
+      const off = side * (segment.width / 2 + 0.5);
+      const [x, z] = [p.x - p.dirZ * off, p.z + p.dirX * off];
+      if (!free(x, z) || staticColliders.some((c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < 1.1)) continue;
+      const turn = Math.atan2(-p.dirX, -p.dirZ);
+      limitPosts.push(place(x, LAND_Y, z, turn));
+      staticColliders.push({ kind: 'cylinder', x, y: 1.2, z, radius: 0.08, halfHeight: 1.2, friction: 0.25, restitution: 0.2 });
+      const value = limitOnSign(segment.speedLimitKmh, miles);
+      const face = (city.id === 'metro_central' ? new THREE.PlaneGeometry(0.6, 0.76) : new THREE.CircleGeometry(0.33, 20)).translate(0, 2.45, 0.05).rotateY(turn).translate(x, LAND_Y, z);
+      limitFaces.set(value, [...(limitFaces.get(value) ?? []), face]);
+    }
+  }
+  for (const [value, parts] of limitFaces) {
+    const picture = track(limitPicture(value, city.id));
+    const mesh = new THREE.Mesh(track(mergeGeometries(parts)!), track(new THREE.MeshStandardMaterial({ map: picture, roughness: 0.6, emissive: 0xffffff, emissiveMap: picture, emissiveIntensity: 0.12 })));
+    parts.forEach((g) => g.dispose());
+    world.add(mesh);
   }
 
   // Park trees
@@ -809,6 +874,7 @@ export function buildMappedCity(
     ]),
     steelMat, signalPosts, true
   );
+  instanced(new THREE.CylinderGeometry(0.03, 0.03, 2.75, 6).translate(0, 1.37, 0), steelMat, limitPosts, true);
   instanced(new THREE.BoxGeometry(1, 1, 1), kerbMat, acUnits, false);
   instanced(
     merge([
@@ -824,7 +890,7 @@ export function buildMappedCity(
     ? track(new THREE.MeshStandardMaterial({ map: textures.barkMap, color: 0xb5a898, roughness: 0.95 }))
     : plain(0x5a4a3b, 0.95);
   const leafMat = track(
-    new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 })
   );
   const palms = city.id === 'cairo_nile';
   leafMat.vertexColors = !palms;
@@ -887,7 +953,6 @@ export function buildMappedCity(
     lampHeads,
     isRoad: (x, z) => roads.has(x, z),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
-    roofAt: (x, z) => skyline.at(x, z),
     isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),
     setConditions(conditions) {
       surfaces.setConditions(conditions);

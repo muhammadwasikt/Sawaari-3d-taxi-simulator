@@ -19,6 +19,7 @@ import { lanePath, turnPath, type RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../types';
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
+import { runsAlong, SignalClock } from './signals';
 import { approachSpeed } from './speedControl';
 
 interface TrafficAgent {
@@ -57,6 +58,8 @@ interface TrafficAgent {
   damage: DamageState;
   wheelSpin: number;
   pedalled: number;
+  /** Metres moved over to the kerb. */
+  aside: number;
   /** Has its turn at the next junction: the others wait. */
   entering: boolean;
   waitsAtLight: boolean;
@@ -112,7 +115,6 @@ function trafficMix(cityId: string): VehicleSpec[] {
   return ids.map((id) => citySpec(TRAFFIC_VEHICLE_SPECS.find((s) => s.id === id)!, cityId));
 }
 
-const SIGNAL_PHASE_SEC = 10;
 /** Cars are drawn up to this distance from the taxi. */
 const DRAW_RANGE_M = 190;
 /** Lorries and buses keep to roads at least this wide. */
@@ -183,8 +185,7 @@ export class TrafficManager {
   detailRangeM = 36;
   /** Cars above this number leave the road once they are far away. */
   maxActive = 99;
-  private lightPhaseTimer = 0;
-  private nsGreen = true;
+  readonly signals = new SignalClock();
   private edges: DirectedEdge[] = [];
   private respawnSeed = 7;
   private buildEpoch = 0;
@@ -261,7 +262,7 @@ export class TrafficManager {
         inTurn: false,
         along,
         speedMs: 7.0,
-        targetSpeedMs: (edge.segment.speedLimitKmh / 3.6) * behavior.speedFactor,
+        targetSpeedMs: (edge.segment.speedLimitKmh / 3.6) * Math.min(1, behavior.speedFactor),
         x,
         z,
         headingRad,
@@ -275,6 +276,7 @@ export class TrafficManager {
         damage: { ...PRISTINE_DAMAGE },
         wheelSpin: 0,
         pedalled: i,
+        aside: 0,
         entering: false,
         waitsAtLight: false,
         steer: 0,
@@ -371,7 +373,7 @@ export class TrafficManager {
       a.inTurn = false;
       a.entering = false;
       a.along = a.lane.length / 2;
-      a.targetSpeedMs = (edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;
+      a.targetSpeedMs = (edge.segment.speedLimitKmh / 3.6) * Math.min(1, a.speedProfileFactor);
       a.speedMs = a.targetSpeedMs * 0.6;
       const pose = a.lane.poseAt(a.along);
       a.headingRad = Math.atan2(pose.dirX, pose.dirZ);
@@ -443,12 +445,32 @@ export class TrafficManager {
     return true;
   }
 
-  private isGreen(node: RoadNode, dirX: number, dirZ: number): boolean {
-    // The last two seconds of each phase are red for everybody, so the junction can empty
-    if (this.lightPhaseTimer > SIGNAL_PHASE_SEC - 2) return false;
-    const axis = node.signalAxisRad ?? 0;
-    const alongAxis = Math.abs(dirX * Math.sin(axis) + dirZ * Math.cos(axis)) >= Math.SQRT1_2;
-    return alongAxis === this.nsGreen;
+  /** Whether this car stops for the signal ahead: at red always, at amber when it still can without a shock. */
+  private stopsFor(a: TrafficAgent, node: RoadNode, toLine: number, lane = a.lane): boolean {
+    const end = lane.poseAt(lane.length);
+    const along = runsAlong(node.signalAxisRad, end.dirX, end.dirZ);
+    const colour = this.signals.colour(along);
+    if (colour === 'green') return false;
+    // Whoever is still creeping up to the line has time to stop, also a little past it
+    if (a.speedMs < 3) return toLine > -3;
+    if (colour === 'red') return toLine > -3;
+    // At amber: on only if the line is reached before the red
+    const eta = toLine / Math.min(a.speedMs, a.turnSignal ? TURN_SPEED_MS + 1 : Infinity);
+    return eta > this.signals.amberLeft(along) - 0.15;
+  }
+
+  /** A turn across the other half of the street waits for everybody who comes straight on. */
+  private letsOncomingPass(a: TrafficAgent, graph: RoadGraph): boolean {
+    if (a.turnSignal !== (graph.drivingSide === 'right' ? 'left' : 'right')) return false;
+    const mine = a.lane.poseAt(a.lane.length);
+    for (const b of this.agents) {
+      if (b === a || b.resting || b.edge === a.edge || b.edge.toNodeId !== a.edge.toNodeId || b.turnSignal === a.turnSignal) continue;
+      const theirs = b.lane.poseAt(b.lane.length);
+      if (mine.dirX * theirs.dirX + mine.dirZ * theirs.dirZ > -0.7) continue;
+      const away = b.inTurn ? 0 : b.lane.length - b.along;
+      if (b.speedMs > 1.5 && away / b.speedMs < 3.2 && !b.waitsAtLight) return true;
+    }
+    return false;
   }
 
   handleTrafficCollision(index: number, impactSpeed: number): void {
@@ -478,22 +500,18 @@ export class TrafficManager {
     trafficLights: TrafficLightVisual[],
     playerPos: THREE.Vector3,
     headlightsOn: boolean,
-    walkers: readonly { worldX: number; worldZ: number }[] = []
+    walkers: readonly { worldX: number; worldZ: number }[] = [],
+    sirens: readonly { x: number; z: number; headingRad: number }[] = []
   ): void {
-    this.lightPhaseTimer += dt;
-    if (this.lightPhaseTimer > SIGNAL_PHASE_SEC) {
-      this.lightPhaseTimer = 0;
-      this.nsGreen = !this.nsGreen;
-    }
-
-    const clearing = this.lightPhaseTimer > SIGNAL_PHASE_SEC - 2;
-    const firstGo = this.nsGreen && !clearing;
-    const secondGo = !this.nsGreen && !clearing;
+    this.signals.update(dt);
+    const [first, second] = [this.signals.colour(true), this.signals.colour(false)];
     for (const tl of trafficLights) {
-      tl.nsGreenMat.color.setHex(firstGo ? 0x22c55e : 0x14331d);
-      tl.nsRedMat.color.setHex(firstGo ? 0x3f1515 : 0xef4444);
-      tl.ewGreenMat.color.setHex(secondGo ? 0x22c55e : 0x14331d);
-      tl.ewRedMat.color.setHex(secondGo ? 0x3f1515 : 0xef4444);
+      tl.nsGreenMat.color.setHex(first === 'green' ? 0x22e06a : 0x14331d);
+      tl.nsAmberMat.color.setHex(first === 'amber' ? 0xffb020 : 0x3a2a10);
+      tl.nsRedMat.color.setHex(first === 'red' ? 0xff3b30 : 0x3f1515);
+      tl.ewGreenMat.color.setHex(second === 'green' ? 0x22e06a : 0x14331d);
+      tl.ewAmberMat.color.setHex(second === 'amber' ? 0xffb020 : 0x3a2a10);
+      tl.ewRedMat.color.setHex(second === 'red' ? 0xff3b30 : 0x3f1515);
     }
 
     const blinkPhase = Math.floor(performance.now() / 380) % 2 === 0;
@@ -528,23 +546,37 @@ export class TrafficManager {
       let limit = a.targetSpeedMs;
       let waitingAtLight = false;
 
+      // An ambulance or police car behind with its siren on: slow down and move to the kerb
+      const makeRoom = !a.inTurn && sirens.some((s) => {
+        const [dx, dz] = [a.x - s.x, a.z - s.z];
+        const ahead = dx * Math.sin(s.headingRad) + dz * Math.cos(s.headingRad);
+        return ahead > 0 && ahead < 45 && Math.hypot(dx, dz) < 48 && Math.sin(s.headingRad) * fwdX + Math.cos(s.headingRad) * fwdZ > 0.6;
+      });
+      if (makeRoom) limit = Math.min(limit, 2.5);
+
       // 1. Red lights and corner speed
       if (a.inTurn) {
         if (a.turnSignal) limit = Math.min(limit, TURN_SPEED_MS);
+        // The next signal may stand so close that it has to be seen from here
+        const next = graph.nodesById.get(a.nextEdge.toNodeId)!;
+        const far = a.turn.length - a.along + a.nextLane.length - nose;
+        if (next.hasTrafficLight && far < 40 && this.stopsFor(a, next, far, a.nextLane)) limit = Math.min(limit, brakingSpeed(far - 0.8));
       } else {
         const toLine = a.lane.length - a.along - nose;
         if (a.turnSignal) limit = Math.min(limit, brakingSpeed(toLine, TURN_SPEED_MS));
+        // The next street may allow less
+        const next = (a.nextEdge.segment.speedLimitKmh / 3.6) * Math.min(1, a.speedProfileFactor);
+        if (next < a.targetSpeedMs) limit = Math.min(limit, brakingSpeed(a.lane.length + a.turn.length - a.along, next));
         const node = graph.nodesById.get(a.edge.toNodeId)!;
-        if (node.hasTrafficLight && toLine > -1.5) {
-          const end = a.lane.poseAt(a.lane.length);
-          if (!this.isGreen(node, end.dirX, end.dirZ)) {
+        if (node.hasTrafficLight && toLine > -3) {
+          if (this.stopsFor(a, node, toLine)) {
             limit = Math.min(limit, brakingSpeed(toLine - 0.8));
             waitingAtLight = toLine < 6;
           }
         }
         // Nobody drives into a junction while somebody else is crossing the way through it
         if (toLine < 16 && !waitingAtLight && !a.entering) {
-          if (this.mayEnter(a)) a.entering = toLine < 9;
+          if (this.mayEnter(a) && !(toLine < 10 && a.pushThroughSec <= 0 && this.letsOncomingPass(a, graph))) a.entering = toLine < 9;
           else if (toLine > -1.5) limit = Math.min(limit, brakingSpeed(toLine - 0.8));
         } else if (waitingAtLight) a.entering = false;
         // Somebody turns tightly past the line: stop short of it and leave room
@@ -607,18 +639,20 @@ export class TrafficManager {
       }
       if (a.inTurn && a.along >= a.turn.length) {
         const carry = a.along - a.turn.length;
-        const seed = a.index + Math.floor(this.lightPhaseTimer * 10) + Math.floor(a.x + a.z + 4096);
+        const seed = a.index + Math.floor(a.speedMs * 100) + Math.floor(a.x + a.z + 4096);
         Object.assign(a, this.planRoute(graph, a.nextEdge, seed, isHeavy));
         a.inTurn = false;
         a.entering = false;
         a.along = carry;
-        a.targetSpeedMs = (a.edge.segment.speedLimitKmh / 3.6) * a.speedProfileFactor;
+        a.targetSpeedMs = (a.edge.segment.speedLimitKmh / 3.6) * Math.min(1, a.speedProfileFactor);
       }
 
       const path = a.inTurn ? a.turn : a.lane;
       const pose = path.poseAt(a.along);
-      a.x = pose.x;
-      a.z = pose.z;
+      a.aside += ((makeRoom ? 0.9 : 0) - a.aside) * Math.min(1, dt * 1.5);
+      const kerbward = (graph.drivingSide === 'right' ? 1 : -1) * a.aside;
+      a.x = pose.x - pose.dirZ * kerbward;
+      a.z = pose.z + pose.dirX * kerbward;
       let angleDiff = Math.atan2(pose.dirX, pose.dirZ) - a.headingRad;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;

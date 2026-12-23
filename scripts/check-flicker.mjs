@@ -116,7 +116,7 @@ async function drive(graphicsQuality, cameraMode, timeOfDay = 'day') {
 async function steps(timeOfDay) {
   const page = await open({ graphicsQuality: 'auto', timeOfDay });
   const means = [];
-  for (let i = 10; i >= 0; i--) {
+  for (let i = 9; i >= 0; i--) {
     // The effects of the richest steps are fetched when first needed
     await page.evaluate((i) => {
       const e = window.__sawariEngine;
@@ -125,7 +125,7 @@ async function steps(timeOfDay) {
       e.settleLight();
       e.applyAtmosphere();
     }, i);
-    if (i === 10) await page.waitForTimeout(3000);
+    if (i === 9) await page.waitForTimeout(3000);
     means.push(await page.evaluate(() => {
       const e = window.__sawariEngine;
       const P = e.playerModel.root.position;
@@ -148,7 +148,7 @@ async function steps(timeOfDay) {
   console.log(`${city} ${timeOfDay}, richest step first: ${means.map((m) => m.toFixed(0)).join(' ')}`);
   for (let i = 1; i < means.length; i++) {
     const d = Math.abs(means[i] - means[i - 1]);
-    if (d > allowed(means[i], timeOfDay)) failures.push(`${timeOfDay}: brightness ${means[i - 1].toFixed(0)} to ${means[i].toFixed(0)} from step ${11 - i} to ${10 - i}`);
+    if (d > allowed(means[i], timeOfDay)) failures.push(`${timeOfDay}: brightness ${means[i - 1].toFixed(0)} to ${means[i].toFixed(0)} from step ${10 - i} to ${9 - i}`);
   }
   await page.close();
 }
