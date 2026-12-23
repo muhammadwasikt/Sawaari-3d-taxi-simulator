@@ -76,11 +76,69 @@ export interface BuildVehicleOptions {
   ambient?: boolean;
 }
 
+let driverSide: 'left' | 'right' = 'left';
+const mirrored = new WeakMap<GLTF, GLTF>();
+
+/** Where traffic keeps left, drivers sit on the right and passengers board on the left. */
+export function setDriverSide(side: 'left' | 'right'): void {
+  driverSide = side;
+}
+
+/** The same car the other way round. The files hold cars with the driver on the left. */
+function forDriverSide(gltf: GLTF, vehicleClass: VehicleSpec['vehicleClass']): GLTF {
+  if (driverSide === 'left' || vehicleClass === 'tuk_tuk') return gltf;
+  const known = mirrored.get(gltf);
+  if (known) return known;
+  const scene = gltf.scene.clone(true);
+  const done = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+  const other = (name: string) => name.replace(/_(fl|fr|rl|rr|l|r)$/, (m) => (name.startsWith('door') ? m : m.endsWith('l') ? `${m.slice(0, -1)}r` : `${m.slice(0, -1)}l`)).replace(/^(left|right)(?=_side)/, (m) => (m === 'left' ? 'right' : 'left'));
+  scene.traverse((o) => {
+    o.name = other(o.name);
+    o.position.x *= -1;
+    o.quaternion.set(o.quaternion.x, -o.quaternion.y, -o.quaternion.z, o.quaternion.w);
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as THREE.Material;
+    if (!done.has(mesh.geometry)) done.set(mesh.geometry, mirrorGeometry(mesh.geometry, ['livery', 'taxi_sign'].includes(material.name)));
+    mesh.geometry = done.get(mesh.geometry)!;
+    // Lamps are switched by the name of their material
+    if (/^(headlight|indicator)_[lr]$/.test(material.name)) {
+      mesh.material = material.clone();
+      (mesh.material as THREE.Material).name = other(material.name);
+    }
+  });
+  const result = { ...gltf, scene } as GLTF;
+  mirrored.set(gltf, result);
+  return result;
+}
+
+function mirrorGeometry(source: THREE.BufferGeometry, hasText: boolean): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    const { count, itemSize } = attribute;
+    const data = new Float32Array(count * itemSize);
+    for (let i = 0; i < count; i++) {
+      for (let c = 0; c < itemSize; c++) data[i * itemSize + c] = attribute.getComponent(i, c);
+      if (name === 'position' || name === 'normal') data[i * itemSize] *= -1;
+      // Words must not come out in mirror writing
+      if (name === 'uv' && hasText) data[i * itemSize] = 1 - data[i * itemSize];
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(data, itemSize));
+  }
+  const index = source.index!.clone();
+  for (let i = 0; i < index.count; i += 3) {
+    const b = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, b);
+  }
+  return out.setIndex(index);
+}
+
 export async function loadAndBuildVehicleModel(
   spec: VehicleSpec,
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
-  const gltf = await assetLoader.loadVehicleGLB(spec.vehicleClass);
+  const gltf = forDriverSide(await assetLoader.loadVehicleGLB(spec.vehicleClass), spec.vehicleClass);
   return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
 }
 
@@ -90,7 +148,7 @@ export function buildVehicleModelFromCached(
 ): VehicleModelInstance | null {
   const gltf = assetLoader.getCachedVehicleGLB(spec.vehicleClass);
   if (!gltf) return null;
-  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
+  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, forDriverSide(gltf, spec.vehicleClass), options), options.ambient);
 }
 
 /**
@@ -338,7 +396,9 @@ export function buildVehicleModelFromGLTF(
   const rearBumper = ensureGroup('bumper_rear', chassisGroup);
   const leftSideGroup = ensureGroup('left_side', chassisGroup);
   const rightSideGroup = ensureGroup('right_side', chassisGroup);
-  const passengerDoorPivot = ensureGroup('door_rr', rightSideGroup);
+  // The door that opens is on the pavement side
+  const passengerDoorPivot = ensureGroup('door_rr', leftSideGroup.getObjectByName('door_rr') ? leftSideGroup : rightSideGroup);
+  passengerDoorPivot.userData.opens = leftSideGroup.getObjectByName('door_rr') ? -1 : 1;
   const hoodObj = chassisGroup.getObjectByName('hood');
   const hoodMesh = hoodObj instanceof THREE.Mesh ? hoodObj : null;
 

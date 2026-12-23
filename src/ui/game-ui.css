@@ -595,3 +595,13 @@ body[data-state="playing"] .small .toast { left: calc((var(--sl) + 286px + 100cq
 .small .gar-paints { gap: 8px 0; justify-items: center; }
 .small .offer-in { padding: 6px 10px; }
 .small .offer-act { margin-top: 4px; }
+
+/* Inside the car the dashboard has the dials; a small number stays for tiny screens */
+body[data-view='inside'][data-state='playing'] .dash { width: auto; height: auto; padding: 4px 10px; border-radius: 4px; background: rgb(14 17 22 / 0.62); }
+body[data-view='inside'][data-state='playing'] .dash > svg, body[data-view='inside'][data-state='playing'] .gear, body[data-view='inside'][data-state='playing'] .gauges { display: none; }
+body[data-view='inside'][data-state='playing'] .speed { position: static; display: flex; align-items: baseline; gap: 5px; padding: 0; }
+body[data-view='inside'][data-state='playing'] .speed b { font-size: 26px; line-height: 1; }
+body[data-view='inside'][data-state='playing'] .speed span { margin: 0; }
+body[data-view='inside'][data-state='playing'] .surface { left: 0; right: auto; top: auto; bottom: calc(100% + 6px); translate: none; }
+.turn span { display: block; }
+body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap { display: none; }

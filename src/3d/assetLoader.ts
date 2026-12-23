@@ -131,6 +131,11 @@ class SawariAssetLoader {
     return this.resolved.get(this.getVehicleUrl(vehicleClass)) ?? null;
   }
 
+  /** Hands and sleeves of the driver, seen only from the driver's seat. */
+  loadDriverArms(): Promise<GLTF> {
+    return this.loadGLTF('/assets/people/driver_arms.glb');
+  }
+
   loadHumanGLB(seed: number): Promise<GLTF> {
     return this.loadGLTF(personUrl(seed, PEOPLE.length));
   }

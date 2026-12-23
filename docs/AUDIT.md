@@ -122,6 +122,18 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## Inside view
+
+[Pictures](audit/cockpit.jpg): hatchback, modern taxi, SUV, van, rickshaw, night, rain, phone, a ride with a cracked windscreen, looking around, reversing, and the door of a right-hand-drive car.
+
+A new camera, "Inside", sits at the driver's head (button, key C, or Settings, Controls; it is remembered). It has a dashboard of its own for each kind of car with moving needles, warning and indicator lamps, a route map on the car's screen, a taxi meter, wipers and drops in rain, and the driver's hands on the wheel. Dragging looks around, reversing looks back, and the head movement can be switched off (it is off when the system asks for reduced motion).
+
+- In London and Tokyo the driver now sits on the right and the passenger door opens on the left, inside and outside, for all traffic.
+- Mirrors show the real scene: one is drawn each frame on high, one every third frame on medium. On low and very low they stay plain and dark. Each drawn mirror costs up to one more pass over the scene.
+- Tested: all nine player vehicles, 4:3 to 21:9 and the turned stage; four rides driven by the autopilot entirely in this view in Cairo and in London; changing between all cameras; no errors.
+- Nothing is loaded before the view is first chosen; then 116 KB for the hands and one more script.
+- Not done: the hands are the same for every driver, the fare on the meter is an estimate until the ride ends, and outside sound is muffled but **nobody has listened to it yet**.
+
 ## One interface for every screen size
 
 [All 31 screens at 568x320](audit/ui-568x320.jpg).

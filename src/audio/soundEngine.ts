@@ -3,6 +3,9 @@ import type { GameSettings, SurfaceType } from '../types';
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  /** Everything from outside the car passes here, so closed windows can muffle it. */
+  private outside: BiquadFilterNode | null = null;
+  private isInside = false;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
@@ -33,6 +36,13 @@ export class SoundEngine {
     }
   }
 
+  /** The driver sits behind closed windows. */
+  setInside(inside: boolean): void {
+    if (this.isInside === inside) return;
+    this.isInside = inside;
+    if (this.outside && this.ctx) this.outside.frequency.setTargetAtTime(inside ? 650 : 18000, this.ctx.currentTime, 0.12);
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
@@ -55,6 +65,10 @@ export class SoundEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.settings.masterVolume;
       this.masterGain.connect(this.ctx.destination);
+      this.outside = this.ctx.createBiquadFilter();
+      this.outside.type = 'lowpass';
+      this.outside.frequency.value = this.isInside ? 650 : 18000;
+      this.outside.connect(this.masterGain);
 
       // Continuous procedural engine synth
       this.engineOsc = this.ctx.createOscillator();
@@ -97,7 +111,7 @@ export class SoundEngine {
         gain.gain.value = 0;
         this.noise!.connect(filter);
         filter.connect(gain);
-        gain.connect(this.masterGain!);
+        gain.connect(this.outside!);
         return [filter, gain];
       };
       [this.exhaustFilter, this.exhaustGain] = branch('bandpass', 90, 2.2);
@@ -112,7 +126,7 @@ export class SoundEngine {
       this.sirenGain = this.ctx.createGain();
       this.sirenGain.gain.value = 0;
       this.sirenOsc.connect(this.sirenGain);
-      this.sirenGain.connect(this.masterGain);
+      this.sirenGain.connect(this.outside);
       this.sirenOsc.start();
     }
 

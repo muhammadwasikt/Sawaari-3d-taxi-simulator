@@ -364,7 +364,7 @@ export class GarageView {
     const y = head.bottom;
     const nameEl = this.el?.querySelector('.gar-name');
     const floor = nameEl ? stageRect(nameEl).top : stage.bottom;
-    this.host.engine.getShowroom()?.setFreeArea({ x: stage.left, y, width: stage.width, height: Math.max(80, floor - y) });
+    this.host.engine.getShowroom()?.setFreeArea({ x: stage.left, y, width: stage.width, height: Math.max(80, floor - y - stage.height * 0.05) });
   }
 
   private bindStage(): void {

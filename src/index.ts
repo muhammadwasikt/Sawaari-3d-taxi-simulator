@@ -101,6 +101,7 @@ async function bootstrap(): Promise<void> {
       const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
       say('fined', { price: `${currencySymbol}${Math.round(amount * currencyRate).toLocaleString()}` });
     },
+    onCameraMode: (mode) => ui?.showCameraMode(mode),
     onEmergencyNotice: (message) => ui?.notifyToast(message),
   });
 
@@ -110,6 +111,7 @@ async function bootstrap(): Promise<void> {
     ui.setSaveData(saveData);
   });
 
+  engine.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
   ui.setGameState('loading');
 
   await engine.initialize(start.cityId, start.geography ?? undefined);

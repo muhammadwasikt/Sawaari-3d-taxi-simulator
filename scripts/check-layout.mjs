@@ -43,7 +43,8 @@ function show([name, lang]) {
     passengerName: 'Maximiliano', pickupLabel: street, dropoffLabel: far, distanceM: 2400, durationSec: 184, id: 'x', completedAt: Date.now(),
   };
   save.rideHistory = Array.from({ length: 8 }, () => fare);
-  const driving = ['drive', 'offer', 'trip', 'police', 'wheel', 'tilt', 'toast', 'hint'].includes(screen);
+  const driving = ['drive', 'offer', 'trip', 'police', 'wheel', 'tilt', 'toast', 'hint', 'inside'].includes(screen);
+  document.body.dataset.view = screen === 'inside' ? 'inside' : 'outside';
   const state = driving ? 'playing' : screen === 'pause' ? 'paused' : screen === 'result' ? 'ride_summary' : screen === 'loading' ? 'loading' : 'title';
   document.body.classList.remove('stage-busy');
   ui.activeModal = 'none';
@@ -74,7 +75,7 @@ function show([name, lang]) {
   }
   if (driving) {
     const job = { id: 'j' + Math.random(), passengerName: 'Maximiliano', baseFare: 96, vipMultiplier: 1.5, pickupLabel: street, dropoffLabel: far, satisfaction: 88, pickedUpAtMs: 1, estimatedDistanceM: 1840, state: 'EN_ROUTE_DROPOFF', routeNodeIds: [], pickupX: 0, pickupZ: 0, dropoffX: 200, dropoffZ: 0 };
-    const active = ['trip', 'police', 'wheel', 'tilt', 'hint'].includes(screen);
+    const active = ['trip', 'police', 'wheel', 'tilt', 'hint', 'inside'].includes(screen);
     if (screen === 'hint' || screen === 'offer') {
       ui.firstRide.start = ui.firstRide.start.bind(ui.firstRide);
       localStorage.removeItem('sawari_first_ride_done_v1');
@@ -157,7 +158,7 @@ function inspect({ driving, turned }) {
 const SCREENS = [
   'title', 'loading', 'cities', 'career:progress', 'career:missions', 'career:rides', 'settings:game', 'settings:controls', 'settings:sound', 'settings:graphics',
   'more', 'credits', 'feedback', 'install', 'pause', 'garage:own-stats', 'garage:own-upgrades', 'garage:own-paint', 'garage:own-repair', 'garage:buy-stats', 'garage:buy-ask',
-  'garage:locked-stats', 'drive', 'offer', 'trip', 'hint', 'police', 'wheel', 'tilt', 'toast', 'result',
+  'garage:locked-stats', 'drive', 'offer', 'trip', 'hint', 'police', 'wheel', 'tilt', 'toast', 'inside', 'result',
 ];
 let bad = 0;
 let checked = 0;
@@ -187,7 +188,7 @@ for (const touch of [true, false]) {
       for (const screen of SCREENS) {
         await page.evaluate(show, [screen, lang]);
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
-        const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast'].includes(screen), turned: Boolean(v.turned) });
+        const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast', 'inside'].includes(screen), turned: Boolean(v.turned) });
         checked++;
         for (const f of found) console.log(`${name} ${lang} ${screen}: ${f}`);
         bad += found.length;

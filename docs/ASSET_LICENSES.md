@@ -39,6 +39,7 @@ cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a  leafy_grass_di
 Files as shipped:
 
 ```
+9a918bc9b2e48e789243be9534935f432ff5368c498325728a7a51e4ec945140  people/driver_arms.glb
 3d5508fb4035d811ed6c498da1db758c9a46e71daa612b5ca3a7e206aee36da1  people/man_a.glb
 5dd2290b0ace865905d3254f108d6ad5a30bdcefba6b987fe3c41bf0feb538dc  people/man_b.glb
 dddb40e76fc3705f1909866cfe0d35b0cfac683b9aaa7f35724182d823b94988  people/man_c.glb

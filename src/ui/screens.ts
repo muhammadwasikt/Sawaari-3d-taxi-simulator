@@ -192,7 +192,8 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
     game: `${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
       ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
       <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
-    controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}${range('cameraDistance', t('camDistance'), 0.8, 1.4)}
+    controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}${choice('cameraMode', t('camera'), (['chase', 'inside', 'far', 'hood', 'cinematic'] as const).map((m): [string, string] => [m, t(`cam_${m}`)]))}
+      ${s.cameraMode === 'inside' ? `<label class="set"><span>${t('headMotion')}</span><input type="checkbox" class="switch" data-setting-check="headMotion" ${s.headMotion ? 'checked' : ''}></label>` : range('cameraDistance', t('camDistance'), 0.8, 1.4)}
       ${matchMedia('(pointer: coarse)').matches ? '' : `<div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`}`,
     sound: `<label class="set"><span>${t('soundSwitch')}</span><input type="checkbox" class="switch" data-sound-switch ${ctx.muted ? '' : 'checked'}></label>
       ${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,

@@ -199,6 +199,12 @@ export class SawariUI {
     this.render();
   }
 
+  /** Names the new camera and remembers it for next time. */
+  showCameraMode(mode: GameSettings['cameraMode']): void {
+    persistSettings(this.settings);
+    this.notifyToast(text(this.settings.language, `cam_${mode}` as TextKey));
+  }
+
   notifyToast(message: string): void {
     this.toastMessage = message;
     clearTimeout(this.toastTimer);

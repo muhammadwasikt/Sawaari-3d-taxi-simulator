@@ -5,9 +5,11 @@ import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
 import { breathe, createTextureBundle, type TextureBundle } from '../3d/textures';
+import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { AdaptiveQuality, type QualityStep, type QualityTier } from './adaptiveQuality';
 import { startingQuality } from '../game/saveManager';
 import {
+  setDriverSide,
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
@@ -19,7 +21,7 @@ import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '
 import { SoundEngine } from '../audio/soundEngine';
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
 import { setVehicleConditions } from '../3d/vehicles/vehicleMaterials';
-import { VEHICLE_CATALOG } from '../constants';
+import { PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
 import {
   buildRoadGraph,
@@ -35,7 +37,7 @@ import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
 import { XRSessionController } from '../xr/xrSession';
 import { Showroom } from '../3d/showroom';
-import { stageSize } from '../ui/viewport';
+import { stageSize, toStage } from '../ui/viewport';
 import type {
   CityDefinition,
   CityGeographyData,
@@ -61,6 +63,7 @@ export interface EngineCallbacks {
   onAccident?: (message: string) => void;
   onPoliceFine?: (amount: number) => void;
   onEmergencyNotice?: (message: string) => void;
+  onCameraMode?: (mode: GameSettings['cameraMode']) => void;
 }
 
 const PARTICLE_COUNT = 48;
@@ -152,6 +155,13 @@ export class SawariGameEngine {
     window.innerWidth < 900;
   private softwareGlTimerId = 0;
   private disposed = false;
+  private cockpit: Cockpit | null = null;
+  private cockpitLoading = false;
+  private cockpitState: CockpitState | null = null;
+  private look = { yaw: 0, pitch: 0, held: -1, x: 0, y: 0 };
+  private reverseSec = 0;
+  /** The small map of the interface, shown on the screen in the car. */
+  mapSource: () => HTMLCanvasElement | null = () => null;
   private adaptive!: AdaptiveQuality;
   private smallTextures = false;
   private contextLost = false;
@@ -227,6 +237,7 @@ export class SawariGameEngine {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.localClippingEnabled = true;
     this.applyQualityToRenderer();
 
     this.setupSceneLightsAndPools();
@@ -353,6 +364,7 @@ export class SawariGameEngine {
       this.renderer.toneMappingExposure = exposure;
       return;
     }
+    if (this.cockpit?.shown) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
     if (this.post && !this.xrActive) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -425,6 +437,7 @@ export class SawariGameEngine {
     this.currentCity = getCityDefinition(cityId);
     this.currentGeo = geoOverride ?? buildCityGeography(cityId);
     this.roadGraph = buildRoadGraph(this.currentGeo);
+    setDriverSide(this.currentCity.drivingSide === 'left' ? 'right' : 'left');
 
     // Clear old city world & textures
     if (this.cityWorld) {
@@ -534,6 +547,7 @@ export class SawariGameEngine {
         return false;
       }
       if (this.playerModel) {
+        this.dropCockpit();
         this.scene.remove(this.playerModel.root);
         this.playerModel.dispose();
       }
@@ -678,9 +692,10 @@ export class SawariGameEngine {
   }
 
   cycleCameraMode(): void {
-    const order: GameSettings['cameraMode'][] = ['chase', 'far', 'hood', 'cinematic'];
+    const order: GameSettings['cameraMode'][] = ['chase', 'inside', 'far', 'hood', 'cinematic'];
     const idx = order.indexOf(this.settings.cameraMode);
     this.settings.cameraMode = order[(idx + 1) % order.length];
+    this.callbacks.onCameraMode?.(this.settings.cameraMode);
   }
 
   /** Headlights come on at dusk, at night and in rain. */
@@ -1038,6 +1053,7 @@ export class SawariGameEngine {
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
       this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera, this.getActiveChunkRadius());
 
+      this.updateInsideCamera(dt, false);
       if (!this.xrActive) this.updateTitleCamera(dt, playerPos, spec);
       return;
     }
@@ -1087,6 +1103,28 @@ export class SawariGameEngine {
       chassis.rotation.z = this.bodyMotion.roll;
       chassis.position.y = this.bodyMotion.heave;
 
+      const fare = this.runningFare();
+      this.cockpitState = {
+        dt,
+        speedKmh: phys.speedKmh,
+        forwardMs: phys.forwardSpeedMs,
+        steerRad: phys.steerAngleRad,
+        revs: phys.rpmNormalized,
+        gear: phys.gear,
+        fuelPercent: this.fuelPercent,
+        braking: input.brake > 0.05,
+        handbrake: input.handbrake,
+        left: input.steer > 0.35,
+        right: input.steer < -0.35,
+        blink: Math.floor(nowMs / 360) % 2 === 0,
+        lamps: this.lightsOn,
+        raining: this.settings.weather === 'rain',
+        damage: owned?.damage ?? PRISTINE_DAMAGE,
+        fare: fare ?? '0',
+        hired: fare !== null,
+        headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      };
+
       if (this.playerModel.steeringWheelPivot) {
         const baseZ = (this.playerModel.steeringWheelPivot.userData.baseRotZ as number | undefined) ?? 0;
         this.playerModel.steeringWheelPivot.rotation.z = baseZ + phys.steerAngleRad * 4.2;
@@ -1113,7 +1151,8 @@ export class SawariGameEngine {
       });
 
       // Door animation for passenger boarding/exiting
-      this.playerModel.passengerDoorPivot.rotation.y = this.doorOpenSmooth * 1.05;
+      const door = this.playerModel.passengerDoorPivot;
+      door.rotation.y = this.doorOpenSmooth * 1.05 * (door.userData.opens as number);
     }
 
     // Track distance & fuel consumption
@@ -1364,6 +1403,7 @@ export class SawariGameEngine {
     if (!this.xrActive) {
       if (emergencyUpdate.stopCamera) {
         const sc = emergencyUpdate.stopCamera;
+        this.updateInsideCamera(dt, false);
         this._v1.set(sc.camX, sc.camY, sc.camZ);
         this._v2.set(sc.lookX, sc.lookY, sc.lookZ);
         for (const b of this.buildingColliders) {
@@ -1480,6 +1520,117 @@ export class SawariGameEngine {
     );
   }
 
+  private get mirrorLevel(): MirrorLevel {
+    if (this.isSoftwareGl) return this.tier === 'low' || this.tier === 'lowest' ? 'still' : 'slow';
+    return this.tier === 'low' || this.tier === 'lowest' ? 'still' : this.tier === 'medium' ? 'slow' : 'live';
+  }
+
+  /** What the meter in the taxi shows during a ride; the final price also counts tips and fees. */
+  private runningFare(): string | null {
+    const job = this.jobs.activeJob;
+    if (!job || job.pickedUpAtMs <= 0) return null;
+    const total = Math.max(1, job.estimatedDistanceM);
+    const left = Math.min(total, Math.hypot(job.dropoffX - this.lastPlayerX, job.dropoffZ - this.lastPlayerZ));
+    const { currencySymbol, currencyRate } = this.currentCity;
+    return `${currencySymbol}${Math.round(job.baseFare * job.vipMultiplier * currencyRate * (1 - 0.65 * (left / total))).toLocaleString('en-US')}`;
+  }
+
+  /** Builds the inside of the current car the first time it is wanted. */
+  private async loadCockpit(): Promise<void> {
+    const model = this.playerModel;
+    if (this.cockpitLoading || !model || !this.textures) return;
+    this.cockpitLoading = true;
+    try {
+      const [{ Cockpit }, arms] = await Promise.all([import('../3d/cockpit'), assetLoader.loadDriverArms()]);
+      if (this.disposed || this.playerModel !== model) return;
+      const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+      const side = this.currentCity.drivingSide === 'left' ? -1 : 1;
+      this.cockpit?.dispose();
+      this.cockpit = new Cockpit(spec.vehicleClass, model, side, arms, this.textures.windshieldCrackMap, () => this.mapSource());
+    } catch (err) {
+      console.warn('The inside view is unavailable:', err);
+      this.settings.cameraMode = 'chase';
+      this.callbacks.onCameraMode?.('chase');
+    } finally {
+      this.cockpitLoading = false;
+    }
+  }
+
+  private dropCockpit(): void {
+    this.cockpit?.dispose();
+    this.cockpit = null;
+  }
+
+  /** The view from the driver's seat. Returns false while another camera is in charge. */
+  private updateInsideCamera(dt: number, wanted: boolean): boolean {
+    const model = this.playerModel;
+    if (wanted && !this.cockpit) void this.loadCockpit();
+    const cockpit = this.cockpit;
+    const active = Boolean(wanted && cockpit && model && this.cockpitState);
+    cockpit?.setShown(active);
+    this.sound.setInside(active);
+    if (document.body.dataset.view !== (active ? 'inside' : 'outside')) {
+      document.body.dataset.view = active ? 'inside' : 'outside';
+      this.camera.near = active ? 0.1 : 0.25;
+      this.camera.updateProjectionMatrix();
+      this.look.yaw = this.look.pitch = 0;
+    }
+    if (!active || !cockpit || !model) return false;
+    model.root.updateWorldMatrix(true, true);
+    cockpit.update(this.cockpitState!);
+
+    // Look around with a drag; let go and the eyes return to the road
+    const { look } = this;
+    this.reverseSec = this.cockpitState!.gear === 'R' ? this.reverseSec + dt : 0;
+    const side = Math.sign(cockpit.eye.x) || 1;
+    const restYaw = this.reverseSec > 0.7 ? -side * 2.5 : 0;
+    if (look.held < 0) {
+      const ease = 1 - Math.exp(-(restYaw ? 3 : 5) * dt);
+      look.yaw += (restYaw - look.yaw) * ease;
+      look.pitch += (0 - look.pitch) * ease;
+    }
+    // Portrait windows need a taller view; very wide ones a flatter one
+    const fov = THREE.MathUtils.clamp((Math.atan(Math.tan(0.79) / this.camera.aspect) * 360) / Math.PI, 48, 66);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    // The car leans and dives; the driver's eyes take up half of it
+    const back = Math.min(1, Math.abs(look.yaw) / 1.6);
+    this._v1.copy(cockpit.eye).add(cockpit.head);
+    this._v1.x -= side * 0.16 * back;
+    this._v1.z += 0.1 * back;
+    model.chassisGroup.localToWorld(this._v1);
+    this.camera.position.copy(this._v1);
+    const tilt = this._euler.setFromQuaternion(model.root.quaternion, 'YXZ');
+    const heading = tilt.y;
+    const lean = (tilt.z + model.chassisGroup.rotation.z) * 0.5;
+    const dive = (tilt.x + model.chassisGroup.rotation.x) * 0.5;
+    this.camera.rotation.set(look.pitch - 0.09 - dive, heading + Math.PI + look.yaw, -lean, 'YXZ');
+    return true;
+  }
+
+  private onLookDown = (e: PointerEvent): void => {
+    if (!this.cockpit?.shown || this.look.held >= 0) return;
+    const at = toStage(e.clientX, e.clientY);
+    Object.assign(this.look, { held: e.pointerId, x: at.x, y: at.y });
+  };
+
+  private onLookMove = (e: PointerEvent): void => {
+    if (e.pointerId !== this.look.held) return;
+    const at = toStage(e.clientX, e.clientY);
+    const k = 2.6 / Math.max(400, stageSize().width);
+    // As if turning the head: the view goes where the finger pulls it from
+    this.look.yaw = THREE.MathUtils.clamp(this.look.yaw + (at.x - this.look.x) * k, -2.6, 2.6);
+    this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + (at.y - this.look.y) * k, -0.6, 0.45);
+    this.look.x = at.x;
+    this.look.y = at.y;
+  };
+
+  private onLookUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.look.held) this.look.held = -1;
+  };
+
   private updateDrivingCamera(
     dt: number,
     pos: THREE.Vector3,
@@ -1503,6 +1654,7 @@ export class SawariGameEngine {
     }
 
     const mode = this.settings.cameraMode;
+    if (this.updateInsideCamera(dt, mode === 'inside')) return;
     const distScale = this.settings.cameraDistance;
 
     if (mode === 'hood') {
@@ -1887,6 +2039,10 @@ export class SawariGameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    this.canvasEl.addEventListener('pointerdown', this.onLookDown);
+    window.addEventListener('pointermove', this.onLookMove);
+    window.addEventListener('pointerup', this.onLookUp);
+    window.addEventListener('pointercancel', this.onLookUp);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
@@ -1899,6 +2055,10 @@ export class SawariGameEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('pointermove', this.onLookMove);
+    window.removeEventListener('pointerup', this.onLookUp);
+    window.removeEventListener('pointercancel', this.onLookUp);
+    this.dropCockpit();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);

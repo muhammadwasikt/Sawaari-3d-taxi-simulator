@@ -1,0 +1,191 @@
+{
+  "hatchback": {
+    "base": 0.885,
+    "cowl": 1.08,
+    "header": 0.4,
+    "rearHeader": -1.44,
+    "rearBase": -1.86,
+    "baseHalf": 0.83,
+    "roofHalf": 0.7,
+    "roofFront": 1.385,
+    "roof": 1.415,
+    "bonnet": 0.948,
+    "doorFront": 0.86,
+    "pillar": -0.02,
+    "seatX": 0.357,
+    "seatY": 0.466,
+    "seats": [
+      0.26,
+      -0.62
+    ],
+    "wheelY": 0.872
+  },
+  "sedan": {
+    "base": 0.86,
+    "cowl": 0.94,
+    "header": 0.2,
+    "rearHeader": -0.98,
+    "rearBase": -1.72,
+    "baseHalf": 0.86,
+    "roofHalf": 0.665,
+    "roofFront": 1.365,
+    "roof": 1.395,
+    "bonnet": 0.922,
+    "doorFront": 0.9,
+    "pillar": -0.14,
+    "seatX": 0.37,
+    "seatY": 0.46,
+    "seats": [
+      0.12,
+      -0.82
+    ],
+    "wheelY": 0.86
+  },
+  "taxi_modern": {
+    "base": 0.89,
+    "cowl": 1.03,
+    "header": 0.18,
+    "rearHeader": -0.9,
+    "rearBase": -2.02,
+    "baseHalf": 0.87,
+    "roofHalf": 0.68,
+    "roofFront": 1.375,
+    "roof": 1.415,
+    "bonnet": 0.953,
+    "doorFront": 0.912,
+    "pillar": -0.142,
+    "seatX": 0.374,
+    "seatY": 0.466,
+    "seats": [
+      0.14,
+      -0.8
+    ],
+    "wheelY": 0.872
+  },
+  "suv": {
+    "base": 1,
+    "cowl": 1.08,
+    "header": 0.32,
+    "rearHeader": -1.72,
+    "rearBase": -2.14,
+    "baseHalf": 0.91,
+    "roofHalf": 0.765,
+    "roofFront": 1.59,
+    "roof": 1.62,
+    "bonnet": 1.078,
+    "doorFront": 0.94,
+    "pillar": -0.08,
+    "seatX": 0.391,
+    "seatY": 0.64,
+    "seats": [
+      0.2,
+      -0.76
+    ],
+    "wheelY": 1.04
+  },
+  "van": {
+    "base": 1.02,
+    "cowl": 1.52,
+    "header": 0.72,
+    "rearHeader": -2.3,
+    "rearBase": -2.4,
+    "baseHalf": 0.93,
+    "roofHalf": 0.8,
+    "roofFront": 1.82,
+    "roof": 1.875,
+    "bonnet": 1.084,
+    "doorFront": 1.12,
+    "pillar": 0.24,
+    "seatX": 0.4,
+    "seatY": 0.74,
+    "seats": [
+      0.42,
+      -0.6
+    ],
+    "wheelY": 1.1
+  },
+  "pickup": {
+    "base": 1.03,
+    "cowl": 1.12,
+    "header": 0.52,
+    "rearHeader": -0.74,
+    "rearBase": -0.92,
+    "baseHalf": 0.89,
+    "roofHalf": 0.7,
+    "roofFront": 1.66,
+    "roof": 1.695,
+    "bonnet": 1.107,
+    "doorFront": 1.06,
+    "pillar": 0.14,
+    "seatX": 0.383,
+    "seatY": 0.663,
+    "seats": [
+      0.4,
+      -0.42
+    ],
+    "wheelY": 1.077
+  },
+  "jeep_4x4": {
+    "base": 1.08,
+    "cowl": 0.86,
+    "header": 0.5,
+    "rearHeader": -2.08,
+    "rearBase": -2.19,
+    "baseHalf": 0.88,
+    "roofHalf": 0.78,
+    "roofFront": 1.78,
+    "roof": 1.795,
+    "bonnet": 1.155,
+    "doorFront": 0.8,
+    "pillar": -0.08,
+    "seatX": 0.378,
+    "seatY": 0.76,
+    "seats": [
+      0.16,
+      -0.74
+    ],
+    "wheelY": 1.14
+  },
+  "sport_coupe": {
+    "base": 0.76,
+    "cowl": 0.8,
+    "header": 0,
+    "rearHeader": -0.72,
+    "rearBase": -1.78,
+    "baseHalf": 0.83,
+    "roofHalf": 0.56,
+    "roofFront": 1.215,
+    "roof": 1.245,
+    "bonnet": 0.808,
+    "doorFront": 0.86,
+    "pillar": -0.52,
+    "seatX": 0.357,
+    "seatY": 0.34,
+    "seats": [
+      -0.1,
+      -0.84
+    ],
+    "wheelY": 0.74
+  },
+  "tuk_tuk": {
+    "base": 0.8,
+    "cowl": 1.04,
+    "header": 0.74,
+    "rearHeader": -1.3,
+    "rearBase": -1.36,
+    "baseHalf": 0.62,
+    "roofHalf": 0.6,
+    "roofFront": 1.63,
+    "roof": 1.66,
+    "bonnet": 0.878,
+    "doorFront": 0.42,
+    "pillar": -0.34,
+    "seatX": 0,
+    "seatY": 0.52,
+    "seats": [
+      0.2,
+      -0.78
+    ],
+    "wheelY": 0.95
+  }
+}

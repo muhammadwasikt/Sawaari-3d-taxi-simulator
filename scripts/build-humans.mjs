@@ -8,6 +8,8 @@
  *
  * Each output GLB holds one skinned mesh per detail level (person, person_far),
  * one 1024 px texture atlas and the clips idle, walk, run, hail, sit, board, exit.
+ * driver_arms.glb holds the first person's left hand, closed around a steering wheel,
+ * and the forearm in its sleeve, for the view from the driver's seat.
  * Outfits that carry a logo in their texture are not used.
  * People are generic blends of MakeHuman's sliders, not likenesses of anyone.
  */
@@ -487,4 +489,171 @@ async function buildPerson(p) {
   console.log(`${p.id}: ${height.toFixed(2)} m, ${full.length / 3} source triangles -> ${levels.person.length / 3} / ${levels.person_far.length / 3}, ${(fs.statSync(file).size / 1024).toFixed(0)} KB`);
 }
 
+/** Left hand and forearm as two plain meshes, the fingers bent around a rim of `rimRadius`. */
+async function buildArm(p, rimRadius = 0.016) {
+  const base = pack('base.pack');
+  const catalog = JSON.parse(fs.readFileSync(path.join(dataDir, 'catalog.json'), 'utf8'));
+  const pos = shapeBody(p);
+  const joint = (name) => {
+    const v = new THREE.Vector3();
+    for (const i of base.meta.joints[name]) v.add(new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    return v.multiplyScalar(0.1 / base.meta.joints[name].length);
+  };
+  const at = (bone) => joint(`${bone}____head`);
+  const wrist = at('wrist.L');
+  const elbow = at('lowerarm01.L');
+  const ahead = at('finger3-1.L').sub(wrist).normalize();
+  const up = at('finger2-1.L').sub(at('finger5-1.L')).normalize();
+  // Bending the fingers turns them towards the palm, about the line of the knuckles
+  const palm = up.clone().cross(ahead).normalize();
+  if (at('finger1-3.L').sub(at('finger1-1.L')).dot(palm) < 0) palm.negate();
+
+  const bones = new Map(base.meta.bones.map((b) => [b.name, b]));
+  const bent = new Map();
+  const turnOf = (name) => {
+    const m = /^finger(\d)-(\d)\.L$/.exec(name);
+    if (!m) return null;
+    const [, finger, part] = m.map(Number);
+    if (finger === 1) {
+      const along = joint(`finger1-3.L____tail`).sub(at('finger1-1.L')).normalize();
+      const axis = along.clone().cross(palm).normalize();
+      return new THREE.Quaternion().setFromAxisAngle(axis, rad([0, 14, 22, 30][part]));
+    }
+    const axis = ahead.clone().cross(palm).normalize();
+    return new THREE.Quaternion().setFromAxisAngle(axis, rad([0, 52, 78, 44][part] + (finger - 2) * 3));
+  };
+  /** Movement of a bone from the rest pose. */
+  const movement = (name) => {
+    if (bent.has(name)) return bent.get(name);
+    const b = bones.get(name);
+    const parent = b?.parent && /wrist|metacarpal|finger/.test(b.parent) ? movement(b.parent) : new THREE.Matrix4();
+    const q = turnOf(name);
+    const c = at(name);
+    const own = q ? new THREE.Matrix4().makeTranslation(c).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(new THREE.Matrix4().makeTranslation(c.clone().negate())) : new THREE.Matrix4();
+    const m = parent.clone().multiply(own);
+    bent.set(name, m);
+    return m;
+  };
+  const posed = (v, weights) => {
+    const from = new THREE.Vector3(...v);
+    const to = new THREE.Vector3();
+    let sum = 0;
+    for (const [bone, w] of weights) {
+      to.addScaledVector(from.clone().applyMatrix4(movement(bone)), w);
+      sum += w;
+    }
+    return to.divideScalar(sum || 1);
+  };
+  const weightsOf = (v, k = 1, into = new Map()) => {
+    for (let i = base.wOff[v]; i < base.wOff[v + 1]; i++) {
+      const name = base.meta.bones[base.wBone[i]].name;
+      into.set(name, (into.get(name) ?? 0) + base.wVal[i] * k);
+    }
+    return into;
+  };
+  const share = (weights, test) => [...weights].reduce((s, [n, w]) => s + (test.test(n) ? w : 0), 0);
+
+  const parts = { hand: new Map(), skin: new Map(), sleeve: new Map() };
+  const meshes = Object.fromEntries(Object.keys(parts).map((k) => [k, { position: [], uv: [], index: [] }]));
+  const vertex = (part, v, t, place, uvs) => {
+    const key = `${v}:${t}`;
+    if (!parts[part].has(key)) {
+      parts[part].set(key, meshes[part].position.length / 3);
+      meshes[part].position.push(...place(v).toArray());
+      meshes[part].uv.push(uvs[t * 2], 1 - uvs[t * 2 + 1]);
+    }
+    return parts[part].get(key);
+  };
+  const outfit = pack(catalog.outfits.find((o) => o.id === p.outfit).file);
+  const hidden = new Set(outfit.deleteVerts);
+  for (let f = 0; f < base.faceVerts.length; f += 4) {
+    const q = [...base.faceVerts.subarray(f, f + 4)];
+    // The wrist runs a little way up inside the cuff
+    const nearWrist = q.every((v) => new THREE.Vector3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).multiplyScalar(0.1).distanceTo(wrist) < 0.085);
+    if (q.some((v) => v >= 13380) || (q.every((v) => hidden.has(v)) && !nearWrist)) continue;
+    const s = q.map((v) => share(weightsOf(v), /^(wrist|finger|metacarpal).*L$/));
+    const low = q.map((v) => share(weightsOf(v), /^(wrist|finger|metacarpal|lowerarm).*L$/));
+    if (low.some((x) => x < 0.5)) continue;
+    const part = s.some((x) => x > 0.35) || nearWrist ? 'hand' : 'skin';
+    const ids = q.map((v, k) => vertex(part, v, base.faceUVs[f + k], (i) => posed([pos[i * 3] * 0.1, pos[i * 3 + 1] * 0.1, pos[i * 3 + 2] * 0.1], weightsOf(i)), base.uvs));
+    meshes[part].index.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
+  }
+  const k = [0, 1, 2].map((axis) => {
+    const [a, b, unit] = outfit.meta.scale[axis];
+    return Math.abs(pos[a * 3 + axis] - pos[b * 3 + axis]) / unit;
+  });
+  const clothWeights = (v) => {
+    const w = new Map();
+    for (let r = 0; r < 3; r++) if (outfit.weights[v * 3 + r] > 0) weightsOf(outfit.refs[v * 3 + r], outfit.weights[v * 3 + r], w);
+    return w;
+  };
+  const cloth = (v) => new THREE.Vector3(...[0, 1, 2].map((axis) => ([0, 1, 2].reduce((s, r) => s + pos[outfit.refs[v * 3 + r] * 3 + axis] * outfit.weights[v * 3 + r], 0) + outfit.offsets[v * 3 + axis] * k[axis]) * 0.1));
+  let c = 0;
+  for (const n of outfit.faceSizes) {
+    const q = [...outfit.faceVerts.subarray(c, c + n)];
+    const t = [...outfit.faceUVs.subarray(c, c + n)];
+    c += n;
+    if (q.some((v) => share(clothWeights(v), /^(wrist|finger|metacarpal|lowerarm|upperarm02).*L$/) < 0.45)) continue;
+    const ids = q.map((v, i) => vertex('sleeve', v, t[i], cloth, outfit.uvs));
+    for (let i = 2; i < n; i++) meshes.sleeve.index.push(ids[0], ids[i - 1], ids[i]);
+  }
+
+  // The rim runs through the circle of the bent middle finger
+  const knuckles = ['finger3-1.L', 'finger3-2.L', 'finger3-3.L'].map((b) => at(b).applyMatrix4(movement(bones.get(b).parent)));
+  const [A, B, C] = knuckles;
+  const n = B.clone().sub(A).cross(C.clone().sub(A));
+  const centre = A.clone().add(
+    n.clone().cross(B.clone().sub(A)).multiplyScalar(C.clone().sub(A).lengthSq()).add(C.clone().sub(A).cross(n).multiplyScalar(B.clone().sub(A).lengthSq())).divideScalar(2 * n.lengthSq())
+  );
+  console.log('driver_arms: finger circle', A.distanceTo(centre).toFixed(3), 'rim', rimRadius);
+  // Hand: x out from the hub, y along the rim towards the thumb, z away from the driver
+  const x = palm.clone().negate();
+  const z = x.clone().cross(up).normalize();
+  if (z.dot(ahead) < 0) z.negate();
+  const y = z.clone().cross(x).normalize();
+  const toHand = new THREE.Matrix4().makeBasis(x, y, z).invert().multiply(new THREE.Matrix4().makeTranslation(centre.clone().negate()));
+  // Forearm: from the wrist at the origin back along -z to the elbow
+  const back = wrist.clone().sub(elbow).normalize();
+  const side = up.clone().cross(back).normalize();
+  const toArm = new THREE.Matrix4().makeBasis(side, back.clone().cross(side), back).invert().multiply(new THREE.Matrix4().makeTranslation(wrist.clone().negate()));
+  const wristInHand = wrist.clone().applyMatrix4(toHand);
+
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  doc.createExtension(EXTTextureWebP).setRequired(true);
+  const scene = doc.createScene('driver_arms');
+  const picture = async (name, file, size, tone) => {
+    let img = sharp(path.join(dataDir, 'textures', file)).resize(size, size, { fit: 'fill' });
+    if (tone) img = img.modulate(tone);
+    return doc.createMaterial(name).setBaseColorTexture(doc.createTexture(name).setImage(new Uint8Array(await img.webp({ quality: 82 }).toBuffer())).setMimeType('image/webp')).setRoughnessFactor(name === 'skin' ? 0.6 : 0.85).setMetallicFactor(0).setDoubleSided(name !== 'skin');
+  };
+  const skin = await picture('skin', catalog.skins.find((s) => s.id === p.skin).material.diffuse, 1024);
+  const suit = await picture('sleeve', p.texture ?? catalog.outfits.find((o) => o.id === p.outfit).material.diffuse, 512, p.tone);
+  for (const [name, m] of Object.entries(meshes)) {
+    if (!m.index.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.position), 3));
+    g.setIndex(m.index);
+    g.applyMatrix4(name === 'hand' ? toHand : toArm);
+    g.computeVertexNormals();
+    // Smooth across texture seams
+    const P = g.getAttribute('position').array;
+    const N = g.getAttribute('normal').array;
+    const sums = new Map();
+    const key = (i) => [0, 1, 2].map((e) => P[i * 3 + e].toFixed(5)).join();
+    for (let i = 0; i < P.length / 3; i++) sums.set(key(i), (sums.get(key(i)) ?? new THREE.Vector3()).add(new THREE.Vector3(N[i * 3], N[i * 3 + 1], N[i * 3 + 2])));
+    for (let i = 0; i < P.length / 3; i++) sums.get(key(i)).clone().normalize().toArray(N, i * 3);
+    const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+    scene.addChild(doc.createNode(name).setExtras({ wrist: wristInHand.toArray() }).setMesh(doc.createMesh(name).addPrimitive(
+      doc.createPrimitive().setIndices(accessor('SCALAR', new Uint16Array(m.index))).setAttribute('POSITION', accessor('VEC3', P)).setAttribute('NORMAL', accessor('VEC3', N)).setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(m.uv))).setMaterial(name === 'sleeve' ? suit : skin)
+    )));
+  }
+  await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 12 }));
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  const file = path.join(outDir, 'driver_arms.glb');
+  await new NodeIO().registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }).write(file, doc);
+  console.log(`driver_arms: ${Object.entries(meshes).map(([k2, m]) => `${k2} ${m.index.length / 3}`).join(', ')} triangles, ${(fs.statSync(file).size / 1024).toFixed(0)} KB, wrist ${wristInHand.toArray().map((v) => v.toFixed(3))}`);
+}
+
+if (!only.length || only.includes('driver_arms')) await buildArm(PEOPLE[0]);
 for (const p of PEOPLE) if (!only.length || only.includes(p.id)) await buildPerson(p);

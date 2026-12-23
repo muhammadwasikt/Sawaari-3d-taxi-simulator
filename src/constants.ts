@@ -497,6 +497,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   engineVolume: 0.55,
   cameraMode: 'chase',
   cameraDistance: 1.0,
+  headMotion: true,
   cameraSensitivity: 1.0,
   steeringMode: 'buttons',
   steeringSensitivity: 1.0,

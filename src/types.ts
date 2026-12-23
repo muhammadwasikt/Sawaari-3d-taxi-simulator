@@ -24,7 +24,7 @@ export type SurfaceType = 'asphalt' | 'wet' | 'shoulder';
 
 export type GraphicsQuality = 'auto' | 'lowest' | 'low' | 'medium' | 'high' | 'ultra';
 
-export type CameraMode = 'chase' | 'hood' | 'far' | 'cinematic';
+export type CameraMode = 'chase' | 'inside' | 'hood' | 'far' | 'cinematic';
 
 export type SteeringMode = 'buttons' | 'wheel' | 'tilt';
 
@@ -366,6 +366,8 @@ export interface GameSettings {
   engineVolume: number;
   cameraMode: CameraMode;
   cameraDistance: number;
+  /** The driver's head gives way to braking and turning in the inside view. */
+  headMotion: boolean;
   cameraSensitivity: number;
   steeringMode: SteeringMode;
   steeringSensitivity: number;
