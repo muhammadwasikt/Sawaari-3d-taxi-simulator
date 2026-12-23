@@ -22,6 +22,34 @@ export function toStage(clientX: number, clientY: number): { x: number; y: numbe
   return turned ? { x: clientY, y: innerWidth - clientX } : { x: clientX, y: clientY };
 }
 
+/** Smallest stages the two layouts are drawn for. Every screen shows one of them, scaled as a whole. */
+const PHONE = { width: 693, height: 390 };
+const LARGE = { width: 1180, height: 720 };
+
+/** Scales the interface so that a small phone shows the same arrangement as a large one. */
+export function fitInterface(): void {
+  const el = document.getElementById('ui-fit');
+  if (!el) return;
+  const { width, height } = stageSize();
+  const probe = document.createElement('i');
+  probe.className = 'g';
+  probe.style.cssText = 'position:absolute;visibility:hidden;width:calc(var(--sl) + var(--sr));height:calc(var(--st) + var(--sb))';
+  const phone = height < 620 || width < 1000;
+  el.style.setProperty('--fit', '1');
+  el.append(probe);
+  // Room lost to a notch, beyond the margins the layout has anyway
+  const lostX = Math.max(0, probe.offsetWidth - 32);
+  const lostY = Math.max(0, probe.offsetHeight - 24);
+  probe.remove();
+  const design = phone ? PHONE : LARGE;
+  const scale = Math.min((height - lostY) / design.height, (width - lostX) / design.width, 2.5);
+  el.classList.toggle('small', phone);
+  el.style.setProperty('--fit', scale.toFixed(4));
+  el.style.width = `${width / scale}px`;
+  el.style.height = `${height / scale}px`;
+  el.style.transform = scale === 1 ? '' : `scale(${scale})`;
+}
+
 export interface StageRect {
   left: number;
   top: number;

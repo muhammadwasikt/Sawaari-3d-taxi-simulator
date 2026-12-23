@@ -2,7 +2,7 @@ import { sampleRouteGuidancePoints } from '../game/navigation';
 import type { SawariGameEngine } from '../sim/gameEngine';
 import type { DispatchOfferView, TelemetrySnapshot, TurnManeuver } from '../types';
 import { icon, type IconName } from './icons';
-import { esc, type ScreenContext } from './screens';
+import { esc, mainStreet, type ScreenContext } from './screens';
 import { text, type TextKey } from './strings';
 
 const TURN_ICON: Record<TurnManeuver, IconName> = {
@@ -32,13 +32,13 @@ export class Hud {
   private t = (key: TextKey, values?: Record<string, string | number>): string =>
     esc(text(this.ctx().settings.language, key, values));
 
-  html(touch: string): string {
+  html(touch: string, wheel = false): string {
     const { t } = this;
     const ctx = this.ctx();
     const muted = this.engine.sound.isMuted();
-    const tool = (action: string, name: IconName, label: string) =>
-      `<button type="button" class="tool" data-action="${action}" aria-label="${label}" title="${label}" tabindex="-1">${icon(name, 24)}</button>`;
-    return `<div class="g hud ${touch ? 'with-touch' : ''}" dir="ltr">
+    const tool = (action: string, name: IconName, label: string, extra = false) =>
+      `<button type="button" class="tool ${extra ? 'extra' : ''}" data-action="${action}" aria-label="${label}" title="${label}" tabindex="-1">${icon(name, 24)}</button>`;
+    return `<div class="g hud ${touch ? 'with-touch' : ''} ${wheel ? 'with-wheel' : ''}" dir="ltr">
       <div class="hud-left">
         <div id="hud-trip" class="trip" hidden></div>
         <div id="hud-dispatch-offer" data-testid="dispatch-offer-panel" class="offer" hidden></div>
@@ -46,7 +46,7 @@ export class Hud {
       <div id="hud-emergency-banner" class="alerts" aria-live="polite"></div>
       <div id="hud-stop-caption" class="caption" hidden></div>
       <div class="hud-right">
-        <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'))}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'))}${ctx.xr ? tool('toggle-xr', 'headset', t('enterVr')) : ''}${tool('pause-game', 'pause', t('pauseKey'))}</div>
+        <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${ctx.xr ? tool('toggle-xr', 'headset', t('enterVr'), true) : ''}${tool('pause-game', 'pause', t('pauseKey'))}</div>
         <canvas id="hud-minimap" width="300" height="300" aria-hidden="true"></canvas>
         <p class="purse"><b id="hud-wallet">${esc(ctx.money(ctx.save.wallet))}</b><span title="${t('priority')}">${icon('star', 15)}<span id="hud-priority">${ctx.save.driverPriority}</span></span></p>
       </div>
@@ -129,13 +129,13 @@ export class Hud {
     const far = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
     const turn = nav
       ? `<div class="turn ${nav.wrongWay ? 'wrong' : ''}">${icon(nav.wrongWay ? 'uturn' : TURN_ICON[nav.maneuver], 46)}
-          <div>${nav.wrongWay ? `<strong dir="auto">${say('turnAround')}</strong>` : `<b class="g-num">${nav.maneuver === 'arrive' ? say('arrive') : far(metres)}</b><span dir="auto">${esc(nav.streetName)}${nav.recalculated ? ` · ${say('rerouted')}` : ''}</span>`}</div></div>`
+          <div>${nav.wrongWay ? `<strong dir="auto">${say('turnAround')}</strong>` : `<b class="g-num">${nav.maneuver === 'arrive' ? say('arrive') : far(metres)}</b>${nav.recalculated ? `<em dir="auto">${say('rerouted')}</em>` : ''}<span dir="auto">${esc(mainStreet(nav.streetName))}</span>`}</div></div>`
       : '';
     box.className = `trip ${toPickup ? 'to-pickup' : ''}`;
     box.innerHTML = `${turn}<div class="ride">
         <span class="mood ${mood}" title="${j.satisfaction}%">${icon(mood, 30)}</span>
-        <div class="who" dir="auto"><strong>${esc(j.passengerName)}</strong><span>${phase} · ${esc(toPickup ? j.pickupLabel : j.dropoffLabel)}</span></div>
-        <div class="fare"><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b><span>${far(Math.round(left))}${seconds !== null ? ` · ${clock(seconds)}` : ''}</span></div>
+        <div class="who"><strong dir="auto">${esc(j.passengerName)}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
+          <span dir="auto">${phase} · <bdi>${far(Math.round(left))}${seconds !== null ? ` · ${clock(seconds)}` : ''}</bdi></span><span dir="auto">${esc(mainStreet(toPickup ? j.pickupLabel : j.dropoffLabel))}</span></div>
         <button type="button" class="tool" data-action="cancel-job" aria-label="${say('cancelRide')}" title="${say('cancelRide')}" tabindex="-1">${icon('close', 20)}</button></div>`;
     box.hidden = false;
   }
@@ -153,8 +153,8 @@ export class Hud {
       } else if (offer) {
         const j = offer.job;
         const far = j.estimatedDistanceM >= 1000 ? `${(j.estimatedDistanceM / 1000).toFixed(1)} km` : `${Math.round(j.estimatedDistanceM)} m`;
-        box.innerHTML = `<div class="offer-bar"><i></i></div><div class="offer-in"><div class="offer-top"><div dir="auto"><strong>${esc(j.passengerName)}${j.vipMultiplier > 1 ? ' <em>VIP</em>' : ''}</strong>
-            <span>${esc(j.pickupLabel)} → ${esc(j.dropoffLabel)}</span></div><div class="fare"><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b><span>${far} · <span class="left"></span></span></div></div>
+        box.innerHTML = `<div class="offer-bar"><i></i></div><div class="offer-in"><div class="offer-top"><strong dir="auto">${esc(j.passengerName)}${j.vipMultiplier > 1 ? ' <em>VIP</em>' : ''}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
+            <span dir="auto">${esc(mainStreet(j.pickupLabel))} → ${esc(mainStreet(j.dropoffLabel))}</span><span class="when">${far}<br><span class="left"></span></span></div>
           <div class="offer-act"><button type="button" class="g-btn" data-action="decline-dispatch" tabindex="-1">${t('decline')}</button>
             <button type="button" class="g-btn g-btn-main" data-action="accept-dispatch" tabindex="-1">${icon('check', 24)}${t('accept')}</button></div></div>`;
         this.engine.sound.playChime('pickup');
@@ -182,6 +182,8 @@ export class Hud {
     if (box.dataset.html !== html) {
       box.dataset.html = html;
       box.innerHTML = html;
+      // The hint has the same place and waits until the alert is over
+      document.body.classList.toggle('stage-busy', html !== '');
     }
     const words = status?.policeStopActive ? (status.policeStopCaption ?? '') : '';
     if (caption.textContent !== words) caption.textContent = words;

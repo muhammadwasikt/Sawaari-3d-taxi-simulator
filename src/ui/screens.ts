@@ -12,12 +12,16 @@ export interface ScreenContext {
   settings: GameSettings;
   pwa: PWAManager;
   xr: boolean;
+  muted: boolean;
   money(credits: number): string;
 }
 
 export function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
+
+/** "6th Avenue / West 33rd Street" is a corner; its first street is enough to read at a glance. */
+export const mainStreet = (label: string): string => label.split(' / ')[0];
 
 const say = (ctx: ScreenContext) => (key: TextKey, values?: Record<string, string | number>) =>
   esc(text(ctx.settings.language, key, values));
@@ -126,7 +130,16 @@ function missionProgress(save: PlayerSaveData, a: AchievementDef): number {
 export const missionName = (ctx: ScreenContext, id: string): [name: string, task: string] =>
   text(ctx.settings.language, id as TextKey).split('|') as [string, string];
 
-export function careerScreen(ctx: ScreenContext): string {
+export type CareerTab = 'progress' | 'missions' | 'rides';
+
+/** Tabs above one page at a time, so no menu needs scrolling. */
+function tabbed<T extends string>(kind: 'settings' | 'career', open: T, tabs: [T, IconName, string][], page: string): string {
+  return `<div><div class="tabs" role="tablist">${tabs
+    .map(([id, name, label]) => `<button type="button" role="tab" data-${kind}-tab="${id}" aria-selected="${id === open}">${icon(name, 20)}${label}</button>`)
+    .join('')}</div><div role="tabpanel">${page}</div></div>`;
+}
+
+export function careerScreen(ctx: ScreenContext, tab: CareerTab): string {
   const t = say(ctx);
   const { save } = ctx;
   const goal = Math.min(1, save.dailyEarnings / save.dailyTarget);
@@ -138,13 +151,20 @@ export function careerScreen(ctx: ScreenContext): string {
       <div><h4>${esc(name)}</h4><p>${esc(task)}</p><div class="load-bar"><i style="width:${(done * 100).toFixed(0)}%"></i></div></div>
       <b dir="ltr">${done >= 1 ? t('done') : `+${esc(ctx.money(a.rewardCredits))}`}</b></li>`;
   }).join('');
-  const rides = save.rideHistory.slice(0, 8).map((r) => `<li><span>${esc(r.passengerName)}<small>${esc(r.pickupLabel)} → ${esc(r.dropoffLabel)}</small></span>
+  const rides = save.rideHistory.slice(0, 8).map((r) => `<li><span>${esc(r.passengerName)}<small>→ ${esc(mainStreet(r.dropoffLabel))}</small></span>
       <b dir="ltr">+${esc(ctx.money(r.driverShare))}</b></li>`).join('');
-  return sheet(ctx, t('career'), `
-    <div class="career-top">${levelBadge(ctx)}<div class="facts">${fact(t('rides'), String(save.totalRidesCompleted))}${fact(t('rating'), `${save.averageSatisfaction}%`)}${fact(t('distance'), `${(save.totalDistanceM / 1000).toFixed(1)} km`)}${fact(t('priority'), String(save.driverPriority))}</div></div>
-    <div class="goal"><h3>${t('dailyGoal')}</h3><b dir="ltr">${esc(ctx.money(save.dailyEarnings))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>
-    <div class="career-cols"><div><h3>${t('missions')}</h3><ul class="missions">${missions}</ul></div>
-      <div><h3>${t('recentRides')}</h3>${rides ? `<ul class="rides">${rides}</ul>` : `<p class="note">${t('noRides')}</p>`}</div></div>`, true);
+  const pages: Record<CareerTab, string> = {
+    progress: `<div class="career-top">${levelBadge(ctx)}<div class="facts">${fact(t('rides'), String(save.totalRidesCompleted))}${fact(t('rating'), `${save.averageSatisfaction}%`)}${fact(t('distance'), `${(save.totalDistanceM / 1000).toFixed(1)} km`)}${fact(t('priority'), String(save.driverPriority))}</div></div>
+      <div class="goal"><h3>${t('dailyGoal')}</h3><b dir="ltr">${esc(ctx.money(save.dailyEarnings))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
+    missions: `<ul class="missions two">${missions}</ul>`,
+    rides: rides ? `<ul class="rides two">${rides}</ul>` : `<p class="note">${t('noRides')}</p>`,
+  };
+  const tabs: [CareerTab, IconName, string][] = [
+    ['progress', 'trophy', t('progress')],
+    ['missions', 'star', t('missions')],
+    ['rides', 'car', t('recentRides')],
+  ];
+  return sheet(ctx, t('career'), tabbed('career', tab, tabs, pages[tab]));
 }
 
 // ---- Settings ---------------------------------------------------------------
@@ -173,15 +193,14 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
       ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
       <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}${range('cameraDistance', t('camDistance'), 0.8, 1.4)}
-      <div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`,
-    sound: `${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
+      ${matchMedia('(pointer: coarse)').matches ? '' : `<div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`}`,
+    sound: `<label class="set"><span>${t('soundSwitch')}</span><input type="checkbox" class="switch" data-sound-switch ${ctx.muted ? '' : 'checked'}></label>
+      ${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
     graphics: `${choice('graphicsQuality', t('graphics'), same(['auto', 'lowest', 'low', 'medium', 'high', 'ultra']))}
       <p class="set-note">${t('autoSub')}</p>
       <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>`,
   };
-  return sheet(ctx, t('settings'), `<div class="settings"><div class="tabs" role="tablist">${tabs
-    .map(([id, name, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${id === tab}">${icon(name, 20)}${label}</button>`)
-    .join('')}</div><div role="tabpanel">${pages[tab]}</div></div>`);
+  return sheet(ctx, t('settings'), tabbed('settings', tab, tabs, pages[tab]));
 }
 
 // ---- More, credits, install ---------------------------------------------------
@@ -274,17 +293,19 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
   const stars = Math.max(1, Math.round(f.satisfaction / 20));
   const row = (label: string, credits: number, sign = '') =>
     `<div><span>${label}</span><b class="g-num" dir="ltr">${sign}<span data-count="${credits}">${esc(ctx.money(credits))}</span></b></div>`;
+  const cars = up ? VEHICLE_CATALOG.filter((v) => v.unlockLevel > before.level && v.unlockLevel <= after.level) : [];
   const news = [
     ...(up ? [`${icon('up')}${t('levelUp', { n: after.level })}`] : []),
-    ...(up ? VEHICLE_CATALOG.filter((v) => v.unlockLevel > before.level && v.unlockLevel <= after.level).map((v) => `${icon('car')}${t('unlockedCar', { name: v.name })}`) : []),
-    ...missions.map((id) => `${icon('trophy')}${t('missionDone', { name: missionName(ctx, id)[0] })}`),
+    ...(cars.length ? [`${icon('car')}${t('unlockedCar', { name: cars.map((v) => v.name).join(', ') })}`] : []),
+    ...(missions.length ? [`${icon('trophy')}${t('missionDone', { name: missions.map((id) => missionName(ctx, id)[0]).join(', ') })}`] : []),
   ];
   return `<section class="g result" data-modal-open="true" role="dialog" aria-modal="true" aria-label="${t('rideDone')}"><div class="result-card"><div class="g-checker"></div>
-      <div class="result-in"><h2>${t('rideDone')}</h2><p class="note">${esc(f.passengerName)} · ${esc(f.pickupLabel)} → ${esc(f.dropoffLabel)}</p>
+      <div class="result-in"><div><h2>${t('rideDone')}</h2><p class="note">${esc(f.passengerName)} · ${esc(mainStreet(f.pickupLabel))} → ${esc(mainStreet(f.dropoffLabel))}</p>
       <div class="stars big" role="img" aria-label="${stars}/5">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= stars ? 'on' : ''}" style="--i:${n}">${icon('star', 40)}</span>`).join('')}</div>
       <p class="earned"><span>${t('youEarned')}</span><b class="g-num" dir="ltr" data-count="${f.driverShare}">${esc(ctx.money(f.driverShare))}</b></p>
-      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
       <div class="xp"><span>${t('level', { n: after.level })}</span><b dir="ltr">+${f.xpEarned} XP</b><div class="load-bar"><i data-from="${up ? 0 : ((before.into / before.need) * 100).toFixed(1)}" data-to="${((after.into / after.need) * 100).toFixed(1)}" style="width:${((after.into / after.need) * 100).toFixed(1)}%"></i></div></div>
+      </div><div>
+      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
       ${news.length ? `<ul class="news">${news.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
-      <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button>${adHtml}</div></div></section>`;
+      <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button>${adHtml}</div></div></div></section>`;
 }

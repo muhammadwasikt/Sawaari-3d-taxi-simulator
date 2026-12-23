@@ -22,6 +22,7 @@ import {
   resultScreen,
   settingsScreen,
   titleScreen,
+  type CareerTab,
   type SettingsTab,
   type RideResult,
   type ScreenContext,
@@ -63,6 +64,7 @@ export class SawariUI {
   private firstRide: FirstRide;
   private drawnScreen = '';
   private settingsTab: SettingsTab = 'game';
+  private careerTab: CareerTab = 'progress';
   private result: RideResult | null = null;
   private resultShown: RideResult | null = null;
   private toastMessage = '';
@@ -247,6 +249,7 @@ export class SawariUI {
     settings: this.settings,
     pwa: this.pwa,
     xr: this.engine.isXRSupported(),
+    muted: this.engine.sound.isMuted(),
     money: (credits) => this.fmtMoney(credits),
   });
 
@@ -259,7 +262,7 @@ export class SawariUI {
       case 'cities':
         return citiesScreen(ctx);
       case 'career':
-        return careerScreen(ctx);
+        return careerScreen(ctx, this.careerTab);
       case 'settings':
         return settingsScreen(ctx, this.settingsTab);
       case 'more':
@@ -283,7 +286,7 @@ export class SawariUI {
     if (this.gameState === 'title') return titleScreen(ctx, renderAdSlotHtml('menu'));
     if (this.gameState === 'paused') return pauseScreen(ctx);
     if (this.gameState === 'ride_summary') return this.result ? resultScreen(ctx, this.result, renderAdSlotHtml('summary')) : '';
-    return this.hud.html(this.showTouchControls ? this.renderMobileControls() : '');
+    return this.hud.html(this.showTouchControls ? this.renderMobileControls() : '', this.showTouchControls && this.settings.steeringMode === 'wheel');
   }
 
   render(): void {
@@ -293,7 +296,6 @@ export class SawariUI {
     const same = screen === this.drawnScreen;
     this.drawnScreen = screen;
     // Redrawing the same screen keeps the reader's place and the focused control
-    const scrolled = same ? (this.root.querySelector('.sheet-body')?.scrollTop ?? 0) : 0;
     const active = document.activeElement as HTMLElement | null;
     const focusPath = same && active && this.root.contains(active) ? focusSelector(active) : null;
 
@@ -305,8 +307,6 @@ export class SawariUI {
 
     this.bindRenderedReferences();
     this.firstRide.setVisible(this.gameState === 'playing');
-    const body = this.root.querySelector('.sheet-body');
-    if (body) body.scrollTop = scrolled;
     if (focusPath) this.root.querySelector<HTMLElement>(focusPath)?.focus({ preventScroll: true });
     else if (!same && this.gameState !== 'playing') this.root.querySelector<HTMLElement>('.title-play, .sheet .g-icon-btn')?.focus({ preventScroll: true });
     if (this.gameState === 'ride_summary' && this.activeModal === 'none') this.animateResult();
@@ -380,11 +380,11 @@ export class SawariUI {
             </svg>
           </div>`
         : mode === 'tilt'
-          ? `<button type="button" class="g-btn g-btn-main" data-action="calibrate-tilt" tabindex="-1">${t('tilt')}</button>${arrows}`
+          ? `<button type="button" class="g-btn g-btn-main g-icon-btn" data-action="calibrate-tilt" aria-label="${t('tilt')}" title="${t('tilt')}" tabindex="-1">${icon('wheel', 26)}</button>${arrows}`
           : arrows;
     return `<div class="touch-steer">${steering}</div>
       <div class="touch-pedals">
-        <div class="small"><button type="button" class="tool" data-action="return-to-road" aria-label="${t('unstick')}" title="${t('unstick')}" tabindex="-1">${icon('tow', 26)}</button>
+        <div class="small-tools"><button type="button" class="tool" data-action="return-to-road" aria-label="${t('unstick')}" title="${t('unstick')}" tabindex="-1">${icon('tow', 26)}</button>
           <button type="button" class="tool" data-action="horn" aria-label="${t('hornKey')}" title="${t('hornKey')}" tabindex="-1">${icon('horn', 26)}</button>
           <button type="button" class="tool park" data-hold="handbrake" aria-label="${t('handbrake')}" title="${t('handbrake')}" tabindex="-1">P</button></div>
         <button type="button" class="pedal brake" data-hold="brake" aria-label="${t('brake')}" tabindex="-1"><i></i><i></i><i></i></button>
@@ -494,6 +494,13 @@ export class SawariUI {
     });
 
     // Settings input bindings
+    this.root.querySelector('[data-sound-switch]')?.addEventListener('change', () => this.engine.sound.setMuted(!this.engine.sound.isMuted()));
+    this.root.querySelectorAll<HTMLElement>('[data-career-tab]').forEach((button) => {
+      button.addEventListener('click', () => {
+        this.careerTab = button.dataset.careerTab as CareerTab;
+        this.render();
+      });
+    });
     this.root.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((button) => {
       button.addEventListener('click', () => {
         this.settingsTab = button.dataset.settingsTab as SettingsTab;

@@ -304,7 +304,7 @@ export class GarageView {
           .map((k) => `${t(k)} <bdi dir="ltr">+${next[k] - now[k]}${k === 'speed' ? ' km/h' : ''}</bdi>`);
         const cost = calculateUpgradeCost(part, level, spec);
         const short = cost - save.wallet;
-        return `<div class="gar-up"><h4>${t(part)}</h4><span><span class="note">${t('stage', { n: level })}</span><br><span class="gain">${gains.join('<br>')}</span></span>
+        return `<div class="gar-up"><h4>${t(part)}</h4><span><span class="note stage-note">${t('stage', { n: level })}<br></span><span class="gain">${gains.join('<br>')}</span></span>
           <button type="button" class="g-btn ${short > 0 ? '' : 'g-btn-main'}" data-g="upgrade" data-value="${part}" ${short > 0 ? 'disabled' : ''}>${
             short > 0 ? t('missing', { price: this.host.money(short) }) : t('upgradeFor', { price: this.host.money(cost) })
           }</button></div>`;
@@ -312,7 +312,7 @@ export class GarageView {
     }
     if (this.tab === 'paint' && owned) {
       const chosen = this.paint ?? owned.paintHex;
-      return `<p class="note">${t('paintFree')}</p><div class="gar-paints">${PAINT_SWATCHES.map(
+      return `<p class="note gar-paint-note">${t('paintFree')}</p><div class="gar-paints">${PAINT_SWATCHES.map(
         (s) => `<button type="button" data-g="swatch" data-value="${s.hex}" aria-pressed="${s.hex === chosen}" aria-label="${esc(s.name)}" title="${esc(s.name)}" style="background:${s.hex}">${
           s.hex === owned.paintHex ? icon('check', 24) : ''
         }</button>`
@@ -325,7 +325,7 @@ export class GarageView {
       const zones = (['front', 'rear', 'left', 'right', 'windshield'] as const)
         .map((zone) => this.bar(t(zone), `${Math.round(100 - owned.damage[zone])}%`, 100 - owned.damage[zone], 100 - owned.damage[zone], 100))
         .join('');
-      return `${this.bar(t('condition'), `${owned.damage.overallCondition}%`, owned.damage.overallCondition, owned.damage.overallCondition, 100)}${zones}
+      return `${this.bar(t('condition'), `${owned.damage.overallCondition}%`, owned.damage.overallCondition, owned.damage.overallCondition, 100)}<div class="gar-zones">${zones}</div>
         ${cost === 0 ? `<p class="note">${t('noDamage')}</p>` : `<button type="button" class="g-btn g-btn-main" data-g="repair" ${short > 0 ? 'disabled' : ''}>${icon('wrench')}${
           short > 0 ? t('missing', { price: this.host.money(short) }) : t('repairFor', { price: this.host.money(cost) })
         }</button>`}`;
@@ -340,7 +340,7 @@ export class GarageView {
     };
     return `${row('speed', TOP_SPEED_MAX, ' km/h')}${row('acceleration', 100)}${row('handling', 100)}${row('braking', 100)}${row('strength', 100)}
       <div class="gar-facts"><div>${icon('seat')}${t('seats')} <b>${stats.seats}</b></div><div>${icon('coin')}${t('fareBonus')} <b dir="ltr">×${stats.fare.toFixed(2)}</b></div></div>
-      ${current === spec ? '' : `<p class="note">${t('versus', { name: current.name })}</p>`}`;
+      ${current === spec ? '' : `<p class="note versus">${t('versus', { name: current.name })}</p>`}`;
   }
 
   /** One labelled bar. The part gained or lost against `compare` gets its own colour. */
@@ -362,7 +362,9 @@ export class GarageView {
     const stage = stageRect(stageEl);
     const head = stageRect(headEl);
     const y = head.bottom;
-    this.host.engine.getShowroom()?.setFreeArea({ x: stage.left, y, width: stage.width, height: Math.max(80, stage.bottom - y - Math.min(70, stage.height * 0.16)) });
+    const nameEl = this.el?.querySelector('.gar-name');
+    const floor = nameEl ? stageRect(nameEl).top : stage.bottom;
+    this.host.engine.getShowroom()?.setFreeArea({ x: stage.left, y, width: stage.width, height: Math.max(80, floor - y) });
   }
 
   private bindStage(): void {

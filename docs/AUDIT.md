@@ -122,6 +122,25 @@ A fault was found on the way: a browser tab in full screen was taken for the ins
 
 When a new version is ready, the title screen offers it. It never interrupts a ride.
 
+## One interface for every screen size
+
+[All 31 screens at 568x320](audit/ui-568x320.jpg).
+
+The interface is laid out at one of two design sizes (phone 693x390, large 1180x720) and scaled as a whole, so a small phone shows the same arrangement as a large one. No game screen scrolls; settings and career use tabs, the four cities fit together, and only the garage's row of cars can be swiped. Long corner names are shortened to their first street.
+
+`node scripts/check-layout.mjs <url>` opens 31 screens, including the ride result, purchase question, hint, toast and police messages with long texts and sums, and looks for overlapping, cut or scrolling parts, anything off the screen or over the taxi, touch targets below 44 px and text below 12 px.
+
+| Stage | Languages | Result |
+| --- | --- | --- |
+| 568x320, 740x360, upright and lying; 740x360 also with a notch | en, fr, es, ar, ja | 775 screens, no problem |
+| 640x360, 667x375, upright and lying | en, fr, ja | 372 screens, no problem |
+| 800x360, upright, lying and with a notch | en, ar | 186 screens, no problem |
+| 844x390, 915x412 (also with a notch), 568x300 | en, fr, ja | no problem |
+| 1024x768 touch, 1280x720 | en, fr, es, ar, ja | 310 screens, no problem |
+| 1920x1080, 2560x1080 | en, ar | 124 screens, no problem |
+
+"Upright" is the turned stage. The game's text does not follow the phone's system font size: it scales with the screen instead, so a 130 percent setting neither breaks nor enlarges it. The information pages do follow it.
+
 ## Slow phones
 
 [Pictures of low, very low, high and the settings](audit/quality.jpg).

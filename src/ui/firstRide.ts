@@ -35,7 +35,7 @@ export class FirstRide {
     const key = ([touch ? 'tipDriveTouch' : 'tipDriveKeys', 'tipAccept', 'tipFollow', 'tipDeliver'] as TextKey[])[step];
     const lang = this.language();
     this.el.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    this.el.innerHTML = `<b class="g-num">${step + 1}/4</b><p>${esc(text(lang, key))}</p><button type="button" class="g-btn" tabindex="-1">${icon('close', 18)}${esc(text(lang, 'skip'))}</button>`;
+    this.el.innerHTML = `<p>${esc(text(lang, key))}</p><button type="button" class="g-btn g-icon-btn" tabindex="-1" aria-label="${esc(text(lang, 'skip'))}">${icon('close', 20)}</button>`;
   }
 
   /** Hides the hint while a menu is open. */

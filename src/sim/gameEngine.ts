@@ -1599,8 +1599,8 @@ export class SawariGameEngine {
     const heading = this.getPlayerHeadingRad();
     const inside = this.cityWorld?.isInsideBuilding;
     let best = heading + 0.5 * this.titleSide;
-    let depth = -1;
-    for (let offset = 0.3; inside && offset <= 0.75; offset += 0.05) {
+    let depth = -Infinity;
+    for (let offset = 0.26; inside && offset <= 0.95; offset += 0.05) {
       const angle = heading + offset * this.titleSide;
       // The right part of the picture, beside the menu, matters most
       let open = 0;
@@ -1610,9 +1610,26 @@ export class SawariGameEngine {
         while (d < 220 && !inside(pos.x - Math.sin(a) * d, pos.z - Math.cos(a) * d)) d += 4;
         open += d;
       }
+      open -= this.postsBeforeTaxi(pos, angle) * 200;
       if (open > depth) [depth, best] = [open, angle];
     }
     return best;
+  }
+
+  /** Trees and posts that would stand large in the picture, between the camera and the taxi. */
+  private postsBeforeTaxi(pos: THREE.Vector3, angle: number): number {
+    const reach = 5.4 + 1.6;
+    let count = 0;
+    for (const c of this.cityWorld?.staticColliders ?? []) {
+      if (c.kind !== 'cylinder') continue;
+      const dx = c.x - pos.x;
+      const dz = c.z - pos.z;
+      const ahead = dx * Math.sin(angle) + dz * Math.cos(angle);
+      if (ahead < -1 || ahead > reach) continue;
+      const aside = Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle));
+      if (aside < 2.4 + (reach - ahead) * 0.75) count++;
+    }
+    return count;
   }
 
   /** 1 when the menu is on the left, -1 when it is on the right. */

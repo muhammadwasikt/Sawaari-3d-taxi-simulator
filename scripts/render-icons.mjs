@@ -108,7 +108,9 @@ save('apple-touch-icon.png', await png(await icon(0, 0.84), 180));
 save('icon-96.png', await png(tiny, 96, 0.6));
 // An .ico file may hold PNG pictures
 const sizes = [16, 32, 48];
-const parts = await Promise.all(sizes.map((n) => png(tiny, n, 0.8)));
+// A photo turns to mush below 48 px, so the smallest two are the drawn version
+const flat = fs.readFileSync(path.join(out, 'icon.svg'));
+const parts = await Promise.all(sizes.map((n) => (n < 48 ? sharp(flat, { density: 300 }).resize(n, n).png({ compressionLevel: 9 }).toBuffer() : png(tiny, n, 0.8))));
 const head = Buffer.alloc(6 + 16 * sizes.length);
 head.writeUInt16LE(1, 2);
 head.writeUInt16LE(sizes.length, 4);

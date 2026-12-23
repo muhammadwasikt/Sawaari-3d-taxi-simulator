@@ -9,6 +9,11 @@ import { SawariGameEngine } from './sim/gameEngine';
 import { initWebAds } from './ui/adManager';
 import { SawariUI } from './ui/appUI';
 import { text, type TextKey } from './ui/strings';
+import { fitInterface } from './ui/viewport';
+
+fitInterface();
+window.addEventListener('resize', fitInterface);
+window.addEventListener('sawari:stage', fitInterface);
 
 function syncCanonicalAndSocialUrls(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -115,7 +120,7 @@ async function bootstrap(): Promise<void> {
     __sawariAcceptDispatch?: () => boolean;
   };
   if (params.get('debug') === '1') {
-    (window as unknown as { __sawariEngine?: SawariGameEngine }).__sawariEngine = engine;
+    Object.assign(window, { __sawariEngine: engine, __sawariUi: ui });
   }
   win.__sawariDebug = () => engine.getDebugInfo();
   win.__sawariTestWarp = () => engine.warpToActiveJobTargetForTest();
