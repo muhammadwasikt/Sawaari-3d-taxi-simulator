@@ -193,20 +193,20 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
   const pages: Record<SettingsTab, string> = {
     game: `${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
       ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
-      ${choice('trafficRules', t('trafficRules'), same(['full', 'warn']))}
-      <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
+      ${choice('trafficRules', t('trafficRules'), same(['full', 'warn']))}`,
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}
       <p class="set-note">${t(`how_${s.steeringMode}`)}</p>${range('steeringSensitivity', t('sensitivity'), 0.5, 1.75)}
       <div class="set"><span>${t('tryIt')}</span><div class="try-steer" dir="ltr">${trySteering(s.steeringMode, t)}</div></div>
       ${matchMedia('(pointer: coarse)').matches ? '' : `<div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`}`,
     camera: `${choice('cameraMode', t('camera'), (['chase', 'inside', 'far', 'hood', 'cinematic'] as const).map((m): [string, string] => [m, t(`cam_${m}`)]))}
-      ${s.cameraMode === 'inside' ? `<label class="set"><span>${t('headMotion')}</span><input type="checkbox" class="switch" data-setting-check="headMotion" ${s.headMotion ? 'checked' : ''}></label>` : range('cameraDistance', t('camDistance'), 0.8, 1.4)}`,
+      ${s.cameraMode === 'inside' ? `<label class="set"><span>${t('headMotion')}</span><input type="checkbox" class="switch" data-setting-check="headMotion" ${s.headMotion ? 'checked' : ''}></label>` : range('cameraDistance', t('camDistance'), 0.8, 1.4)}
+      <label class="set"><span>${t('shortScenes')}<small>${t('shortScenesSub')}</small></span><input type="checkbox" class="switch" data-setting-check="shortScenes" ${s.shortScenes ? 'checked' : ''}></label>
+      <label class="set"><span>${t('easyBoarding')}<small>${t('easyBoardingSub')}</small></span><input type="checkbox" class="switch" data-setting-check="simplifiedBoarding" ${s.simplifiedBoarding ? 'checked' : ''}></label>`,
     sound: `<label class="set"><span>${t('soundSwitch')}</span><input type="checkbox" class="switch" data-sound-switch ${ctx.muted ? '' : 'checked'}></label>
       ${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
     graphics: `${choice('graphicsQuality', t('graphics'), same(['auto', 'lowest', 'low', 'medium', 'high', 'ultra']))}
       <p class="set-note">${t('autoSub')}</p>
-      <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>
-      <label class="set"><span>${t('shortScenes')}<small>${t('shortScenesSub')}</small></span><input type="checkbox" class="switch" data-setting-check="shortScenes" ${s.shortScenes ? 'checked' : ''}></label>`,
+      <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>`,
   };
   return sheet(ctx, t('settings'), tabbed('settings', tab, tabs, pages[tab]));
 }

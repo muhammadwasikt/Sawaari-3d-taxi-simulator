@@ -337,7 +337,7 @@ Other traffic stops at red and at amber when it cannot make it, lets oncoming ca
 
 The player hears a word first and then pays 15 credits: for a red light, more than 10 km/h too fast, the wrong side, a one-way street, the pavement, and people on the road. The third fine in a ride, or racing, brings the police. Nobody is blamed after a crash, at a stop, or when something stands in the way, and the first ride and the setting "Warnings only" cost nothing. A ride without a remark earns 8 percent more.
 
-`node scripts/check-rules.mjs <url>` tests the traffic, every rule with a case that must stay silent, and a driver who keeps the rules: 9 rides, no remark without a reason.
+`node scripts/check-rules.mjs <url>` tests the traffic, every rule with a case that must stay silent, and a driver who keeps the rules: 8 rides, no remark without a reason.
 
 Traffic also brakes for somebody at the kerb who is about to step onto the road. How often that happens was not measured.
 
