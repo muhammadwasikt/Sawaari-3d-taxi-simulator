@@ -31,7 +31,7 @@ async function open(mode, camera, { sensor = true, w = 844, h = 390 } = {}) {
     if (sensor) setInterval(() => {
       const [s, a] = [(55 * Math.PI) / 180, (window.__turn * Math.PI) / 180];
       const [r, t, o] = [-Math.sin(s) * Math.sin(a), Math.sin(s) * Math.cos(a), Math.cos(s)];
-      const turned = ((screen.orientation.angle + (document.documentElement.classList.contains('turned') ? 90 : 0)) * Math.PI) / 180;
+      const turned = ((screen.orientation.angle + (innerHeight > innerWidth ? 90 : 0)) * Math.PI) / 180;
       const x = r * Math.cos(turned) + t * Math.sin(turned);
       const y = -r * Math.sin(turned) + t * Math.cos(turned);
       const event = new DeviceOrientationEvent('deviceorientation', { alpha: 0, gamma: (Math.atan(-x / o) * 180) / Math.PI, beta: (Math.atan2(y, o / Math.cos(Math.atan(-x / o))) * 180) / Math.PI });

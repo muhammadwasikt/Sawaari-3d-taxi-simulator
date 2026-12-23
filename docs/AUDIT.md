@@ -377,9 +377,9 @@ The information pages, the FAQ and its structured data, `llms.txt`, the shared p
 
 ## Last full run
 
-On the build of 23 December 2026: 85 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; autopilot in four cities; steering 57 of 57; layout with 2,331 screens in this run; 502 stops with a free view; drop-off in four cities, eight ways each; traffic without overlaps, also dense; pictures without flashes in Tokyo and Cairo by day and at night, in New York and London on the build before; no road through any car; river and rim closed; 14 checks of pause, restart and return; an old save after the update; Chrome's installability check.
+On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; traffic rules, the police stop and a lawful driver in four cities; steering 57 of 57; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
 
-Three checks had to be corrected on the way: `--dense` without a number of minutes measured nothing and still passed, two buttons were 42 px high at 568x300, and the limit for changes of brightness at night was raised after looking at the pictures (a dark tree leaving the view).
+The steering check failed twice on the way for an upright phone. The game was right: the check still read a mark on the page that had been removed, and sent its imitated sensor the wrong angle.
 
 ## Failed or incomplete
 
