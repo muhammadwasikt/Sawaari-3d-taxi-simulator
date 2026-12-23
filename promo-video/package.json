@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio",
-    "render:streets": "remotion render src/index.ts SawariStreets ../public/promo/sawari-gameplay.mp4 --codec=h264 --pixel-format=yuv420p --crf=26",
-    "render": "remotion render src/index.ts SawariPromo ../public/promo/sawari-promo.mp4 --codec=h264 --pixel-format=yuv420p"
+    "render": "remotion render src/index.ts SawariStreets out/master.mp4 --codec=h264 --pixel-format=yuv420p --crf=17 && ffmpeg -y -i out/master.mp4 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart ../public/promo/sawari-promo.mp4",
+    "render:first": "remotion render src/index.ts SawariPromo out/first-promo.mp4 --codec=h264 --pixel-format=yuv420p"
   },
   "dependencies": {
     "@remotion/cli": "4.0.448",
