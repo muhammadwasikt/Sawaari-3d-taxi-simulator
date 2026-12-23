@@ -1,0 +1,180 @@
+import * as THREE from 'three';
+import palette from './trimPalette.json';
+
+/** Weather and light shared by every vehicle; updating it costs nothing per car. */
+const conditions = { uWet: { value: 0 } };
+
+interface Swatch {
+  color: number[];
+  metal: number;
+  rough: number;
+  glow?: number[];
+}
+
+function paletteTexture(pick: (s: Swatch) => number[], srgb: boolean): THREE.DataTexture {
+  const swatches = Object.values(palette) as Swatch[];
+  const encode = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  const data = new Uint8Array(swatches.length * 4);
+  swatches.forEach((s, i) => {
+    pick(s).forEach((v, c) => (data[i * 4 + c] = Math.round((srgb ? encode(v) : v) * 255)));
+    data[i * 4 + 3] = 255;
+  });
+  const texture = new THREE.DataTexture(data, swatches.length, 1);
+  texture.magFilter = texture.minFilter = THREE.NearestFilter;
+  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+let sharedTrim: { near: THREE.MeshStandardMaterial; far: THREE.MeshStandardMaterial } | null = null;
+
+/**
+ * One material for all rubber, plastic, chrome and cabin parts of all cars. The
+ * colour comes from a swatch in trimPalette.json, chosen by the model's UVs.
+ */
+export function trimMaterials(): { near: THREE.MeshStandardMaterial; far: THREE.MeshStandardMaterial } {
+  if (!sharedTrim) {
+    const map = paletteTexture((s) => s.color, true);
+    const surface = paletteTexture((s) => [1, s.rough, s.metal], false);
+    const near = new THREE.MeshStandardMaterial({ name: 'trim', map, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
+    const far = near.clone();
+    far.name = 'far_trim';
+    far.emissiveMap = paletteTexture((s) => s.glow ?? [0, 0, 0], true);
+    far.emissive.set(0xffffff);
+    sharedTrim = { near, far };
+  }
+  return sharedTrim;
+}
+
+/** Applies weather and time of day to all cars at once. */
+export function setVehicleConditions(wet: boolean, lampsOn: boolean): void {
+  conditions.uWet.value = wet ? 1 : 0;
+  trimMaterials().far.emissiveIntensity = lampsOn ? 2.6 : 0.15;
+}
+
+export const PAINT_ROUGHNESS = 0.4;
+
+/** Clear-coated paint with fine metal flake, road dirt low on the body and a wet film in rain. */
+export function createPaint(color: THREE.ColorRepresentation, light: boolean): THREE.MeshPhysicalMaterial {
+  const paint = new THREE.MeshPhysicalMaterial({
+    name: 'paint_body',
+    color,
+    metalness: 0.22,
+    roughness: PAINT_ROUGHNESS,
+    clearcoat: light ? 0.6 : 1,
+    clearcoatRoughness: 0.06,
+  });
+  paint.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, conditions);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPaintLocal;\nvarying float vPaintHeight;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvPaintLocal = position;\nvPaintHeight = abs((modelMatrix * vec4(position, 1.0)).y);'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uWet;
+varying vec3 vPaintLocal;
+varying float vPaintHeight;
+float paintHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float paintNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(paintHash(i), paintHash(i + vec3(1,0,0)), f.x), mix(paintHash(i + vec3(0,1,0)), paintHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(paintHash(i + vec3(0,0,1)), paintHash(i + vec3(1,0,1)), f.x), mix(paintHash(i + vec3(0,1,1)), paintHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float flakeFade = 1.0 - smoothstep(2.0, 9.0, vViewPosition.z);
+diffuseColor.rgb *= 1.0 + (paintHash(floor(vPaintLocal * 420.0)) - 0.5) * 0.16 * flakeFade;
+float roadDirt = smoothstep(0.68, 0.16, vPaintHeight) * (0.35 + 0.65 * paintNoise(vPaintLocal * vec3(5.0, 9.0, 3.0))) * mix(0.42, 0.22, uWet);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.1, 0.082), roadDirt);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.85, roadDirt);
+roughnessFactor *= 1.0 - 0.35 * uWet;`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+material.clearcoat *= 1.0 - roadDirt * 0.9 * (1.0 - uWet);
+float beads = paintNoise(vPaintLocal * 95.0) * uWet;
+material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.62, 0.8, beads) * 0.22, 0.03, 1.0);
+#endif`
+      )
+      // A street lamp overhead should glint on the paint, not flood the picture with bloom
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>');
+  };
+  paint.customProgramCacheKey = () => 'vehicle-paint';
+  return paint;
+}
+
+/**
+ * The dark layer seen through the joints between panels. From a distance a joint is
+ * thinner than a pixel and would break up into dots, so there it takes on the paint.
+ */
+export function createSeam(paint: THREE.Color): THREE.MeshStandardMaterial {
+  const seam = new THREE.MeshStandardMaterial({ name: 'seam', roughness: 0.95 });
+  // The same colour object as the paint, so a respray reaches it too
+  seam.color = paint;
+  seam.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.02 + 0.6 * smoothstep(4.5, 11.0, vViewPosition.z);');
+  };
+  seam.customProgramCacheKey = () => 'vehicle-seam';
+  return seam;
+}
+
+export function createGlass(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    name: 'glass_tinted',
+    color: 0x06090b,
+    roughness: 0.04,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.5,
+    envMapIntensity: 1.5,
+    depthWrite: false,
+  });
+}
+
+export function createLens(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    name: 'lens',
+    color: 0xe8f0f6,
+    roughness: 0.03,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.14,
+    envMapIntensity: 1.4,
+    depthWrite: false,
+  });
+}
+
+let signTexture: THREE.CanvasTexture | null = null;
+
+/** The lettering on the roof sign, the same for every taxi. */
+export function taxiSignTexture(): THREE.CanvasTexture {
+  if (signTexture) return signTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff4d2';
+  ctx.fillRect(0, 0, 256, 72);
+  ctx.fillStyle = '#16181c';
+  ctx.font = '800 50px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TAXI', 128, 39);
+  signTexture = new THREE.CanvasTexture(canvas);
+  signTexture.colorSpace = THREE.SRGBColorSpace;
+  signTexture.anisotropy = 4;
+  return signTexture;
+}

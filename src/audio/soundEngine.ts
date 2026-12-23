@@ -1,15 +1,37 @@
-import type { GameSettings } from '../types';
+import type { GameSettings, SurfaceType } from '../types';
+
+const MUTED_KEY = 'sawari_muted_v1';
+
+function localFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  /** Everything from outside the car passes here, so closed windows can muffle it. */
+  private outside: BiquadFilterNode | null = null;
+  private isInside = false;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
+  private exhaustGain: GainNode | null = null;
+  private exhaustFilter: BiquadFilterNode | null = null;
+  private tyreGain: GainNode | null = null;
+  private tyreFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private noise: AudioBufferSourceNode | null = null;
+  private lastGear = 'N';
+  private shiftUntil = 0;
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
-  private muted = false;
+  private muted = localFlag(MUTED_KEY);
   private settings: GameSettings;
 
   constructor(settings: GameSettings) {
@@ -24,12 +46,33 @@ export class SoundEngine {
     }
   }
 
+  /** The driver sits behind closed windows. */
+  setInside(inside: boolean): void {
+    if (this.isInside === inside) return;
+    this.isInside = inside;
+    if (this.outside && this.ctx) this.outside.frequency.setTargetAtTime(inside ? 650 : 18000, this.ctx.currentTime, 0.12);
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
+    try {
+      localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
+    } catch {
+      // Without storage it holds until the page is closed
+    }
     if (this.masterGain && this.ctx) {
       const vol = muted ? 0 : this.settings.masterVolume;
       this.masterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.04);
     }
+  }
+
+  /** The page is out of sight: silence, whatever was playing. */
+  sleep(): void {
+    if (this.ctx?.state === 'running') void this.ctx.suspend();
+  }
+
+  wake(): void {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
   }
 
   isMuted(): boolean {
@@ -46,6 +89,10 @@ export class SoundEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.settings.masterVolume;
       this.masterGain.connect(this.ctx.destination);
+      this.outside = this.ctx.createBiquadFilter();
+      this.outside.type = 'lowpass';
+      this.outside.frequency.value = this.isInside ? 650 : 18000;
+      this.outside.connect(this.masterGain);
 
       // Continuous procedural engine synth
       this.engineOsc = this.ctx.createOscillator();
@@ -71,6 +118,31 @@ export class SoundEngine {
       this.engineOsc.start();
       this.engineSubOsc.start();
 
+      // One looping noise feeds exhaust rumble, tyre roar and wind through three filters
+      const length = this.ctx.sampleRate * 2;
+      const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) samples[i] = Math.random() * 2 - 1;
+      this.noise = this.ctx.createBufferSource();
+      this.noise.buffer = buffer;
+      this.noise.loop = true;
+      const branch = (type: BiquadFilterType, frequency: number, q: number): [BiquadFilterNode, GainNode] => {
+        const filter = this.ctx!.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = frequency;
+        filter.Q.value = q;
+        const gain = this.ctx!.createGain();
+        gain.gain.value = 0;
+        this.noise!.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.outside!);
+        return [filter, gain];
+      };
+      [this.exhaustFilter, this.exhaustGain] = branch('bandpass', 90, 2.2);
+      [this.tyreFilter, this.tyreGain] = branch('lowpass', 420, 0.4);
+      [this.windFilter, this.windGain] = branch('bandpass', 900, 0.5);
+      this.noise.start();
+
       // Continuous subtle police/ambulance siren oscillator (muted by default)
       this.sirenOsc = this.ctx.createOscillator();
       this.sirenOsc.type = 'sine';
@@ -78,7 +150,7 @@ export class SoundEngine {
       this.sirenGain = this.ctx.createGain();
       this.sirenGain.gain.value = 0;
       this.sirenOsc.connect(this.sirenGain);
-      this.sirenGain.connect(this.masterGain);
+      this.sirenGain.connect(this.outside);
       this.sirenOsc.start();
     }
 
@@ -87,20 +159,43 @@ export class SoundEngine {
     }
   }
 
-  updateEngine(rpmNormalized: number, active: boolean): void {
+  updateEngine(rpmNormalized: number, active: boolean, throttle = 0, gear = 'N'): void {
     if (!this.ctx || !this.engineOsc || !this.engineSubOsc || !this.engineGain || !this.engineFilter) {
       return;
     }
     const t = this.ctx.currentTime;
     if (!active || this.muted) {
-      this.engineGain.gain.setTargetAtTime(0, t, 0.06);
+      for (const gain of [this.engineGain, this.exhaustGain, this.tyreGain, this.windGain]) gain?.gain.setTargetAtTime(0, t, 0.06);
       return;
     }
-    const baseFreq = 46 + rpmNormalized * 115;
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, t, 0.05);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, t, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(160 + rpmNormalized * 520, t, 0.05);
-    this.engineGain.gain.setTargetAtTime(0.08 * this.settings.engineVolume, t, 0.06);
+    // The note dips for a moment at each gear change
+    if (gear !== this.lastGear) {
+      if (Number(gear) > 1) this.shiftUntil = t + 0.16;
+      this.lastGear = gear;
+    }
+    const load = t < this.shiftUntil ? 0 : Math.min(1, Math.max(0, throttle));
+    const baseFreq = 34 + rpmNormalized * 118;
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, t, 0.09);
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, t, 0.09);
+    // Under load the engine sounds brighter and louder; coasting it goes quiet
+    this.engineFilter.frequency.setTargetAtTime(130 + rpmNormalized * (260 + load * 420), t, 0.08);
+    const volume = this.settings.engineVolume;
+    this.engineGain.gain.setTargetAtTime((0.045 + load * 0.04) * volume, t, 0.08);
+    this.exhaustFilter?.frequency.setTargetAtTime(baseFreq * 1.5, t, 0.08);
+    this.exhaustGain?.gain.setTargetAtTime((0.03 + load * 0.07) * volume, t, 0.08);
+  }
+
+  /** Tyre roar and wind; call after updateEngine. */
+  updateRoad(speedMs: number, surface: SurfaceType): void {
+    if (!this.ctx || !this.tyreGain || !this.tyreFilter || !this.windGain || !this.windFilter || this.muted) return;
+    const t = this.ctx.currentTime;
+    const volume = this.settings.sfxVolume;
+    const pace = Math.min(1, speedMs / 35);
+    const [loud, bright] = surface === 'wet' ? [1.5, 2600] : surface === 'shoulder' ? [2, 300] : [1, 520];
+    this.tyreFilter.frequency.setTargetAtTime(bright * (0.6 + pace * 0.7), t, 0.12);
+    this.tyreGain.gain.setTargetAtTime(0.055 * loud * Math.sqrt(pace) * volume, t, 0.12);
+    this.windFilter.frequency.setTargetAtTime(500 + pace * 1100, t, 0.15);
+    this.windGain.gain.setTargetAtTime(0.09 * pace * pace * volume, t, 0.15);
   }
 
   updateSiren(active: boolean, phaseSec: number, proximity01 = 0.7): void {
@@ -176,6 +271,36 @@ export class SoundEngine {
     noise.start(t);
   }
 
+  private horn: { gain: GainNode; oscs: OscillatorNode[]; since: number } | null = null;
+
+  /** Sounds for as long as it is held, but never shorter than a tap needs. */
+  holdHorn(on: boolean): void {
+    const { horn, ctx } = this;
+    if (!on) {
+      if (!horn || !ctx) return;
+      const end = Math.max(ctx.currentTime, horn.since + 0.16);
+      horn.gain.gain.setValueAtTime(0.09 * this.settings.sfxVolume, end);
+      horn.gain.gain.exponentialRampToValueAtTime(0.001, end + 0.09);
+      for (const osc of horn.oscs) osc.stop(end + 0.1);
+      this.horn = null;
+      return;
+    }
+    if (horn || !ctx || !this.masterGain || this.muted) return;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0012, 0.09 * this.settings.sfxVolume), ctx.currentTime + 0.02);
+    gain.connect(this.masterGain);
+    const oscs = [392, 494].map((freq) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      osc.start();
+      return osc;
+    });
+    this.horn = { gain, oscs, since: ctx.currentTime };
+  }
+
   playHorn(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;
@@ -191,6 +316,26 @@ export class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.27);
     }
+  }
+
+  /** Till bell and a rising chord, for buying and upgrading. */
+  playPurchase(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    [1568, 2093, 523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.value = frequency;
+      const start = t + (i < 2 ? i * 0.07 : 0.16 + (i - 2) * 0.05);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.11 * this.settings.sfxVolume + 0.0001, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + (i < 2 ? 0.5 : 0.75));
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(start);
+      osc.stop(start + 0.8);
+    });
   }
 
   playChime(kind: 'pickup' | 'fare' | 'click'): void {
@@ -223,6 +368,7 @@ export class SoundEngine {
       this.engineOsc?.stop();
       this.engineSubOsc?.stop();
       this.sirenOsc?.stop();
+      this.noise?.stop();
       void this.ctx?.close();
     } catch {
       // ignore

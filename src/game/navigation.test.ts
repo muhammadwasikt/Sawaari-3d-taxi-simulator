@@ -8,6 +8,7 @@ import {
   detectSurfaceType,
   detectWrongWayOnOneWay,
   findLegalRouteFromPose,
+  findNearestLanePose,
   findShortestRoute,
   sampleRouteGuidancePoints,
 } from './navigation';
@@ -24,11 +25,11 @@ test('all global cities generate valid verified road graphs and A* finds routes'
   }
 });
 
-test('driving side lane offset flips properly between right-hand and left-hand cities', () => {
+test('driving side lane offset flips properly between right-side and left-side traffic cities', () => {
   const rightOffset = computeLaneCenterOffset(0, -1, 12, 'right', false);
   const leftOffset = computeLaneCenterOffset(0, -1, 12, 'left', false);
-  assert.ok(rightOffset.offsetX > 0, 'Moving North in right-hand drive offsets +X (east lane)');
-  assert.ok(leftOffset.offsetX < 0, 'Moving North in left-hand drive offsets -X (west lane)');
+  assert.ok(rightOffset.offsetX > 0, 'Moving North in right-side traffic offsets +X (east lane)');
+  assert.ok(leftOffset.offsetX < 0, 'Moving North in left-side traffic offsets -X (west lane)');
 
   const oneWayOffset = computeLaneCenterOffset(1, 0, 12, 'right', true);
   assert.equal(oneWayOffset.offsetX, 0);
@@ -96,7 +97,7 @@ test('sampleRouteGuidancePoints places arrows ahead in legal lane and curves aro
     playerZ: n22.z,
   });
   assert.ok(arrowsRhd.length >= 6);
-  // First segment moves West (-X), so right-hand lane is North (-Z)
+  // First segment moves West (-X), so the right-side lane is North (-Z)
   assert.ok(arrowsRhd[0].z < n22.z, 'Westbound RHD lane arrow should sit on north (-Z) half');
   assert.ok(arrowsRhd[0].x < n22.x - 12, 'Arrows should spawn ahead of player');
   // Every arrow near roundabout stays outside the 4.9m central island
@@ -104,7 +105,7 @@ test('sampleRouteGuidancePoints places arrows ahead in legal lane and curves aro
     assert.ok(Math.hypot(arr.x - n21.x, arr.z - n21.z) > 6.5, 'Arrows must not cut through island');
   }
 
-  // In Left-hand drive (Tokyo), Westbound (-X) keeps left (+Z south half)
+  // In left-side traffic (Tokyo), Westbound (-X) keeps left (+Z south half)
   const geoTokyo = buildCityGeography('tokyo_shibuya');
   const graphTokyo = buildRoadGraph(geoTokyo);
   const tn22 = graphTokyo.nodesById.get('n_2_2')!;
@@ -182,4 +183,16 @@ test('save schema migration recovers gracefully from corrupted data', () => {
   assert.equal(migrated.wallet, 0);
   assert.equal(migrated.selectedVehicleId, 'compact_hatch');
   assert.ok(migrated.ownedVehicles['compact_hatch']);
+});
+
+test('findNearestLanePose puts a stuck taxi in the lane that leads along the route', () => {
+  const graph = buildRoadGraph(buildCityGeography('metro_central'));
+  const edge = [...graph.adjacency.values()].flat().find((e) => !e.segment.oneWay && e.distance > 60)!;
+  const mid = edge.path.poseAt(edge.distance / 2);
+  const along = Math.atan2(mid.dirX, mid.dirZ);
+  const facesAlong = (pose: { headingRad: number } | null) => Math.cos(pose!.headingRad - along) > 0.9;
+
+  assert.ok(facesAlong(findNearestLanePose(graph, mid.x, mid.z, along)), 'without a route it keeps the heading');
+  // Facing the wrong way, but the route continues at the far end
+  assert.ok(facesAlong(findNearestLanePose(graph, mid.x, mid.z, along + Math.PI, edge.toNodeId)));
 });

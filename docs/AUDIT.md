@@ -1,0 +1,447 @@
+# Upgrade audit
+
+Date: 2026-12-23. Branch: `claude/realistic-3d-upgrade`. "Before" is the code this branch started from. The sections follow the order of the work, so early ones describe the game as it was then; what is open today stands at the end.
+
+## Before and after
+
+Tokyo, high quality, 1280x720. Counts include shadow and effect passes. The map itself changed, so the camera sits in the same place relative to the taxi, not at the same street corner.
+
+| | Before | After |
+| --- | --- | --- |
+| Draw calls, chase view by day | 1,818 | 440 |
+| Draw calls, chase view at night | 1,538 | 458 |
+| Draw calls, high aerial view | 2,552 | 460 |
+| Draw calls, close-up of the taxi | 2,243 | 366 |
+| Triangles, chase view by day | 133,000 | 370,000 |
+| JavaScript needed to play | 4.60 MB | 3.42 MB |
+| JavaScript, models, photos and map needed to play | 8.45 MB | 7.37 MB |
+| Stored by the installed app | 18.6 MB | 10.6 MB |
+
+Sizes are uncompressed. Low quality, at night in rain, draws between 188 (Cairo) and 210 (Tokyo) calls; the target is 250.
+
+Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, London and Cairo](audit/cities.jpg), [the vehicles before (left) and after (right)](audit/cars.jpg).
+
+### After each phase
+
+| | Tests | Tokyo, chase view by day, high quality |
+| --- | --- | --- |
+| Phase 1 | 22 of 22 | not measured |
+| Phase 2 | 26 of 26 | about 1,100 draw calls without effects |
+| Phase 3 | 43 of 43 | 474 draw calls with effects |
+| New vehicles | 45 of 45 | 440 draw calls with effects |
+| Garage and menus | 52 of 52 | not affected |
+
+## Passed
+
+- Type-check, production build and 52 of 52 tests. New tests cover the canonical address, redirects and 404, structured data against visible text, city links, texture scale, lane joins, traffic pulling away at any frame rate, the body's movement on its springs, and, for all four real maps, that every junction is reachable, one-way streets are respected and every pickup has a legal route that passes the passenger.
+- One full ride through the real interface in each city: accept, pick up, drop off, fare paid, no console errors. New York and Cairo at 1280x720, Tokyo at 390x844, London at 844x390. Travel between stops used the test shortcut.
+- Four rides in a row in every city, driven with real physics by a simple autopilot, without the shortcut. Simulated time: Cairo 6:07, Tokyo 11:00, New York 12:44, London 13:39. When stuck, the autopilot reversed, then used the "Stuck?" function; see below for how often.
+- The "Stuck?" touch button at 390x844 puts a taxi from the pavement back on the road. It picks the lane that leads along the route.
+- Road markings seen from above at each city's starting point: no crossings on top of each other, and no stop lines on the stripes.
+- Two minutes of traffic at 60 frames per second: every car kept moving in every city, and none jumped sideways.
+- No post, tree or pillar stands on a road in any city.
+- Map credits checked against OSMF's guideline for games and Overture's attribution page. They appear on the title screen, in the credits window and on the About page, with the ODbL notice beside the data.
+- Reload with the network off, and a 404 for an unknown address while the service worker is active.
+- All nine vehicles a player can own, built as the player's car: paint colour, dents, cracked windscreen and wheels. The opening rear door, damage and repair were also checked in pictures, on the starting car.
+- Steering wheels, wheel spin, brake lamps, indicators, body pitch and roll, field of view, and engine, tyre and wind levels while driving, read from the running game. With the same traffic, the autopilot's rides were identical before and after the new vehicles, so handling, grip and collisions did not change. Its times changed afterwards, when the mix of traffic did. **Nobody has listened to the new sounds.**
+
+Bugs found by the autopilot and fixed: routes that ended before the passenger's street, signal posts standing in the road, and stopped traffic that could never pull away. The traffic fault hit lorries at 30 frames per second and would have hit every car at 60. The return-to-road function also used to leave the taxi facing away from its route.
+
+## Vehicles after the owner's reference photos
+
+Four vehicles were rebuilt as a trial, from a written description of the photos. Each picture shows the vehicle from behind, front three-quarter, side, in the normal game view, and at night from both ends:
+
+- [Hatchback](audit/trial-hatchback.jpg): short high bonnet, almond lamps, mesh grille and lower intake, round fog lamps.
+- [Modern taxi](audit/trial-modern-taxi.jpg): closed nose, split lamps, black roof falling to a short tail, large two-tone wheels, coloured calipers.
+- [SUV](audit/trial-suv.jpg): wide hexagonal grille with wavy slats, slim lamps, side air slots, skid plate, roof rails.
+- Rickshaw in [yellow and blue](audit/trial-rickshaw-yellow.jpg) and [black and yellow](audit/trial-rickshaw-black.jpg): separate mudguard, visible fork and springs, upright windscreen, stalk mirrors, cloth roof.
+
+The other twelve still have their earlier shapes. Traffic paint is now mostly white, silver, grey and black, and rickshaws drive only in Cairo.
+
+Known differences from the description: the yellow rickshaw should have rectangular lamps but shares the round ones, the hatchback's side glass runs further back than on a small city car, and body panels are still simpler than on a real car.
+
+## Garage
+
+[Pictures](audit/garage.jpg): computer, phone upright, phone sideways, and Arabic.
+
+Faults found before: one click bought a vehicle without asking, looking at a vehicle was not possible without buying it, and changing vehicles moved the taxi to the start of the city even with a passenger on board. All three are fixed.
+
+Checked by clicking through the built game, starting with 5,000 credits at level 3:
+
+| Step | Result |
+| --- | --- |
+| Look at owned, unowned and locked vehicles | Shown in 3D, wallet unchanged |
+| Buy, then cancel | Nothing charged |
+| Buy with a double click on the final button | Charged once, one entry in the wallet history |
+| Too little money, or level too low | No buy button; the missing amount or the level is shown |
+| Drive the new vehicle | Taxi stays where it was |
+| Change vehicle during a ride | Refused with a message, ride and position unchanged |
+| Repair, upgrade and paint | Applied and saved |
+| Reload the page | Save identical |
+
+No console errors, no control smaller than 44 px, and no sideways scrolling at 1280x720, 1024x768, 844x390 and 390x844. Vehicle names and descriptions are in English in every language. Pinch zoom and swipe were not tried on a real phone.
+
+## Menus and driving display
+
+[Computer](audit/ui-computer.jpg), [phone and Arabic](audit/ui-phone.jpg).
+
+Every screen was redrawn in one style: loading, title, cities, career, settings, more, credits, feedback, install, driving, pause and ride result. New are a picture for each city, missions with progress, a ride result that counts up with stars and unlocks, four hints during the first ride, menu sounds, and moving through menus with the arrow keys or a gamepad.
+
+Faults found and fixed on the way:
+
+- The career screen compared total XP with the needs of one level, so its progress was wrong.
+- Escape inside a menu opened from the pause screen started the game again.
+- Enter on any title entry started driving instead of opening that entry.
+- Changing cities was possible with a passenger on board. It is now refused with a message.
+
+Every button was pressed once in the built game, 62 at 1000x620 and 68 at 844x390 with touch. All did something except four, as intended: three settings that were already selected, and sending an empty feedback form. Buttons that load another city or change graphics quality were left out of this run. No console errors.
+
+Screens were looked at in 1280x720, 1024x768, 844x390 and 390x844, in English, Arabic and Japanese. No control is smaller than 44 px and nothing overlaps while driving. Spanish and French menus were not looked at screen by screen.
+
+Not checked: a real gamepad, a real phone or tablet, and a screen reader. The translations were written without a native speaker. Street names, city names, vehicle descriptions, police dialogue, the credits and the feedback form are English in every language.
+
+## Landscape and installing
+
+[Pictures](audit/landscape.jpg) from an emulated phone held upright.
+
+On phones and tablets the first tap opens full screen and locks the screen in landscape. Where the browser cannot do that, as on iPhones, the whole game is turned by 90 degrees while the phone is upright. Desktop windows and the information pages are unchanged.
+
+| Upright 390x844 touch screen | Lock works | Lock refused | No lock, no full screen |
+| --- | --- | --- | --- |
+| Whole game shown in landscape | yes | yes, turned | yes, turned |
+| Pedal, garage drag and scrolling follow the player's view | yes | yes | yes |
+| Leaving full screen pauses; the next tap restores it | yes | yes | not possible |
+| Turning the phone does not turn the picture twice | not applicable | yes | yes |
+
+The lock and full screen were simulated in the test browser. **A real Android phone and a real iPhone still have to be tried**, including tilt steering, the back gesture and the notch.
+
+Installing: the game no longer holds back Chrome's own install banner, and its own banner and title button are gone. Chrome decides when to show it. One entry under More remains where the browser can install, and steps for iPhones. Chrome's installability check reports no errors and the manifest has none; it now has a description, six screenshot entries and full screen first. The icons are now rendered from the game's own taxi by `scripts/render-icons.mjs`; see [all sizes and masks](audit/icons.jpg). The credentials flag on the manifest link was removed: it only matters behind a login. Whether the More entry still works after Chrome's own banner has been shown could not be tested here; if Chrome refuses, the steps are shown instead.
+
+A fault was found on the way: a browser tab in full screen was taken for the installed app, which would have hidden the install entry for good.
+
+When a new version is ready, the title screen offers it. It never interrupts a ride.
+
+## Sounds to be listened to
+
+Every sound is made by the game itself. Their levels and timing were checked in the code and the running game, but **nobody has heard them**. Please listen to:
+
+1. Engine: standing, pulling away, changing gear, full speed; in a small car, the rickshaw and the sports car.
+2. The same from the driver's seat, where outside sound is muffled.
+3. Tyres and wind on the road, in rain and beside the road.
+4. Horn: a short tap and a long press on the wheel, the horn button, the H key.
+5. Light and hard collisions.
+6. Police siren and the fine.
+7. Pick-up, fare, buying in the garage, and the menu clicks.
+
+## Streets with real depth
+
+[New York before and after](audit/city-new-york.jpg), [London](audit/city-london.jpg), [Tokyo](audit/city-tokyo.jpg), [Cairo](audit/city-cairo.jpg), [from the driver's seat](audit/city-drivers-seat.jpg). The street maps and the outlines of the buildings are unchanged.
+
+- Walls that face a street carry a thin skin of modelled parts. New York: sash windows, fire escapes, cornices, striped awnings, water tanks. London: glazing bars, stucco surrounds, corner stones, balustrades, timber shopfronts, columned doors with railings, chimneys. Tokyo: balconies with washing, coolers, outside stairs, lanterns and tiled eaves, vending machines, bicycles. Cairo: louvred shutters, balustrades and iron balconies, cloth shades, fruit stands, dishes and drums on the roofs.
+- Behind near panes is a calculated room. Shops hold what the word over the door says: books, flowers, cloth, jars, or a menu board over a counter.
+- The parts are built and shaded in Blender (`scripts/city/`), 220 to 290 KB for each city, loaded after the game has started. Each part of a wall has a light twin for some way off.
+- A game now starts in a street with houses on both sides; Tokyo and Cairo used to begin beside empty squares.
+
+One view at the start of each city, 844x390:
+
+| | low | medium | high |
+| --- | --- | --- | --- |
+| New York | 254 calls, 190k triangles | 395, 290k | 395, 342k |
+| London | 198, 153k | 205, 260k | 205, 397k |
+| Tokyo | 236, 228k | 374, 334k | 374, 506k |
+| Cairo | 271, 200k | 342, 287k | 339, 396k |
+
+The textures in the scene come to about 62 MB at low and 125 to 130 MB at medium and high, counted from their sizes.
+
+**What it costs.** Time to draw one picture with a software renderer, 640x360, medium, at the same place in the build before this work (135f967) and now. It stands in for the work per pixel; it is not the speed of a phone.
+
+| | before | now |
+| --- | --- | --- |
+| New York | 135 ms | 132 ms |
+| London | 131 ms | 138 ms |
+| Tokyo | 130 ms | 130 ms |
+| Cairo | 120 ms | 115 ms |
+
+At low, by the same method, the new build took 115 ms in New York (before 118), 112 in London (115), 112 in Tokyo (118) and 89 in Cairo (113).
+
+The single readings vary by about 5 ms, in London before by 14. High costs 20 to 40 percent more than medium; the automatic quality gives up the rooms and small pieces first, then resolution. Script time per step rose from 0.35 to 0.44 ms in New York; cells that go out of sight are hidden as a whole, so nothing is counted anew in every picture.
+
+Not done: parked cars. No street has a parking lane beside the lanes the traffic uses. The highest floors keep painted walls, and the change can be seen from a tall camera.
+
+## Steering
+
+[Pictures](audit/steering.jpg). `node scripts/check-steering.mjs <url>` holds several fingers on the screen at once and tries all three ways of steering, from behind and from inside: 57 checks. The mathematics of the wheel and of the tilted phone have 13 unit tests.
+
+- **What was wrong.** Tilt did nothing until an unexplained button was pressed, used an angle that jumps when the phone stands upright, and depended on how often the phone reports. The wheel was drawn anew with every change of the display, which took it out of the player's hand, and it jumped to the middle when released.
+- **Tilt** starts and centres itself with every start and after a pause, reads the direction of gravity instead of the raw angles, works in both landscapes and on a turned stage, and follows with the same delay on every phone. A refused or missing sensor is explained and the arrows come back.
+- **Wheel** follows the finger exactly, half a turn each way, and returns by itself, faster at speed. A tap or a longer press on its middle is the horn.
+- **Inside view with the wheel**: the player turns the car's own wheel, or the rickshaw's bar by its grips, and the driver's hands are not on it. Pedals, P and return-to-road stay beside it.
+- **P**: a tap parks until the accelerator is used; held, it is a handbrake.
+- Settings have a page of their own for the camera, and under Controls a line about each mode, the sensitivity, and a place to try it.
+
+Not tested: a real motion sensor. The poses of the phone are calculated, so the feel in the hand, the sign on unusual tablets and the iPhone's permission question need a real device. Pedals are on or off, without pressure.
+
+## More vehicles
+
+[Shapes](audit/vehicles-side.jpg) and [traffic in Cairo and New York](audit/traffic-types.jpg), generated by `scripts/build-cars.mjs`; no real model is copied.
+
+- Hatchback with a shorter cabin and higher roof; SUV with a higher body and more air below; modern taxi with a bonnet crease and one black panel for the lower lamps; small upright saloon; boxy micro-van with the driver over the front wheels; coupe in the family of the electric fastback.
+- Ambulance: one-box high-roof van with a red swoosh, light bar and rear doors that open for the stretcher. New York has a pickup cab with a tall square box instead.
+- [Both ambulances](audit/ambulances.jpg): words read correctly on both sides. A fault in the generator had printed one side of the police car, too, in mirror writing; that is corrected.
+- Motorcycle: a slim 70 cc style commuter with spoked wheels, and a faired sport bike. New in traffic: motorcycle rickshaw with two passengers and decorated truck (Cairo), cyclist with pedalling legs (the other cities).
+- [Riders, cyclists and rickshaw passengers](audit/riders.jpg) are the same people as on the pavement, set down in a fixed pose, so each costs one draw call and no extra download; the cyclist's legs follow the pedals. Their hands lie on the grips without closing.
+- Joints between panels no longer break up into dots at a distance.
+
+Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before. With the density raised far beyond the game's own (`--dense`, 30 to 35 vehicles, two minutes) there are also 0. One overlap of 0.3 seconds in Tokyo came from a path that made a loop at the end of a tight turn; such paths are smoothed now and cars turn only as fast as they drive.
+
+The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
+
+## People scenes
+
+Pictures: [a ride in London, driver on the right](audit/scene-ride.jpg), [a ride by rickshaw in Cairo](audit/scene-rickshaw.jpg), [police stop in New York](audit/scene-police.jpg), [ambulance in Tokyo](audit/scene-ambulance.jpg).
+
+- **Boarding**, about five seconds: the passenger lowers the arm, walks round the car if needed, reaches for the handle, opens the door, sits down, brings the legs in and shuts it. Hands follow the handle of each vehicle by calculation, so they meet it on every car.
+- **Ride**: the passenger stays seated in the moving car, leans with braking and turns, looks about, and holds the grab handle when it gets rough. The taxi has a real driver whose hands follow the wheel.
+- **Drop-off**: door, legs, up, door shut, to the front window, notes from hand to hand, a wave if the ride was good, and away along the pavement. The wallet grows when the notes change hands and the result follows.
+- **Accident**: the injured person lies on the back, people nearby stop and look, traffic waits, hazard lights flash. Two paramedics bring a stretcher, kneel, lift, take the patient in and leave with siren.
+- **Police**: the officer, in a uniform of no real force, comes to the window, the driver gets out, the fine is written and paid from hand to hand, a receipt is given and both go back. The fine leaves the wallet at the hand-over.
+- The camera always stands on the side of the passenger. `node scripts/check-scene-views.mjs <url>` tries every stop that ride offers use: 502 stops in the four cities, none with a wall, the taxi or a post in the way.
+- After an accident the ambulance is shown first, then the police, one at a time.
+- The camera glides to its place. A Skip button at the top right goes on, or a fresh press of Space or Enter after 1.5 seconds. "Short scenes" in Settings turns the camera off; "Easy boarding" leaves out getting in and paying, but the passenger is seen walking away.
+
+Tested in a real browser: skipping at eight moments of boarding and drop-off, pausing at three, easy boarding, scenes switched off, skipping the police stop at nine moments, the waiting passenger being knocked down, and changing city during an accident. Every ride ended, every fare and every fine was booked exactly once. Unit tests cover the step order, skipping at each step and the way round the car.
+
+Not perfect: feet can slide a little while getting in, fingers do not close round the notes, and clothes can cut slightly into seats.
+
+**Reported by the owner: "at drop-off the passenger is not seen getting out".** Two causes. Any touch, also a finger going back to the brake, skipped the scene; and when the passenger's model was still loading, the scene was left out. Now only the button and the keys skip, and a person from the first download stands in for one still on the way. `node scripts/check-dropoff.mjs <url>` rides eight times: finger back on the brake, Space held, people that never load, inside view, short scenes off, easy boarding, and the button. The passenger is drawn for the whole 7.2 seconds and walks on behind the bill.
+
+## Inside view
+
+[Pictures](audit/cockpit.jpg): hatchback, modern taxi, SUV, van, rickshaw, night, rain, phone, a ride with a cracked windscreen, looking around, reversing, and the door of a right-hand-drive car.
+
+A new camera, "Inside", sits at the driver's head (button, key C, or Settings, Controls; it is remembered). It has a dashboard of its own for each kind of car with moving needles, warning and indicator lamps, a route map on the car's screen, a taxi meter, wipers and drops in rain, and the driver's hands on the wheel. Dragging looks around, reversing looks back, and the head movement can be switched off (it is off when the system asks for reduced motion).
+
+- In London and Tokyo the driver now sits on the right and the passenger door opens on the left, inside and outside, for all traffic.
+- Mirrors show the real scene: one is drawn each frame on high, one every third frame on medium. On low and very low they stay plain and dark. Each drawn mirror costs up to one more pass over the scene.
+- Tested: all nine player vehicles, 4:3 to 21:9 and the turned stage; four rides driven by the autopilot entirely in this view in Cairo and in London; changing between all cameras; no errors.
+- Nothing is loaded before the view is first chosen; then 116 KB for the hands and one more script.
+- Not done: the hands are the same for every driver, the fare on the meter is an estimate until the ride ends, and outside sound is muffled but **nobody has listened to it yet**.
+
+## One interface for every screen size
+
+[All 31 screens at 568x320](audit/ui-568x320.jpg).
+
+The interface is laid out at one of two design sizes (phone 693x390, large 1180x720) and scaled as a whole, so a small phone shows the same arrangement as a large one. No game screen scrolls; settings and career use tabs, the four cities fit together, and only the garage's row of cars can be swiped. Long corner names are shortened to their first street.
+
+`node scripts/check-layout.mjs <url>` opens 31 screens, including the ride result, purchase question, hint, toast and police messages with long texts and sums, and looks for overlapping, cut or scrolling parts, anything off the screen or over the taxi, touch targets below 44 px and text below 12 px.
+
+| Stage | Languages | Result |
+| --- | --- | --- |
+| 568x320, 740x360, upright and lying; 740x360 also with a notch | en, fr, es, ar, ja | 775 screens, no problem |
+| 640x360, 667x375, upright and lying | en, fr, ja | 372 screens, no problem |
+| 800x360, upright, lying and with a notch | en, ar | 186 screens, no problem |
+| 844x390, 915x412 (also with a notch), 568x300 | en, fr, ja | no problem |
+| 1024x768 touch, 1280x720 | en, fr, es, ar, ja | 310 screens, no problem |
+| 1920x1080, 2560x1080 | en, ar | 124 screens, no problem |
+
+"Upright" is the turned stage. The game's text does not follow the phone's system font size: it scales with the screen instead, so a 130 percent setting neither breaks nor enlarges it. The information pages do follow it.
+
+## Slow phones
+
+[Pictures of low, very low, high and the settings](audit/quality.jpg).
+
+**The speed of a real phone was not measured.** This machine has no graphics card, so the table shows only the work the processor does for each frame, with Chrome's processor slowdown (CDP) at 4 and 6 times. 33 ms per frame is 30 pictures a second, and the graphics chip's own time comes on top. These figures vary by about a third between runs.
+
+| Middle value, 844x390 | Before, low | Now, low | Now, very low |
+| --- | --- | --- | --- |
+| Cairo, 4x slower: game + drawing | 8.2 + 12.2 ms | 3.3 + 6.3 ms | 3.5 + 5.4 ms |
+| Cairo, 6x slower | 15.5 + 24.6 ms | 6.5 + 11.1 ms | 5.6 + 8.8 ms |
+| New York, 4x slower | 14.9 + 17.5 ms | 5.9 + 12.2 ms | 3.3 + 5.9 ms |
+| Draw calls, Cairo / New York | 204 / 233 | 197 / 229 | 135 / 136 |
+| Playable after, Cairo, 4x slower | 6.9 s | 4.6 s | 4.4 s |
+| Longest single block while loading | 4.9 s | 2.7 s | 1.8 s |
+| Texture memory, Cairo (estimate) | 131 MB | 64 MB | below 64 MB |
+| Download needed before play | 7.4 MB | 5.4 MB | 5.4 MB |
+
+- Automatic quality is the default. It measures driving frames and lowers resolution, then shadows and effects, traffic, people and view distance within seconds; it raises them only after a long calm and waits longer after each failed attempt. A quality chosen by hand is never changed. The switching was tested with made-up frame times, not on a slow device.
+- The car now moves in equal physics steps, so it drives the same at 60, 30, 20 and 10 frames a second (tested). Below 8 the game itself slows down.
+- Posts, trees, cars and people far from the taxi are left out of the physics.
+- The other cars and people join after play has started.
+- A lost graphics context pauses the game and is restored. Changing cities four times left memory use unchanged.
+- The longest block that remains is the shader compiler of this machine's software renderer; on phones shaders are prepared in the background, which could not be tested here.
+
+## White flashes and sudden changes of brightness
+
+**Reported by the owner: "a white shadow reflects again and again".** All earlier tests ran without shadows and effects, because the game leaves them out where it finds no graphics card. `node scripts/check-flicker.mjs <url> [city]` makes the game believe in one, drives by day and at night and compares every picture with the next. It found:
+
+| Fault | Where | Before | Now |
+| --- | --- | --- | --- |
+| Each street lamp filled the picture with white haze as the taxi came near, and the haze vanished as it passed | high, at night | brightness jumped by 61 of 255 at every lamp | 3 |
+| Streets not drawn at all, a white void | high on computers, inside view | brightness 221 of 255 | 57, as it should be |
+| Everything more than 52 m away lit as if there were no shadows, a pale edge ahead of the car | medium and high | visible | shadows fade into the average light |
+| One picture without streets in the mirrors | first moment of the inside view | yes | no |
+| The few real lights jumped from lamp to lamp | medium and high, at night | yes | they fade out first |
+| Streets turned pale or dark when automatic quality changed | between low and medium | by day about 30 percent, at night two to four times | about 10 percent; at night up to a quarter in single places, equal over a ride |
+| Automatic quality changed back and forth for as long as one played | automatic | every 40 to 90 s | a step that failed is not tried again, and shadows appear only behind a menu |
+
+The owner later said that on a phone, in the inside view, the whole city turns white for one or two seconds, again and again. The first fault needs "High", so it is not certain to be the one. Therefore also:
+
+- The sky that surfaces reflect held the sun itself, 16,360 times as bright as white, and could hold a value that is no number straight overhead. Either can turn every surface white on a phone's graphics chip. The sun is left out now, the brightest value is 12, and the game looks at the finished picture and uses plain light if it is unsound.
+- No surface can give out a value that is no number any more.
+- Light, shadows, fog and reflections never change while somebody drives; they follow the quality in a menu or behind the bill.
+- With `?debug=1` in the address small lines tell what the picture is made of, for a screenshot from the phone.
+
+**None of this could be proven here: there is no phone and no real graphics card.** Sparks after a collision no longer cross the windscreen.
+
+## Through the windscreen
+
+[All nine vehicles before (left) and after (right)](audit/bonnet.jpg). From the driver's seat the road showed between dashboard and bonnet, because the outside of the car is hidden in that view. A dark closed sheet now lies there, under bonnet and wings, and there is a floor. `node scripts/check-bonnet.mjs <url>` paints the world in one colour and looks for it below the edge of the bonnet: at most 0.25 percent of the picture remains, a sliver at the far corner of a wing; before it was 6 to 13 percent in the hatchback.
+
+The cracked windscreen showed white rings from slight damage on. Now thin jagged cracks appear from half damage on, low in the middle.
+
+## Faults found by a second look at the whole game
+
+| Fault | Now |
+| --- | --- |
+| In Cairo the car could drive onto the Nile | banks closed; no open water can be reached in any city |
+| Bare ground and an invisible wall beyond the last street | a site fence, with red and white boards across the roads |
+| Offers ran out and rides took longer while the game was paused | the game has a clock of its own that stops |
+| Restart during the goodbye brought the bill of the old ride | everything of the old ride is cleared |
+| Behind another app the game and its sound ran on | it pauses and falls silent |
+| Sound off was forgotten | remembered |
+| Fuel only fell and meant nothing | a warning, a limping car, and "Fill up" in the pause menu; not kept after closing the game |
+| Camera inside walls when the car stood on a pavement | 0 of 240 places; under an awning in 1 |
+| Broken settings locked the settings page | unknown values fall back |
+| Yesterday's earnings were shown as today's | corrected |
+| Install guide, credits and feedback only in English; some Tokyo streets only in Japanese | five languages; Latin letters everywhere |
+
+`scripts/check-map.mjs` and `scripts/check-states.mjs` repeat these.
+
+The fence and the river banks were sheets at first, and a fast car went through them; the first check looked only at the drawing. They are solid blocks now, and `scripts/check-walls.mjs` drives into them: 1,152 crashes at up to 222 km/h in four cities, none got through.
+
+## Sharper and livelier pictures
+
+[Before (left) and after (right)](audit/graphics.jpg) on a screen with two device pixels for each unit, as on a phone: Tokyo low, New York and Cairo lowest from the driver's seat, London at night.
+
+- Edges are smoothed on every quality, and the light steps draw 1.5 instead of 0.7 to 1 pixels for each unit. When time is short, parts of the streets, traffic and distance go first; resolution is the last to go.
+- Houses and trees cast shadows on every step. On low and lowest one picture of the shadows of the whole city is drawn once and then kept.
+- [Daylight in the four cities, before and after, from behind and from inside](audit/daylight.jpg). The sun stands behind the taxi's shoulder where a game starts, shade takes warm light from the ground, asphalt is a mid grey and leaves are fresher. The street is 30 to 60 percent brighter than before, with nothing burnt out. Evening is golden.
+- Low and medium differ by 1 percent in brightness on average, lowest by a few percent, single places by more.
+
+**This costs time.** Drawn with a software renderer in New York: lowest 60 to 132 ms, low 98 to 259, medium 230 to 382; with the same number of pixels lowest 73 to 99, low 99 to 153, medium 210 to 214. On lowest the city uses plainer materials and the sky is drawn last. It is not the speed of a phone, whose chip smooths edges much more cheaply, but a weak phone will settle on a lower step than before. Automatic quality now reaches that step within five seconds in a calculated example, and starts there the next time.
+
+## Accidents
+
+The ambulance and the police car used to drive in a straight line and knew no houses. The ambulance often parked inside one, the police drove through them, and the camera could stand where nobody was to be seen.
+
+Now both come along the streets from out of sight, with the siren also against a one-way street. They look for a place on the road with at least 1.5 m to any other vehicle and room behind the open doors, and the stretcher takes a free way on foot. Whoever lies in a wall or under a car is moved to the nearest free spot. The police wait until the rescue is over. The camera tries about 240 places, looks from each at head and body of everybody, and changes its place when something moves in between. Both drive off along the street. The same holds for the stop after traffic fines.
+
+`node scripts/check-accidents.mjs <url> [cities] [number] [folder]` plays accidents in lanes, narrow streets, junctions, dead ends, on the pavement, facing a wall, crosswise and near water, and looks at every step. In the last run of 239 accidents in four cities no vehicle was in a house or in another vehicle at any moment, none stood closer than 1.5 m, and at least two thirds of the people were seen for 85 to 100 percent of each scene, 94 to 96 on average. One dead end in Tokyo had no way for an ambulance, so the injured person gets up without one. In one dead end in London the ambulance needed 45 seconds to get out again. What blocks the view is worked out from outlines of houses, vehicles, trunks and crowns, not from the drawn picture.
+
+A scene is never shown more than 40 m from the taxi, where the street may not be drawn, and not while the taxi still rolls. If the police find no way near, their car is put on the nearest free place. Before, the officer could set out 70 m away, and the camera then showed the empty street between him and the taxi.
+
+[audit/accidents.jpg](audit/accidents.jpg) shows twelve accidents picked by chance.
+
+People on foot now walk round a standing taxi. Before, somebody who walked into it counted as run over. A standing car also no longer creeps when a wheel is on the kerb.
+
+## Traffic rules
+
+Other traffic stops at red and at amber when it cannot make it, lets oncoming cars pass before it turns across, keeps to its side and to the limit, and moves over for a siren. In three minutes in each city it came over a stop line 185 to 235 times, never at red.
+
+The player hears a word first and then pays 15 credits: for a red light, more than 10 km/h too fast, the wrong side, a one-way street, the pavement, and people on the road. The third fine in a ride, or racing, brings the police. Nobody is blamed after a crash, at a stop, or when something stands in the way, and the first ride and the setting "Warnings only" cost nothing. A ride without a remark earns 8 percent more.
+
+`node scripts/check-rules.mjs <url>` tests the traffic, every rule with a case that must stay silent, and a driver who keeps the rules: 8 rides, no remark without a reason.
+
+The bonus also needs a ride without a knock. The autopilot lost it that way: 10 knocks with a passenger on board in 3 rides in Tokyo, 1 in 3 rides in London, where 2 rides earned it. How often real players earn it is not known.
+
+The police stop after the third fine was played from start to end in all four cities, with a passenger waiting at the kerb and with one on board: 22.8 seconds, the officer's own words for this case, no ambulance, 80 credits, the driver back in the seat. It could begin while somebody was getting in, and somebody could get in during it; neither is possible now.
+
+Cars that stood long without a red light were looked at again. In that test the player's taxi stands in the lane for three minutes, and four of the six long waits were behind it or close to it, among them the 54 seconds in New York. One car in London stood 20 seconds at a junction, and one 23 seconds in a turn 11 m from the taxi; their cause was not followed further.
+
+Traffic also brakes for somebody at the kerb who is about to step onto the road. How often that happens was not measured.
+
+## Loading screen
+
+There were two before the menu, with different pictures and texts. Now there is one. It is in the first HTML, and the running game only moves its bar and changes its words. One daylight picture for everybody, the heading and the links to the information pages stay as real text, and a change of city uses the same screen. The film is in [audit/start.jpg](audit/start.jpg).
+
+`node scripts/check-start.mjs <url> [folder] [slowdown]` records a first visit, a second visit, a visit offline and a phone held upright, and looks for a second picture, a logo that moves and a bar that goes back. It also checks that the words fit in five languages at nine sizes.
+
+The menu now appears when its first picture has been drawn; before, up to three seconds of work came after the loading screen had gone. Measured with the processor slowed down and a software renderer, from the first request to the first moving menu: 11.3 to 9.9 seconds at 4 times slower, 14.8 to 13.9 at 6 times slower (one run each). Most of it is building the streets, 5 to 6 seconds at 4 times slower. On a slow connection (600 KB/s) a first visit takes about 16 seconds, half of it the download.
+
+The page can still be busy for one to three seconds at a time while the streets are joined and the first picture is drawn. The bar is animated apart from that work, but whether it looks smooth on a real phone was not seen.
+
+## Always landscape, and never led away
+
+The guide, the privacy page and the other links used to be separate pages. Leaving the game ended full screen and the lock, so the phone stood upright and the game loaded again. Now these pages open inside the game, from the same HTML files, also while it loads and without a connection. The links stay real links. Other sites open in a new tab. The back gesture closes the page, then the menu, then pauses; on the title, in the pause menu and on the result it takes a second one to leave.
+
+The first version of this still locked the screen to landscape with every tap. Each time the back gesture ended full screen the lock was gone, and the phone turned its whole screen again. Now the game never turns the window. In an upright window the style sheet turns the stage, and full screen, asked for only by Drive, Resume and Keep driving, only keeps the window as it is. If the phone is held the other way round, the picture follows after 0.7 seconds, but not while steering by tilt. The installed app lies on its side by its manifest.
+
+A turned stage is now the usual case on a phone, and it showed faults that had been there before: sliders stayed where they were touched, the row of cars in the garage and long pages did not scroll, and in the driver's seat the finger moved the head only for a moment, on a lying phone too. All four are fixed. The list in the feedback form is now a row of buttons, because the browser's own list would open upright.
+
+While somebody types on an upright phone the stage stays as it is, and the text moves to the half the keyboard leaves free.
+
+`node scripts/check-landscape.mjs <url> [folder]` imitates six phones that behave like Chrome on Android: upright and sideways, auto-rotate on and off, full screen refused, installed. It goes through links, menus, driving, pause, result, back at each place, another app, typing and holding the phone the other way round. The game turned the window 0 times, and none of about 6,000 frames lay the wrong way. `check-steering.mjs` tests wheel, pedals and tilt on an upright phone too, 107 checks.
+
+Limits: in a browser tab the first back gesture ends full screen, which cannot be prevented; the game takes it as "back". With auto-rotate on, the phone itself may turn the window when full screen ends while it is held sideways. The keyboard and the browser's install question open upright. A turned stage took as long per picture as a lying one in the software renderer; on a real phone this was not measured.
+
+The wide table in `about.html` was cut off on a phone; it scrolls now. `404.html` was reported to be 980 pixels wide on a phone. Here it was not: it has its viewport line and is as wide as the phone.
+
+## VR removed
+
+The VR mode is gone, as the owner wished: menu entry, code, library and every mention on the pages. The built JavaScript shrank from 7.4 to 4.1 MB. Most of that was only loaded on headsets, so the start downloads just 10 KB less. The installed packages are 36 MB smaller.
+
+## Returning players
+
+Someone who had the old version kept its models in the browser, and the new game then stopped before it started. Files without a fingerprint in their name are now compared by content. `node scripts/check-update.mjs <old build> <new build>` plays this through: 110 stored files, none from the old build, and a save made by the old version, with money, level, 61 rides and four vehicles with paint, upgrades and damage, is unchanged. The new version takes over when all tabs of the game have been closed once.
+
+## Pages and video
+
+The information pages are now built from `site/`: 20 pages with about 12,000 words in place of about 2,600, with one menu, one footer, breadcrumbs, and related pages. Street names, lengths, limits, fares, prices and weights in their tables come from the game's own data when the site is built. Their sentences were checked against the code and the maps by hand, and claims that could not be backed were taken out. `features.html` and `promo.html` were merged into other pages and redirect there.
+
+Tests look for dead links, pages without a link to them, double titles or sentences, structured data that is not on the page, and the publisher account. At 360 and 1280 pixels no page is wider than the screen and no picture is missing. Inside the game the pages open as sheets, offline too, but then without the pictures that were not looked at before.
+
+The start page carries its introduction and 12 links as visible text on the loading screen; on low screens the second paragraph is left out.
+
+The game itself shows no ads any more. The account's meta tag stands in the first HTML of every page when `VITE_ADSENSE_CLIENT` is set. In the EEA, the United Kingdom and Switzerland storage for ads and measuring is denied by default until somebody agrees. What the owner has to do is in [ADSENSE.md](ADSENSE.md). Google's help pages could not be opened from here; what is said about them there comes from search results.
+
+The gameplay video is 53 seconds and 16.2 MB, from the running game. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. It was made before the accident scenes were changed, so the ambulance in it still stands where it used to.
+
+## Last full run
+
+On the build of 23 December 2026: 103 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 107 of 107; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading; six imitated phones without a turned window; pause, restart and return; an old save after the update; Chrome's installability check.
+
+Two checks failed while others ran beside them: three timing questions of the steering check, and the lawful driver in Tokyo, whose time limit is a minute of real time. Alone, steering passed three times in a row and the driver twice.
+
+After the last change to the accident scenes 119 further accidents were played: again none in a house or in another vehicle. In three the police car had to be put in its place because it found no way, and in two no ambulance could come.
+
+## Failed or incomplete
+
+- **Better, but not photorealistic.** Vehicles, people and houses are the game's own simple models.
+- From the air on high quality the target of 500 draw calls has not been measured again since the streets got depth. From the driver's height every measured view is under it (at most 395).
+- Low quality stays near its target of 250 calls: 254 in New York and 271 in Cairo at the start.
+- 41 turns in the four cities are still tight for traffic: cars take them slowly and with a visible swing.
+- The simple autopilot finishes four rides in every city but does not drive cleanly: it had to reverse or use "Back onto the road" 29 times in New York, 14 in London, 25 in Tokyo and 3 in Cairo, and hit something 40, 12, 30 and 5 times, in New York mostly the new fence after leaving the road at one corner. Tight lanes may be hard for players too.
+- No parked cars, no lowered kerbs, no landmarks modelled by hand. The world is flat and tunnels are left out.
+- The sky is generated, not photographed; textures are WebP, not KTX2.
+- Vehicle descriptions, street and city names and police lines are English in every language. The other translations were not read by a native speaker.
+- Tailwind is still among the build tools although the game no longer needs it.
+
+## Not checked
+
+- **Frame rate on any device, real graphics cards, real phones and tablets, Safari and Firefox.**
+- Tilt in the hand, the lock to landscape, the back gesture and the notch on real phones.
+- **All sounds.** Nobody has listened to them.
+- A real Vercel deployment, and Chrome's own install banner.
+- Sending feedback to Firebase and what Tag Manager loads: both were blocked in tests so no test data reached the owner.
+
+## What still looks unreal
+
+- Car bodies in close-up: panels without seals, badges or fine edges, and broad smooth surfaces. Lorries and buses are the plainest.
+- People: hands do not close, faces do not move, clothes are stiff, and there are nine different people besides officers and paramedics. Feet can slide a little.
+- The highest floors have painted walls, and parts of houses repeat within a street.
+- Leaves at the edge of tree crowns stick out as flat pieces.
+- The square around Shibuya station is an empty paved area.
+- Many building heights are estimates: about half in Tokyo, a quarter in London, nearly all in Cairo.
+- The fence at the end of the map runs in right angles.
+- Speed limits come from the map data and are rounded to whole signs.
+- On low quality cars and people have only a soft spot below them instead of a shadow, and at night the light of the lamps is spread evenly.

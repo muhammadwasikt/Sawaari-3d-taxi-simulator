@@ -39,6 +39,24 @@
       ]
     },
     {
+      "source": "/assets/models/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/(kits|people|surfaces|ui|site)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/cities/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
@@ -47,15 +65,19 @@
     }
   ],
   "redirects": [
-    { "source": "/how-to-play", "destination": "/how-to-play.html", "permanent": true },
-    { "source": "/features", "destination": "/features.html", "permanent": true },
-    { "source": "/faq", "destination": "/faq.html", "permanent": true },
-    { "source": "/gameplay", "destination": "/gameplay.html", "permanent": true }
-  ],
-  "rewrites": [
+    { "source": "/features", "destination": "/about.html", "permanent": true },
+    { "source": "/features.html", "destination": "/about.html", "permanent": true },
+    { "source": "/promo", "destination": "/gameplay.html", "permanent": true },
+    { "source": "/promo.html", "destination": "/gameplay.html", "permanent": true },
     {
-      "source": "/((?!privacy\\.html|terms\\.html|about\\.html|how-to-play\\.html|features\\.html|faq\\.html|gameplay\\.html|promo\\.html|ads\\.txt|robots\\.txt|sitemap\\.xml|llms\\.txt|sw\\.js|manifest\\.webmanifest|assets/|promo/|.*\\..*).*)",
-      "destination": "/index.html"
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)",
+      "destination": "/:page.html",
+      "permanent": true
+    },
+    {
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)/",
+      "destination": "/:page.html",
+      "permanent": true
     }
   ]
 }

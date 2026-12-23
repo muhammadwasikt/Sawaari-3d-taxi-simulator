@@ -1,4 +1,10 @@
+import { assetLoader } from '../3d/assetLoader';
 import * as THREE from 'three';
+import { Actor } from '../3d/actor';
+import type { CarFrame } from './scenes/carFrame';
+import type { Patient } from './scenes/rescue';
+import { AlightingScene, BoardingScene } from './scenes/rideScenes';
+import { skipWhenHidden } from '../3d/skipHidden';
 import {
   animateHumanRig,
   buildHumanRig,
@@ -7,9 +13,10 @@ import {
   type HumanRig,
 } from '../3d/humanBuilder';
 import type { TextureBundle } from '../3d/textures';
-import { sampleRouteGuidancePoints, type RoadGraph } from '../game/navigation';
+import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '../game/navigation';
+import { junctionRadius, RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
-import type { CityDefinition, PassengerJob, RoadNode, RoadSegment } from '../types';
+import type { CityDefinition, PassengerJob } from '../types';
 
 export interface TrafficColliderBox {
   x: number;
@@ -21,13 +28,16 @@ export interface TrafficColliderBox {
 }
 
 interface SidewalkWalker {
+  resting: boolean;
+  /** On a stretcher. */
+  carried: Patient | null;
   rig: HumanRig | null;
-  fromNode: RoadNode;
-  toNode: RoadNode;
-  segment: RoadSegment;
+  edge: DirectedEdge;
   sideSign: number;
-  progress: number;
-  segLen: number;
+  /** Pavement line being walked, including the corner that leads onto it. */
+  path: RoadPath;
+  along: number;
+  headingRad: number;
   walkSpeed: number;
   gaitPhase: number;
   panicTimer: number;
@@ -42,24 +52,54 @@ interface SidewalkWalker {
 }
 
 const ROUTE_ARROW_MAX = 48;
+/** Middle of the pavement, measured from the edge of the carriageway. */
+const PAVEMENT_OFFSET_M = 2.3;
+const CROSS_ROAD_CHANCE = 0.2;
+
+function pavementPath(graph: RoadGraph, edge: DirectedEdge, sideSign: number): RoadPath {
+  const limit = edge.distance * 0.4;
+  const start = Math.min(limit, junctionRadius(graph.nodesById.get(edge.fromNodeId)!) + 1);
+  const end = Math.min(limit, junctionRadius(graph.nodesById.get(edge.toNodeId)!) + 1);
+  return edge.path
+    .slice(start, edge.distance - end)
+    .offset((edge.segment.width / 2 + PAVEMENT_OFFSET_M) * sideSign);
+}
+
+/** What the passenger needs to know about the car and the way it is driven. */
+export interface PassengerStage {
+  car: CarFrame | null;
+  driver: Actor | null;
+  floor: (x: number, z: number) => number;
+  speedMs: number;
+  accel: number;
+  sideAccel: number;
+  bumped: boolean;
+}
 
 export class PedestrianManager {
   readonly group = new THREE.Group();
   private walkers: SidewalkWalker[] = [];
+  /** People above this number go indoors once they are far away. */
+  maxActive = 99;
+  /** An accident that people nearby stop to look at. */
+  attention: { x: number; z: number } | null = null;
+  /** Height of the ground, a step up on the pavement. */
+  floor: (x: number, z: number) => number = () => 0.16;
+  private edges: DirectedEdge[] = [];
+  private relocateSeed = 5;
 
-  private passengerRig: HumanRig | null = null;
-  private passengerState:
-    | 'hidden'
-    | 'waiting'
-    | 'boarding'
-    | 'boarding_closing'
-    | 'seated'
-    | 'exiting'
-    | 'exiting_closing' = 'hidden';
+  private passenger: Actor | null = null;
+  private passengerFor = '';
+  private boarding: BoardingScene | null = null;
+  private alighting: AlightingScene | null = null;
+  private rideTime = 0;
+  private holdOn = 0;
+  private _look = new THREE.Vector3();
   private passengerPos = new THREE.Vector3();
-  private passengerPhase = 0;
-  private passengerDoorTimer = 0;
   private passengerEpoch = 0;
+  private passengerSeed = -1;
+  private heldFor = 0;
+  private passengerLoading = false;
   private passengerKnockVelX = 0;
   private passengerKnockVelZ = 0;
   private passengerFallTimer = 0;
@@ -144,53 +184,39 @@ export class PedestrianManager {
     graph: RoadGraph,
     textures: TextureBundle,
     densityScale: number,
-    physics?: PhysicsSimulation
+    physics: PhysicsSimulation,
+    prepare: (root: THREE.Object3D) => Promise<unknown>
   ): void {
     this.clearWalkers();
     this.city = city;
     this.textures = textures;
     const epoch = ++this.buildEpoch;
 
-    const edges: { from: RoadNode; to: RoadNode; segment: RoadSegment }[] = [];
-    for (const [fromId, list] of graph.adjacency.entries()) {
-      const fromNode = graph.nodesById.get(fromId)!;
-      for (const e of list) {
-        const toNode = graph.nodesById.get(e.toNodeId)!;
-        edges.push({ from: fromNode, to: toNode, segment: e.segment });
-      }
-    }
+    this.edges = [...graph.adjacency.values()].flat().filter((e) => e.distance > 20);
+    const edges = this.edges;
     if (edges.length === 0) return;
 
     const count = Math.max(10, Math.round(24 * densityScale));
     for (let i = 0; i < count; i++) {
       const edge = edges[(i * 3) % edges.length];
-      const outfit = city.pedestrianOutfitColors[i % city.pedestrianOutfitColors.length];
-      const rig = buildHumanRig(i + 10, outfit, textures);
-      if (rig) {
-        this.group.add(rig.root);
-      }
-
-      const dx = edge.to.x - edge.from.x;
-      const dz = edge.to.z - edge.from.z;
-      const segLen = Math.hypot(dx, dz) || 1;
-      const initProgress = 0.15 + ((i * 13) % 70) / 100;
-      const nx = dx / segLen;
-      const nz = dz / segLen;
       const sideSign = i % 2 === 0 ? 1 : -1;
-      const sidewalkDist = edge.segment.width / 2 + 2.3;
+      const path = pavementPath(graph, edge, sideSign);
+      const along = path.length * (0.1 + ((i * 13) % 80) / 100);
+      const pose = path.poseAt(along);
       const walker: SidewalkWalker = {
-        rig,
-        fromNode: edge.from,
-        toNode: edge.to,
-        segment: edge.segment,
+        rig: null,
+        resting: false,
+        carried: null,
+        edge,
         sideSign,
-        progress: initProgress,
-        segLen,
-        walkSpeed: 1.35 + ((i * 7) % 5) * 0.12,
+        path,
+        along,
+        headingRad: Math.atan2(pose.dirX, pose.dirZ),
+        walkSpeed: 1.12 + ((i * 7) % 5) * 0.08,
         gaitPhase: i * 0.9,
         panicTimer: 0,
-        worldX: edge.from.x + dx * initProgress - nz * sidewalkDist * sideSign,
-        worldZ: edge.from.z + dz * initProgress + nx * sidewalkDist * sideSign,
+        worldX: pose.x,
+        worldZ: pose.z,
         knockOffsetX: 0,
         knockOffsetZ: 0,
         knockVelX: 0,
@@ -200,20 +226,76 @@ export class PedestrianManager {
       };
       this.walkers.push(walker);
 
-      if (!rig) {
-        void loadAndBuildHumanRig(i + 10, outfit, textures).then((loaded) => {
-          if (this.buildEpoch !== epoch) {
-            loaded.dispose();
-            return;
-          }
-          walker.rig = loaded;
-          this.group.add(loaded.root);
-        });
-      }
     }
+    void this.attachRigs(textures, prepare, epoch);
 
     // Reserve one extra collider slot for the active waiting passenger
     physics?.registerPedestrianColliders(count + 1);
+  }
+
+  private async attachRigs(
+    textures: TextureBundle,
+    prepare: (root: THREE.Object3D) => Promise<unknown>,
+    epoch: number
+  ): Promise<void> {
+    for (const [i, walker] of [...this.walkers].entries()) {
+      const rig = buildHumanRig(i, textures) ?? (await loadAndBuildHumanRig(i, textures));
+      if (this.buildEpoch === epoch) await prepare(rig.root);
+      if (this.buildEpoch !== epoch) {
+        rig.dispose();
+        return;
+      }
+      walker.rig = rig;
+      rig.root.visible = false;
+      skipWhenHidden(rig.root);
+      this.group.add(rig.root);
+    }
+  }
+
+  getWalkers(): readonly SidewalkWalker[] {
+    return this.walkers;
+  }
+
+  /** Continue round the corner, or sometimes across the road, onto the next pavement. */
+  private walkOnto(w: SidewalkWalker, graph: RoadGraph): void {
+    const here = w.path.poseAt(w.path.length);
+    const options: { edge: DirectedEdge; sideSign: number; path: RoadPath; gap: number }[] = [];
+    for (const edge of graph.adjacency.get(w.edge.toNodeId) ?? []) {
+      for (const sideSign of [1, -1]) {
+        const path = pavementPath(graph, edge, sideSign);
+        const start = path.poseAt(0);
+        const gap = Math.hypot(start.x - here.x, start.z - here.z);
+        // Turning straight back along the same pavement looks odd unless there is no other way
+        const back = edge.segment === w.edge.segment ? 60 : 0;
+        options.push({ edge, sideSign, path, gap: gap + back });
+      }
+    }
+    if (options.length === 0) return;
+    options.sort((a, b) => a.gap - b.gap);
+    const crossing = (w.gaitPhase * 0.37) % 1 < CROSS_ROAD_CHANCE;
+    const next = options[crossing ? Math.min(1, options.length - 1) : 0];
+    w.edge = next.edge;
+    w.sideSign = next.sideSign;
+    w.path = new RoadPath([here.x, here.z, ...next.path.points]);
+    w.along = 0;
+  }
+
+  private relocate(w: SidewalkWalker, graph: RoadGraph, playerPos: THREE.Vector3): void {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      this.relocateSeed = (this.relocateSeed * 16807 + 13) % 2147483647;
+      const edge = this.edges[this.relocateSeed % this.edges.length];
+      const mid = edge.path.poseAt(edge.distance / 2);
+      const d = Math.hypot(mid.x - playerPos.x, mid.z - playerPos.z);
+      if (d < 136 || d > 175) continue;
+      w.edge = edge;
+      w.path = pavementPath(graph, edge, w.sideSign);
+      w.along = w.path.length * ((this.relocateSeed % 89) / 100);
+      const pose = w.path.poseAt(w.along);
+      w.headingRad = Math.atan2(pose.dirX, pose.dirZ);
+      w.knockOffsetX = 0;
+      w.knockOffsetZ = 0;
+      return;
+    }
   }
 
   updateRouteGuide(
@@ -261,22 +343,16 @@ export class PedestrianManager {
     this.routeArrowMesh.visible = false;
   }
 
+  /** Everything the passenger does, from waving at the kerb to walking away after paying. */
   syncPassengerForJob(
     job: PassengerJob | null,
     dt: number,
     playerPos: THREE.Vector3,
-    playerHeadingRad: number,
+    stage: PassengerStage,
     physics?: PhysicsSimulation
-  ): {
-    doorOpenAmount: number;
-    boardingDone: boolean;
-    exitingDone: boolean;
-  } {
-    let doorOpenAmount = 0;
-    let boardingDone = false;
-    let exitingDone = false;
+  ): { boardingDone: boolean; exitingDone: boolean; busy: boolean } {
+    const result = { boardingDone: false, exitingDone: false, busy: false };
     const passengerColliderIdx = this.walkers.length;
-
     if (this.passengerHitCooldown > 0) this.passengerHitCooldown -= dt;
     if (this.passengerFallTimer > 0) {
       this.passengerFallTimer = Math.max(0, this.passengerFallTimer - dt);
@@ -286,232 +362,190 @@ export class PedestrianManager {
       this.passengerKnockVelX *= drag;
       this.passengerKnockVelZ *= drag;
     }
-
     this.pickupBeacon.rotation.y += dt * 1.4;
     this.dropoffBeacon.rotation.y += dt * 1.4;
-
-    if (!job) {
-      this.pickupBeacon.visible = false;
-      this.dropoffBeacon.visible = false;
-      this.hideRouteGuide();
-      if (this.passengerRig) {
-        this.passengerRig.root.visible = false;
-        this.passengerRig.root.rotation.x = 0;
-      }
-      this.passengerState = 'hidden';
-      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
-      return { doorOpenAmount, boardingDone, exitingDone };
+    this.pickupBeacon.visible = job?.state === 'EN_ROUTE_PICKUP';
+    this.dropoffBeacon.visible = job?.state === 'BOARDING' || job?.state === 'EN_ROUTE_DROPOFF';
+    if (job) {
+      this.pickupBeacon.position.set(job.pickupX, 0, job.pickupZ);
+      this.dropoffBeacon.position.set(job.dropoffX, 0, job.dropoffZ);
+      this.ensurePassengerRig(job);
     }
+    if (!job || job.state === 'EXITING') this.hideRouteGuide();
+    const waiting = job?.state === 'EN_ROUTE_PICKUP' && this.passengerFallTimer <= 0;
+    physics?.syncPedestrianBody(passengerColliderIdx, this.passengerPos.x, 0, this.passengerPos.z, waiting);
+
+    const { car, floor } = stage;
+    if (job && !this.passenger && (job.state !== 'EN_ROUTE_PICKUP' || Math.hypot(job.pickupX - playerPos.x, job.pickupZ - playerPos.z) < 70)) this.standIn();
+    const actor = this.passenger;
+    if (!actor || !car) {
+      // Without a car or a person to show, the ride waits a little and then goes on
+      result.busy = job?.state === 'BOARDING' || job?.state === 'EXITING';
+      this.heldFor = result.busy ? this.heldFor + dt : 0;
+      const enough = this.heldFor > 6;
+      result.boardingDone = enough && job?.state === 'BOARDING';
+      result.exitingDone = enough && job?.state === 'EXITING';
+      return result;
+    }
+    this.heldFor = 0;
+    if (!job) {
+      // The last passenger is still walking away
+      if (this.alighting && !this.alighting.update(dt)) actor.rig.root.visible = true;
+      else {
+        this.alighting?.dispose();
+        this.alighting = null;
+        actor.rig.root.visible = false;
+      }
+      return result;
+    }
+    actor.rig.root.visible = true;
 
     if (job.state === 'EN_ROUTE_PICKUP') {
-      this.pickupBeacon.visible = true;
-      this.pickupBeacon.position.set(job.pickupX, 0, job.pickupZ);
-      this.dropoffBeacon.visible = false;
-
-      this.ensurePassengerRig(job);
-      if (this.passengerRig) {
-        if (this.passengerState !== 'waiting') {
-          this.passengerPos.set(job.pickupX + 2.2, 0, job.pickupZ + 2.2);
-          this.passengerState = 'waiting';
-          this.passengerFallTimer = 0;
-          this.passengerKnockVelX = 0;
-          this.passengerKnockVelZ = 0;
-        }
-        this.passengerRig.root.visible = true;
-        this.passengerRig.root.position.copy(this.passengerPos);
-        if (this.passengerFallTimer > 0) {
-          const tilt = this.passengerFallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (this.passengerFallTimer / 0.45);
-          this.passengerRig.root.position.y = Math.abs(tilt) * 0.12;
-          this.passengerRig.root.rotation.x = tilt;
-          animateHumanRig(this.passengerRig, 'idle', this.passengerPhase, dt);
-          physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
-        } else {
-          this.passengerRig.root.rotation.x = 0;
-          this.passengerRig.root.lookAt(playerPos.x, 0, playerPos.z);
-          this.passengerPhase += dt * 2.2;
-          animateHumanRig(this.passengerRig, 'hailing', this.passengerPhase, dt);
-          physics?.syncPedestrianBody(
-            passengerColliderIdx,
-            this.passengerPos.x,
-            0,
-            this.passengerPos.z,
-            true
-          );
-        }
+      // A new ride does not take the last passenger off the pavement
+      if (this.passengerFor !== job.id && this.alighting && !this.alighting.update(dt)) return result;
+      if (this.passengerFor !== job.id) {
+        this.passengerFor = job.id;
+        this.dropScenes();
+        this.passengerPos.set(job.pickupKerbX, 0, job.pickupKerbZ);
+        this.passengerFallTimer = 0;
+        this.passengerKnockVelX = this.passengerKnockVelZ = 0;
+        actor.place(job.pickupKerbX, floor(job.pickupKerbX, job.pickupKerbZ), job.pickupKerbZ, Math.atan2(playerPos.x - job.pickupKerbX, playerPos.z - job.pickupKerbZ));
+        actor.tilt.identity();
       }
+      const { x, z } = this.passengerPos;
+      actor.position.set(x, floor(x, z), z);
+      if (this.passengerFallTimer > 0.6) actor.play({ lie: 1 }).lookAt(null);
+      else {
+        const far = Math.hypot(playerPos.x - x, playerPos.z - z);
+        actor.turnTo(Math.atan2(playerPos.x - x, playerPos.z - z), dt, 5);
+        // The arm comes down once the taxi is there
+        actor.play(far < 9 && stage.speedMs < 3.5 ? { idle: 1 } : { hail: 1 }).lookAt(stage.driver?.bone('head')?.getWorldPosition(this._look) ?? null);
+      }
+      actor.update(dt);
     } else if (job.state === 'BOARDING') {
-      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
-      if (this.passengerRig) this.passengerRig.root.rotation.x = 0;
-      this.pickupBeacon.visible = false;
-      this.dropoffBeacon.visible = true;
-      this.dropoffBeacon.position.set(job.dropoffX, 0, job.dropoffZ);
-
-      this.ensurePassengerRig(job);
-      if (this.passengerRig) {
-        this.passengerRig.root.visible = true;
-        if (this.passengerState !== 'boarding' && this.passengerState !== 'boarding_closing') {
-          this.passengerState = 'boarding';
-          this.passengerDoorTimer = 0;
-        }
-
-        const doorWorldX =
-          playerPos.x - Math.cos(playerHeadingRad) * 1.25 - Math.sin(playerHeadingRad) * 0.4;
-        const doorWorldZ =
-          playerPos.z + Math.sin(playerHeadingRad) * 1.25 - Math.cos(playerHeadingRad) * 0.4;
-
-        if (this.passengerState === 'boarding') {
-          doorOpenAmount = 1;
-          this.passengerDoorTimer += dt;
-          if (this.passengerDoorTimer < 0.36) {
-            this.passengerRig.root.position.copy(this.passengerPos);
-            this.passengerRig.root.lookAt(doorWorldX, 0, doorWorldZ);
-            animateHumanRig(this.passengerRig, 'idle', this.passengerPhase, dt);
-          } else {
-            const dx = doorWorldX - this.passengerPos.x;
-            const dz = doorWorldZ - this.passengerPos.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > 0.38) {
-              const step = Math.min(dist, 2.3 * dt);
-              this.passengerPos.x += (dx / dist) * step;
-              this.passengerPos.z += (dz / dist) * step;
-              this.passengerRig.root.position.copy(this.passengerPos);
-              this.passengerRig.root.lookAt(doorWorldX, 0, doorWorldZ);
-              this.passengerPhase += step * 4.6;
-              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt);
-            } else {
-              this.passengerState = 'boarding_closing';
-              this.passengerDoorTimer = 0;
-            }
-          }
-        } else {
-          // Passenger seated inside while rear door closes cleanly
-          doorOpenAmount = 0;
-          const seatX =
-            playerPos.x - Math.cos(playerHeadingRad) * 0.25 - Math.sin(playerHeadingRad) * 0.45;
-          const seatZ =
-            playerPos.z + Math.sin(playerHeadingRad) * 0.25 - Math.cos(playerHeadingRad) * 0.45;
-          this.passengerRig.root.position.set(seatX, 0.22, seatZ);
-          this.passengerRig.root.rotation.set(0, playerHeadingRad, 0);
-          animateHumanRig(this.passengerRig, 'seated', 0, dt);
-          this.passengerDoorTimer += dt;
-          if (this.passengerDoorTimer >= 0.42) {
-            this.passengerState = 'seated';
-            boardingDone = true;
-          }
-        }
-      } else {
-        boardingDone = true;
-      }
+      result.busy = true;
+      this.boarding ??= new BoardingScene(car, actor, floor);
+      result.boardingDone = this.boarding.update(dt);
+      if (result.boardingDone) this.boarding = null;
     } else if (job.state === 'EN_ROUTE_DROPOFF') {
-      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
-      this.pickupBeacon.visible = false;
-      this.dropoffBeacon.visible = true;
-      this.dropoffBeacon.position.set(job.dropoffX, 0, job.dropoffZ);
-      if (this.passengerRig) {
-        this.passengerRig.root.visible = true;
-        this.passengerRig.root.rotation.x = 0;
-        const seatX =
-          playerPos.x - Math.cos(playerHeadingRad) * 0.25 - Math.sin(playerHeadingRad) * 0.45;
-        const seatZ =
-          playerPos.z + Math.sin(playerHeadingRad) * 0.25 - Math.cos(playerHeadingRad) * 0.45;
-        this.passengerRig.root.position.set(seatX, 0.22, seatZ);
-        this.passengerRig.root.rotation.set(0, playerHeadingRad, 0);
-        animateHumanRig(this.passengerRig, 'seated', 0, dt);
+      if (this.boarding) {
+        this.boarding.skip();
+        this.boarding = null;
       }
+      this.ridePassenger(actor, car, dt, stage);
     } else if (job.state === 'EXITING') {
-      physics?.syncPedestrianBody(passengerColliderIdx, 0, -50, 0, false);
-      this.dropoffBeacon.visible = false;
-      this.hideRouteGuide();
-      if (this.passengerRig) {
-        this.passengerRig.root.rotation.x = 0;
-        if (this.passengerState !== 'exiting' && this.passengerState !== 'exiting_closing') {
-          this.passengerState = 'exiting';
-          this.passengerDoorTimer = 0;
-          this.passengerPos.set(
-            playerPos.x - Math.cos(playerHeadingRad) * 1.45 - Math.sin(playerHeadingRad) * 0.3,
-            0,
-            playerPos.z + Math.sin(playerHeadingRad) * 1.45 - Math.cos(playerHeadingRad) * 0.3
-          );
-        }
-        const targetX = job.dropoffX + 2.5;
-        const targetZ = job.dropoffZ + 2.5;
-
-        if (this.passengerState === 'exiting') {
-          doorOpenAmount = 1;
-          this.passengerDoorTimer += dt;
-          if (this.passengerDoorTimer < 0.36) {
-            const seatX =
-              playerPos.x - Math.cos(playerHeadingRad) * 0.25 - Math.sin(playerHeadingRad) * 0.45;
-            const seatZ =
-              playerPos.z + Math.sin(playerHeadingRad) * 0.25 - Math.cos(playerHeadingRad) * 0.45;
-            this.passengerRig.root.position.set(seatX, 0.22, seatZ);
-            this.passengerRig.root.rotation.set(0, playerHeadingRad, 0);
-            animateHumanRig(this.passengerRig, 'seated', 0, dt);
-          } else {
-            const dx = targetX - this.passengerPos.x;
-            const dz = targetZ - this.passengerPos.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > 0.45) {
-              const step = Math.min(dist, 2.5 * dt);
-              this.passengerPos.x += (dx / dist) * step;
-              this.passengerPos.z += (dz / dist) * step;
-              this.passengerRig.root.position.copy(this.passengerPos);
-              this.passengerRig.root.lookAt(targetX, 0, targetZ);
-              this.passengerPhase += step * 4.5;
-              animateHumanRig(this.passengerRig, 'walking', this.passengerPhase, dt);
-            } else {
-              this.passengerState = 'exiting_closing';
-              this.passengerDoorTimer = 0;
-            }
-          }
-        } else {
-          // Passenger waits calmly at curb while rear door closes
-          doorOpenAmount = 0;
-          this.passengerRig.root.position.copy(this.passengerPos);
-          this.passengerRig.root.lookAt(playerPos.x, 0, playerPos.z);
-          animateHumanRig(this.passengerRig, 'idle', this.passengerPhase, dt);
-          this.passengerDoorTimer += dt;
-          if (this.passengerDoorTimer >= 0.42) {
-            exitingDone = true;
-          }
-        }
-      } else {
-        exitingDone = true;
+      result.busy = true;
+      if (!this.alighting) {
+        this.alighting = new AlightingScene(car, actor, stage.driver, floor, job.satisfaction >= 60, this.wayFrom(job, playerPos), () => {});
+        this.group.add(this.alighting.note);
       }
+      this.alighting.update(dt);
+      result.exitingDone = this.alighting.paid;
     }
+    return result;
+  }
 
-    return { doorOpenAmount, boardingDone, exitingDone };
+  /** Sits, gives way to braking and turning, looks about, and holds on when it gets rough. */
+  private ridePassenger(actor: Actor, car: CarFrame, dt: number, stage: PassengerStage): void {
+    this.rideTime += dt;
+    const push = THREE.MathUtils.clamp(-stage.accel * 0.035, -0.12, 0.3);
+    const rough = Math.max(Math.abs(stage.accel) / 5.5, Math.abs(stage.sideAccel) / 4.5, stage.bumped ? 2 : 0);
+    if (rough > 1) this.holdOn = 1.6;
+    this.holdOn = Math.max(0, this.holdOn - dt);
+    actor.play({ sit: 1 }).bend(push);
+    car.seat(actor, car.rearSeat);
+    // Lean against the turn
+    actor.tilt.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.clamp(stage.sideAccel * 0.018, -0.1, 0.1)));
+    const c = car.cabin;
+    const outer = car.kerb < 0 ? 'r' : 'l';
+    actor.reach(outer, this.holdOn > 0 ? car.world(car.kerb * c.roofHalf * 0.86, c.roof - 0.15, car.rearSeat.z + 0.32, this._look) : null);
+    // Now the street on one side, now ahead, now the driver
+    const phase = Math.floor(this.rideTime / 3.4) % 4;
+    const views: [number, number, number][] = [[car.kerb * 6, 1.4, 3], [0, 1.2, 9], [-car.kerb * 6, 1.4, 4], [car.driverSeat.x, 1.2, car.driverSeat.z]];
+    actor.lookAt(this.holdOn > 0 ? car.world(0, 1.1, 8, this._look) : car.world(...views[phase], this._look));
+    actor.rig.shadowDisc.visible = false;
+    actor.update(dt);
+  }
+
+  /** To the pavement and on along it. */
+  private wayFrom(job: PassengerJob, taxi: THREE.Vector3): { x: number; z: number }[] {
+    const [kx, kz] = [job.dropoffKerbX, job.dropoffKerbZ];
+    const out = Math.atan2(kx - taxi.x, kz - taxi.z);
+    // Along the street, away from the car's nose
+    const along = job.dropoffHeadingRad + Math.PI;
+    return [
+      { x: kx + Math.sin(out) * 0.4, z: kz + Math.cos(out) * 0.4 },
+      { x: kx + Math.sin(along) * 14, z: kz + Math.cos(along) * 14 },
+    ];
+  }
+
+  /** Ends the running scene at once, with everything it stands for done. */
+  /** Easy boarding: no payment at the window, but the passenger is still seen leaving. */
+  letOut(job: PassengerJob, playerPos: THREE.Vector3, stage: PassengerStage): void {
+    if (!this.passenger || !stage.car) return;
+    this.dropScenes();
+    this.passenger.rig.root.visible = true;
+    this.alighting = new AlightingScene(stage.car, this.passenger, stage.driver, stage.floor, true, this.wayFrom(job, playerPos), () => {});
+    this.group.add(this.alighting.note);
+    this.alighting.skip();
+  }
+
+  skipScene(): void {
+    this.boarding?.skip();
+    this.alighting?.skip();
+  }
+
+  private dropScenes(): void {
+    this.boarding = null;
+    this.alighting?.dispose();
+    this.alighting = null;
+    this.holdOn = 0;
   }
 
   private ensurePassengerRig(job: PassengerJob): void {
-    if (this.passengerRig) return;
-    const outfit =
-      this.city.pedestrianOutfitColors[job.passengerSeed % this.city.pedestrianOutfitColors.length];
-    const rig = buildHumanRig(job.passengerSeed, outfit, this.textures);
-    if (rig) {
-      this.passengerRig = rig;
-      this.group.add(rig.root);
+    if (this.passengerFor !== job.id && this.alighting) {
+      // The last passenger is still in sight; the next one is fetched meanwhile
+      void assetLoader.loadHumanGLB(job.passengerSeed).catch(() => {});
       return;
     }
+    if (this.passengerSeed === job.passengerSeed && (this.passenger || this.passengerLoading)) return;
+    this.clearPassengerRig();
+    this.passengerSeed = job.passengerSeed;
+    const mount = (rig: HumanRig) => {
+      this.passenger = new Actor(rig);
+      this.group.add(rig.root);
+    };
+    const rig = buildHumanRig(job.passengerSeed, this.textures);
+    if (rig) return mount(rig);
     const epoch = ++this.passengerEpoch;
-    void loadAndBuildHumanRig(job.passengerSeed, outfit, this.textures).then((loaded) => {
-      if (this.passengerEpoch !== epoch || this.passengerRig) {
-        loaded.dispose();
-        return;
+    this.passengerLoading = true;
+    void loadAndBuildHumanRig(job.passengerSeed, this.textures).then((loaded) => {
+      if (this.passengerEpoch !== epoch) loaded.dispose();
+      else {
+        this.passengerLoading = false;
+        mount(loaded);
       }
-      this.passengerRig = loaded;
-      this.group.add(loaded.root);
-    });
+    }, (err) => console.warn('This passenger could not be loaded:', err));
+  }
+
+  /** Somebody always gets in: the person who came with the first download takes the place of one still on the way. */
+  private standIn(): void {
+    const rig = buildHumanRig(0, this.textures);
+    if (!rig) return;
+    this.passengerEpoch++;
+    this.passengerLoading = false;
+    this.passenger = new Actor(rig);
+    this.group.add(rig.root);
   }
 
   clearPassengerRig(): void {
     this.passengerEpoch++;
-    if (this.passengerRig) {
-      this.group.remove(this.passengerRig.root);
-      this.passengerRig.dispose();
-      this.passengerRig = null;
-    }
-    this.passengerState = 'hidden';
+    this.passengerLoading = false;
+    this.dropScenes();
+    this.passenger?.dispose();
+    this.passenger = null;
+    this.passengerFor = '';
+    this.passengerSeed = -1;
     this.passengerFallTimer = 0;
     this.passengerKnockVelX = 0;
     this.passengerKnockVelZ = 0;
@@ -527,7 +561,7 @@ export class PedestrianManager {
     const pushSpeed = Math.min(9.5, Math.max(3.8, Math.abs(vehicleSpeedMs) * 0.65));
 
     if (pedestrianIndex === this.walkers.length) {
-      if (this.passengerState !== 'waiting' || this.passengerHitCooldown > 0) return null;
+      if (this.boarding || this.alighting || this.passengerHitCooldown > 0) return null;
       let dx = this.passengerPos.x - vehicleX;
       let dz = this.passengerPos.z - vehicleZ;
       const len = Math.hypot(dx, dz) || 1;
@@ -561,17 +595,54 @@ export class PedestrianManager {
     return new THREE.Vector3(w.worldX + w.knockOffsetX, 0.7, w.worldZ + w.knockOffsetZ);
   }
 
+  /** Where an injured person lies, or null once they are up again. */
+  patientAt(index: number): Patient | null {
+    if (index === this.walkers.length) {
+      const a = this.passenger;
+      return a && this.passengerFallTimer > 0.6 ? { position: a.position.clone(), yaw: a.yaw } : null;
+    }
+    const w = this.walkers[index];
+    return w && w.fallTimer > 0.6 ? { position: new THREE.Vector3(w.worldX, this.floor(w.worldX, w.worldZ), w.worldZ), yaw: w.headingRad } : null;
+  }
+
+  /** Lays an injured person at a place where there is room. */
+  settle(index: number, x: number, z: number): void {
+    if (index === this.walkers.length) {
+      this.passengerPos.x = x;
+      this.passengerPos.z = z;
+      this.passengerKnockVelX = this.passengerKnockVelZ = 0;
+      return;
+    }
+    const w = this.walkers[index];
+    if (!w) return;
+    w.knockOffsetX += x - w.worldX;
+    w.knockOffsetZ += z - w.worldZ;
+    w.worldX = x;
+    w.worldZ = z;
+    w.knockVelX = w.knockVelZ = 0;
+  }
+
+  carry(index: number, patient: Patient): void {
+    const w = this.walkers[index];
+    if (w) w.carried = patient;
+  }
+
+  /** The waiting passenger is only shaken and still wants the ride. */
+  staysHere(index: number): boolean {
+    return index === this.walkers.length;
+  }
+
   /** Keep the injured pedestrian lying down until the ambulance arrives to rescue them. */
   holdInjuredPedestrian(pedestrianIndex: number): void {
     if (pedestrianIndex === this.walkers.length) {
-      this.passengerFallTimer = Math.max(this.passengerFallTimer, 22);
-      this.passengerHitCooldown = Math.max(this.passengerHitCooldown, 22);
+      this.passengerFallTimer = Math.max(this.passengerFallTimer, 50);
+      this.passengerHitCooldown = Math.max(this.passengerHitCooldown, 50);
       return;
     }
     const w = this.walkers[pedestrianIndex];
     if (!w) return;
-    w.fallTimer = Math.max(w.fallTimer, 22);
-    w.hitCooldown = Math.max(w.hitCooldown, 22);
+    w.fallTimer = Math.max(w.fallTimer, 50);
+    w.hitCooldown = Math.max(w.hitCooldown, 50);
   }
 
   /** Evacuate the injured pedestrian after ambulance rescue so they clear the accident spot cleanly. */
@@ -585,6 +656,7 @@ export class PedestrianManager {
     }
     const w = this.walkers[pedestrianIndex];
     if (!w) return;
+    w.carried = null;
     w.fallTimer = 0;
     w.hitCooldown = 1.5;
     w.panicTimer = 0;
@@ -593,18 +665,8 @@ export class PedestrianManager {
     w.knockVelX = 0;
     w.knockVelZ = 0;
     if (graph) {
-      const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
-      if (outgoing.length > 0) {
-        const next = outgoing[(pedestrianIndex + 1) % outgoing.length];
-        const nextNode = graph.nodesById.get(next.toNodeId);
-        if (nextNode) {
-          w.fromNode = w.toNode;
-          w.toNode = nextNode;
-          w.segment = next.segment;
-          w.segLen = next.distance || 1;
-          w.progress = 0.25;
-        }
-      }
+      w.along = w.path.length;
+      this.walkOnto(w, graph);
     }
   }
 
@@ -641,7 +703,7 @@ export class PedestrianManager {
     }
 
     if (
-      this.passengerState === 'waiting' &&
+      this.passengerFor !== '' && !this.boarding && !this.alighting && this.pickupBeacon.visible &&
       this.passengerFallTimer <= 0 &&
       this.passengerHitCooldown <= 0 &&
       checkBox(this.passengerPos.x, this.passengerPos.z)
@@ -662,19 +724,22 @@ export class PedestrianManager {
     physics?: PhysicsSimulation,
     trafficColliders?: TrafficColliderBox[]
   ): void {
-    this.animFrameTick = (this.animFrameTick + 1) & 1023;
+    this.animFrameTick = (this.animFrameTick + 1) % 1026;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
+      if (w.resting && i < this.maxActive) {
+        w.resting = false;
+        this.relocate(w, graph, playerPos);
+      } else if (!w.resting && i >= this.maxActive && w.fallTimer <= 0 && Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ) > 80) {
+        w.resting = true;
+        w.worldX = w.worldZ = 1e5;
+        if (w.rig) w.rig.root.visible = false;
+        physics?.syncPedestrianBody(i, 0, 0, 0, false);
+      }
+      if (w.resting) continue;
       if (w.hitCooldown > 0) w.hitCooldown -= dt;
 
-      const dx = w.toNode.x - w.fromNode.x;
-      const dz = w.toNode.z - w.fromNode.z;
-      const nx = dx / w.segLen;
-      const nz = dz / w.segLen;
-      const px = -nz;
-      const pz = nx;
-      const sidewalkDist = w.segment.width / 2 + 2.3;
-
+      let watching = false;
       if (w.fallTimer > 0) {
         w.fallTimer = Math.max(0, w.fallTimer - dt);
         w.knockOffsetX += w.knockVelX * dt;
@@ -688,8 +753,9 @@ export class PedestrianManager {
         w.knockOffsetX *= 1 - rec;
         w.knockOffsetZ *= 1 - rec;
 
-        const baseX = w.fromNode.x + dx * w.progress + px * sidewalkDist * w.sideSign;
-        const baseZ = w.fromNode.z + dz * w.progress + pz * sidewalkDist * w.sideSign;
+        const base = w.path.poseAt(w.along);
+        const baseX = base.x;
+        const baseZ = base.z;
 
         const distToPlayer = Math.hypot(playerPos.x - (baseX + w.knockOffsetX), playerPos.z - (baseZ + w.knockOffsetZ));
         if (distToPlayer < 6.5 && playerSpeedKmh > 25) {
@@ -698,28 +764,23 @@ export class PedestrianManager {
           w.panicTimer -= dt;
         }
 
-        const speedMult = w.panicTimer > 0 ? 2.1 : 1.0;
+        const seen = this.attention;
+        watching = Boolean(seen && w.panicTimer <= 0 && Math.hypot(seen.x - w.worldX, seen.z - w.worldZ) < 14);
+        const speedMult = watching ? 0 : w.panicTimer > 0 ? 2.1 : 1.0;
         const travel = w.walkSpeed * speedMult * dt;
-        w.progress += travel / w.segLen;
-
-        if (w.progress >= 0.92) {
-          w.progress = 0.08;
-          const outgoing = graph.adjacency.get(w.toNode.id) ?? [];
-          if (outgoing.length > 0) {
-            const next = outgoing[Math.floor(w.gaitPhase * 10) % outgoing.length];
-            w.fromNode = w.toNode;
-            w.toNode = graph.nodesById.get(next.toNodeId)!;
-            w.segment = next.segment;
-            w.segLen = next.distance || 1;
-          }
-        }
+        w.along += travel;
+        if (w.along >= w.path.length) this.walkOnto(w, graph);
+        if (distToPlayer > 190) this.relocate(w, graph, playerPos);
         w.gaitPhase += travel * 3.4;
       }
 
-      const rawX = w.fromNode.x + (w.toNode.x - w.fromNode.x) * w.progress + (-(w.toNode.z - w.fromNode.z) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
-      const rawZ = w.fromNode.z + (w.toNode.z - w.fromNode.z) * w.progress + ((w.toNode.x - w.fromNode.x) / w.segLen) * (w.segment.width / 2 + 2.3) * w.sideSign;
-      w.worldX = rawX + w.knockOffsetX;
-      w.worldZ = rawZ + w.knockOffsetZ;
+      const pose = w.path.poseAt(w.along);
+      let turn = (watching ? Math.atan2(this.attention!.x - w.worldX, this.attention!.z - w.worldZ) : w.fallTimer > 0 ? w.headingRad : Math.atan2(pose.dirX, pose.dirZ)) - w.headingRad;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      w.headingRad += turn * Math.min(1, dt * 6);
+      w.worldX = pose.x + w.knockOffsetX;
+      w.worldZ = pose.z + w.knockOffsetZ;
 
       // Keep pedestrians solidly outside traffic vehicle footprints (no walking through cars)
       if (trafficColliders && trafficColliders.length > 0) {
@@ -758,23 +819,30 @@ export class PedestrianManager {
 
       if (w.rig) {
         w.rig.root.visible = distToPlayer < 135;
+        w.rig.setDistance(distToPlayer);
         if (w.fallTimer > 0) {
-          const tilt = w.fallTimer > 0.45 ? -Math.PI * 0.47 : -Math.PI * 0.47 * (w.fallTimer / 0.45);
-          w.rig.root.position.set(w.worldX, 0.16 + Math.abs(tilt) * 0.12, w.worldZ);
-          w.rig.root.rotation.set(tilt, Math.atan2(dx, dz), 0);
+          if (w.carried) {
+            w.rig.root.position.copy(w.carried.position);
+            w.rig.root.rotation.set(0, w.carried.yaw, 0);
+          } else {
+            w.rig.root.position.set(w.worldX, this.floor(w.worldX, w.worldZ), w.worldZ);
+            w.rig.root.rotation.set(0, w.headingRad, 0);
+          }
         } else {
           w.rig.root.position.set(w.worldX, 0.16, w.worldZ);
-          w.rig.root.rotation.set(0, Math.atan2(dx, dz), 0);
+          w.rig.root.rotation.set(0, w.headingRad, 0);
         }
 
         if (w.rig.root.visible && distToPlayer < 75) {
-          const shouldTick =
-            distToPlayer < 38 || w.fallTimer > 0 || (this.animFrameTick + i) % 2 === 0;
+          // Further away every second or third frame is enough
+          const every = distToPlayer < 25 || w.fallTimer > 0 ? 1 : distToPlayer < 45 ? 2 : 3;
+          const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const animState: HumanAnimState =
-              w.fallTimer > 0 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
-            const animDt = distToPlayer < 38 || w.fallTimer > 0 ? dt : dt * 2;
-            animateHumanRig(w.rig, animState, w.gaitPhase, animDt);
+              w.fallTimer > 0.5 ? 'lying' : w.fallTimer > 0 || watching ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
+            const animDt = dt * every;
+            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
+            animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.fallTimer > 0 || watching ? 0 : speed);
           }
         }
       }

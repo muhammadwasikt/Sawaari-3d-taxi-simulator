@@ -1,35 +1,8 @@
 import { registerSW } from 'virtual:pwa-register';
-import { buildCityGeography, getCityDefinition, GLOBAL_CITIES } from '../data/cities';
+import { buildCityGeography, getCityDefinition, GLOBAL_CITIES, MAPPED_CITY_IDS } from '../data/cities';
+import { CITY_MAP_VERSION, fetchCityMap } from '../data/cityMap';
 import { saveManager, verifyCityGeography } from '../game/saveManager';
 import type { CityGeographyData } from '../types';
-
-export function isTouchDevice(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-  );
-}
-
-export async function requestLandscapeOrientation(enterFullscreen = false): Promise<void> {
-  try {
-    if (enterFullscreen && document.fullscreenEnabled && !document.fullscreenElement) {
-      const rootEl = document.documentElement as HTMLElement & {
-        requestFullscreen?: (opts?: FullscreenOptions) => Promise<void>;
-      };
-      if (typeof rootEl.requestFullscreen === 'function') {
-        await rootEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-      }
-    }
-    const orient = window.screen?.orientation as ScreenOrientation & {
-      lock?: (orientation: string) => Promise<void>;
-    };
-    if (orient && typeof orient.lock === 'function') {
-      await orient.lock('landscape').catch(() => orient.lock?.('landscape-primary').catch(() => {}));
-    }
-  } catch {
-    // Portrait/desktop/iOS browsers fall back cleanly to responsive play without blocking
-  }
-}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -46,7 +19,6 @@ declare global {
 // Fallback capture in case the page was rendered without the inline head script
 let earlyDeferredPrompt: BeforeInstallPromptEvent | null = null;
 const earlyFallbackListener = (e: Event) => {
-  e.preventDefault();
   const bip = e as BeforeInstallPromptEvent;
   earlyDeferredPrompt = bip;
   window.__sawariEarlyBip = bip;
@@ -64,7 +36,6 @@ export interface CityDownloadState {
   errorMessage?: string;
 }
 
-const BANNER_DISMISSED_KEY = 'sawari_pwa_banner_dismissed';
 const INSTALLED_STORAGE_KEY = 'sawari_pwa_installed_v1';
 
 const DISPLAY_MODE_QUERIES = [
@@ -78,6 +49,8 @@ function isRunningAsInstalledApp(): boolean {
   if (typeof window === 'undefined') return false;
   const anyDisplayMode = DISPLAY_MODE_QUERIES.some((q) => {
     try {
+      // A browser tab in full screen reports this mode too, without being installed
+      if (q.includes('fullscreen') && document.fullscreenElement) return false;
       return window.matchMedia(q).matches;
     } catch {
       return false;
@@ -93,7 +66,6 @@ function isRunningAsInstalledApp(): boolean {
 export class PWAManager {
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
   private installed = false;
-  private bannerDismissed = false;
   private online = typeof navigator !== 'undefined' ? navigator.onLine : true;
   private cityStates = new Map<string, CityDownloadState>();
   private activeDownloads = new Map<string, AbortController>();
@@ -154,12 +126,6 @@ export class PWAManager {
         this.setInstalledFlag(true);
       }
 
-      try {
-        this.bannerDismissed = window.sessionStorage.getItem(BANNER_DISMISSED_KEY) === '1';
-      } catch {
-        this.bannerDismissed = false;
-      }
-
       const captured = this.consumeEarlyPrompt();
       if (captured && !this.deferredPrompt) {
         this.deferredPrompt = captured;
@@ -189,7 +155,6 @@ export class PWAManager {
 
       const handleBip = (e?: Event) => {
         if (e && e.type === 'beforeinstallprompt') {
-          e.preventDefault();
           this.deferredPrompt = e as BeforeInstallPromptEvent;
           window.__sawariEarlyBip = null;
           earlyDeferredPrompt = null;
@@ -213,7 +178,6 @@ export class PWAManager {
         window.__sawariEarlyBip = null;
         window.__sawariEarlyInstalled = true;
         earlyDeferredPrompt = null;
-        this.bannerDismissed = true;
         this.emit();
       });
 
@@ -320,22 +284,9 @@ export class PWAManager {
     }
   }
 
-  shouldShowBanner(): boolean {
-    return !this.installed && !this.bannerDismissed;
-  }
-
+  /** The install entry is useful only where the browser can install, or on iOS with its manual steps. */
   shouldShowInstallButton(): boolean {
-    return !this.installed;
-  }
-
-  dismissBanner(): void {
-    this.bannerDismissed = true;
-    try {
-      window.sessionStorage.setItem(BANNER_DISMISSED_KEY, '1');
-    } catch {
-      // ignore storage errors
-    }
-    this.emit();
+    return !this.installed && (this.canPromptInstall() || this.isIOS());
   }
 
   async triggerInstallPrompt(): Promise<{
@@ -379,7 +330,6 @@ export class PWAManager {
       const { outcome } = await promptEvent.userChoice;
       if (outcome === 'accepted') {
         this.setInstalledFlag(true);
-        this.bannerDismissed = true;
         this.emit();
         return { outcome: 'accepted', message: 'Sawari installed successfully.' };
       }
@@ -412,9 +362,26 @@ export class PWAManager {
   async getCityGeography(cityId: string): Promise<CityGeographyData | null> {
     const city = getCityDefinition(cityId);
     if (city.bundledOffline) {
+      return MAPPED_CITY_IDS.has(cityId) ? await this.loadMapOrFallback(cityId) : buildCityGeography(cityId);
+    }
+    const stored = await saveManager.loadCityGeography(cityId);
+    if (stored && MAPPED_CITY_IDS.has(cityId) && stored.version < CITY_MAP_VERSION) {
+      // Downloaded before real maps existed: upgrade it, or keep playing the old layout offline
+      const upgraded = await fetchCityMap(cityId).catch(() => null);
+      if (!upgraded) return stored;
+      await saveManager.saveCityGeography(upgraded);
+      return upgraded;
+    }
+    return stored;
+  }
+
+  private async loadMapOrFallback(cityId: string): Promise<CityGeographyData> {
+    try {
+      return await fetchCityMap(cityId);
+    } catch (err) {
+      console.warn('Using the generated layout:', err);
       return buildCityGeography(cityId);
     }
-    return await saveManager.loadCityGeography(cityId);
   }
 
   async downloadCity(cityId: string): Promise<boolean> {
@@ -451,7 +418,9 @@ export class PWAManager {
       this.emit();
 
       await delayTick(60, controller.signal);
-      const geo = buildCityGeography(cityId);
+      const geo = MAPPED_CITY_IDS.has(cityId)
+        ? await fetchCityMap(cityId, controller.signal)
+        : buildCityGeography(cityId);
 
       // Verify manifest/icon cache readiness in Cache Storage if available
       if (typeof caches !== 'undefined') {

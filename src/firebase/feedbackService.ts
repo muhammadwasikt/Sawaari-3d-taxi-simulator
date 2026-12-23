@@ -2,24 +2,12 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
   doc,
-  getDocFromServer,
   getFirestore,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-
-export type FeedbackCategory = 'bug' | 'suggestion' | 'general';
-
-export const FEEDBACK_CONSTRAINTS = {
-  categories: ['bug', 'suggestion', 'general'] as const,
-  ratingMin: 1,
-  ratingMax: 5,
-  messageMinLength: 5,
-  messageMaxLength: 1000,
-  idMaxLength: 64,
-  idPattern: /^[a-zA-Z0-9_-]+$/,
-} as const;
+import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from './feedbackConstraints';
 
 export enum OperationType {
   CREATE = 'create',
@@ -76,23 +64,6 @@ export function handleFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-let connectionTested = false;
-export function testConnection(): void {
-  if (connectionTested) return;
-  connectionTested = true;
-  void (async () => {
-    try {
-      await getDocFromServer(doc(db, 'test', 'connection'));
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('the client is offline')) {
-        console.error('Please check your Firebase configuration.');
-      }
-    }
-  })();
-}
-
-testConnection();
 
 function sanitizeSlug(raw: string, fallback: string): string {
   const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, FEEDBACK_CONSTRAINTS.idMaxLength);

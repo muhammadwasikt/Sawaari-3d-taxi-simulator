@@ -1,0 +1,175 @@
+/** Fittings that are not cut from the body: wheels, cabin, mirrors, signs. */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { empty, join, rim, shade, solid, turned } from './mesh.mjs';
+
+export const box = (w, h, d, r, place) => solid(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), place);
+export const ball = (r, place, detail = 12) => solid(new THREE.SphereGeometry(r, detail, Math.ceil(detail * 0.7)), place);
+export const rod = (a, b, r0, r1 = r0, segments = 8) => {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const g = new THREE.CapsuleGeometry(1, 1, 3, segments);
+  const len = A.distanceTo(B);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), up = y > 0;
+    const r = up ? r1 : r0;
+    p.setXYZ(i, p.getX(i) * r, (up ? len / 2 : -len / 2) + (y - (up ? 0.5 : -0.5)) * r, p.getZ(i) * r);
+  }
+  g.computeVertexNormals();
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()));
+  const c = A.add(B).multiplyScalar(0.5);
+  g.translate(c.x, c.y, c.z);
+  return solid(g);
+};
+
+/** One wheel around the X axis with its outer face towards +X. Returns [palette name, mesh] pairs. */
+export function wheel(R, W, spokes, heavy, style = {}) {
+  const h = W / 2;
+  const rim0 = R * (style.size ?? (heavy ? 0.6 : 0.69));
+  const S = 24;
+  const tread = [];
+  const groove = R * 0.018;
+  for (const x of [-0.45, 0.45]) {
+    const g = 0.06;
+    tread.push([R, (x - g) * h], [R - groove, (x - g * 0.7) * h], [R - groove, (x + g * 0.7) * h], [R, (x + g) * h]);
+  }
+  const rubber = turned([[R * 0.95, -h * 0.98], [R * 0.985, -h * 0.9], [R, -h * 0.78], ...tread, [R, h * 0.78], [R * 0.985, h * 0.9], [R * 0.95, h * 0.98]], S);
+  const side = (s) => turned([[R * 0.95, s * h * 0.98], [R * 0.88, s * h * 1.03], [R * 0.79, s * h * 1.0], [rim0 * 1.02, s * h * 0.9], [rim0 * 0.985, s * h * 0.84]], S);
+  const lip = turned([[rim0 * 0.985, h * 0.84], [rim0 * 0.985, h * 0.92], [rim0 * 0.94, h * 0.92], [rim0 * 0.9, h * 0.7]], S);
+  const barrel = turned([[rim0 * 0.9, h * 0.7], [rim0 * 0.86, -h * 0.4], [rim0 * 0.86, -h * 0.9]], S);
+  const back = turned([[rim0 * 0.86, -h * 0.5], [0, -h * 0.5]], S);
+  const disc = turned([[rim0 * 0.74, h * 0.02], [rim0 * 0.74, h * 0.1], [rim0 * 0.36, h * 0.1], [rim0 * 0.34, h * 0.24], [0, h * 0.24]], S);
+  const faces = [], behind = [];
+  const twin = spokes >= 10;
+  for (let i = 0; i < spokes; i++) {
+    const a = ((twin ? Math.floor(i / 2) * 2 + 0.5 + (i % 2 ? 0.27 : -0.27) * 2 : i) / spokes) * Math.PI * 2;
+    // A spoke is a tapered bar that dishes inwards from rim to hub
+    const bar = (wide, back) => {
+    const steps = [[0.16, 0.44, 0.5], [0.34, 0.58, 0.42], [0.62, 0.74, 0.34], [0.95, 0.86, 0.44]];
+    const width = (twin ? 0.075 : 1.05 / (spokes + 1.2)) * rim0 * wide;
+    const m = empty();
+    for (const [r, x, w] of steps) {
+      const half = width * (w / 0.42) * (heavy ? 1.25 : 1);
+      for (const [sx, dx, k] of [[-1, -0.13, 1], [-1, 0, 0.72], [1, 0, 0.72], [1, -0.13, 1]]) {
+        const u = sx * half * k, v = r * rim0;
+        m.v.push([(x + dx - back) * h, Math.cos(a) * v - Math.sin(a) * u, Math.sin(a) * v + Math.cos(a) * u, 0, 0, 0, 0, 0]);
+      }
+    }
+    for (let s = 0; s < steps.length - 1; s++) for (let e = 0; e < 3; e++) {
+      const p = s * 4 + e, q = p + 4;
+      m.t.push([p, q, q + 1], [p, q + 1, p + 1]);
+    }
+    return crisp(m);
+    };
+    faces.push(bar(1, 0));
+    if (style.twoTone) behind.push(bar(1.75, 0.07));
+  }
+  const hub = turned([[rim0 * 0.23, h * 0.3], [rim0 * 0.22, h * 0.5], [rim0 * 0.17, h * 0.56]], 18);
+  const cap = turned([[rim0 * 0.17, h * 0.56], [rim0 * 0.1, h * 0.6], [0, h * 0.61]], 18);
+  const nuts = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    nuts.push(turned([[0.011, h * 0.36], [0.011, h * 0.53], [0, h * 0.54]], 6, true));
+    nuts.at(-1).v.forEach((v) => { v[1] += Math.cos(a) * rim0 * 0.265; v[2] += Math.sin(a) * rim0 * 0.265; });
+  }
+  return [
+    ['rubber', rubber], ['sidewall', join(side(1), side(-1))], ['alloy', join(lip, hub, ...faces)],
+    ['alloyDark', join(barrel, back, ...nuts)], ['steel', disc], ['plastic', cap], ['blackGloss', join(...behind)],
+  ];
+}
+
+/** Flat shading with split vertices, faces turned away from the wheel's axle plane. */
+function crisp(mesh) {
+  const out = empty();
+  for (const t of mesh.t) {
+    const part = shade({ v: t.map((i) => [...mesh.v[i]]), t: [[0, 1, 2]] });
+    if (part.v[0][3] < 0) {
+      part.t = [[0, 2, 1]];
+      part.v.forEach((v) => { v[3] *= -1; v[4] *= -1; v[5] *= -1; });
+    }
+    const base = out.v.length;
+    out.v.push(...part.v);
+    out.t.push(part.t[0].map((i) => i + base));
+  }
+  return out;
+}
+
+const seat = (x, y, z, w = 0.5) => join(
+  box(w, 0.15, 0.52, 0.06, { at: [x, y, z + 0.04], turn: [-0.12, 0, 0] }),
+  box(w, 0.6, 0.15, 0.06, { at: [x, y + 0.32, z - 0.24], turn: [-0.24, 0, 0] })
+);
+const headrest = (x, y, z) => box(0.25, 0.17, 0.1, 0.045, { at: [x, y + 0.7, z - 0.35], turn: [-0.2, 0, 0] });
+
+/** Seats, dashboard and a generic driver, simple because they are seen through tinted glass. */
+export function interior(c) {
+  const out = [];
+  const x = c.rickshaw ? 0 : c.cabin.baseHalf * 0.43;
+  const y = c.seatY;
+  const [front, ...rest] = c.seats;
+  const length = c.cabin.cowl - c.cabin.rearBase;
+  const floor = Math.min(y - 0.12, c.top[0][1] - 0.3);
+  out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.8, 0.04, length * (c.bus ? 0.95 : 0.78)), { at: [0, floor, (c.cabin.cowl + c.cabin.rearBase) / 2] })]);
+  const dashZ = Math.min(c.cabin.cowl - 0.22, front + 0.86);
+  const dashY = c.wheelY - 0.07;
+  if (c.rickshaw) out.push(['cabin', box(0.8, 0.16, 0.2, 0.05, { at: [0, dashY - 0.06, c.cabin.cowl - 0.2] })]);
+  else out.push(['cabin', join(
+    box(c.cabin.baseHalf * 1.8, 0.24, 0.42, 0.09, { at: [0, dashY - 0.05, dashZ] }),
+    box(0.34, 0.09, 0.2, 0.04, { at: [x, dashY + 0.08, dashZ - 0.08] }),
+    box(0.22, 0.26, 0.9, 0.05, { at: [0, y - 0.02, front + 0.3] })
+  )]);
+  if (!c.rickshaw) out.push(['blackGloss', box(0.26, 0.15, 0.02, 0.008, { at: [0, dashY + 0.12, dashZ - 0.2], turn: [-0.15, 0, 0] })]);
+  out.push(['seat', c.rickshaw ? seat(0, y, front, 0.62) : join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
+  for (const z of rest) {
+    out.push(['seat', c.rickshaw ? seat(0, y, z, 1.1) : join(seat(0, y, z, c.cabin.baseHalf * 1.55), headrest(x, y, z), headrest(-x, y, z))]);
+  }
+  // Rear shelf or load floor closes the view into the boot
+  const shelfZ = rest.length ? rest.at(-1) - 0.42 : front - 0.5;
+  if (!c.box && shelfZ > c.cabin.rearBase + 0.1) {
+    const d = shelfZ - c.cabin.rearBase - 0.12;
+    out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.55, 0.03, d), { at: [0, c.cabin.base + 0.03, shelfZ - d / 2] })]);
+  }
+  // Driver
+  const driver = [];
+  const s = [x, y + 0.1, front];
+  const wheelAt = [x, c.wheelY, front + 0.5];
+  const shoulder = y + 0.56;
+  driver.push(['shirt', join(
+    solid(new THREE.SphereGeometry(1, 14, 10), { at: [x, y + 0.36, front - 0.12], scale: [0.2, 0.32, 0.135], turn: [-0.18, 0, 0] }),
+    ...[-1, 1].flatMap((k) => [
+      rod([x + k * 0.19, shoulder, front - 0.13], [x + k * 0.24, shoulder - 0.25, front + 0.1], 0.058, 0.046),
+      rod([x + k * 0.24, shoulder - 0.25, front + 0.1], [x + k * 0.15, wheelAt[1] - 0.0, wheelAt[2] - 0.06], 0.046, 0.034),
+    ])
+  )]);
+  driver.push(['skin', join(
+    ball(0.105, { at: [x, shoulder + 0.22, front - 0.13], scale: [0.78, 1.12, 0.94] }, 14),
+    rod([x, shoulder + 0.02, front - 0.15], [x, shoulder + 0.13, front - 0.14], 0.055, 0.05),
+    ...[-1, 1].map((k) => ball(0.042, { at: [x + k * 0.155, wheelAt[1] + 0.01, wheelAt[2] - 0.03] }, 8))
+  )]);
+  driver.push(['hair', ball(0.112, { at: [x, shoulder + 0.255, front - 0.15], scale: [0.8, 1.0, 0.95] }, 14)]);
+  driver.push(['cabin', rod([s[0], y + 0.1, front + 0.1], [s[0], y + 0.06, front + 0.5], 0.13, 0.08)]);
+  return { parts: out, driver, wheelAt };
+}
+
+export function steeringWheel() {
+  const m = [solid(new THREE.TorusGeometry(0.18, 0.016, 6, 20)), box(0.12, 0.09, 0.03, 0.012)];
+  for (const a of [0, Math.PI, -Math.PI / 2]) m.push(box(0.12, 0.028, 0.014, 0.005, { at: [Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0], turn: [0, 0, a] }));
+  return join(...m);
+}
+
+/** Door mirror for the left side, at the front corner of the window. */
+export function mirror(at, big) {
+  const k = big ? 1.35 : 1;
+  const c = [at[0] + 0.115 * k, at[1] + 0.075 * k, at[2] + 0.02];
+  const shellGeo = new THREE.SphereGeometry(1, 16, 12);
+  const housing = solid(shellGeo, { at: c, scale: [0.105 * k, 0.075 * k, 0.07], turn: [0, -0.2, 0] });
+  // Flat back with the glass in it
+  const cutZ = c[2] - 0.022;
+  housing.v.forEach((v) => { if (v[2] < cutZ) { v[2] = cutZ; v[3] = 0; v[4] = 0; v[5] = -1; } });
+  return {
+    paint: housing,
+    glass: solid(new THREE.CircleGeometry(1, 18), { at: [c[0], c[1], cutZ - 0.002], turn: [0, Math.PI, 0], scale: [0.086 * k, 0.058 * k, 1] }),
+    arm: rod([at[0] - 0.02, at[1] - 0.005, at[2] + 0.01], [c[0] - 0.05, c[1] - 0.04, c[2] + 0.02], 0.024, 0.02),
+  };
+}
+
+export { rim };

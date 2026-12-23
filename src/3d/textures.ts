@@ -1,73 +1,120 @@
 import * as THREE from 'three';
+import { paintPhoto, type SurfacePhotos } from './surfacePhotos';
+import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS } from './worldUv';
 
 export interface TextureBundle {
   asphaltMap: THREE.CanvasTexture;
   asphaltBump: THREE.CanvasTexture;
+  puddleRoughness: THREE.CanvasTexture;
+  /** Photographed detail; null when the photos could not be loaded. */
+  asphaltNormal: THREE.Texture | null;
+  pavingNormal: THREE.Texture | null;
+  grassMap: THREE.Texture | null;
+  barkMap: THREE.Texture | null;
+  brickMap: THREE.Texture | null;
+  plasterMap: THREE.Texture | null;
   sidewalkMap: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
-  buildingBump: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   checkerStripeMap: THREE.CanvasTexture;
   windshieldCrackMap: THREE.CanvasTexture;
-  humanFaceMap: THREE.CanvasTexture;
-  humanShirtWeaveMap: THREE.CanvasTexture;
-  humanPantsWeaveMap: THREE.CanvasTexture;
-  humanFabricBump: THREE.CanvasTexture;
   tireTreadBump: THREE.CanvasTexture;
   policeLiveryMap: THREE.CanvasTexture;
   ambulanceLiveryMap: THREE.CanvasTexture;
-  firetruckLiveryMap: THREE.CanvasTexture;
+  ambulanceBoxMap: THREE.CanvasTexture;
+  ambulanceNoseRed: THREE.CanvasTexture;
+  ambulanceNoseBlue: THREE.CanvasTexture;
+  truckArtMap: THREE.CanvasTexture;
   garbageLiveryMap: THREE.CanvasTexture;
   tokyoGantrySignMap: THREE.CanvasTexture;
-  buildingFacades: THREE.CanvasTexture[];
+  buildingFacades: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture }[];
   dispose: () => void;
 }
 
-export function createTextureBundle(
+export async function createTextureBundle(
   maxAnisotropy: number,
   asphaltHex: string,
   sidewalkHex: string,
-  buildingTones: string[]
-): TextureBundle {
-  const asphaltMap = buildAsphaltTexture(asphaltHex, maxAnisotropy);
-  const asphaltBump = buildNoiseBumpTexture(256, maxAnisotropy);
-  const sidewalkMap = buildSidewalkTexture(sidewalkHex, maxAnisotropy);
-  const sidewalkBump = buildSidewalkBumpTexture(maxAnisotropy);
-  const buildingBump = buildBuildingFacadeBumpTexture(maxAnisotropy);
+  buildingTones: string[],
+  photos: SurfacePhotos | null = null,
+  small = false
+): Promise<TextureBundle> {
+  const size = small ? 512 : 1024;
+  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, size);
+  await breathe();
+  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, size);
+  await breathe();
+  if (photos) {
+    // 4 m of photographed road per repeat; 2.4 m of paving
+    paintPhoto(asphalt.map.image.getContext('2d')!, photos.asphalt, 2, hexToRgb(asphaltHex));
+    paintPhoto(paving.map.image.getContext('2d')!, photos.paving, 1, hexToRgb(sidewalkHex));
+  }
+  const photoTexture = (image: HTMLImageElement | undefined, isColor: boolean): THREE.Texture | null => {
+    if (!image) return null;
+    const tex = new THREE.Texture(image);
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = maxAnisotropy;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const asphaltNormal = photoTexture(photos?.asphalt_normal, false);
+  asphaltNormal?.repeat.set(2, 2);
+  const pavingNormal = photoTexture(photos?.paving_normal, false);
+  const grassMap = photoTexture(photos?.grass, true);
+  const barkMap = photoTexture(photos?.bark, true);
+  const brickMap = photoTexture(photos?.brick, true);
+  const plasterMap = photoTexture(photos?.plaster, true);
+  const asphaltMap = asphalt.map;
+  const asphaltBump = asphalt.bump;
+  const puddleRoughness = asphalt.puddles;
+  const sidewalkMap = paving.map;
+  const sidewalkBump = paving.bump;
   const contactShadowMap = buildContactShadowTexture();
   const checkerStripeMap = buildCheckerStripeTexture(maxAnisotropy);
   const windshieldCrackMap = buildWindshieldCrackTexture();
-  const humanFaceMap = buildHumanFaceTexture(maxAnisotropy);
-  const humanShirtWeaveMap = buildFabricWeaveTexture('#f8fafc', 0.08, maxAnisotropy);
-  const humanPantsWeaveMap = buildFabricWeaveTexture('#e2e8f0', 0.14, maxAnisotropy);
-  const humanFabricBump = buildFabricBumpTexture(maxAnisotropy);
   const tireTreadBump = buildTireTreadBumpTexture(maxAnisotropy);
   const policeLiveryMap = buildPoliceLiveryTexture(maxAnisotropy);
   const ambulanceLiveryMap = buildAmbulanceLiveryTexture(maxAnisotropy);
-  const firetruckLiveryMap = buildFiretruckLiveryTexture(maxAnisotropy);
+  const ambulanceBoxMap = buildAmbulanceBoxTexture(maxAnisotropy);
+  const ambulanceNoseRed = buildAmbulanceNoseTexture(maxAnisotropy, '#cf1f26');
+  const ambulanceNoseBlue = buildAmbulanceNoseTexture(maxAnisotropy, '#17306e');
+  const truckArtMap = buildTruckArtTexture(maxAnisotropy);
   const garbageLiveryMap = buildGarbageLiveryTexture(maxAnisotropy);
   const tokyoGantrySignMap = buildTokyoGantrySignTexture(maxAnisotropy);
-  const buildingFacades = buildingTones.map((tone, idx) =>
-    buildBuildingFacadeTexture(tone, idx, maxAnisotropy)
-  );
+  const buildingFacades: TextureBundle['buildingFacades'] = [];
+  for (const [idx, tone] of buildingTones.entries()) {
+    await breathe();
+    const facade = buildFacadeTextures(tone, idx, maxAnisotropy, photos);
+    if (small) {
+      halveCanvas(facade.map);
+      halveCanvas(facade.lights);
+    }
+    buildingFacades.push(facade);
+  }
 
   return {
     asphaltMap,
     asphaltBump,
+    puddleRoughness,
+    asphaltNormal,
+    pavingNormal,
+    grassMap,
+    barkMap,
+    brickMap,
+    plasterMap,
     sidewalkMap,
     sidewalkBump,
-    buildingBump,
     contactShadowMap,
     checkerStripeMap,
     windshieldCrackMap,
-    humanFaceMap,
-    humanShirtWeaveMap,
-    humanPantsWeaveMap,
-    humanFabricBump,
     tireTreadBump,
     policeLiveryMap,
     ambulanceLiveryMap,
-    firetruckLiveryMap,
+    ambulanceBoxMap,
+    ambulanceNoseRed,
+    ambulanceNoseBlue,
+    truckArtMap,
     garbageLiveryMap,
     tokyoGantrySignMap,
     buildingFacades,
@@ -76,143 +123,210 @@ export function createTextureBundle(
       asphaltBump.dispose();
       sidewalkMap.dispose();
       sidewalkBump.dispose();
-      buildingBump.dispose();
+      puddleRoughness.dispose();
+      for (const t of [asphaltNormal, pavingNormal, grassMap, barkMap, brickMap, plasterMap]) t?.dispose();
       contactShadowMap.dispose();
       checkerStripeMap.dispose();
       windshieldCrackMap.dispose();
-      humanFaceMap.dispose();
-      humanShirtWeaveMap.dispose();
-      humanPantsWeaveMap.dispose();
-      humanFabricBump.dispose();
       tireTreadBump.dispose();
       policeLiveryMap.dispose();
       ambulanceLiveryMap.dispose();
-      firetruckLiveryMap.dispose();
+      for (const t of [ambulanceBoxMap, ambulanceNoseRed, ambulanceNoseBlue, truckArtMap]) t.dispose();
       garbageLiveryMap.dispose();
       tokyoGantrySignMap.dispose();
-      buildingFacades.forEach((t) => t.dispose());
+      buildingFacades.forEach((f) => {
+        f.map.dispose();
+        f.lights.dispose();
+      });
     },
   };
 }
 
-function buildAsphaltTexture(baseHex: string, anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
+/** Lets the browser draw the loading screen and answer touches between two pieces of work. */
+export function breathe(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
-  // Subtle aggregate grain
-  for (let i = 0; i < 6000; i++) {
-    const x = (i * 73) % 512;
-    const y = ((i * 197) % 512);
-    const v = (i % 3 === 0) ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
-    ctx.fillStyle = v;
-    ctx.fillRect(x, y, 2, 2);
+function halveCanvas(tex: THREE.CanvasTexture): void {
+  const from = tex.image as HTMLCanvasElement;
+  const to = document.createElement('canvas');
+  to.width = from.width / 2;
+  to.height = from.height / 2;
+  to.getContext('2d')!.drawImage(from, 0, 0, to.width, to.height);
+  tex.image = to;
+}
+
+/** Seamless value noise in 0..1, sampled at `cells` lattice points per tile. */
+function tileableNoise(size: number, cells: number, seed: number): Float32Array {
+  const lattice = new Float32Array(cells * cells);
+  let s = (seed * 7919 + 17) % 2147483647;
+  for (let i = 0; i < lattice.length; i++) {
+    s = (s * 16807) % 2147483647;
+    lattice[i] = s / 2147483647;
   }
-  // Subtle tire wear tracks
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ctx.fillRect(105, 0, 48, 512);
-  ctx.fillRect(359, 0, 48, 512);
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const fy = (y / size) * cells;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    const sy = ty * ty * (3 - 2 * ty);
+    const r0 = (y0 % cells) * cells;
+    const r1 = ((y0 + 1) % cells) * cells;
+    for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cells;
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      const sx = tx * tx * (3 - 2 * tx);
+      const c0 = x0 % cells;
+      const c1 = (x0 + 1) % cells;
+      const top = lattice[r0 + c0] + (lattice[r0 + c1] - lattice[r0 + c0]) * sx;
+      const bottom = lattice[r1 + c0] + (lattice[r1 + c1] - lattice[r1 + c0]) * sx;
+      out[y * size + x] = top + (bottom - top) * sy;
+    }
+  }
+  return out;
+}
 
+function tilingTexture(
+  canvas: HTMLCanvasElement,
+  anisotropy: number,
+  isColor: boolean
+): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = anisotropy;
   return tex;
 }
 
-function buildNoiseBumpTexture(size: number, anisotropy: number): THREE.CanvasTexture {
+function paintPixels(
+  size: number,
+  shade: (index: number) => [number, number, number]
+): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(size, size);
-  let seed = 1337;
-  for (let i = 0; i < img.data.length; i += 4) {
-    seed = (seed * 16807) % 2147483647;
-    const val = 100 + (seed % 70);
-    img.data[i] = val;
-    img.data[i + 1] = val;
-    img.data[i + 2] = val;
-    img.data[i + 3] = 255;
+  for (let i = 0; i < size * size; i++) {
+    const [r, g, b] = shade(i);
+    img.data[i * 4] = r;
+    img.data[i * 4 + 1] = g;
+    img.data[i * 4 + 2] = b;
+    img.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
+  return canvas;
 }
 
-function buildSidewalkTexture(baseHex: string, anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
 
-  // Subtle stone paver variation
-  for (let y = 0; y < 256; y += 64) {
-    for (let x = 0; x < 256; x += 64) {
-      const shade = ((x * 7 + y * 13) % 3 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
-      ctx.fillStyle = shade;
-      ctx.fillRect(x + 2, y + 2, 60, 60);
+/** One tile is 8 m of road: stone aggregate, faint patches and hairline cracks. */
+function buildAsphaltTextures(
+  baseHex: string,
+  anisotropy: number,
+  size: number
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; puddles: THREE.CanvasTexture } {
+  const unit = size / 1024;
+  const [r, g, b] = hexToRgb(baseHex);
+  const grain = tileableNoise(size, size / 2, 3);
+  const stones = tileableNoise(size, size / 4, 11);
+  const patches = tileableNoise(size, 6, 5);
+  const stains = tileableNoise(size, 17, 23);
+  const map = paintPixels(size, (i) => {
+    const k =
+      1.18 + (grain[i] - 0.5) * 0.5 + (stones[i] - 0.5) * 0.42 + (patches[i] - 0.5) * 0.3 + (stains[i] - 0.5) * 0.16;
+    return [r * k + 6, g * k + 5, b * k + 3];
+  });
+  const ctx = map.getContext('2d')!;
+  ctx.lineCap = 'round';
+  let seed = 4242;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let c = 0; c < 7; c++) {
+    let x = (120 + rand() * 784) * unit;
+    let y = (120 + rand() * 784) * unit;
+    let dir = rand() * Math.PI * 2;
+    ctx.strokeStyle = `rgba(8,8,10,${0.22 + rand() * 0.2})`;
+    ctx.lineWidth = (1 + rand() * 1.4) * unit;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 16; s++) {
+      dir += (rand() - 0.5) * 0.9;
+      x = Math.min(size - 8, Math.max(8, x + Math.cos(dir) * 15 * unit));
+      y = Math.min(size - 8, Math.max(8, y + Math.sin(dir) * 15 * unit));
+      ctx.lineTo(x, y);
     }
-  }
-
-  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-  ctx.lineWidth = 3;
-  for (let x = 0; x <= 256; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 256);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= 256; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
     ctx.stroke();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  tex.anisotropy = anisotropy;
-  return tex;
+  const half = size / 2;
+  const grainHalf = tileableNoise(half, half / 2, 3);
+  const stonesHalf = tileableNoise(half, half / 4, 11);
+  const bump = paintPixels(half, (i) => {
+    const v = 90 + grainHalf[i] * 80 + stonesHalf[i] * 80;
+    return [v, v, v];
+  });
+
+  // Green channel is roughness: smooth standing water in the low spots, damp stone elsewhere
+  const low = tileableNoise(256, 5, 77);
+  const mid = tileableNoise(256, 13, 78);
+  const fine = tileableNoise(256, 48, 79);
+  const puddles = paintPixels(256, (i) => {
+    const depth = low[i] * 0.62 + mid[i] * 0.3 + fine[i] * 0.08;
+    const t = Math.min(1, Math.max(0, (depth - 0.42) / 0.14));
+    const rough = 0.05 + t * t * (3 - 2 * t) * 0.42;
+    return [0, rough * 255, 0];
+  });
+
+  return {
+    map: tilingTexture(map, anisotropy, true),
+    bump: tilingTexture(bump, anisotropy, false),
+    puddles: tilingTexture(puddles, anisotropy, false),
+  };
 }
 
-function buildSidewalkBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#c8c8c8';
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = '#383838';
-  ctx.lineWidth = 5;
-  for (let i = 0; i <= 256; i += 64) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  tex.anisotropy = anisotropy;
-  return tex;
+/** One tile is 2.4 m of pavement: 8 x 8 staggered 30 cm slabs. */
+function buildPavingTextures(
+  baseHex: string,
+  anisotropy: number,
+  size: number
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const line = size / 512;
+  const slab = size / 8;
+  const [r, g, b] = hexToRgb(baseHex);
+  const grain = tileableNoise(size, size / 2, 31);
+  const dirt = tileableNoise(size, 9, 37);
+  const slabTone = (x: number, y: number) => {
+    const row = Math.floor(y / slab);
+    const col = Math.floor(((x + (row % 2) * slab * 0.5) % size) / slab);
+    return (((row * 73 + col * 151 + row * col * 19) % 97) / 97 - 0.5) * 0.13;
+  };
+  const jointDistance = (x: number, y: number) => {
+    const row = Math.floor(y / slab);
+    const lx = (x + (row % 2) * slab * 0.5) % slab;
+    const ly = y % slab;
+    return Math.min(lx, slab - lx, ly, slab - ly);
+  };
+  const map = paintPixels(size, (i) => {
+    const x = i % size;
+    const y = Math.floor(i / size);
+    const joint = jointDistance(x, y) < line ? 0.62 : 1;
+    const k = (0.94 + slabTone(x, y) + (grain[i] - 0.5) * 0.2 + (dirt[i] - 0.5) * 0.16) * joint;
+    return [r * k, g * k, b * k];
+  });
+  const bump = paintPixels(size, (i) => {
+    const d = jointDistance(i % size, Math.floor(i / size));
+    const v = d < line ? 70 : Math.min(200, 160 + (d * 12) / line) + grain[i] * 26;
+    return [v, v, v];
+  });
+  return {
+    map: tilingTexture(map, anisotropy, true),
+    bump: tilingTexture(bump, anisotropy, false),
+  };
 }
 
 function buildContactShadowTexture(): THREE.CanvasTexture {
@@ -251,143 +365,145 @@ function buildCheckerStripeTexture(anisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+/** Thin jagged cracks from one stone's impact, low in the middle, where neither driver looks through. */
 function buildWindshieldCrackTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 448;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 256, 256);
-
-  ctx.strokeStyle = 'rgba(235, 248, 255, 0.85)';
-  ctx.lineWidth = 2.2;
-  const cx = 148;
-  const cy = 132;
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2 + (i % 2) * 0.14;
-    const len = 35 + ((i * 29) % 75);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    const mx = cx + Math.cos(angle) * len * 0.5 + ((i % 3) - 1) * 8;
-    const my = cy + Math.sin(angle) * len * 0.5;
-    ctx.lineTo(mx, my);
-    ctx.lineTo(cx + Math.cos(angle + 0.08) * len, cy + Math.sin(angle + 0.08) * len);
-    ctx.stroke();
+  let s = 4711;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [cx, cy] = [520, 392];
+  const crack = (x: number, y: number, angle: number, length: number, width: number) => {
+    const points: [number, number][] = [[x, y]];
+    let a = angle;
+    for (let gone = 0; gone < length; ) {
+      const step = 9 + rand() * 20;
+      a = angle + (rand() - 0.5) * 0.75;
+      x += Math.cos(a) * step;
+      y += Math.sin(a) * step;
+      gone += step;
+      points.push([x, y]);
+      if (width > 0.9 && rand() < 0.16) crack(x, y, a + (rand() < 0.5 ? -1 : 1) * (0.4 + rand() * 0.5), (length - gone) * 0.45, width * 0.6);
+    }
+    // A dark line beside a bright one: the edge of broken glass
+    for (const [colour, off, w] of [['rgba(10,14,18,0.55)', 1.2, width], ['rgba(232,240,244,0.95)', 0, width]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      points.forEach(([px, py], i) => (i ? ctx.lineTo(px + off, py + off) : ctx.moveTo(px + off, py + off)));
+      ctx.stroke();
+    }
+  };
+  for (const [angle, length] of [[-2.75, 150], [-2.2, 190], [-1.75, 130], [-1.3, 210], [-0.85, 140], [-0.35, 165], [2.6, 60], [0.6, 55]]) crack(cx, cy, angle, length, 1.6);
+  ctx.fillStyle = 'rgba(236,243,246,0.9)';
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const r = 5 + rand() * 6;
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   }
-  for (let r = 18; r <= 54; r += 18) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
+  ctx.fill();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
-function buildBuildingFacadeTexture(
+/** One tile is 8 floors by 4 window bays. Lit windows live in a separate map so they can be off by day. */
+function buildFacadeTextures(
   toneHex: string,
   seed: number,
-  anisotropy: number
-): THREE.CanvasTexture {
+  anisotropy: number,
+  photos: SurfacePhotos | null
+): { map: THREE.CanvasTexture; lights: THREE.CanvasTexture } {
+  const bay = 128;
+  const width = bay * FACADE_TILE_BAYS;
+  const height = bay * FACADE_TILE_FLOORS;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = toneHex;
-  ctx.fillRect(0, 0, 256, 512);
+  const lightCanvas = document.createElement('canvas');
+  lightCanvas.width = width;
+  lightCanvas.height = height;
+  const lit = lightCanvas.getContext('2d')!;
+  lit.fillStyle = '#000';
+  lit.fillRect(0, 0, width, height);
 
-  // Architectural masonry / concrete grain
-  for (let i = 0; i < 2400; i++) {
-    const x = (i * 97) % 256;
-    const y = (i * 193) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(x, y, 2, 2);
-  }
+  let s = seed * 7919 + 13;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [r, g, b] = hexToRgb(toneHex);
+  const grain = tileableNoise(512, 256, seed + 1);
+  const weather = tileableNoise(512, 7, seed + 2);
+  const wall = paintPixels(512, (i) => {
+    const k = 1 + (grain[i] - 0.5) * 0.14 + (weather[i] - 0.5) * 0.16;
+    return [r * k, g * k, b * k];
+  });
+  for (let y = 0; y < height; y += 512) for (let x = 0; x < width; x += 512) ctx.drawImage(wall, x, y);
 
-  // Structural vertical pilasters & horizontal floor spandrels
-  ctx.fillStyle = 'rgba(0,0,0,0.14)';
-  for (let x = 0; x < 256; x += 64) {
-    ctx.fillRect(x, 0, 6, 512);
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  for (let x = 6; x < 256; x += 64) {
-    ctx.fillRect(x, 0, 2, 512);
-  }
-  for (let y = 0; y < 512; y += 48) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.fillRect(0, y, 256, 5);
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    ctx.fillRect(0, y + 5, 256, 2);
+  if (photos) {
+    // Warm reddish tones are brick, everything else is render
+    const brick = r - b > 42 && r < 190;
+    paintPhoto(ctx, brick ? photos.brick : photos.plaster, brick ? 4 : 2, [r, g, b]);
   }
 
-  // Recessed multi-pane architectural windows with sills & blinds
-  const cols = 4;
-  const rows = 10;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const wx = 13 + c * 64;
-      const wy = 11 + r * 48;
-      const lit = ((r * 7 + c * 13 + seed * 3) % 5) === 0;
-      // Outer recessed shadow frame
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(wx - 3, wy - 3, 44, 34);
-      // Stone sill underneath
-      ctx.fillStyle = 'rgba(226,232,240,0.35)';
-      ctx.fillRect(wx - 4, wy + 30, 46, 3);
-      // Window glass pane
-      ctx.fillStyle = lit ? '#f8d57e' : '#1e324a';
-      ctx.fillRect(wx, wy, 38, 28);
-      // Top interior blind/curtain shadow
-      ctx.fillStyle = lit ? 'rgba(180,120,40,0.35)' : 'rgba(10,18,30,0.45)';
-      ctx.fillRect(wx, wy, 38, 8);
-      // Center vertical mullion
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(wx + 18, wy, 2, 28);
-      // Subtle glass specular streak
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.lineTo(wx + 16, wy);
-      ctx.lineTo(wx, wy + 19);
-      ctx.closePath();
-      ctx.fill();
+  const style = seed % 3; // 0 punched windows, 1 ribbon windows, 2 tall French windows
+  const winW = style === 1 ? 118 : style === 2 ? 58 : 76;
+  const winH = style === 1 ? 72 : style === 2 ? 96 : 74;
+  for (let row = 0; row < FACADE_TILE_FLOORS; row++) {
+    const top = row * bay;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, top + bay - 4, width, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, top + bay - 7, width, 3);
+    for (let col = 0; col < FACADE_TILE_BAYS; col++) {
+      const x = col * bay + (bay - winW) / 2;
+      const y = top + (bay - winH) / 2 - 4;
+      // Reveal shadow, frame, glass
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(x - 4, y - 5, winW + 8, winH + 8);
+      ctx.fillStyle = style === 1 ? '#4a5058' : '#c9ccce';
+      ctx.fillRect(x - 1, y - 1, winW + 2, winH + 2);
+      const glass = ctx.createLinearGradient(x, y, x + winW * 0.35, y + winH);
+      const shade = 22 + rand() * 26;
+      glass.addColorStop(0, `rgb(${shade + 34},${shade + 46},${shade + 58})`);
+      glass.addColorStop(1, `rgb(${shade},${shade + 6},${shade + 13})`);
+      ctx.fillStyle = glass;
+      ctx.fillRect(x + 3, y + 3, winW - 6, winH - 6);
+      const curtain = rand();
+      if (curtain > 0.45) {
+        ctx.fillStyle = `rgba(214,208,196,${0.25 + rand() * 0.4})`;
+        const drop = curtain > 0.8 ? winH - 6 : (winH - 6) * (0.2 + rand() * 0.4);
+        if (style === 2) ctx.fillRect(x + 3, y + 3, winW * 0.24, winH - 6);
+        else ctx.fillRect(x + 3, y + 3, winW - 6, drop);
+      }
+      ctx.fillStyle = style === 1 ? '#4a5058' : '#c9ccce';
+      ctx.fillRect(x + winW / 2 - 1.5, y, 3, winH);
+      if (style === 0) ctx.fillRect(x, y + winH * 0.32, winW, 2.5);
+      // Sill with a rain streak below it
+      ctx.fillStyle = 'rgba(225,225,220,0.7)';
+      ctx.fillRect(x - 5, y + winH + 1, winW + 10, 4);
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      ctx.fillRect(x + rand() * winW * 0.7, y + winH + 5, 10 + rand() * 16, bay - winH - 24);
+
+      if (rand() < 0.42) {
+        const warmth = rand();
+        const level = 0.45 + rand() * 0.55;
+        const color = warmth > 0.25 ? [255, 206, 138] : [214, 228, 255];
+        lit.fillStyle = `rgb(${color.map((c) => Math.round(c * level)).join(',')})`;
+        lit.fillRect(x + 3, y + 3, winW - 6, winH - 6);
+        lit.fillStyle = 'rgba(0,0,0,0.55)';
+        lit.fillRect(x + 3, y + 3, winW - 6, winH * rand() * 0.45);
+        lit.fillStyle = '#000';
+        lit.fillRect(x + winW / 2 - 1.5, y, 3, winH);
+      }
     }
   }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildBuildingFacadeBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#b8b8b8';
-  ctx.fillRect(0, 0, 256, 512);
-  for (let y = 0; y < 512; y += 48) {
-    ctx.fillStyle = '#dcdcdc';
-    ctx.fillRect(0, y, 256, 6);
-  }
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 4; c++) {
-      const wx = 13 + c * 64;
-      const wy = 11 + r * 48;
-      ctx.fillStyle = '#404040';
-      ctx.fillRect(wx, wy, 38, 28);
-      ctx.fillStyle = '#eaeaea';
-      ctx.fillRect(wx - 4, wy + 30, 46, 3);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
-  return tex;
+  return {
+    map: tilingTexture(canvas, anisotropy, true),
+    lights: tilingTexture(lightCanvas, anisotropy, true),
+  };
 }
 
 export function createLicensePlateTexture(plateText: string, bgColor = '#f8fafc'): THREE.CanvasTexture {
@@ -407,152 +523,6 @@ export function createLicensePlateTexture(plateText: string, bgColor = '#f8fafc'
   ctx.fillText(plateText, 128, 34);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildHumanFaceTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Neutral warm alabaster base multiplied cleanly by mat.color skin tone
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle facial warmth & cheek blush on front hemisphere (center X = 256)
-  for (const cx of [196, 316]) {
-    const blush = ctx.createRadialGradient(cx, 286, 4, cx, 286, 46);
-    blush.addColorStop(0, 'rgba(218, 125, 110, 0.24)');
-    blush.addColorStop(1, 'rgba(218, 125, 110, 0)');
-    ctx.fillStyle = blush;
-    ctx.fillRect(cx - 50, 236, 100, 100);
-  }
-
-  // Subtle eye socket shadow & nose bridge shading
-  const noseShade = ctx.createLinearGradient(242, 212, 270, 294);
-  noseShade.addColorStop(0, 'rgba(130, 90, 72, 0.14)');
-  noseShade.addColorStop(1, 'rgba(130, 90, 72, 0.04)');
-  ctx.fillStyle = noseShade;
-  ctx.beginPath();
-  ctx.ellipse(256, 266, 12, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyebrows & natural eyes (U centered at 0.5, V aligned to mid-head front)
-  for (const [ex, dir] of [[218, -1], [294, 1]] as const) {
-    // Eyebrow
-    ctx.strokeStyle = '#3b261d';
-    ctx.lineWidth = 6.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(ex - 20 * dir, 210);
-    ctx.quadraticCurveTo(ex, 200, ex + 20 * dir, 207);
-    ctx.stroke();
-
-    // Sclera
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(ex, 232, 16, 8.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Iris + pupil
-    ctx.fillStyle = '#332219';
-    ctx.beginPath();
-    ctx.arc(ex, 232, 7.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(ex, 232, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    // Catchlight
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ex + 2.4, 229.5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Upper lash line
-    ctx.strokeStyle = '#1f1612';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.ellipse(ex, 231, 16.5, 8.8, 0, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
-  }
-
-  // Nostrils subtle accent
-  ctx.fillStyle = 'rgba(110, 68, 52, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(249, 286, 4.2, 2.6, -0.2, 0, Math.PI * 2);
-  ctx.ellipse(263, 286, 4.2, 2.6, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Lips
-  ctx.fillStyle = 'rgba(176, 98, 92, 0.65)';
-  ctx.beginPath();
-  ctx.moveTo(234, 322);
-  ctx.quadraticCurveTo(246, 315, 256, 318);
-  ctx.quadraticCurveTo(266, 315, 278, 322);
-  ctx.quadraticCurveTo(256, 333, 234, 322);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(120, 60, 56, 0.45)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(234, 322);
-  ctx.quadraticCurveTo(256, 325, 278, 322);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildFabricWeaveTexture(
-  baseHex: string,
-  contrast: number,
-  anisotropy: number
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 4) {
-    ctx.fillStyle = y % 8 === 0 ? `rgba(0,0,0,${contrast * 0.6})` : `rgba(255,255,255,${contrast * 0.5})`;
-    ctx.fillRect(0, y, 128, 2);
-  }
-  for (let x = 0; x < 128; x += 4) {
-    ctx.fillStyle = x % 8 === 0 ? `rgba(0,0,0,${contrast * 0.5})` : `rgba(255,255,255,${contrast * 0.4})`;
-    ctx.fillRect(x, 0, 2, 128);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
-  tex.anisotropy = anisotropy;
-  return tex;
-}
-
-function buildFabricBumpTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#909090';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#c8c8c8';
-  for (let y = 0; y < 128; y += 4) {
-    for (let x = 0; x < 128; x += 4) {
-      if ((x + y) % 8 === 0) ctx.fillRect(x, y, 2, 2);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 5);
-  tex.anisotropy = anisotropy;
   return tex;
 }
 
@@ -612,51 +582,150 @@ function buildPoliceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
+function painted(width: number, height: number, anisotropy: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 68, 512, 26);
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fillRect(0, 96, 512, 12);
-  // Red medical cross
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(88, 18, 14, 42);
-  ctx.fillRect(74, 32, 42, 14);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 36px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('AMBULANCE', 300, 40);
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d')!);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;
   return tex;
 }
 
-function buildFiretruckLiveryTexture(anisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#b91c1c';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 74, 512, 18);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(0, 66, 512, 8);
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 36px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('FIRE RESCUE', 256, 38);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy;
+/** A red swoosh that rises to the back, slanted dashes behind it, blue and red lines along the sill. */
+function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
+  return painted(1024, 192, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 1024, 192);
+    ctx.fillStyle = '#cf1f26';
+    ctx.beginPath();
+    ctx.moveTo(1024, 120);
+    ctx.bezierCurveTo(800, 118, 640, 96, 430, 14);
+    ctx.lineTo(560, 14);
+    ctx.bezierCurveTo(720, 70, 860, 88, 1024, 92);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const x = 372 - i * 44;
+      const h = 44 - i * 4;
+      ctx.beginPath();
+      ctx.moveTo(x, 14);
+      ctx.lineTo(x + 28 - i * 2, 14);
+      ctx.lineTo(x + 28 - i * 2 + h * 0.8, 14 + h);
+      ctx.lineTo(x + h * 0.8, 14 + h);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#17306e';
+    ctx.fillRect(0, 150, 1024, 14);
+    ctx.fillStyle = '#cf1f26';
+    ctx.fillRect(0, 169, 1024, 8);
+    ctx.font = '700 58px Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 60, 108);
+  });
+}
+
+function buildAmbulanceNoseTexture(anisotropy: number, colour: string): THREE.CanvasTexture {
+  return painted(512, 128, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = colour;
+    ctx.font = '700 76px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 256, 68, 490);
+  });
+}
+
+/** Orange band with a blue line below it, for the box body. */
+function buildAmbulanceBoxTexture(anisotropy: number): THREE.CanvasTexture {
+  return painted(1024, 192, anisotropy, (ctx) => {
+    ctx.fillStyle = '#f7f8f8';
+    ctx.fillRect(0, 0, 1024, 192);
+    ctx.fillStyle = '#e8641b';
+    ctx.fillRect(0, 98, 1024, 50);
+    ctx.fillStyle = '#17306e';
+    ctx.fillRect(0, 154, 1024, 12);
+    ctx.font = '700 74px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMBULANCE', 512, 50);
+  });
+}
+
+/** Bright painted panels as on decorated trucks: frames, rosettes, leaves and diamonds, all drawn for this game. */
+function buildTruckArtTexture(anisotropy: number): THREE.CanvasTexture {
+  const tex = painted(512, 512, anisotropy, (ctx) => {
+    ctx.fillStyle = '#b3141f';
+    ctx.fillRect(0, 0, 512, 512);
+    const diamond = (x: number, y: number, s: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(x, y - s);
+      ctx.lineTo(x + s, y);
+      ctx.lineTo(x, y + s);
+      ctx.lineTo(x - s, y);
+      ctx.fill();
+    };
+    const colours = ['#f5c518', '#0f7a4b', '#1c4fb0', '#f27a1a', '#f3ede0'];
+    for (const y of [22, 490]) {
+      ctx.fillStyle = '#11224f';
+      ctx.fillRect(0, y - 22, 512, 44);
+      for (let i = 0; i < 16; i++) {
+        diamond(16 + i * 32, y, 15, colours[i % 5]);
+        diamond(16 + i * 32, y, 7, '#b3141f');
+      }
+    }
+    const rosette = (x: number, y: number, r: number, petals: number, a: string, b: string) => {
+      for (let i = 0; i < petals; i++) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((i / petals) * Math.PI * 2);
+        ctx.fillStyle = i % 2 ? a : b;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.62, r * 0.2, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b3141f';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const [x, ground, a, b] of [[128, '#0d5c3a', '#f3ede0', '#f27a1a'], [384, '#173f92', '#f5c518', '#f3ede0']] as const) {
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.roundRect(x - 116, 58, 232, 396, 60);
+      ctx.fill();
+      ctx.fillStyle = ground;
+      ctx.beginPath();
+      ctx.roundRect(x - 104, 70, 208, 372, 52);
+      ctx.fill();
+      rosette(x, 256, 92, 14, a, b);
+      for (const sy of [-1, 1]) {
+        rosette(x, 256 + sy * 136, 40, 8, '#f27a1a', '#f3ede0');
+        for (const sx of [-1, 1]) {
+          ctx.strokeStyle = '#5fbf6a';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(x + sx * 84, 256 + sy * 40);
+          ctx.quadraticCurveTo(x + sx * 92, 256 + sy * 120, x + sx * 40, 256 + sy * 160);
+          ctx.stroke();
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = '#5fbf6a';
+            ctx.beginPath();
+            ctx.ellipse(x + sx * (88 - i * 10), 256 + sy * (64 + i * 26), 13, 6, sx * sy * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
   return tex;
 }
 

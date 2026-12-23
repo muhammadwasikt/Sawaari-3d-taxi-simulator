@@ -1,0 +1,132 @@
+import { toBox, type Box, type Ground } from './ground';
+
+export interface Point3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Somebody a picture should show. */
+export interface Watched {
+  x: number;
+  z: number;
+  /** Heights of the head and of the body. */
+  head: number;
+  body: number;
+  /** Less than 1 for places where somebody is only for a moment. */
+  weight?: number;
+}
+
+export interface ShotWorld {
+  ground: Ground;
+  /** Vehicles, with their heights. */
+  boxes: readonly Box[];
+}
+
+export interface Shot {
+  eye: Point3;
+  aim: Point3;
+  /** Upright field of view in degrees. */
+  fov: number;
+  /** Share of what should be seen that is, from 0 to 1. */
+  seen: number;
+}
+
+/** Whether nothing stands between two points. */
+export function sees(from: Point3, to: Point3, { ground, boxes }: ShotWorld): boolean {
+  const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
+  const flat = Math.hypot(dx, dz);
+  const n = Math.max(2, Math.ceil(flat / 0.35));
+  const near = boxes.filter((b) => Math.hypot(b.x - from.x, b.z - from.z) < flat + b.halfL + 1);
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    const [x, y, z] = [from.x + dx * k, from.y + dy * k, from.z + dz * k];
+    if (ground.isSolid(x, z)) return false;
+    // Awnings and signs over the shops
+    if (y > 2.2 && y < 3.7 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => ground.isSolid(x + a * 1.1, z + b * 1.1))) return false;
+    for (const b of near) if (y < (b.height ?? 1.5) - 0.05 && toBox(b, x, z) < 0.02) return false;
+  }
+  const l2 = flat * flat || 1;
+  const off = (x: number, z: number) => {
+    const k = Math.max(0, Math.min(1, ((x - from.x) * dx + (z - from.z) * dz) / l2));
+    return { k, d: Math.hypot(from.x + dx * k - x, from.z + dz * k - z) };
+  };
+  for (const p of ground.postsNear((from.x + to.x) / 2, (from.z + to.z) / 2, flat / 2 + 1)) {
+    const { k, d } = off(p.x, p.z);
+    if (k < 0.97 && d < p.radius + 0.06) return false;
+  }
+  for (const c of ground.source.crowns ?? []) {
+    if (Math.abs(c.x - from.x) > flat + 4 || Math.abs(c.z - from.z) > flat + 4) continue;
+    const { k, d } = off(c.x, c.z);
+    if (d < c.radius && from.y + dy * k > c.from) return false;
+  }
+  return true;
+}
+
+/** The angles between the middle of the picture and a point, sideways and upwards, in radians. */
+function anglesTo(eye: Point3, aim: Point3, p: Point3): [number, number] {
+  const yaw = Math.atan2(aim.x - eye.x, aim.z - eye.z);
+  const flat = Math.hypot(p.x - eye.x, p.z - eye.z) || 0.01;
+  let side = Math.atan2(p.x - eye.x, p.z - eye.z) - yaw;
+  while (side > Math.PI) side -= Math.PI * 2;
+  while (side < -Math.PI) side += Math.PI * 2;
+  return [side, Math.atan2(p.y - eye.y, flat) - Math.atan2(aim.y - eye.y, Math.hypot(aim.x - eye.x, aim.z - eye.z) || 0.01)];
+}
+
+const NARROW = 34;
+const WIDE = 60;
+
+/** How much of the people a picture shows: 1 is everybody from head to body. */
+export function shareSeen(shot: { eye: Point3; aim: Point3; fov: number }, people: readonly Watched[], aspect: number, world: ShotWorld): number {
+  const up = ((shot.fov / 2) * Math.PI) / 180;
+  const side = Math.atan(Math.tan(up) * aspect);
+  let sum = 0;
+  let all = 0;
+  for (const p of people) {
+    const w = p.weight ?? 1;
+    all += w;
+    for (const [y, part] of [[p.head, 0.55], [p.body, 0.45]] as const) {
+      const at = { x: p.x, y, z: p.z };
+      const [a, b] = anglesTo(shot.eye, shot.aim, at);
+      if (Math.abs(a) < side * 0.92 && Math.abs(b) < up * 0.92 && sees(shot.eye, at, world)) sum += w * part;
+    }
+  }
+  return all ? sum / all : 1;
+}
+
+/** Looks from many places round the people and takes the one that shows most of them. */
+export function pickShot(people: readonly Watched[], aspect: number, world: ShotWorld): Shot {
+  const { ground, boxes } = world;
+  const all = people.reduce((s, p) => s + (p.weight ?? 1), 0) || 1;
+  const mean = (f: (p: Watched) => number) => people.reduce((s, p) => s + f(p) * (p.weight ?? 1), 0) / all;
+  const aim: Point3 = { x: mean((p) => p.x), y: Math.max(0.6, Math.min(1.15, mean((p) => (p.head + p.body) / 2))), z: mean((p) => p.z) };
+  const spread = Math.max(...people.map((p) => Math.hypot(p.x - aim.x, p.z - aim.z)));
+  let best: (Shot & { score: number }) | null = null;
+  for (const [y, high] of [[1.65, 0], [2.5, 0.03], [3.9, 0.07], [5.4, 0.12]] as const) {
+    for (const far of [0, 1.8, 4]) {
+      const r = Math.max(4.4, spread * 1.25 + 2.6) + far;
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const eye: Point3 = { x: aim.x + Math.sin(a) * r, y, z: aim.z + Math.cos(a) * r };
+        if (!ground.clear(eye.x, eye.z, 0.7) || boxes.some((b) => toBox(b, eye.x, eye.z) < 0.6 && y < (b.height ?? 1.5) + 0.5)) continue;
+        // Under an awning or in the leaves of a tree nobody can film
+        if (y > 1.9 && y < 4 && !ground.clear(eye.x, eye.z, 1.7)) continue;
+        if ((ground.source.crowns ?? []).some((c) => y > c.from - 0.5 && Math.hypot(c.x - eye.x, c.z - eye.z) < c.radius + 0.5)) continue;
+        let need = NARROW;
+        for (const p of people) {
+          for (const h of [p.head + 0.15, p.body]) {
+            const [side, up] = anglesTo(eye, aim, { x: p.x, y: h, z: p.z });
+            const wide = Math.min(1.4, Math.abs(side) * 1.16 + 0.03);
+            need = Math.max(need, (2 * Math.max(Math.atan(Math.tan(wide) / aspect), Math.abs(up) * 1.2 + 0.03) * 180) / Math.PI);
+          }
+        }
+        const shot = { eye, aim, fov: Math.min(WIDE, need) };
+        const seen = shareSeen(shot, people, aspect, world);
+        const score = seen - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
+        if (!best || score > best.score) best = { ...shot, seen, score };
+      }
+    }
+  }
+  // Between walls on all sides only the view from above is left
+  return best ?? { eye: { x: aim.x + 0.8, y: 8, z: aim.z + 0.8 }, aim, fov: WIDE, seen: 0 };
+}

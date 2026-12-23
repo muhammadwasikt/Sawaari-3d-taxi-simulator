@@ -8,7 +8,8 @@ import {
 import { calculateFareBreakdown } from '../game/economy';
 import {
   computeTurnByTurnGuidance,
-  findLegalRouteFromPose,
+  findRouteToStop,
+  findKerbStop,
   findNearestRoadNode,
   findShortestRoute,
   type RoadGraph,
@@ -41,7 +42,10 @@ export class JobManager {
     this.nextAutoDispatchAtMs = 0;
   }
 
-  scheduleNextAutoOffer(nowMs = performance.now(), delayMs = DISPATCH_OFFER_DELAY_MS): void {
+  /** Milliseconds; the game puts its own clock here, which stands still in menus and scenes. */
+  clock: () => number = () => performance.now();
+
+  scheduleNextAutoOffer(nowMs = this.clock(), delayMs = DISPATCH_OFFER_DELAY_MS): void {
     if (this.activeJob || this.pendingDispatchOffer) return;
     this.nextAutoDispatchAtMs = nowMs + delayMs;
   }
@@ -61,7 +65,7 @@ export class JobManager {
     priorityDelta: number;
     offerView: DispatchOfferView | null;
   } {
-    const nowMs = params.nowMs ?? performance.now();
+    const nowMs = params.nowMs ?? this.clock();
 
     // Never dispatch while a job is active
     if (this.activeJob) {
@@ -125,7 +129,7 @@ export class JobManager {
     return { event: 'none', priorityDelta: 0, offerView: null };
   }
 
-  getPendingOfferView(nowMs = performance.now()): DispatchOfferView | null {
+  getPendingOfferView(nowMs = this.clock()): DispatchOfferView | null {
     if (!this.pendingDispatchOffer) return null;
     const totalMs =
       this.pendingDispatchOffer.totalOfferDurationMs ?? DISPATCH_OFFER_TIMEOUT_SEC * 1000;
@@ -142,7 +146,7 @@ export class JobManager {
     graph?: RoadGraph,
     playerX = 0,
     playerZ = 0,
-    nowMs = performance.now(),
+    nowMs = this.clock(),
     playerHeadingRad = 0
   ): { job: PassengerJob | null; priorityDelta: number } {
     if (!this.pendingDispatchOffer || this.activeJob) {
@@ -155,7 +159,7 @@ export class JobManager {
     return { job, priorityDelta: PRIORITY_ACCEPT_BONUS };
   }
 
-  declinePendingDispatch(nowMs = performance.now()): { declined: boolean; priorityDelta: number } {
+  declinePendingDispatch(nowMs = this.clock()): { declined: boolean; priorityDelta: number } {
     if (!this.pendingDispatchOffer) {
       return { declined: false, priorityDelta: 0 };
     }
@@ -198,6 +202,8 @@ export class JobManager {
     const dist = route
       ? route.totalDistance
       : Math.hypot(dropoff.x - pickup.x, dropoff.z - pickup.z);
+    const from = findKerbStop(graph, pickup.id);
+    const to = findKerbStop(graph, dropoff.id);
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
     const seed = this.jobCounter * 5 + indexOffset * 3;
@@ -209,12 +215,20 @@ export class JobManager {
       passengerName,
       passengerSeed: seed,
       pickupNodeId: pickup.id,
-      pickupX: pickup.x + 5.2,
-      pickupZ: pickup.z + 5.2,
+      pickupViaNodeId: from.viaNodeId,
+      pickupX: from.x,
+      pickupZ: from.z,
+      pickupKerbX: from.kerbX,
+      pickupKerbZ: from.kerbZ,
+      pickupHeadingRad: from.headingRad,
       pickupLabel: pickup.label ?? pickup.id,
       dropoffNodeId: dropoff.id,
-      dropoffX: dropoff.x + 5.2,
-      dropoffZ: dropoff.z + 5.2,
+      dropoffViaNodeId: to.viaNodeId,
+      dropoffX: to.x,
+      dropoffZ: to.z,
+      dropoffKerbX: to.kerbX,
+      dropoffKerbZ: to.kerbZ,
+      dropoffHeadingRad: to.headingRad,
       dropoffLabel: dropoff.label ?? dropoff.id,
       routeNodeIds: route ? route.nodeIds : [pickup.id, dropoff.id],
       estimatedDistanceM: Math.round(dist),
@@ -253,7 +267,7 @@ export class JobManager {
     graph?: RoadGraph,
     playerX = 0,
     playerZ = 0,
-    nowMs = performance.now(),
+    nowMs = this.clock(),
     playerHeadingRad = 0
   ): PassengerJob | null {
     if (this.activeJob) return null;
@@ -279,13 +293,12 @@ export class JobManager {
     job.acceptedAtMs = nowMs;
     this.activeJob = job;
     if (graph) {
-      const pickupRoute = findLegalRouteFromPose(
-        graph,
-        playerX,
-        playerZ,
-        playerHeadingRad,
-        job.pickupNodeId
-      );
+      const pickupRoute = findRouteToStop(graph, playerX, playerZ, playerHeadingRad, {
+        nodeId: job.pickupNodeId,
+        viaNodeId: job.pickupViaNodeId,
+        x: job.pickupX,
+        z: job.pickupZ,
+      });
       if (pickupRoute) {
         this.activeRouteNodeIds = pickupRoute.nodeIds;
       } else {
@@ -300,7 +313,7 @@ export class JobManager {
     }
   }
 
-  cancelActiveJob(nowMs = performance.now()): void {
+  cancelActiveJob(nowMs = this.clock()): void {
     if (this.activeJob) {
       this.activeJob.state = 'CANCELLED';
       this.activeJob = null;
@@ -309,6 +322,15 @@ export class JobManager {
     this.latestNavInstruction = null;
     this.scheduleNextAutoOffer(nowMs, DISPATCH_OFFER_DELAY_MS);
   }
+
+  /** A broken rule makes the passenger uneasy. */
+  recordOffence(): void {
+    const job = this.activeJob;
+    if (job?.state === 'EN_ROUTE_DROPOFF') job.satisfaction = Math.max(15, job.satisfaction - 4);
+  }
+
+  /** Set by the game when the ride broke no rule. */
+  cleanDrive = false;
 
   recordCollisionDuringRide(severity: number): void {
     if (!this.activeJob || this.activeJob.state !== 'EN_ROUTE_DROPOFF') return;
@@ -340,6 +362,7 @@ export class JobManager {
       graph,
       routeNodeIds: this.activeRouteNodeIds,
       targetNodeId,
+      targetViaNodeId: isPickup ? job.pickupViaNodeId : job.dropoffViaNodeId,
       targetX,
       targetZ,
       playerX,
@@ -403,9 +426,14 @@ export class JobManager {
 
   private transitionToDropoff(job: PassengerJob, graph?: RoadGraph): void {
     job.state = 'EN_ROUTE_DROPOFF';
-    job.pickedUpAtMs = performance.now();
+    job.pickedUpAtMs = this.clock();
     if (graph) {
-      const route = findShortestRoute(graph, job.pickupNodeId, job.dropoffNodeId);
+      const route = findRouteToStop(graph, job.pickupX, job.pickupZ, job.pickupHeadingRad, {
+        nodeId: job.dropoffNodeId,
+        viaNodeId: job.dropoffViaNodeId,
+        x: job.dropoffX,
+        z: job.dropoffZ,
+      });
       this.activeRouteNodeIds = route ? route.nodeIds : [...job.routeNodeIds];
     } else {
       this.activeRouteNodeIds = [...job.routeNodeIds];
@@ -420,7 +448,7 @@ export class JobManager {
     fare: FareBreakdown;
   } {
     job.state = 'COMPLETED';
-    const durationSec = Math.max(5, (performance.now() - job.pickedUpAtMs) / 1000);
+    const durationSec = Math.max(5, (this.clock() - job.pickedUpAtMs) / 1000);
     const fare = calculateFareBreakdown({
       jobId: job.id,
       passengerName: job.passengerName,
@@ -434,11 +462,12 @@ export class JobManager {
       satisfaction: job.satisfaction,
       collisionsDuringRide: job.collisionsDuringRide,
       vehicleBaseFareMultiplier: vehicleSpec.baseFareMultiplier,
+      cleanDrive: this.cleanDrive && job.collisionsDuringRide === 0,
     });
     this.activeJob = null;
     this.activeRouteNodeIds = [];
     this.latestNavInstruction = null;
-    this.scheduleNextAutoOffer(performance.now(), DISPATCH_OFFER_DELAY_MS);
+    this.scheduleNextAutoOffer(this.clock(), DISPATCH_OFFER_DELAY_MS);
     return { event: 'completed', fare };
   }
 }

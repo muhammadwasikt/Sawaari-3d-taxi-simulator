@@ -101,6 +101,48 @@ export function verifyCityGeography(data: CityGeographyData | null | undefined):
   return computeGeographyChecksum(rest) === checksum;
 }
 
+/** Where automatic quality starts on this device, before anything has been measured. */
+const QUALITY_KEY = 'sawari_auto_quality_v1';
+
+/** Automatic quality starts the next time where it settled, so a weak phone need not find out again. */
+export function rememberQuality(tier: string): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, tier);
+  } catch {
+    // Private windows may refuse; then it is measured again
+  }
+}
+
+export function startingQuality(): 'lowest' | 'low' | 'medium' | 'high' {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'high';
+  const guess = guessQuality();
+  const order = ['lowest', 'low', 'medium', 'high'] as const;
+  let settled: string | null = null;
+  try {
+    settled = localStorage.getItem(QUALITY_KEY);
+  } catch {
+    // as above
+  }
+  const known = order.find((q) => q === settled);
+  return known && order.indexOf(known) < order.indexOf(guess) ? known : guess;
+}
+
+function guessQuality(): 'low' | 'medium' | 'high' {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
+  if (
+    (memGb > 0 && memGb <= 3) ||
+    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
+    (memGb > 0 && memGb <= 4 && isTouch)
+  ) {
+    return 'low';
+  }
+  return isTouch || isSmallScreen || (memGb > 0 && memGb <= 6) || (cores > 0 && cores <= 6) ? 'medium' : 'high';
+}
+
 function detectRecommendedDefaults(): GameSettings {
   const base: GameSettings = {
     ...DEFAULT_SETTINGS,
@@ -109,29 +151,44 @@ function detectRecommendedDefaults(): GameSettings {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return base;
   }
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
-  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
-  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
-  const isLowEnd =
-    (memGb > 0 && memGb <= 3) ||
-    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
-    (memGb > 0 && memGb <= 4 && isTouch);
-  const isMidRange =
-    !isLowEnd &&
-    (isTouch || isSmallScreen || (memGb > 0 && memGb <= 6) || (cores > 0 && cores <= 6));
-
-  if (isLowEnd) {
-    base.graphicsQuality = 'low';
+  const start = startingQuality();
+  if (start === 'low') {
     base.trafficDensity = 0.45;
     base.pedestrianDensity = 0.45;
-  } else if (isMidRange) {
-    base.graphicsQuality = 'medium';
+  } else if (start === 'medium') {
     base.trafficDensity = 0.6;
     base.pedestrianDensity = 0.6;
   }
   return base;
+}
+
+const CHOICES: { [K in keyof GameSettings]?: readonly GameSettings[K][] } = {
+  graphicsQuality: ['auto', 'lowest', 'low', 'medium', 'high', 'ultra'],
+  cameraMode: ['chase', 'inside', 'hood', 'far', 'cinematic'],
+  steeringMode: ['buttons', 'wheel', 'tilt'],
+  timeOfDay: ['day', 'sunset', 'night'],
+  weather: ['clear', 'rain'],
+  trafficRules: ['full', 'warn'],
+  language: ['en', 'es', 'fr', 'ar', 'ja'],
+};
+const RANGES: { [K in keyof GameSettings]?: [number, number] } = {
+  masterVolume: [0, 1], sfxVolume: [0, 1], engineVolume: [0, 1], cameraDistance: [0.5, 2], cameraSensitivity: [0.2, 3],
+  steeringSensitivity: [0.2, 3], tiltCalibrationOffset: [-180, 180], trafficDensity: [0, 2], pedestrianDensity: [0, 2],
+};
+
+/** Only values that the game knows; anything else falls back to the default. */
+export function knownSettings(raw: Partial<GameSettings>, defaults: GameSettings): Partial<GameSettings> {
+  const out: Record<string, unknown> = {};
+  for (const [key, standard] of Object.entries(defaults)) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (key === 'keyBindings' || typeof value !== typeof standard) continue;
+    const choices = CHOICES[key as keyof GameSettings] as readonly unknown[] | undefined;
+    const range = RANGES[key as keyof GameSettings];
+    if (choices && !choices.includes(value)) continue;
+    if (typeof value === 'number' && !Number.isFinite(value)) continue;
+    out[key] = range ? Math.min(range[1], Math.max(range[0], value as number)) : value;
+  }
+  return out;
 }
 
 export function loadSettings(): GameSettings {
@@ -140,12 +197,14 @@ export function loadSettings(): GameSettings {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    // Settings saved before automatic quality existed hold the old default, not a choice
+    if (parsed.limitFps === undefined && parsed.graphicsQuality === startingQuality()) parsed.graphicsQuality = 'auto';
     return {
       ...defaults,
-      ...parsed,
+      ...knownSettings(parsed, defaults),
       keyBindings: {
         ...defaults.keyBindings,
-        ...(parsed.keyBindings ?? {}),
+        ...Object.fromEntries(Object.entries(parsed.keyBindings ?? {}).filter(([k, v]) => k in defaults.keyBindings && typeof v === 'string')),
       },
     };
   } catch {

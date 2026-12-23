@@ -9,9 +9,9 @@ export type HumanAnimState =
   | 'walking'
   | 'running'
   | 'hailing'
-  | 'boarding'
   | 'seated'
-  | 'exiting'
+  | 'lying'
+  | 'kneeling'
   | 'panicking';
 
 export interface HumanRig {
@@ -20,158 +20,89 @@ export interface HumanRig {
   actions: Record<string, THREE.AnimationAction>;
   currentClipName: string;
   shadowDisc: THREE.Mesh;
+  /** Chooses the detail level for the current viewing distance. */
+  setDistance: (metres: number) => void;
   dispose: () => void;
 }
 
-const SKIN_TONES = [0xf2c29b, 0xe0a57c, 0xc98a5b, 0xa86b42, 0x6b4228, 0xf7d7bd];
-const HAIR_TONES = [0x1c1917, 0x3b2314, 0x6b4423, 0x1e293b, 0x78350f];
-const PANTS_TONES = [0x1e293b, 0x334155, 0x3b332b, 0x1e3a5f, 0x475569];
-const SHOE_TONES = [0xf1f5f9, 0x1e293b, 0x451a03, 0x334155];
-const BAG_TONES = [0x1e293b, 0x78350f, 0x475569, 0x0f172a];
+/** Distance at which the simplified body takes over. */
+const FAR_DETAIL_M = 22;
+/** Metres per second covered by one second of each clip. */
+const WALK_CLIP_SPEED = 1.15;
+const RUN_CLIP_SPEED = 2.4;
 
-export function buildHumanRig(
-  seed: number,
-  outfitHex: string,
-  textures: TextureBundle
-): HumanRig | null {
-  const gltf = assetLoader.getCachedHumanGLB();
-  if (!gltf) return null;
-  return buildHumanRigFromGLTF(gltf, seed, outfitHex, textures);
+export function buildHumanRig(seed: number, textures: TextureBundle): HumanRig | null {
+  const gltf = assetLoader.getCachedHumanGLB(seed);
+  return gltf && buildHumanRigFromGLTF(gltf, seed, textures);
 }
 
-export async function loadAndBuildHumanRig(
-  seed: number,
-  outfitHex: string,
-  textures: TextureBundle
-): Promise<HumanRig> {
-  const gltf = await assetLoader.loadHumanGLB();
-  return buildHumanRigFromGLTF(gltf, seed, outfitHex, textures);
+/** People on duty, loaded when an accident first needs them. */
+export async function loadAndBuildStaff(who: 'officer' | 'medic', textures: TextureBundle): Promise<HumanRig> {
+  return buildHumanRigFromGLTF(await assetLoader.loadStaffGLB(who), 5, textures);
 }
 
-export function buildHumanRigFromGLTF(
-  gltf: GLTF,
-  seed: number,
-  outfitHex: string,
-  textures: TextureBundle
-): HumanRig {
-  const disposables: { dispose: () => void }[] = [];
-  const track = <T extends { dispose: () => void }>(item: T): T => {
-    disposables.push(item);
-    return item;
-  };
+export async function loadAndBuildHumanRig(seed: number, textures: TextureBundle): Promise<HumanRig> {
+  return buildHumanRigFromGLTF(await assetLoader.loadHumanGLB(seed), seed, textures);
+}
 
-  const skinColor = SKIN_TONES[seed % SKIN_TONES.length];
-  const hairColor = HAIR_TONES[(seed * 3) % HAIR_TONES.length];
-  const pantsColor = PANTS_TONES[(seed * 5) % PANTS_TONES.length];
-  const shoeColor = SHOE_TONES[(seed * 7) % SHOE_TONES.length];
-  const bagColor = BAG_TONES[(seed * 11) % BAG_TONES.length];
-  const useDressShirt = seed % 2 === 1;
-  const useBobHair = seed % 3 === 1;
-  const hasBag = seed % 3 === 0;
-
+function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
   const root = new THREE.Group();
-
-  // Clone SkinnedMesh hierarchy safely via SkeletonUtils
-  const modelRoot = SkeletonUtils.clone(gltf.scene);
-  modelRoot.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+  const body = SkeletonUtils.clone(gltf.scene);
+  let near: THREE.Object3D | null = null;
+  let far: THREE.Object3D | null = null;
+  body.traverse((obj) => {
+    const mesh = obj as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    if (mesh.name === 'person_far') far = mesh;
+    else near = mesh;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-
-    // Seed-driven outfit, hairstyle, and accessory variation
-    if (mesh.name === 'mesh_shirt_tee') {
-      mesh.visible = !useDressShirt;
-    } else if (mesh.name === 'mesh_shirt_dress') {
-      mesh.visible = useDressShirt;
-    } else if (mesh.name === 'mesh_hair_short') {
-      mesh.visible = !useBobHair;
-    } else if (mesh.name === 'mesh_hair_bob') {
-      mesh.visible = useBobHair;
-    } else if (mesh.name === 'mesh_bag') {
-      mesh.visible = hasBag;
-    }
-
-    const srcMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    if (!srcMat) return;
-    const mat = track(srcMat.clone()) as THREE.MeshStandardMaterial;
-    if (mat.name === 'human_shirt') {
-      mat.color.set(outfitHex);
-      mat.map = textures.humanShirtWeaveMap;
-      mat.bumpMap = textures.humanFabricBump;
-      mat.bumpScale = 0.012;
-      mat.needsUpdate = true;
-    } else if (mat.name === 'human_pants') {
-      mat.color.setHex(pantsColor);
-      mat.map = textures.humanPantsWeaveMap;
-      mat.bumpMap = textures.humanFabricBump;
-      mat.bumpScale = 0.016;
-      mat.needsUpdate = true;
-    } else if (mat.name === 'human_face') {
-      mat.color.setHex(skinColor);
-      mat.map = textures.humanFaceMap;
-      mat.roughness = 0.58;
-      mat.needsUpdate = true;
-    } else if (mat.name === 'human_skin') {
-      mat.color.setHex(skinColor);
-      mat.roughness = 0.6;
-    } else if (mat.name === 'human_hair') {
-      mat.color.setHex(hairColor);
-    } else if (mat.name === 'human_shoes') {
-      mat.color.setHex(shoeColor);
-    } else if (mat.name === 'human_bag') {
-      mat.color.setHex(bagColor);
-    }
-    mat.transparent = false;
-    mat.opacity = 1;
-    mat.depthWrite = true;
-    mat.alphaTest = 0;
-    mat.needsUpdate = true;
-    mesh.material = mat;
+    // Animated bounds are not recomputed, so allow for raised arms and long strides
+    mesh.computeBoundingSphere();
+    mesh.boundingSphere!.radius *= 1.35;
   });
-  root.add(modelRoot);
+  // People who share a model still differ in height
+  body.scale.setScalar(0.95 + ((seed * 37) % 11) / 100);
+  root.add(body);
 
-  // Soft contact shadow at feet (y=0)
-  const shadowGeo = track(new THREE.PlaneGeometry(0.66, 0.66));
-  shadowGeo.rotateX(-Math.PI / 2);
-  const shadowMat = track(
-    new THREE.MeshBasicMaterial({
-      map: textures.contactShadowMap,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    })
-  );
+  // Soft contact shadow at the feet
+  const shadowGeo = new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: textures.contactShadowMap,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
   const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
-  // Bind AnimationMixer & all exported AnimationClips
-  const mixer = new THREE.AnimationMixer(modelRoot);
+  const mixer = new THREE.AnimationMixer(body);
   const actions: Record<string, THREE.AnimationAction> = {};
-  for (const clip of gltf.animations) {
-    const action = mixer.clipAction(clip);
-    if (clip.name === 'board' || clip.name === 'exit') {
-      action.setLoop(THREE.LoopRepeat, Infinity);
-    }
-    actions[clip.name] = action;
-  }
+  for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+  actions.idle?.play();
 
-  const initialAction = actions.idle ?? Object.values(actions)[0];
-  initialAction?.play();
-
-  return {
+  const rig: HumanRig = {
     root,
     mixer,
     actions,
-    currentClipName: initialAction?.getClip().name ?? 'idle',
+    currentClipName: 'idle',
     shadowDisc,
+    setDistance(metres) {
+      const simple = metres > FAR_DETAIL_M;
+      if (near) near.visible = !simple;
+      if (far) far.visible = simple;
+      shadowDisc.visible = metres < 45;
+    },
     dispose() {
       mixer.stopAllAction();
-      mixer.uncacheRoot(modelRoot);
-      disposables.forEach((d) => d.dispose());
+      mixer.uncacheRoot(body);
+      shadowGeo.dispose();
+      shadowMat.dispose();
     },
   };
+  rig.setDistance(0);
+  return rig;
 }
 
 /**
@@ -181,7 +112,8 @@ export function animateHumanRig(
   rig: HumanRig,
   state: HumanAnimState,
   _phase: number,
-  dt: number
+  dt: number,
+  groundSpeed = 0
 ): void {
   const clipMap: Record<HumanAnimState, string> = {
     idle: 'idle',
@@ -189,9 +121,9 @@ export function animateHumanRig(
     running: 'run',
     panicking: 'run',
     hailing: 'hail',
-    boarding: 'board',
     seated: 'sit',
-    exiting: 'exit',
+    lying: 'lie',
+    kneeling: 'kneel',
   };
 
   const desiredClip = clipMap[state] ?? 'idle';
@@ -210,6 +142,12 @@ export function animateHumanRig(
     rig.currentClipName = desiredClip;
   }
 
-  rig.shadowDisc.visible = state !== 'seated';
+  // Match the stride to the speed over ground, so feet do not slide
+  if (groundSpeed > 0) {
+    const natural = desiredClip === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED;
+    nextAction?.setEffectiveTimeScale(THREE.MathUtils.clamp(groundSpeed / natural, 0.6, 1.6));
+  }
+
+  if (state === 'seated') rig.shadowDisc.visible = false;
   rig.mixer.update(Math.min(0.08, Math.max(0.001, dt)));
 }

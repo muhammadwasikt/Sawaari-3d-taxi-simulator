@@ -7,34 +7,69 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Sawari – Global 3D Taxi Driving Simulator Game</title>
   <meta name="description"
-    content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support." />
+    content="Drive a taxi through the real streets of New York, London, Tokyo and Cairo. Free 3D game in the browser with nine vehicles, driver's seat view and offline play." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="__SAWARI_BASE__/" />
   <meta property="og:url" content="__SAWARI_BASE__/" />
   <meta property="og:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
   <meta property="og:description"
-    content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support." />
+    content="Drive a taxi through the real streets of New York, London, Tokyo and Cairo. Free 3D game in the browser with nine vehicles, driver's seat view and offline play." />
   <meta property="og:site_name" content="Sawari" />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="__SAWARI_BASE__/pwa-512x512.png" />
+  <meta property="og:image" content="__SAWARI_BASE__/social-preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A yellow taxi in a Tokyo street in the game Sawari" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Sawari – Global 3D Taxi Driving Simulator Game" />
   <meta name="twitter:description"
-    content="Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support." />
-  <meta name="twitter:image" content="__SAWARI_BASE__/pwa-512x512.png" />
-  <meta name="theme-color" content="#0f1419" />
+    content="Drive a taxi through the real streets of New York, London, Tokyo and Cairo. Free 3D game in the browser with nine vehicles, driver's seat view and offline play." />
+  <meta name="twitter:image" content="__SAWARI_BASE__/social-preview.jpg" />
+  <meta name="theme-color" content="#0b0d11" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sawari" />
-  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <style>
+    #loader { container: loader / size; position: fixed; inset: 0; z-index: 90; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; color: #f4f1ea; font: 500 15px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #0b0d11 url("data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAACwAwCdASoUAAoAPu1iqU2ppaOiMAgBMB2JYgCdABeCvw1NQXE8AAD6haJSawx950iZ1q2AIPij5nugaejQSflQjXvEb5nAyLS5iEgnzIjZUuml1pRrOJwM1dMuezKsQ/6irdjObm0VRGzjjV1hPFE6+GyMAJiAAAA=") center / cover; transition: opacity 0.5s; }
+    #loader.done { opacity: 0; pointer-events: none; }
+    #loader[hidden] { display: none; }
+    #loader .ld-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 60%; opacity: 0; transition: opacity 0.4s; }
+    /* Only as dark as the words need */
+    #loader::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
+    #loader[dir='rtl']::before { background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(-75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
+    #loader .ld-in, #loader .ld-foot { position: relative; z-index: 2; padding: 0 max(20px, var(--r)) 0 max(20px, var(--l)); }
+    #loader .ld-logo { display: block; width: clamp(150px, 24cqw, 340px); height: auto; margin-bottom: clamp(10px, 2.4cqh, 22px); }
+    #loader .ld-bar { width: min(560px, 48cqw); height: 9px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / 0.24); }
+    /* Moved by the compositor, so it goes on while the game is being built */
+    #loader .ld-bar i { display: block; height: 100%; background: #ffb21a; transform-origin: 0 0; transform: scaleX(0.02); animation: ld-start 45s ease-out forwards; }
+    #loader[dir='rtl'] .ld-bar i { transform-origin: 100% 0; }
+    /* Quick at first, then on and on for a slow connection */
+    @keyframes ld-start { 18% { transform: scaleX(0.22); } to { transform: scaleX(0.4); } }
+    #loader p, #loader h1 { margin: 0; text-shadow: 0 1px 3px rgb(8 10 13 / 0.9); }
+    #loader .ld-step { margin-top: 9px; font-weight: 700; }
+    #loader .ld-tip { min-height: 1.4em; max-width: min(64ch, 60cqw); color: #dcd8cf; transition: opacity 0.3s; }
+    #loader .ld-foot { margin-top: clamp(8px, 2cqh, 18px); padding-bottom: max(12px, var(--b)); font-size: 12px; color: #cbc7be; }
+    #loader .ld-foot h1 { font-size: 13px; font-weight: 600; }
+    #loader .ld-foot p { max-width: min(78ch, 50cqw); line-height: 1.35; margin-top: 2px; }
+    #loader .ld-foot a { color: inherit; margin-inline-end: 9px; line-height: 2; }
+    /* Room for two lines, so that nothing moves when the tip changes */
+    @container loader (max-width: 1100px) { #loader .ld-tip { min-height: 2.8em; } }
+    @container loader (max-width: 620px) { #loader .ld-bar { width: 60cqw; } }
+    @container loader (max-height: 360px) { #loader .ld-foot p { font-size: 11px; max-width: 54cqw; } }
+    @container loader (max-height: 384px) and (max-width: 800px) { #loader .ld-more { display: none; } #loader .ld-logo { width: clamp(130px, 20cqw, 200px); } }
+  </style>
+  <noscript><style>#loader .ld-art { opacity: 1; }</style></noscript>
+  <link rel="preload" as="image" href="/assets/ui/logo.webp" />
   <link rel="stylesheet" href="/src/index.css" />
   <script>
     window.__sawariEarlyBip = null;
     window.__sawariEarlyInstalled = false;
+    // Not cancelled, so the browser shows its own install banner when it sees fit
     window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
       window.__sawariEarlyBip = e;
       window.dispatchEvent(new CustomEvent('sawari:bip-ready'));
     });
@@ -53,14 +88,15 @@
         "name": "Sawari",
         "alternateName": "Sawari — Global 3D Taxi Simulator",
         "url": "__SAWARI_BASE__/",
-        "image": "__SAWARI_BASE__/pwa-512x512.png",
+        "image": "__SAWARI_BASE__/social-preview.jpg",
+        "screenshot": ["__SAWARI_BASE__/assets/ui/screens/drive.webp", "__SAWARI_BASE__/assets/ui/screens/inside.webp", "__SAWARI_BASE__/assets/ui/screens/garage.webp"],
         "applicationCategory": "GameApplication",
         "operatingSystem": "All",
-        "gamePlatform": ["Web Browser", "Mobile Browser", "Progressive Web App", "WebXR"],
+        "gamePlatform": ["Web Browser", "Mobile Browser", "Progressive Web App"],
         "genre": ["Simulation", "Driving"],
         "playMode": "SinglePlayer",
         "inLanguage": ["en", "es", "fr", "ar", "ja"],
-        "description": "Play Sawari, a free 3D global taxi-driving simulator with realistic physics, smart traffic AI, vehicle upgrades, and offline PWA support.",
+        "description": "Drive a taxi through the real streets of New York, London, Tokyo and Cairo. Free 3D game in the browser with nine vehicles, driver's seat view and offline play.",
         "author": {
           "@type": "Person",
           "name": "Muhammad Wasi Imran Khatri",
@@ -113,79 +149,189 @@
         }
       }
   </script>
-  <script type="application/ld+json">
-    {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Can I play Sawari 3D Taxi Simulator free in a browser without downloading?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Sawari runs directly in desktop and mobile browsers using Three.js and Rapier3D physics with zero download required, and can also be installed as an offline Progressive Web App (PWA)."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Which global cities can I drive in Sawari?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Sawari includes four distinct districts with authentic traffic laws and local currencies: Metro Central (USA, right-hand drive), London Thames (UK, left-hand drive), Tokyo Shibuya (Japan, left-hand drive), and Cairo Nile Quarter (Egypt, right-hand drive)."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Does Sawari support mobile touch controls and offline play?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Sawari works on both portrait and landscape mobile screens with touch buttons, drag steering wheel, or gyroscope tilt controls, and supports offline play once installed or cached as a PWA."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How do you earn more credits and unlock new taxis in Sawari?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Accept automatic 30-second dispatch offers to boost Driver Priority (+5 per accepted ride), keep passenger satisfaction above 85% for tip bonuses, beat trip times for speed bonuses, avoid collisions, and upgrade from the starter hatchback to sedans, hybrid cabs, SUVs, shuttle vans, 4x4 Jeeps, and GT sports coupes."
-            }
-          }
-        ]
-      }
+  <!-- Google Tag Manager -->
+  <script>
+    // Nothing is stored for advertising or measuring in Europe until somebody agrees (Consent Mode)
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('consent', 'default', {
+      ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500,
+      region: ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH'],
+    });
   </script>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K4N7TS9S"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+  })(window,document,'script','dataLayer','GTM-K4N7TS9S');</script>
+  <!-- End Google Tag Manager -->
 </head>
 
 <body data-state="loading">
+  <!-- Google Tag Manager (noscript) -->
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-K4N7TS9S" height="0" width="0"
+      style="display:none;visibility:hidden"></iframe></noscript>
+  <!-- End Google Tag Manager (noscript) -->
+  <div id="stage">
   <div id="canvas-mount" data-testid="game-canvas-mount"></div>
+  <div id="ui-fit">
   <div id="ui-root">
-    <main class="fixed inset-0 flex flex-col items-center justify-center bg-[#080c12] px-6 py-8 text-center pointer-events-auto">
-      <div class="w-full max-w-md rounded-xl border border-amber-500/35 bg-[#0f1623] p-6 flex flex-col items-center gap-3 shadow-2xl">
-        <div class="text-xs font-extrabold tracking-[0.22em] text-amber-400 uppercase">Loading 3D Engine</div>
-        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Sawari — Global 3D Taxi Simulator</h1>
-        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Drive across Metro Central, London Thames, Tokyo Shibuya, and Cairo Nile Quarter with realistic four-wheel physics, live dispatch rides, traffic AI, police stops, 9 taxi classes, and offline PWA support.
-        </p>
-        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700 mt-1">
-          <div class="h-full w-1/10 bg-amber-400"></div>
-        </div>
-        <nav aria-label="Game information" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 border-t border-slate-800 w-full text-xs text-slate-300">
-          <a href="/about.html" class="hover:text-amber-300 font-semibold">About</a>
-          <a href="/how-to-play.html" class="hover:text-amber-300">How to Play</a>
-          <a href="/features.html" class="hover:text-amber-300">Features</a>
-          <a href="/faq.html" class="hover:text-amber-300">FAQ</a>
-          <a href="/gameplay.html" class="hover:text-amber-300">Gameplay</a>
-          <a href="/privacy.html" class="hover:text-amber-300">Privacy</a>
-          <a href="/terms.html" class="hover:text-amber-300">Terms</a>
-        </nav>
-      </div>
-    </main>
   </div>
+  </div>
+  <!-- The one loading screen: here from the first paint, the running game only moves its bar (src/ui/loader.ts) -->
+  <div id="loader">
+    <picture>
+      <source media="(max-width: 700px) and (max-resolution: 1.7dppx)" srcset="/assets/ui/loading-small.webp" />
+      <img class="ld-art" src="/assets/ui/loading-large.webp" srcset="/assets/ui/loading-small.webp 1200w, /assets/ui/loading-large.webp 2200w" sizes="100vw" width="2200" height="1100" alt="" fetchpriority="high" onload="this.style.opacity=1" />
+    </picture>
+    <div class="ld-in">
+      <img class="ld-logo" src="/assets/ui/logo.webp" width="900" height="288" alt="Sawari" fetchpriority="high" />
+      <div class="ld-bar" role="progressbar" aria-label="Loading"><i></i></div>
+      <p class="ld-step">Loading</p>
+      <p class="ld-tip"></p>
+    </div>
+    <footer class="ld-foot" dir="ltr">
+      <h1>Free 3D taxi game in the streets of New York, London, Tokyo and Cairo</h1>
+      <p>Drive a taxi through districts built on real street maps. Take an offer, follow the arrows, keep to the local side of the road, and pick up passengers who walk to the car and pay at the window. Fares buy nine vehicles, upgrades and paint.</p>
+      <p class="ld-more">Red lights, speed limits and one-way streets count, for you and for everybody else. Steer with keys, arrows, a wheel under your thumb, or by turning the phone. No account and nothing to buy, and it works offline after the first visit.</p>
+      <nav aria-label="About the game"><a href="/guide.html">Guide</a> <a href="/how-to-play.html">How to play</a> <a href="/cities.html">Cities</a> <a href="/vehicles.html">Vehicles</a> <a href="/earn-more.html">Fares</a> <a href="/traffic-rules.html">Rules</a> <a href="/controls.html">Controls</a> <a href="/faq.html">FAQ</a> <a href="/about.html">About</a> <a href="/contact.html">Contact</a> <a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a></nav>
+      <noscript><p>The game needs JavaScript.</p></noscript>
+    </footer>
+  </div>
+  <!-- The information pages open here, above the menus and above the loading screen -->
+  <div id="pages" hidden></div>
+  </div>
+  <script>
+    // Information pages in a sheet, and the back gesture. Here and not in the game's code, so that it
+    // works while the game is still loading. Its shape is described in src/ui/shell.ts.
+    (() => {
+      const host = document.getElementById('pages');
+      const PAGES = /^\/(?!index)[a-z][a-z0-9-]*\.html$/;
+      const WORDS = {
+        en: ['Back', 'This page could not be loaded. Please try again with a connection.'],
+        es: ['Atrás', 'No se pudo cargar la página. Inténtalo de nuevo con conexión.'],
+        fr: ['Retour', 'La page n’a pas pu être chargée. Réessayez avec une connexion.'],
+        ar: ['رجوع', 'تعذر تحميل الصفحة. حاول مرة أخرى عند توفر الاتصال.'],
+        ja: ['戻る', 'ページを読み込めませんでした。接続してもう一度お試しください。'],
+      };
+      const behind = () => [document.getElementById('ui-fit'), document.getElementById('loader')];
+      const trail = [];
+      let opener = null;
+
+      const language = () => {
+        try {
+          const l = JSON.parse(localStorage.getItem('sawari_settings_v1')).language;
+          return WORDS[l] ? l : 'en';
+        } catch {
+          return 'en';
+        }
+      };
+      const body = () => host.querySelector('.page-body');
+
+      async function show() {
+        const page = trail[trail.length - 1];
+        const [back, failed] = WORDS[language()];
+        host.innerHTML = `<section class="page-sheet${host.hidden ? ' fresh' : ''}" role="dialog" aria-modal="true" dir="${language() === 'ar' ? 'rtl' : 'ltr'}">
+          <header class="page-top"><button type="button" aria-label="${back}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><h2></h2></header>
+          <div class="page-body" dir="ltr" tabindex="0"></div></section>`;
+        host.hidden = false;
+        for (const el of behind()) el.inert = true;
+        const title = host.querySelector('h2');
+        host.querySelector('button').addEventListener('click', () => shell.back());
+        title.textContent = page.label;
+        body().focus({ preventScroll: true });
+        try {
+          if (!page.main) {
+            const answer = await fetch(page.path);
+            if (!answer.ok) throw new Error(answer.status);
+            page.main = new DOMParser().parseFromString(await answer.text(), 'text/html').querySelector('main');
+            page.main.querySelectorAll('script, style').forEach((el) => el.remove());
+            const h1 = page.main.querySelector('h1');
+            page.label = h1.textContent;
+            h1.remove();
+          }
+          if (page !== trail[trail.length - 1]) return;
+          title.textContent = page.label;
+          body().replaceChildren(...page.main.cloneNode(true).childNodes);
+          body().scrollTop = page.scroll;
+        } catch {
+          if (page === trail[trail.length - 1]) body().textContent = failed;
+        }
+      }
+
+      function open(path, label) {
+        if (trail.length) trail[trail.length - 1].scroll = body().scrollTop;
+        else opener = document.activeElement;
+        trail.push({ path, label, scroll: 0 });
+        void show();
+      }
+
+      function close() {
+        trail.length = 0;
+        host.hidden = true;
+        host.replaceChildren();
+        for (const el of behind()) el.inert = false;
+        opener?.focus?.({ preventScroll: true });
+      }
+
+      const shell = (window.sawariShell = {
+        isOpen: () => trail.length > 0,
+        back() {
+          if (!trail.length) return false;
+          trail.pop();
+          if (trail.length) void show();
+          else close();
+          return true;
+        },
+        scroll: (by) => body()?.scrollBy(0, by),
+        onBack: null,
+        onAway: null,
+      });
+
+      // The back gesture walks along entries of our own instead of leaving the page. Browsers only
+      // respect entries made during a tap, so every tap fills them up again.
+      const DEPTH = 6;
+      let depth = history.state?.sawari ?? 0;
+      let leaving = false;
+      addEventListener('popstate', (e) => {
+        const now = e.state?.sawari ?? 0;
+        const back = now < depth;
+        depth = now;
+        if (!back) return;
+        if (leaving) leaving = false;
+        else if (!shell.back() && !shell.onBack?.() && depth > 0) {
+          leaving = true;
+          history.go(-depth);
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        while (depth < DEPTH) history.pushState({ sawari: ++depth }, '');
+        const a = e.target.closest?.('a[href]');
+        if (!a || a.hasAttribute('download') || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const to = new URL(a.href);
+        if (!to.protocol.startsWith('http')) return;
+        if (to.origin === location.origin && PAGES.test(to.pathname)) {
+          e.preventDefault();
+          open(to.pathname, a.textContent.trim());
+        } else if (to.origin === location.origin && to.pathname === '/' && host.contains(a)) {
+          e.preventDefault();
+          close();
+        } else {
+          // Never in place of the game
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          shell.onAway?.();
+        }
+      });
+      addEventListener('keydown', (e) => {
+        if (e.code !== 'Escape' || !trail.length) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        shell.back();
+      }, true);
+    })();
+  </script>
   <script type="module" src="/src/index.ts"></script>
 </body>
 

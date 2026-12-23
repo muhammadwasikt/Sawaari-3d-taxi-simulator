@@ -1,41 +1,66 @@
-# Sawari — Global 3D Taxi Driving Simulator
+# Sawari — 3D Taxi Game
 
-> Free browser-based 3D taxi-driving simulator with real-time Rapier3D four-wheel suspension physics, AI road traffic, animated passengers, police stops and ambulance response, offline PWA support, and optional WebXR immersion.
+> Free 3D taxi game in the browser. Drive through districts of New York, London, Tokyo and Cairo built on real street maps, pick up passengers, follow the route, and spend fares on nine vehicles, upgrades and paint. Playable on computers, phones and tablets (landscape), and offline after the first visit.
 
-- Play Now: __SAWARI_BASE__/
-- About Sawari: __SAWARI_BASE__/about.html
-- How to Play: __SAWARI_BASE__/how-to-play.html
-- Game Features: __SAWARI_BASE__/features.html
+- Play: __SAWARI_BASE__/
+- Guide, all pages: __SAWARI_BASE__/guide.html
+- How to play: __SAWARI_BASE__/how-to-play.html
+- Cities compared: __SAWARI_BASE__/cities.html
+- New York: __SAWARI_BASE__/city-new-york.html
+- London: __SAWARI_BASE__/city-london.html
+- Tokyo: __SAWARI_BASE__/city-tokyo.html
+- Cairo: __SAWARI_BASE__/city-cairo.html
+- Vehicles compared: __SAWARI_BASE__/vehicles.html
+- Fares and earning more: __SAWARI_BASE__/earn-more.html
+- Traffic rules and police: __SAWARI_BASE__/traffic-rules.html
+- Controls: __SAWARI_BASE__/controls.html
+- Slow phones and offline: __SAWARI_BASE__/phones-and-offline.html
+- About: __SAWARI_BASE__/about.html
+- How it was made: __SAWARI_BASE__/making-of.html
+- Changelog: __SAWARI_BASE__/changelog.html
+- Gameplay video: __SAWARI_BASE__/gameplay.html
 - FAQ: __SAWARI_BASE__/faq.html
-- Gameplay Video: __SAWARI_BASE__/gameplay.html
-- Privacy Policy: __SAWARI_BASE__/privacy.html
-- Terms of Use: __SAWARI_BASE__/terms.html
+- Contact: __SAWARI_BASE__/contact.html
+- Privacy: __SAWARI_BASE__/privacy.html
+- Terms: __SAWARI_BASE__/terms.html
 - Developer / Publisher: Muhammad Wasi Imran Khatri
 - Contact: __SAWARI_EMAIL__
 
-## Overview
-Sawari lets players work taxi shifts across international city districts in desktop browsers, mobile touchscreens (portrait and landscape), or WebXR headsets. Routes obey local driving sides (left-hand or right-hand drive), one-way streets, and roundabouts using live A* road pathfinding.
+## Cities
+Each district covers about 1 km around its centre. Streets, one-way rules and building outlines come from open map data (© OpenStreetMap contributors, Overture Maps Foundation). Shop names, facades, road widths and many building heights are invented. The ground is flat.
 
-## Playable Global Cities
-- **Metro Central (United States)** — Right-hand drive, USD (`$`), bundled offline, roundabout plaza, viaduct bridge, petrol stations, and high-density towers.
-- **London Thames (United Kingdom)** — Left-hand drive, GBP (`£`), historic stone avenues, Regent Circus roundabout, and clocktower square.
-- **Tokyo Shibuya (Japan)** — Left-hand drive, JPY (`¥`), multi-lane crossings, elevated overpass, and bright urban signage.
-- **Cairo Nile Quarter (Egypt)** — Right-hand drive, EGP (`E£`), sunlit limestone avenues, corniche boulevard, and Nile bridge span.
+- **Metro Central** (New York, United States): traffic on the right, USD ($). Midtown Manhattan grid with one-way avenues, sash windows, fire escapes, shops with awnings, glass towers.
+- **London Thames** (United Kingdom): traffic on the left, GBP (£). Streets around Trafalgar Square and the Thames, brick and stucco terraces, railings, chimneys.
+- **Tokyo Shibuya** (Japan): traffic on the left, JPY (¥). Streets around Shibuya, elevated expressway, balconies, lanterns, vending machines, upright signs.
+- **Cairo Nile Quarter** (Egypt): traffic on the right, EGP (E£). Downtown around Tahrir Square and the Nile bank, palms, louvred shutters, iron balconies, rickshaws in traffic.
 
-## Playable Taxi Fleet (9 Classes)
-1. **Metro Compact Hatch** (Hatchback, 1.00x fare, 128 km/h, 3 passengers)
-2. **Sawari Metro Tuk-Tuk** (3-Wheel Auto-Rickshaw, 1.12x fare, 84 km/h, 3 passengers)
-3. **Atlas Classic Sedan** (Detailed procedural sedan with interior, steering wheel animation, alloy rims, headlights, brake lights, and reverse lights; 1.18x fare, 148 km/h, 4 passengers)
-4. **Apex Modern Hybrid Cab** (Modern Taxi, 1.28x fare, 158 km/h, 4 passengers)
-5. **Horizon Urban SUV** (SUV, 1.38x fare, 156 km/h, 4 passengers)
-6. **Transit Shuttle Van** (Van, 1.55x fare, 138 km/h, 6 passengers)
-7. **Sierra Crew Pickup** (Pickup Truck, 1.62x fare, 146 km/h, 4 passengers)
-8. **Atlas 4x4 Trailblazer** (4x4 Jeep, 1.78x fare, 152 km/h, 4 passengers)
-9. **Apex GT Sport Coupe** (Sports Coupe, 1.96x fare, 194 km/h, 2 passengers)
+## Vehicles
+Designs made for the game, not models of real makes. Top speed, fare factor, seats, level needed:
 
-## Key Gameplay Systems
-- **Automatic Dispatch**: 30-second incoming ride offers with +5 Driver Priority for accepting and -5 for declining/expiring.
-- **Earnings Formula**: Drivers keep 85% of gross fare (15% platform fee), plus up to +18% satisfaction tip bonus (>=85% rating) and +10% on-time arrival bonus, minus collision damage penalties.
-- **Police & Emergency Response**: Severe collisions trigger ambulance dispatch and police stop interactions with on-scene officer fines deducted from the player wallet.
-- **Controls**: WASD / Arrow Keys + Space handbrake on desktop; steering buttons, drag wheel, or gyroscope tilt on mobile; optional WebXR VR mode.
-- **Offline Limitations**: First visit requires internet access to load and cache assets. Metro Central works offline once cached; London, Tokyo, and Cairo must be downloaded once while online before offline play. Direct one-click PWA install popups are blocked inside embedded preview iframes and unavailable on iOS Safari (use Share → Add to Home Screen).
+1. **Metro Compact Hatch** (Hatchback): 128 km/h, 1.00x, 3 seats, level 1
+2. **Sawari Metro Tuk-Tuk** (Three-wheeler): 84 km/h, 1.12x, 3 seats, level 1
+3. **Atlas Classic Sedan** (Sedan): 148 km/h, 1.18x, 4 seats, level 1
+4. **Apex Modern Hybrid Cab** (Modern taxi): 158 km/h, 1.28x, 4 seats, level 1
+5. **Horizon Urban SUV** (SUV): 156 km/h, 1.38x, 4 seats, level 2
+6. **Transit Shuttle Van** (Van): 138 km/h, 1.55x, 6 seats, level 3
+7. **Sierra Crew Pickup** (Pickup): 146 km/h, 1.62x, 4 seats, level 3
+8. **Atlas 4x4 Trailblazer** (Off-roader): 152 km/h, 1.78x, 4 seats, level 4
+9. **Apex GT Sport Coupe** (Sports coupe): 194 km/h, 1.96x, 2 seats, level 5
+
+## How it plays
+- Ride offers stay for 30 seconds. Accepting adds 5 to the driver's priority; declining or missing one takes 5 away.
+- The driver keeps 85% of the fare. Satisfaction of 85% or more adds an 18% tip, 65% or more adds 8%, and arriving in time adds 10%. Collisions lower the fare.
+- Passengers walk to the taxi, get in, and pay at the window. After a serious accident an ambulance comes and the police collect a fine. Scenes can be skipped or switched off.
+- Traffic rules: signals, speed limits, driving side and one-way streets count. A warning comes first, then a small fine; the third fine in a ride brings the police. A clean ride earns 8% extra. Can be set to warnings only.
+- Fuel is bought in the pause menu. Offers and ride times stand still while the game is paused.
+- Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter and route screen.
+- Computer: W A S D or arrow keys, Space handbrake, C view, H horn, R back onto the road, Esc pause.
+- Phone and tablet: landscape only. Steering with arrows, a steering wheel, or by tilting the phone.
+- Day, evening, night and rain can be chosen. Languages: English, Spanish, French, Arabic, Japanese.
+- Progress is saved in the browser on the device.
+
+## Offline
+The first visit needs a connection. After that Metro Central works offline; London, Tokyo and Cairo have to be downloaded once under Cities. Safari on iPhone and iPad installs through Share → Add to Home Screen.
+
+## Credits
+City files: Open Database License (ODbL) 1.0. Surface photos: Poly Haven (CC0). People: MakeHuman (CC0). Lettering: Barlow Condensed (SIL Open Font License 1.1). Full list in the game under More → Credits.

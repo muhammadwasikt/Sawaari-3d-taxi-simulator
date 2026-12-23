@@ -1,24 +1,45 @@
+import { signLimitKmh, usesMiles } from '../game/units';
+import { roadPlace, TrafficRules, type Offence, type RoadPlace } from './trafficRules';
+import { Ground, nearestRoom, toBox, type Box } from './scenes/ground';
+import { sirenGraph } from './scenes/drive';
+import type { Streets } from './scenes/responder';
+import { pickShot, shareSeen, type ShotWorld } from './scenes/shot';
+import type { LoadStep } from '../ui/loader';
+import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Sky } from 'three/addons/objects/Sky.js';
-import * as xb from 'xrblocks';
 import { assetLoader } from '../3d/assetLoader';
-import { createTextureBundle, type TextureBundle } from '../3d/textures';
+import { Atmosphere } from '../3d/atmosphere';
+import { NightLights } from '../3d/nightLights';
+import type { PostPipeline } from '../3d/postPipeline';
+import { loadSurfacePhotos } from '../3d/surfacePhotos';
+import { breathe, createTextureBundle, type TextureBundle } from '../3d/textures';
+import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
+import { Actor } from '../3d/actor';
+import { loadAndBuildHumanRig } from '../3d/humanBuilder';
+import { CarFrame } from './scenes/carFrame';
+import { kerbStage, pickSpot, sideSpots, type Spot, type Surroundings } from './scenes/sceneView';
+import { AdaptiveQuality, streetsOf, type QualityStep, type QualityTier } from './adaptiveQuality';
+import { rememberQuality, startingQuality } from '../game/saveManager';
 import {
+  setDriverSide,
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
   updateVehicleLights,
   type VehicleModelInstance,
 } from '../3d/vehicleBuilder';
+import { buildMappedCity } from '../3d/mappedCity';
 import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '../3d/worldBuilder';
 import { SoundEngine } from '../audio/soundEngine';
-import { VEHICLE_CATALOG } from '../constants';
+import { BodyMotion } from '../3d/vehicles/bodyMotion';
+import { setVehicleConditions } from '../3d/vehicles/vehicleMaterials';
+import { PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
 import {
   buildRoadGraph,
-  computeLaneCenterOffset,
   detectSurfaceType,
+  findNearestLanePose,
+  findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
 import { PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
@@ -26,6 +47,8 @@ import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManag
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
+import { Showroom } from '../3d/showroom';
+import { stageSize, toStage } from '../ui/viewport';
 import type {
   CityDefinition,
   CityGeographyData,
@@ -40,47 +63,44 @@ import type {
   VehicleSpec,
 } from '../types';
 
+const _raycaster = new THREE.Raycaster();
+
+type SceneKind = 'kerb' | 'police' | 'rescue';
+
 export interface EngineCallbacks {
   onStateChange: (state: GameState) => void;
   onTelemetry: (telemetry: TelemetrySnapshot) => void;
   onRideCompleted: (fare: FareBreakdown) => void;
+  /** A rule was broken: a word, a small fine in credits, or the police. */
+  onRule: (kind: 'warn' | 'fine' | 'police', offence: Offence, fine: number) => void;
+  /** The fuel gauge has gone into the red. */
+  onFuelLow: () => void;
   onDamageChanged: (damage: DamageState, impactIntensity: number) => void;
   onPriorityDelta: (delta: number, reason: 'accept' | 'decline' | 'expired') => void;
-  onLoadingProgress: (percent: number, label: string) => void;
+  onLoadStep: (step: LoadStep) => void;
   onPauseRequested: () => void;
   onAccident?: (message: string) => void;
   onPoliceFine?: (amount: number) => void;
   onEmergencyNotice?: (message: string) => void;
-}
-
-class SawariXRScene extends xb.Script {
-  private onFrameUpdate: (dt: number, nowMs: number) => void;
-  private onXRChange: (active: boolean) => void;
-
-  constructor(
-    onFrameUpdate: (dt: number, nowMs: number) => void,
-    onXRChange: (active: boolean) => void
-  ) {
-    super();
-    this.onFrameUpdate = onFrameUpdate;
-    this.onXRChange = onXRChange;
-  }
-
-  update(): void {
-    this.onFrameUpdate(xb.getDeltaTime(), performance.now());
-  }
-
-  onXRSessionStarted(): void {
-    this.onXRChange(true);
-  }
-
-  onXRSessionEnded(): void {
-    this.onXRChange(false);
-  }
+  onCameraMode?: (mode: GameSettings['cameraMode']) => void;
 }
 
 const PARTICLE_COUNT = 48;
+/** Half the side of the shadow area, which lies ahead of the camera. */
+const SHADOW_HALF_M = 58;
+/** Credits for a broken rule. */
+const RULE_FINE = 15;
 const RAIN_COUNT = 260;
+
+/** Lets the browser show what has changed before the next long piece of work. */
+const nextPaint = () => new Promise<void>((done) => {
+  // A hidden page gets no pictures
+  const timer = window.setTimeout(done, 80);
+  requestAnimationFrame(() => window.setTimeout(() => {
+    window.clearTimeout(timer);
+    done();
+  }, 0));
+});
 
 export class SawariGameEngine {
   private container: HTMLElement;
@@ -88,19 +108,18 @@ export class SawariGameEngine {
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
-  private xrSceneScript: SawariXRScene | null = null;
   private isSoftwareGl: boolean;
-  private xrSupported = false;
-  private xrActive = false;
 
-  private sunLight!: THREE.DirectionalLight;
-  private hemiLight!: THREE.HemisphereLight;
-  private sky!: Sky;
-  private sunDir = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
+  private atmosphere!: Atmosphere;
+  private nightLights!: NightLights;
+  private post: PostPipeline | null = null;
+  private postWanted = false;
   private textures: TextureBundle | null = null;
   private cityWorld: CityWorldResult | null = null;
   private playerModel: VehicleModelInstance | null = null;
   private playerSpawnEpoch = 0;
+  private bodyMotion = new BodyMotion();
+  private baseFov = 62;
 
   private physics = new PhysicsSimulation();
   private traffic = new TrafficManager();
@@ -120,21 +139,33 @@ export class SawariGameEngine {
   private saveData: PlayerSaveData;
   private callbacks: EngineCallbacks;
   private garagePreviewActive = false;
-  private garageOrbitAngle = 0.65;
+  private showroom: Showroom | null = null;
 
   // Input state
   private keysHeld = new Set<string>();
   private touchInput: VehicleControlInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-  private tiltSteerValue = 0;
+  /** From the wheel or the tilted phone, -1 (right) to 1 (left). */
+  private analogSteer = 0;
+  /** Arrows and keys reach full lock after a moment. */
+  private digitalSteer = 0;
+  private handWheel: { angle: number; held: boolean } | null = null;
+  private hornHeld = false;
 
   // Camera & Juice state
   private camPos = new THREE.Vector3(0, 5, -10);
   private camTarget = new THREE.Vector3(0, 1, 0);
   private titleOrbitAngle = 0;
+  private titleSide: 1 | -1 = 1;
+  private titleAngle: number | null = null;
   private hitstopTimer = 0;
   private trauma = 0;
-  private doorOpenSmooth = 0;
   private fuelPercent = 100;
+  /** Milliseconds that somebody has really driven; the clock of offers and rides. */
+  private playMs = 1;
+  private fuelWarned = false;
+  private rules = new TrafficRules();
+  private place: RoadPlace | null = null;
+  private personSeenSec = 0;
   private distanceAccumM = 0;
   private lastSurfaceType: SurfaceType = 'asphalt';
   private lastPlayerX = 0;
@@ -161,8 +192,51 @@ export class SawariGameEngine {
     ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
     window.innerWidth < 900;
   private softwareGlTimerId = 0;
-  private softwareGlLastMs = 0;
   private disposed = false;
+  private cockpit: Cockpit | null = null;
+  private cockpitLoading = false;
+  private cockpitState: CockpitState | null = null;
+  private look = { yaw: 0, pitch: 0, held: -1, x: 0, y: 0 };
+  private reverseSec = 0;
+  /** The taxi as people move around it, and the person at its wheel. */
+  private carFrame: CarFrame | null = null;
+  private driver: Actor | null = null;
+  private driverEpoch = 0;
+  /** Camera place and aim of the running scene, in the world. */
+  private shot: { kind: string; from: THREE.Vector3; to: THREE.Vector3; fov?: number } | null = null;
+  /** How long the running picture has hidden too much, and how long ago it was chosen. */
+  private shotDark = 0;
+  /** Forward speed one step ago. */
+  private rolledMs = 0;
+  private shotAge = 0;
+  /** Where the taxi stood when the picture was chosen. */
+  private shotTaxi = { x: 0, z: 0 };
+  private streets: Streets | null = null;
+  private sceneBusy = false;
+  private standingShade: boolean | null = null;
+  private shadeStale = true;
+  private speck: THREE.WebGLRenderTarget | null = null;
+  /** Sees nothing: only the shadows of that pass are wanted. */
+  private speckCamera = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
+  /** Seconds since the current scene began. */
+  private sceneTime = 0;
+  /** The fare is paid and the passenger is saying goodbye; the result waits for this. */
+  private farewell: { left: number } | null = null;
+  private lastForwardMs = 0;
+  /** The small map of the interface, shown on the screen in the car. */
+  mapSource: () => HTMLCanvasElement | null = () => null;
+  private adaptive!: AdaptiveQuality;
+  private smallTextures = false;
+  private contextLost = false;
+  private contextsLost = 0;
+  readonly watch = new FrameWatch();
+  private goodView = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+  private shaderFaults: string[] = [];
+  private frameMsShown = 16;
+  /** While a city is being built its roads and its traffic do not belong together. */
+  private cityLoading = false;
+  /** Cheaper stand-ins for the city's surfaces on the lightest quality. */
+  private flatMaterials = new Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
 
   // Scratch math helpers (zero allocation in loop)
   private _dummy = new THREE.Object3D();
@@ -182,6 +256,12 @@ export class SawariGameEngine {
     this.settings = settings;
     this.callbacks = callbacks;
     this.sound = new SoundEngine(settings);
+    const start = startingQuality();
+    this.jobs.clock = () => this.playMs;
+    this.adaptive = new AdaptiveQuality(start, start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high');
+    this.lightTier = this.tier;
+    this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
+    assetLoader.smallTextures = this.smallTextures;
 
     // Detect software WebGL (SwiftShader / llvmpipe / headless Chromium)
     this.isSoftwareGl = (() => {
@@ -197,143 +277,275 @@ export class SawariGameEngine {
     this.canvasEl = document.createElement('canvas');
     this.canvasEl.id = 'sawari-canvas';
     this.container.appendChild(this.canvasEl);
+    this.canvasEl.addEventListener('webglcontextlost', this.onContextLost);
+    this.canvasEl.addEventListener('webglcontextrestored', this.onContextRestored);
     this.bindEvents();
   }
 
   async initialize(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
-    this.callbacks.onLoadingProgress(8, 'Starting XR Blocks & 3D renderer...');
+    // What comes over the network is asked for at once, while the renderer is being set up
+    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    const models = assetLoader.preloadEssentialAssets(spec.vehicleClass);
+    const physics = this.physics.init();
+    models.catch(() => {});
+    physics.catch(() => {});
 
-    const options = new xb.Options();
-    options.canvas = this.canvasEl;
-    options.antialias = !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
-    options.camera = { near: 0.25, far: 2000 };
-    options.xrButton.enabled = false;
-    options.enableSimulator = false;
-    options.xrButton.alwaysAutostartSimulator = false;
-    options.controllers.enabled = false;
-    options.controllers.enabledMouse = false;
-    options.reticles.enabled = false;
-    options.xrSessionMode = 'immersive-vr';
-    options.fallbackToVR = true;
-    options.setAppTitle('Sawari — Global 3D Taxi Simulator');
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvasEl,
+      // Smooth edges cost little on the chips of phones, and they cannot be switched on later
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    const stage = stageSize();
+    this.renderer.setSize(stage.width, stage.height);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera();
+    this.scene.add(this.camera);
 
-    this.xrSceneScript = new SawariXRScene(
-      (dt, nowMs) => this.handleXRFrame(dt, nowMs),
-      (active) => {
-        this.xrActive = active;
-        this.lastTelemetryMs = 0;
-        if (this.isSoftwareGl) {
-          if (active) {
-            this.stopSoftwareGlLoop();
-          } else {
-            this.renderer.setAnimationLoop(null);
-            this.startSoftwareGlLoop();
-          }
-        }
-      }
-    );
-
-    if (xb.core.lifecycle === 'new') {
-      xb.add(this.xrSceneScript);
-      await xb.init(options);
-    }
-
-    this.renderer = xb.core.renderer as THREE.WebGLRenderer;
-    this.scene = xb.core.scene;
-    this.camera = xb.core.camera;
-    if (this.isSoftwareGl && !this.xrActive) {
-      // Prevent unpaced rAF back-to-back CPU WebGL rendering from starving UI/browser compositor
-      this.renderer.setAnimationLoop(null);
-    }
-    const initAspect = window.innerWidth / Math.max(1, window.innerHeight);
-    this.camera.fov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
+    const initAspect = stage.width / Math.max(1, stage.height);
+    this.baseFov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
+    this.camera.fov = this.baseFov;
     this.camera.near = 0.25;
     this.camera.far = 2000;
     this.camera.aspect = initAspect;
     this.camera.updateProjectionMatrix();
 
+    this.renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
+      const text = `${gl.getShaderInfoLog(vertex) ?? ''} ${gl.getShaderInfoLog(fragment) ?? ''}`.trim();
+      console.error('THREE.WebGLProgram: Shader Error', text);
+      this.shaderFaults.push(text.slice(0, 90));
+    };
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    // The film curve of three.js with a little more colour, see `safeSky` and its neighbours
+    this.renderer.toneMapping = THREE.CustomToneMapping;
+    this.renderer.localClippingEnabled = true;
     this.applyQualityToRenderer();
 
     this.setupSceneLightsAndPools();
 
-    // Probe optional WebXR support silently
-    if (typeof navigator !== 'undefined' && 'xr' in navigator && navigator.xr) {
-      try {
-        this.xrSupported = await navigator.xr.isSessionSupported('immersive-vr');
-      } catch {
-        this.xrSupported = false;
-      }
-    }
+    this.callbacks.onLoadStep('car');
+    await physics;
+    await models;
 
-    this.callbacks.onLoadingProgress(18, 'Initializing Rapier3D vehicle physics...');
-    await this.physics.init();
-
-    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
-    await assetLoader.preloadEssentialAssets(spec.vehicleClass, (loaded, total, url) => {
-      const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
-      const assetName = url.split('/').pop() || '3D fleet & characters';
-      this.callbacks.onLoadingProgress(22 + Math.round(ratio * 35), `Loading ${assetName}...`);
-    });
-
-    this.callbacks.onLoadingProgress(62, 'Constructing global city district & GLB fleet...');
+    await nextPaint();
+    this.callbacks.onLoadStep('streets');
+    await nextPaint();
     await this.loadCity(cityId, geoOverride);
 
-    // Background preload remaining traffic vehicle classes (buses, bikes, scooters, pickups, vans)
-    void assetLoader.preloadTrafficFleet();
-
-    this.callbacks.onLoadingProgress(88, 'Compiling PBR shaders...');
+    this.callbacks.onLoadStep('light');
+    await nextPaint();
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      await this.renderer.compileAsync(this.scene, this.camera);
     }
 
-    this.callbacks.onLoadingProgress(100, 'Ready to drive.');
     this.lastTimeMs = performance.now();
-    if (this.isSoftwareGl && !this.xrActive) {
+    if (this.isSoftwareGl) {
+      // Unpaced CPU WebGL would starve the UI, so software rendering gets its own loop
       this.startSoftwareGlLoop();
+    } else {
+      this.renderer.setAnimationLoop(this.renderFrame);
     }
   }
 
-  private setupSceneLightsAndPools(): void {
-    // Studio PBR Reflections across hardware & software WebGL so metals/glass match visually
-    if (!this.scene.environment) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
+  private renderFrame = (): void => {
+    if (this.disposed || this.contextLost || this.cityLoading || this.gameState === 'loading') return;
+    const now = performance.now();
+    // A little early is fine: the next screen refresh would be much too late
+    if (this.settings.limitFps && now - this.lastTimeMs < 1000 / 30 - 5) return;
+    this.measureFrame(now - this.lastTimeMs, now);
+    this.advanceFrame(now);
+    this.drawScene();
+    this.afterPicture?.();
+    this.afterPicture = null;
+  };
+
+  private afterPicture: (() => void) | null = null;
+
+  /** Resolves when the next picture of the game has been drawn. The very first takes long on a slow phone. */
+  nextPicture(): Promise<void> {
+    return new Promise((done) => {
+      this.afterPicture = done;
+    });
+  }
+
+  /** Gets a new model's shaders and pictures ready before it is shown, one model per frame at most. */
+  private prepareModel = async (root: THREE.Object3D): Promise<void> => {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+    if (this.disposed || this.isSoftwareGl || this.contextLost) return;
+    await this.renderer.compileAsync(root, this.camera, this.scene);
+  };
+
+  private setPlainSurfaces(plain: boolean): void {
+    this.cityWorld?.worldGroup.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      const rich = (mesh.userData.rich ?? mesh.material) as THREE.MeshStandardMaterial;
+      if (!rich.isMeshStandardMaterial || rich.userData.keep) return;
+      if (!plain) {
+        mesh.material = rich;
+        return;
+      }
+      mesh.userData.rich = rich;
+      let flat = this.flatMaterials.get(rich);
+      if (!flat) this.flatMaterials.set(rich, (flat = new THREE.MeshLambertMaterial({ name: rich.name })));
+      const { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity } = rich;
+      Object.assign(flat, { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity });
+      flat.color.copy(rich.color);
+      flat.emissive.copy(rich.emissive);
+      mesh.material = flat;
+    });
+    if (plain) return;
+    for (const m of this.flatMaterials.values()) m.dispose();
+    this.flatMaterials.clear();
+  }
+
+  /** Phones may take the graphics memory away at any time, mostly while the game is in the background. */
+  private onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    this.contextsLost++;
+    if (this.gameState === 'playing') this.setGameState('paused');
+  };
+
+  private onContextRestored = (): void => {
+    // The renderer has to hear about it first
+    window.setTimeout(this.rebuildGraphics, 0);
+  };
+
+  private rebuildGraphics = (): void => {
+    if (this.disposed) return;
+    // three.js uploads pictures and shapes again by itself; what was drawn on the card has to be made anew
+    this.contextLost = false;
+    this.atmosphere?.forgetReflections();
+    this.shadeStale = true;
+    this.post?.dispose();
+    this.post = null;
+    this.applyQualityToRenderer();
+    this.applyAtmosphere();
+    this.adaptive.pause(performance.now());
+  };
+
+  /**
+   * On the light steps the houses and trees of the whole city cast their shadows once, into one
+   * picture that then stands still. It costs nothing while driving, and the city is lit there
+   * in the same way as on the rich steps, where the shadows of cars and people move along.
+   */
+  private setShadowKind(standing: boolean): void {
+    const { sun } = this.atmosphere;
+    const size = this.isSoftwareGl ? 512 : standing ? 2048 : this.isMobileHardware || this.lightTier !== 'high' ? 1024 : 2048;
+    const half = standing ? (this.currentCity ? this.cityHalf : 600) : SHADOW_HALF_M;
+    const { shadow } = sun;
+    if (this.standingShade === standing && shadow.mapSize.x === size && shadow.camera.right === half) return;
+    this.standingShade = this.atmosphere.standing = standing;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
+    Object.assign(shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 5, far: standing ? half * 3 + 200 : 340 });
+    shadow.camera.updateProjectionMatrix();
+    shadow.bias = standing ? -0.0002 : -0.0005;
+    shadow.normalBias = standing ? 0.35 : 0.03;
+    shadow.radius = standing ? 0 : 1;
+    shadow.autoUpdate = !standing;
+    this.shadeStale = true;
+  }
+
+  /** Draws the standing shadows, without anything that moves. */
+  private drawStandingShade(): void {
+    if (!this.standingShade || !this.shadeStale || !this.cityWorld || this.isSoftwareGl) return;
+    this.shadeStale = false;
+    const { sun } = this.atmosphere;
+    this.atmosphere.standOver(this.cityHalf);
+    const hidden: THREE.Object3D[] = [];
+    for (const o of this.scene.children) if (o !== this.cityWorld.worldGroup && !(o as THREE.Light).isLight && o !== sun.target && o.visible) hidden.push(o);
+    const shown: THREE.Object3D[] = [];
+    // Streets far away are left out of the picture just now, but they cast a shadow all the same
+    this.cityWorld.worldGroup.traverse((o) => {
+      if (!o.visible) shown.push(o);
+    });
+    for (const o of hidden) o.visible = false;
+    for (const o of shown) o.visible = true;
+    const speck = (this.speck ??= new THREE.WebGLRenderTarget(4, 4));
+    sun.shadow.needsUpdate = true;
+    this.renderer.setRenderTarget(speck);
+    this.renderer.render(this.scene, this.speckCamera);
+    this.renderer.setRenderTarget(null);
+    for (const o of hidden) o.visible = true;
+    for (const o of shown) o.visible = false;
+  }
+
+  /** The shadow area covers what the camera sees, with a little behind it for the mirrors. */
+  private shadeAhead(dt = 0): void {
+    if (this.standingShade) return;
+    this.camera.getWorldDirection(this._fwd).setY(0).normalize();
+    const reach = SHADOW_HALF_M * 0.62;
+    this.atmosphere.shadeAround(this.camera.position.x + this._fwd.x * reach, 0, this.camera.position.z + this._fwd.z * reach);
+  }
+
+  /** What a picture sent from a phone should tell. */
+  statusLines(): string[] {
+    const { tier, scale, streets } = this.quality;
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const { calls, triangles } = this.renderer.info.render;
+    return [
+      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets} light ${this.lightTier} ${this.atmosphere.reflects ? 'env on' : 'env off'}${this.atmosphere.reflectionsBroken ? ' BROKEN' : ''} shadows ${this.atmosphere.shadows ? 'on' : 'off'}`,
+      `${this.frameMsShown.toFixed(0)} ms, ${calls} calls, ${Math.round(triangles / 1000)}k, ratio ${this.renderer.getPixelRatio().toFixed(2)}, lost ${this.contextsLost}, shader faults ${this.shaderFaults.length}`,
+      String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      `${this.renderer.domElement.width}x${this.renderer.domElement.height} of ${Math.round(stageSize().width * devicePixelRatio)}x${Math.round(stageSize().height * devicePixelRatio)}`,
+      ...this.watch.lines,
+      ...this.adaptive.history,
+      ...this.shaderFaults.slice(-2),
+    ];
+  }
+
+  private drawScene(): void {
+    if (this.garagePreviewActive && this.showroom) {
+      const exposure = this.renderer.toneMappingExposure;
+      this.renderer.toneMappingExposure = 0.95;
+      this.renderer.render(this.showroom.scene, this.showroom.camera);
+      this.renderer.toneMappingExposure = exposure;
+      return;
     }
-    this.scene.environmentIntensity = 0.58;
+    const ratio = this.getTargetPixelRatio();
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.001) {
+      this.renderer.setPixelRatio(ratio);
+      this.post?.resize(this.renderer);
+    }
+    // The mirrors borrow the shadows of the last picture; without any yet they would come out white
+    const { sun } = this.atmosphere;
+    if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
+    this.mendCamera();
+    this.drawStandingShade();
+    if (this.post) this.post.render(0);
+    else this.renderer.render(this.scene, this.camera);
+    const { tier, scale, streets } = this.quality;
+    if (this.gameState === 'playing' && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
+    else this.watch.forget();
+  }
 
-    this.sky = new Sky();
-    this.sky.scale.setScalar(1800);
-    this.sky.frustumCulled = false;
-    this.scene.add(this.sky);
+  /** With one bad number in its place the camera would see nothing at all; the last good place serves for that picture. */
+  private mendCamera(): void {
+    const { position, quaternion } = this.camera;
+    const good = (...v: number[]) => v.every(Number.isFinite);
+    if (good(...position.toArray(), ...quaternion.toArray(), this.camera.fov)) {
+      this.goodView.position.copy(position);
+      this.goodView.quaternion.copy(quaternion);
+      return;
+    }
+    this.watch.note('camera', performance.now(), this.quality.tier);
+    position.copy(this.goodView.position);
+    quaternion.copy(this.goodView.quaternion);
+    this.camPos.copy(position);
+    this.camTarget.copy(position).add(this._v1.set(0, 0, 1).applyQuaternion(quaternion).multiplyScalar(-8));
+  }
 
-    this.hemiLight = new THREE.HemisphereLight(0xa5ccf5, 0x3d352e, 0.58);
-    this.scene.add(this.hemiLight);
-
-    this.sunLight = new THREE.DirectionalLight(0xfff0d4, 1.75);
-    this.sunLight.position.copy(this.sunDir).multiplyScalar(95);
-    this.sunLight.castShadow =
-      !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
-    const shadowSize = this.isSoftwareGl
-      ? 512
-      : this.isMobileHardware || this.settings.graphicsQuality !== 'high'
-        ? 1024
-        : 2048;
-    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
-    const d = 52;
-    this.sunLight.shadow.camera.left = -d;
-    this.sunLight.shadow.camera.right = d;
-    this.sunLight.shadow.camera.top = d;
-    this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 220;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
-    this.scene.add(this.sunLight);
-    this.scene.add(this.sunLight.target);
+  private setupSceneLightsAndPools(): void {
+    this.atmosphere = new Atmosphere(this.renderer, this.scene);
+    this.nightLights = new NightLights(this.scene);
+    this.atmosphere.onBroken = () => this.applyAtmosphere();
+    const sun = this.atmosphere.sun;
+    sun.castShadow = this.atmosphere.shadows = !this.isSoftwareGl;
+    this.setShadowKind(this.lightTier === 'low' || this.lightTier === 'lowest');
 
     // Pooled particle mesh (sparks/smoke)
     const pGeo = new THREE.SphereGeometry(0.14, 6, 6);
@@ -367,9 +579,22 @@ export class SawariGameEngine {
   }
 
   async loadCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
+    this.cityLoading = true;
+    try {
+      await this.buildCity(cityId, geoOverride);
+    } finally {
+      this.cityLoading = false;
+      this.lastTimeMs = performance.now();
+    }
+  }
+
+  private async buildCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
+    const photos = await loadSurfacePhotos();
+    if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.currentGeo = geoOverride ?? buildCityGeography(cityId);
     this.roadGraph = buildRoadGraph(this.currentGeo);
+    setDriverSide(this.currentCity.drivingSide === 'left' ? 'right' : 'left');
 
     // Clear old city world & textures
     if (this.cityWorld) {
@@ -380,71 +605,143 @@ export class SawariGameEngine {
     this.textures?.dispose();
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.textures = createTextureBundle(
+    this.flatMaterials.clear();
+    await breathe();
+    this.textures = await createTextureBundle(
       maxAniso,
       this.currentCity.palette.asphalt,
       this.currentCity.palette.sidewalk,
-      this.currentCity.palette.buildingTones
+      this.currentCity.palette.buildingTones,
+      photos,
+      this.smallTextures
     );
+    await breathe();
+    if (this.disposed) return;
 
-    this.cityWorld = buildCityWorld(this.currentCity, this.currentGeo, this.textures);
+    this.cityWorld = this.currentGeo.map
+      ? await buildMappedCity(this.currentCity, this.currentGeo, this.textures, maxAniso)
+      : buildCityWorld(this.currentCity, this.currentGeo, this.textures);
     this.buildingColliders = this.cityWorld.buildingColliders;
     this.scene.add(this.cityWorld.worldGroup);
+    await breathe();
+
+    const { cityWorld } = this;
+    this.streets = {
+      graph: sirenGraph(this.roadGraph),
+      ground: new Ground({
+        isRoad: (x, z) => cityWorld.isRoad?.(x, z) ?? true,
+        isSolid: (x, z) => (cityWorld.isInsideBuilding?.(x, z) ?? false) || (cityWorld.isOutOfBounds?.(x, z) ?? false),
+        posts: cityWorld.staticColliders.flatMap((c) => (c.kind === 'cylinder' ? [{ x: c.x, z: c.z, radius: c.radius ?? 0.2 }] : [])),
+        crowns: cityWorld.treeCrowns,
+      }),
+    };
 
     this.physics.buildCityColliders(
       this.buildingColliders,
       this.currentGeo.boundsRadius,
       this.cityWorld.staticColliders
     );
+    await breathe();
+    this.nightLights.setLampHeads(this.cityWorld.lampHeads);
+    // The sun stands behind the taxi's shoulder at the start: light on the road and on one row of houses
+    const start = findSpawnPose(this.roadGraph, this.cityWorld.isInsideBuilding);
+    // In the evening, and on the title, it shines into the taxi's face
+    this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.75 : -0.75);
+    this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
     this.applyAtmosphere();
+    void this.cityWorld.loadDetail?.().then(() => this.applyAtmosphere(), (err) => console.warn('The streets stay plain:', err));
 
+    this.callbacks.onLoadStep('traffic');
+    await nextPaint();
     this.traffic.build(
       this.currentCity,
       this.roadGraph,
       this.textures,
       this.physics,
       this.settings.trafficDensity * this.currentCity.trafficDensityFactor,
-      this.isSoftwareGl
+      this.isSoftwareGl,
+      this.prepareModel
     );
     this.pedestrians.build(
       this.currentCity,
       this.roadGraph,
       this.textures,
       this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor,
-      this.physics
+      this.physics,
+      this.prepareModel
     );
 
     this.emergency.clear();
     this.lastEmergencyStatus = undefined;
     this.sound.updateSiren(false, 0, 0);
     await this.spawnPlayerAtStart(true);
+    if (this.settings.cameraMode === 'inside') await this.loadCockpit();
     this.jobs.resetShift();
     this.pedestrians.clearPassengerRig();
     this.pedestrians.hideRouteGuide();
-    this.jobs.scheduleNextAutoOffer(performance.now(), 1200);
+    this.jobs.scheduleNextAutoOffer(this.playMs, 1200);
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
+    const pose = findSpawnPose(this.roadGraph, this.cityWorld?.isInsideBuilding);
+    if (!(await this.placePlayerVehicle(pose, rebuildModel))) return;
+    // Snap chase camera cleanly behind player facing forward
+    const fwdX = Math.sin(pose.headingRad);
+    const fwdZ = Math.cos(pose.headingRad);
+    this.camPos.set(pose.x - fwdX * 7.0, 2.95, pose.z - fwdZ * 7.0);
+    this.camTarget.set(pose.x + fwdX * 6.5, 1.25, pose.z + fwdZ * 6.5);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camTarget);
+    this.emergency.clear();
+    this.lastEmergencyStatus = undefined;
+    this.sound.updateSiren(false, 0, 0);
+    this.fuelPercent = 100;
+    this.fuelWarned = false;
+    this.endScenes();
+  }
+
+  /** A new start leaves nothing of the last ride: no goodbye, no bill to come, no passenger. */
+  private endScenes(): void {
+    this.rules.newRide();
+    this.rules.forgive();
+    this.farewell = null;
+    this.sceneBusy = false;
+    this.sceneTime = 0;
+    this.shot = null;
+    this.setHorn(false);
+    this.pedestrians.clearPassengerRig();
+  }
+
+  private get cityHalf(): number {
+    return this.currentGeo ? this.currentGeo.boundsRadius + 130 : 600;
+  }
+
+  get fuel(): number {
+    return this.fuelPercent;
+  }
+
+  fillUp(percent: number): void {
+    this.fuelPercent = Math.min(100, this.fuelPercent + percent);
+    this.fuelWarned = false;
+    this.lastTelemetryMs = 0;
+  }
+
+  /** Puts the selected vehicle on the road. Returns false when a newer request replaced this one. */
+  private async placePlayerVehicle(
+    { x: spawnX, z: spawnZ, headingRad }: { x: number; z: number; headingRad: number },
+    rebuildModel: boolean
+  ): Promise<boolean> {
     const epoch = ++this.playerSpawnEpoch;
     const vehicleId = this.saveData.selectedVehicleId;
     const spec = this.getVehicleSpec(vehicleId);
     const owned = this.saveData.ownedVehicles[vehicleId];
 
-    // Spawn on central avenue facing clear open road
-    const centerNode = this.roadGraph.nodesById.get('n_2_2') ?? this.currentGeo.nodes[0];
-    const nextNode = this.roadGraph.nodesById.get('n_3_2') ?? this.currentGeo.nodes[1];
-    const dx = nextNode.x - centerNode.x;
-    const dz = nextNode.z - centerNode.z;
-    const lane = computeLaneCenterOffset(dx, dz, 15, this.currentCity.drivingSide, false);
-    const spawnX = centerNode.x + dx * 0.25 + lane.offsetX;
-    const spawnZ = centerNode.z + dz * 0.25 + lane.offsetZ;
-    const headingRad = Math.atan2(dx, dz);
-
     if (rebuildModel || !this.playerModel) {
       const modelOptions = {
         paintHex: owned?.paintHex ?? spec.defaultPaintHex,
         isTaxi: true,
-        plateText: `${this.currentCity.taxiPlatePrefix}-742`,
+        noDriver: true,
+        plateText: this.getPlateText(),
         textures: this.textures!,
         isSoftwareGl: this.isSoftwareGl,
       };
@@ -453,16 +750,19 @@ export class SawariGameEngine {
         (await loadAndBuildVehicleModel(spec, modelOptions));
       if (this.disposed || this.playerSpawnEpoch !== epoch) {
         built.dispose();
-        return;
+        return false;
       }
       if (this.playerModel) {
+        this.dropCockpit();
         this.scene.remove(this.playerModel.root);
         this.playerModel.dispose();
       }
       this.playerModel = built;
+      void this.manCar();
       this.scene.add(this.playerModel.root);
     }
 
+    this.bodyMotion.reset();
     this.physics.spawnPlayerVehicle(
       spec,
       owned?.upgrades ?? { engine: 0, handling: 0, armor: 0 },
@@ -483,17 +783,12 @@ export class SawariGameEngine {
       }
     }
 
-    // Snap chase camera cleanly behind player facing forward
-    const fwdX = Math.sin(headingRad);
-    const fwdZ = Math.cos(headingRad);
-    this.camPos.set(spawnX - fwdX * 7.0, 2.95, spawnZ - fwdZ * 7.0);
-    this.camTarget.set(spawnX + fwdX * 6.5, 1.25, spawnZ + fwdZ * 6.5);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camTarget);
-    this.emergency.clear();
-    this.lastEmergencyStatus = undefined;
-    this.sound.updateSiren(false, 0, 0);
-    this.fuelPercent = 100;
+    return true;
+  }
+
+  /** True from accepting a ride until the passenger has paid. */
+  isRideActive(): boolean {
+    return this.jobs.activeJob !== null;
   }
 
   refreshPlayerAppearance(saveData: PlayerSaveData): void {
@@ -504,7 +799,10 @@ export class SawariGameEngine {
     const owned = saveData.ownedVehicles[newId];
 
     if (prevId !== newId) {
-      void this.spawnPlayerAtStart(true);
+      // A new car takes the place of the old one, wherever the player is
+      const at = this.playerModel?.root.position;
+      if (at) void this.placePlayerVehicle({ x: at.x, z: at.z, headingRad: this.getPlayerHeadingRad() }, true);
+      else void this.spawnPlayerAtStart(true);
     } else if (this.playerModel && owned) {
       this.playerModel.paintMaterial.color.set(owned.paintHex);
       applyVehicleDamageVisuals(this.playerModel, owned.damage, spec);
@@ -520,15 +818,20 @@ export class SawariGameEngine {
     this.sound.updateSettings(next);
 
     if (prevQuality !== next.graphicsQuality) {
+      this.lightTier = this.tier;
       this.applyQualityToRenderer();
     }
-    if (prevTime !== next.timeOfDay || prevWeather !== next.weather) {
+    if (prevTime !== next.timeOfDay || prevWeather !== next.weather || prevQuality !== next.graphicsQuality) {
       this.applyAtmosphere();
     }
   }
 
   setGameState(nextState: GameState): void {
+    const light = this.timeOfDayNow();
     this.gameState = nextState;
+    if (nextState === 'title') this.titleAngle = null;
+    if (this.timeOfDayNow() !== light) this.applyAtmosphere();
+    if (nextState !== 'title' && this.camera?.view) this.camera.clearViewOffset();
     document.body.dataset.state = nextState;
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -539,10 +842,10 @@ export class SawariGameEngine {
     this.callbacks.onStateChange(nextState);
     if (nextState === 'playing') {
       if (!this.jobs.activeJob && !this.jobs.pendingDispatchOffer) {
-        this.jobs.scheduleNextAutoOffer(performance.now(), 950);
+        this.jobs.scheduleNextAutoOffer(this.playMs, 950);
       }
       // Snap chase camera squarely behind player when entering drive mode from title/menu
-      if (this.playerModel && !this.xrActive) {
+      if (this.playerModel) {
         const p = this.playerModel.root.position;
         this._fwd.set(0, 0, 1).applyQuaternion(this.playerModel.root.quaternion);
         this._fwd.y = 0;
@@ -562,35 +865,83 @@ export class SawariGameEngine {
     }
   }
 
-  async toggleXRSession(): Promise<void> {
-    if (!this.xrSupported || !xb.core.webXRSessionManager) return;
-    if (this.xrActive) {
-      await xb.core.webXRSessionManager.endSession();
-    } else {
-      xb.core.webXRSessionManager.startSession();
+  setGaragePreviewMode(active: boolean): void {
+    this.garagePreviewActive = active;
+    if (active && !this.showroom && this.textures) this.showroom = new Showroom(this.renderer, this.textures, this.isSoftwareGl);
+    if (!active && this.showroom) {
+      this.showroom.dispose();
+      this.showroom = null;
     }
   }
 
-  setGaragePreviewMode(active: boolean): void {
-    this.garagePreviewActive = active;
+  getShowroom(): Showroom | null {
+    return this.showroom;
   }
 
-  rotateGaragePreview(deltaRad: number): void {
-    this.garageOrbitAngle += deltaRad;
+  getPlateText(): string {
+    return `${this.currentCity.taxiPlatePrefix}-742`;
   }
 
   setTouchInput(partial: Partial<VehicleControlInput>): void {
     this.touchInput = { ...this.touchInput, ...partial };
   }
 
-  setTiltSteer(steerValue: number): void {
-    this.tiltSteerValue = THREE.MathUtils.clamp(steerValue, -1, 1);
+  /** `right` runs from -1, full left, to 1, full right. */
+  setAnalogSteer(right: number): void {
+    this.analogSteer = THREE.MathUtils.clamp(-right, -1, 1);
+  }
+
+  /** The wheel that the player holds, or null when the driver steers. */
+  setHandWheel(wheel: { angle: number; held: boolean } | null): void {
+    this.handWheel = wheel;
+  }
+
+  setHorn(on: boolean): void {
+    if (this.hornHeld === on) return;
+    this.hornHeld = on;
+    this.sound.holdHorn(on);
+  }
+
+  /** Where the steering wheel of the inside view lies on the stage, from 0 to 1. */
+  cabinWheel(): { left: number; top: number; right: number; bottom: number } | null {
+    return this.cockpit?.wheelOnScreen(this.camera) ?? null;
+  }
+
+  /** The point of that wheel under a finger, in radii of its rim, and what is there. */
+  cabinWheelAt(clientX: number, clientY: number): { x: number; y: number; part: 'horn' | 'rim' } | null {
+    if (!this.cockpit?.shown) return null;
+    const at = toStage(clientX, clientY);
+    const { width, height } = stageSize();
+    const bar = this.cockpit.barOnScreen(this.camera);
+    if (bar) {
+      const half = bar.half * width;
+      const near = Math.hypot(at.x - bar.horn.x * width, at.y - bar.horn.y * height) < half * 0.17;
+      return { x: (at.x - bar.x * width) / half, y: (at.y - bar.y * height) / half, part: near ? 'horn' : 'rim' };
+    }
+    _raycaster.setFromCamera(new THREE.Vector2((at.x / width) * 2 - 1, 1 - (at.y / height) * 2), this.camera);
+    const p = this.cockpit.wheelPoint(_raycaster.ray);
+    return p && { ...p, part: this.cockpit.partAt(p) };
+  }
+
+  /** Full lock of a handlebar, or null for a wheel. */
+  get barLock(): number | null {
+    return this.cockpit?.shown ? this.cockpit.barLock : null;
+  }
+
+  get speedKmh(): number {
+    return Math.abs(this.lastForwardMs) * 3.6;
   }
 
   cycleCameraMode(): void {
-    const order: GameSettings['cameraMode'][] = ['chase', 'far', 'hood', 'cinematic'];
+    const order: GameSettings['cameraMode'][] = ['chase', 'inside', 'far', 'hood', 'cinematic'];
     const idx = order.indexOf(this.settings.cameraMode);
     this.settings.cameraMode = order[(idx + 1) % order.length];
+    this.callbacks.onCameraMode?.(this.settings.cameraMode);
+  }
+
+  /** Headlights come on at dusk, at night and in rain. */
+  private get lightsOn(): boolean {
+    return this.atmosphere.darkness > 0.2;
   }
 
   private getPlayerHeadingRad(): number {
@@ -604,7 +955,7 @@ export class SawariGameEngine {
       this.roadGraph,
       this.lastPlayerX,
       this.lastPlayerZ,
-      performance.now(),
+      this.playMs,
       this.getPlayerHeadingRad()
     );
     if (res.job) {
@@ -633,7 +984,7 @@ export class SawariGameEngine {
       this.roadGraph,
       this.lastPlayerX,
       this.lastPlayerZ,
-      performance.now(),
+      this.playMs,
       this.getPlayerHeadingRad()
     );
     if (job) {
@@ -654,7 +1005,7 @@ export class SawariGameEngine {
   refreshJobOffers(): void {
     if (this.jobs.activeJob) return;
     if (!this.jobs.pendingDispatchOffer) {
-      this.jobs.scheduleNextAutoOffer(performance.now(), 50);
+      this.jobs.scheduleNextAutoOffer(this.playMs, 50);
     }
     this.lastTelemetryMs = 0;
   }
@@ -662,33 +1013,108 @@ export class SawariGameEngine {
   private getTargetPixelRatio(): number {
     if (this.isSoftwareGl) return 1;
     const rawDpr = window.devicePixelRatio || 1;
-    const q = this.settings.graphicsQuality;
-    if (q === 'low') return 1;
-    if (q === 'medium') return Math.min(rawDpr, this.isMobileHardware ? 1.15 : 1.35);
-    return Math.min(rawDpr, this.isMobileHardware ? 1.35 : 2.0);
+    const q = this.tier;
+    const base =
+      q === 'low' || q === 'lowest'
+        ? Math.min(rawDpr, 1.5)
+        : q === 'medium'
+          ? Math.min(rawDpr, 1.75)
+          : Math.min(rawDpr, 2);
+    return Math.max(Math.min(1, rawDpr), base * this.quality.scale);
   }
 
   private getActiveChunkRadius(): number {
-    return this.settings.graphicsQuality === 'low' ? 1 : 2;
+    return this.tier === 'lowest' ? 0 : this.tier === 'low' ? 1 : 2;
+  }
+
+  /** The quality in use: the player's choice, or the one automatic mode has settled on. */
+  private get tier(): QualityTier {
+    return this.quality.tier;
+  }
+
+  /**
+   * The quality that light, shadows and surfaces follow. It stands still while somebody drives:
+   * only size, traffic and street parts change then, never the way the city is lit.
+   */
+  private lightTier: QualityTier = 'medium';
+
+  /** In a menu or behind the bill the light may catch up with the quality. */
+  private settleLight(): void {
+    if (this.lightTier === this.tier) return;
+    this.lightTier = this.tier;
+    this.applyQualityToRenderer();
+    this.applyAtmosphere();
+  }
+
+  private get quality(): QualityStep {
+    const chosen = this.settings.graphicsQuality;
+    if (chosen !== 'auto') return { tier: chosen, scale: chosen === 'lowest' ? 0.84 : 1, streets: streetsOf(chosen) };
+    return this.adaptive.step;
+  }
+
+  /** Feeds automatic quality with real driving frames only. */
+  private measureFrame(frameMs: number, nowMs: number): void {
+    if (this.settings.graphicsQuality !== 'auto' || this.isSoftwareGl) return;
+    if (this.gameState !== 'playing' || this.garagePreviewActive || frameMs > 1000) {
+      if (this.adaptive.rest(nowMs)) this.applyQualityToRenderer();
+      this.settleLight();
+      this.adaptive.pause(nowMs);
+      return;
+    }
+    this.frameMsShown += (frameMs - this.frameMsShown) * 0.05;
+    const before = this.tier;
+    if (!this.adaptive.sample(frameMs, nowMs, this.settings.limitFps)) return;
+    rememberQuality(this.tier);
+    if (this.tier === before) {
+      this.renderer.setPixelRatio(this.getTargetPixelRatio());
+      this.post?.resize(this.renderer);
+    } else {
+      this.applyQualityToRenderer();
+      this.applyAtmosphere();
+    }
+  }
+
+  /** Effects run on high and ultra only; ambient occlusion also needs a desktop-class GPU. */
+  private syncPostPipeline(): void {
+    const q = this.tier;
+    this.postWanted = !this.isSoftwareGl && (q === 'high' || q === 'ultra');
+    if (!this.postWanted) {
+      this.post?.dispose();
+      this.post = null;
+      return;
+    }
+    if (this.post) {
+      this.post.resize(this.renderer);
+      return;
+    }
+    void import('../3d/postPipeline')
+      .then(({ PostPipeline }) => {
+        if (!this.postWanted || this.post || this.disposed) return;
+        this.post = new PostPipeline(this.renderer, this.scene, this.camera, !this.isMobileHardware);
+        this.post.setDarkness(this.atmosphere?.darkness ?? 0);
+      })
+      .catch((err) => console.warn('Visual effects are unavailable:', err));
   }
 
   private applyQualityToRenderer(): void {
     if (!this.renderer) return;
-    const q = this.settings.graphicsQuality;
+    const q = this.tier;
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
 
-    const allowShadows = !this.isSoftwareGl && q !== 'low';
+    const allowShadows = !this.isSoftwareGl;
+    this.traffic.maxActive = q === 'lowest' ? 8 : q === 'low' ? 13 : 99;
+    this.pedestrians.maxActive = q === 'lowest' ? 9 : q === 'low' ? 16 : 99;
     this.renderer.shadowMap.enabled = allowShadows;
-    this.renderer.shadowMap.type =
-      q === 'high' && !this.isMobileHardware
-        ? THREE.PCFSoftShadowMap
-        : THREE.PCFShadowMap;
-    if (this.sunLight) {
-      this.sunLight.castShadow = allowShadows;
+    // Only this one: three.js no longer has the soft kind, and asking for it leaves streets undrawn, a white void
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (this.atmosphere) {
+      this.atmosphere.sun.castShadow = this.atmosphere.shadows = allowShadows;
+      this.setShadowKind(this.lightTier === 'low' || this.lightTier === 'lowest');
+      this.nightLights.configure(this.lightTier, this.atmosphere.darkness, this.isSoftwareGl);
     }
 
     if (this.camera) {
-      const nextFar = q === 'low' ? 1000 : q === 'medium' ? 1500 : 2000;
+      const nextFar = q === 'low' || q === 'lowest' ? 1000 : q === 'medium' ? 1500 : 2000;
       if (this.camera.far !== nextFar) {
         this.camera.far = nextFar;
         this.camera.updateProjectionMatrix();
@@ -698,83 +1124,34 @@ export class SawariGameEngine {
     if (this.rainMesh) {
       this.rainMesh.count = q === 'low' ? Math.round(RAIN_COUNT * 0.45) : RAIN_COUNT;
     }
+    this.syncPostPipeline();
+  }
+
+  /** The title shows the city in evening light; driving uses the time the player chose. */
+  private timeOfDayNow(): GameSettings['timeOfDay'] {
+    return this.gameState === 'title' && this.settings.timeOfDay === 'day' ? 'sunset' : this.settings.timeOfDay;
   }
 
   private applyAtmosphere(): void {
     if (!this.scene || !this.currentCity) return;
-    const tod = this.settings.timeOfDay;
-    const pal = this.currentCity.palette;
-    const skyUniforms = this.sky?.material?.uniforms;
-
-    if (tod === 'day') {
-      const phi = THREE.MathUtils.degToRad(90 - 28);
-      const theta = THREE.MathUtils.degToRad(148);
-      this.sunDir.setFromSphericalCoords(1, phi, theta).normalize();
-
-      if (this.sky && skyUniforms) {
-        this.sky.visible = true;
-        skyUniforms.turbidity.value = 4.5;
-        skyUniforms.rayleigh.value = 1.6;
-        skyUniforms.mieCoefficient.value = 0.005;
-        skyUniforms.mieDirectionalG.value = 0.82;
-        skyUniforms.sunPosition.value.copy(this.sunDir);
-      }
-
-      this.scene.background = new THREE.Color(pal.skyHorizon);
-      this.scene.fog = new THREE.Fog(pal.fogColor, 75, 280);
-      this.scene.environmentIntensity = 0.42;
-      if (this.renderer) this.renderer.toneMappingExposure = 0.90;
-      this.sunLight.color.setHex(0xfff0d4);
-      this.sunLight.intensity = 1.75;
-      this.hemiLight.color.setHex(0xa5ccf5);
-      this.hemiLight.groundColor.setHex(0x3d352e);
-      this.hemiLight.intensity = 0.58;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 0.2;
-    } else if (tod === 'sunset') {
-      const phi = THREE.MathUtils.degToRad(90 - 6);
-      const theta = THREE.MathUtils.degToRad(148);
-      this.sunDir.setFromSphericalCoords(1, phi, theta).normalize();
-
-      if (this.sky && skyUniforms) {
-        this.sky.visible = true;
-        skyUniforms.turbidity.value = 9.5;
-        skyUniforms.rayleigh.value = 2.8;
-        skyUniforms.mieCoefficient.value = 0.008;
-        skyUniforms.mieDirectionalG.value = 0.86;
-        skyUniforms.sunPosition.value.copy(this.sunDir);
-      }
-
-      this.scene.background = new THREE.Color('#c97b63');
-      this.scene.fog = new THREE.Fog('#b56c5c', 60, 220);
-      this.scene.environmentIntensity = 0.36;
-      if (this.renderer) this.renderer.toneMappingExposure = 0.94;
-      this.sunLight.color.setHex(0xff9e5e);
-      this.sunLight.intensity = 1.65;
-      this.hemiLight.color.setHex(0xffc99e);
-      this.hemiLight.groundColor.setHex(0x2d2433);
-      this.hemiLight.intensity = 0.52;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 1.4;
-    } else {
-      this.sunDir.set(0.35, 0.72, 0.58).normalize();
-      if (this.sky) {
-        this.sky.visible = false;
-      }
-
-      const nightSky = new THREE.Color('#0c1424');
-      this.scene.background = nightSky;
-      this.scene.fog = new THREE.Fog('#0c1424', 45, 190);
-      this.scene.environmentIntensity = 0.28;
-      if (this.renderer) this.renderer.toneMappingExposure = 1.05;
-      this.sunLight.color.setHex(0x8bb4f8);
-      this.sunLight.intensity = 0.55;
-      this.hemiLight.color.setHex(0x334155);
-      this.hemiLight.groundColor.setHex(0x0f172a);
-      this.hemiLight.intensity = 0.45;
-      if (this.cityWorld) this.cityWorld.streetLampBulbsMat.emissiveIntensity = 2.6;
-    }
-
-    this.sunLight.position.set(this.lastPlayerX, 0, this.lastPlayerZ).addScaledVector(this.sunDir, 95);
-    this.sunLight.target.position.set(this.lastPlayerX, 0, this.lastPlayerZ);
+    const { weather } = this.settings;
+    const lowest = this.lightTier === 'lowest';
+    this.atmosphere.plainLight = lowest;
+    this.atmosphere.lampless = lowest || this.lightTier === 'low';
+    this.atmosphere.viewRangeM = lowest ? 300 : this.lightTier === 'low' ? 560 : Infinity;
+    const timeOfDay = this.timeOfDayNow();
+    this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
+    this.shadeStale = true;
+    this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
+    if (this.camera) this.shadeAhead();
+    const { darkness } = this.atmosphere;
+    this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
+    this.setPlainSurfaces(lowest);
+    setVehicleConditions(weather === 'rain', this.lightsOn);
+    this.cityWorld?.setStreetDetail?.(this.quality.streets);
+    this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
+    this.nightLights.configure(this.lightTier, darkness, this.isSoftwareGl);
+    this.post?.setDarkness(darkness);
 
     if (this.rainMesh) {
       this.rainMesh.visible = this.settings.weather === 'rain';
@@ -785,7 +1162,7 @@ export class SawariGameEngine {
     return VEHICLE_CATALOG.find((v) => v.id === id) ?? VEHICLE_CATALOG[0];
   }
 
-  private gatherControlInput(): VehicleControlInput {
+  private gatherControlInput(dt: number): VehicleControlInput {
     const kb = this.settings.keyBindings;
     const throttleKey = this.keysHeld.has(kb.accelerate) || this.keysHeld.has('ArrowUp');
     const brakeKey = this.keysHeld.has(kb.brake) || this.keysHeld.has('ArrowDown');
@@ -795,11 +1172,11 @@ export class SawariGameEngine {
 
     const keySteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
     const sens = THREE.MathUtils.clamp(this.settings.steeringSensitivity, 0.55, 1.75);
-    const rawSteer =
-      keySteer * sens +
-      this.touchInput.steer * sens +
-      (this.settings.steeringMode === 'tilt' ? this.tiltSteerValue : 0);
-    const steerCombined = THREE.MathUtils.clamp(rawSteer, -1, 1);
+    // Full lock is the same in every mode; the sensitivity says how soon an arrow gets there
+    const wanted = THREE.MathUtils.clamp(keySteer + this.touchInput.steer, -1, 1);
+    const step = dt / Math.max(0.001, 0.12 * (1 / sens - 1 / 1.75));
+    this.digitalSteer = wanted === 0 ? 0 : THREE.MathUtils.clamp(wanted, this.digitalSteer - step, this.digitalSteer + step);
+    const steerCombined = THREE.MathUtils.clamp(this.digitalSteer + this.analogSteer, -1, 1);
 
     return {
       throttle: Math.max(throttleKey ? 1 : 0, this.touchInput.throttle),
@@ -810,20 +1187,14 @@ export class SawariGameEngine {
   }
 
   private startSoftwareGlLoop(): void {
-    if (this.disposed || !this.isSoftwareGl || this.xrActive) return;
+    if (this.disposed || !this.isSoftwareGl) return;
     this.stopSoftwareGlLoop();
-    this.softwareGlLastMs = performance.now();
 
     const tick = () => {
-      if (this.disposed || this.xrActive) return;
-      const now = performance.now();
-      const dtMs = Math.min(120, Math.max(16.67, now - this.softwareGlLastMs));
-      this.softwareGlLastMs = now;
-      if (this.gameState !== 'loading') {
-        xb.core.stepFrame(dtMs);
-      }
+      if (this.disposed) return;
+      this.renderFrame();
       this.afterDrawSoftwareGl(() => {
-        if (!this.disposed && !this.xrActive) {
+        if (!this.disposed) {
           this.softwareGlTimerId = window.requestAnimationFrame(tick);
         }
       });
@@ -864,18 +1235,36 @@ export class SawariGameEngine {
     this.softwareGlTimerId = window.setTimeout(poll, 5);
   }
 
-  private handleXRFrame(xbDt: number, nowMs: number): void {
-    if (this.disposed || this.gameState === 'loading') return;
-    const rawDt = Math.max(0.001, xbDt > 0 ? xbDt : (nowMs - this.lastTimeMs) / 1000);
+  private advanceFrame(nowMs: number): void {
+    const rawDt = Math.max(0.001, (nowMs - this.lastTimeMs) / 1000);
     this.lastTimeMs = nowMs;
-    const dt = Math.min(rawDt, this.isSoftwareGl ? 0.12 : 0.05);
+    const dt = Math.min(rawDt, 0.125);
     this.fpsEstimate = THREE.MathUtils.lerp(this.fpsEstimate, 1 / rawDt, 0.08);
     this.stepSimulation(dt, nowMs);
+  }
+
+  private updateNightLights(dt: number, spec: VehicleSpec): void {
+    const p = this.playerModel?.root.position;
+    if (!p) return;
+    this.nightLights.update(
+      dt,
+      {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        headingRad: this.getPlayerHeadingRad(),
+        halfLength: spec.chassisLength / 2,
+        halfWidth: spec.chassisWidth / 2,
+      },
+      this.traffic.getTrafficColliders()
+    );
+    this.atmosphere.setLampGlow(this.nightLights.glow, Math.min(1, dt * 2.5));
   }
 
   private stepSimulation(dt: number, nowMs: number): void {
     if (!this.roadGraph || !this.currentCity) return;
     const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    this.updateNightLights(dt, spec);
     const owned = this.saveData.ownedVehicles[spec.id];
 
     // Update pooled particles & camera shake even during hitstop
@@ -891,18 +1280,17 @@ export class SawariGameEngine {
 
     // Pause / Ride summary stops physics simulation
     if (this.gameState === 'paused' || this.gameState === 'ride_summary') {
-      if (this.garagePreviewActive && !this.xrActive) {
-        this.updateGarageOrbitCamera(dt, playerPos);
+      if (this.garagePreviewActive) this.updateShowroom(dt);
+      else if (this.gameState === 'ride_summary') {
+        // Behind the bill the passenger walks on
+        this.pedestrians.syncPassengerForJob(null, dt, playerPos, { car: this.carFrame, driver: this.driver, floor: this.floorAt, speedMs: 0, accel: 0, sideAccel: 0, bumped: false });
       }
       return;
     }
 
     // Garage 3D preview mode (available from Title or Pause menu)
     if (this.garagePreviewActive) {
-      this.garageOrbitAngle += dt * 0.35;
-      if (!this.xrActive) {
-        this.updateGarageOrbitCamera(dt, playerPos);
-      }
+      this.updateShowroom(dt);
       return;
     }
 
@@ -910,43 +1298,50 @@ export class SawariGameEngine {
     if (this.gameState === 'title') {
       this.traffic.update(
         dt,
-        this.currentCity,
         this.roadGraph,
         this.physics,
         this.cityWorld?.trafficLights ?? [],
         playerPos,
-        this.settings.timeOfDay !== 'day'
+        this.lightsOn,
+        [...this.pedestrians.getWalkers(), ...this.emergency.staff()]
       );
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
-      this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera);
-
-      if (!this.xrActive) {
-        this.titleOrbitAngle += dt * 0.16;
-        const radius = 14.5;
-        const tx = playerPos.x + Math.cos(this.titleOrbitAngle) * radius;
-        const tz = playerPos.z + Math.sin(this.titleOrbitAngle) * radius;
-        this.camera.position.set(tx, 5.2 + Math.sin(this.titleOrbitAngle * 0.7) * 1.1, tz);
-        this.camera.lookAt(playerPos.x, 1.35, playerPos.z);
-      }
+      this.updateInsideCamera(dt, false);
+      this.updateTitleCamera(dt, playerPos, spec);
+      this.camera.updateMatrixWorld(true);
+      this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera, this.getActiveChunkRadius());
       return;
     }
 
     if (this.gameState !== 'playing') return;
+    // Offers and ride times stand still while the player can do nothing about them
+    if (!this.sceneBusy && !this.farewell && !this.emergency.isStopSequenceActive()) this.playMs += dt * 1000;
 
     // 1. Surface & Physics Step
-    const surfaceType = detectSurfaceType(
-      this.roadGraph,
-      this.lastPlayerX,
-      this.lastPlayerZ,
-      this.settings.weather === 'rain'
-    );
+    const raining = this.settings.weather === 'rain';
+    const onRoad = this.cityWorld?.isRoad?.(this.lastPlayerX, this.lastPlayerZ);
+    const surfaceType: SurfaceType =
+      onRoad === undefined
+        ? detectSurfaceType(this.roadGraph, this.lastPlayerX, this.lastPlayerZ, raining)
+        : !onRoad
+          ? 'shoulder'
+          : raining
+            ? 'wet'
+            : 'asphalt';
     this.lastSurfaceType = surfaceType;
     const conditionPercent = owned?.damage.overallCondition ?? 100;
     const lateralBias = 0;
 
-    const input = this.emergency.isStopSequenceActive()
-      ? { throttle: 0, brake: 1, steer: 0, handbrake: true }
-      : this.gatherControlInput();
+    const input = this.emergency.isStopSequenceActive() || this.sceneBusy || this.farewell
+      ? { throttle: 0, brake: Math.abs(this.lastForwardMs) > 0.6 ? 1 : 0, steer: 0, handbrake: true }
+      : this.gatherControlInput(dt);
+    // A broken sensor must not reach the physics
+    for (const k of ['throttle', 'brake', 'steer'] as const) if (!Number.isFinite(input[k])) input[k] = 0;
+    // Nearly empty the car only limps, but it never stands still for good
+    if (this.fuelPercent < 3 && this.speedKmh > 28) input.throttle = 0;
+    // Without a foot on the pedals a car that stands does not creep, not even with a wheel on the kerb
+    if (this.emergency.isStopSequenceActive() || (input.throttle < 0.02 && input.brake < 0.02)) this.physics.holdStill(this.emergency.isStopSequenceActive() ? 0.8 : 0.2);
+    else this.physics.letGo();
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
     this.lastPlayerX = phys.position.x;
     this.lastPlayerZ = phys.position.z;
@@ -965,9 +1360,40 @@ export class SawariGameEngine {
         w.steerPivot.position.y = w.restLocalY + (phys.wheelOffsetsY[i] ?? 0);
       }
 
+      // Body moving on its springs; the wheels stay on the road
+      this.bodyMotion.update(dt, phys.forwardSpeedMs, this.getPlayerHeadingRad(), surfaceType === 'shoulder' ? 1 : 0.12);
+      const chassis = this.playerModel.chassisGroup;
+      chassis.rotation.x = this.bodyMotion.pitch;
+      chassis.rotation.z = this.bodyMotion.roll;
+      chassis.position.y = this.bodyMotion.heave;
+
+      const fare = this.runningFare();
+      this.cockpitState = {
+        dt,
+        speedKmh: phys.speedKmh,
+        forwardMs: phys.forwardSpeedMs,
+        steerRad: phys.steerAngleRad,
+        revs: phys.rpmNormalized,
+        gear: phys.gear,
+        fuelPercent: this.fuelPercent,
+        braking: input.brake > 0.05,
+        handbrake: input.handbrake,
+        left: input.steer > 0.35 || this.emergency.isStopSequenceActive(),
+        right: input.steer < -0.35 || this.emergency.isStopSequenceActive(),
+        blink: Math.floor(nowMs / 360) % 2 === 0,
+        lamps: this.lightsOn,
+        raining: this.settings.weather === 'rain',
+        damage: owned?.damage ?? PRISTINE_DAMAGE,
+        fare: fare ?? '0',
+        hired: fare !== null,
+        wheel: this.handWheel,
+        horn: this.hornHeld,
+        headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      };
+
       if (this.playerModel.steeringWheelPivot) {
         const baseZ = (this.playerModel.steeringWheelPivot.userData.baseRotZ as number | undefined) ?? 0;
-        this.playerModel.steeringWheelPivot.rotation.z = baseZ + phys.steerAngleRad * 4.2;
+        this.playerModel.steeringWheelPivot.rotation.z = baseZ - phys.steerAngleRad * 4.2;
       }
 
       // Brake/Reverse/Turn lights
@@ -980,26 +1406,33 @@ export class SawariGameEngine {
         windshield: 0,
         overallCondition: 100,
       };
+      // Hazard lights beside an accident and at a police stop
+      const near = this.emergency.attention;
+      const hazard = this.emergency.isStopSequenceActive() || Boolean(near && Math.hypot(near.x - phys.position.x, near.z - phys.position.z) < 25 && phys.speedKmh < 8);
       updateVehicleLights(this.playerModel, {
         braking: input.brake > 0.05 || input.handbrake,
         reversing: phys.forwardSpeedMs < -0.4,
-        headlightsOn: this.settings.timeOfDay !== 'day',
-        leftSignal: input.steer > 0.35,
-        rightSignal: input.steer < -0.35,
+        headlightsOn: this.lightsOn,
+        leftSignal: input.steer > 0.35 || hazard,
+        rightSignal: input.steer < -0.35 || hazard,
         blinkPhase,
         damage: dmg,
       });
 
-      // Door animation for passenger boarding/exiting
-      this.playerModel.passengerDoorPivot.rotation.y = this.doorOpenSmooth * 1.05;
     }
 
     // Track distance & fuel consumption
     const frameDist = (phys.speedKmh / 3.6) * dt;
     this.distanceAccumM += frameDist;
-    this.fuelPercent = Math.max(5, this.fuelPercent - frameDist * 0.004);
+    this.fuelPercent = Math.max(0, this.fuelPercent - frameDist * 0.006);
+    if (this.fuelPercent < 15 && !this.fuelWarned) {
+      this.fuelWarned = true;
+      this.callbacks.onFuelLow();
+    }
 
     // 2. Handle Collision Impacts & Visible Damage
+    // A knock pushes the car about; what follows is not the driver's choice
+    if (phys.impacts.length > 0) this.rules.forgive(4);
     if (phys.impacts.length > 0 && owned) {
       for (const imp of phys.impacts) {
         const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, imp);
@@ -1011,7 +1444,7 @@ export class SawariGameEngine {
           this.traffic.handleTrafficCollision(imp.trafficVehicleIndex, imp.intensity);
         }
         let effectPoint = imp.worldPoint;
-        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0) {
+        if (imp.isPedestrian && (imp.pedestrianIndex ?? -1) >= 0 && Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7) {
           const pedIdx = imp.pedestrianIndex!;
           const hitPt = this.pedestrians.handlePedestrianImpact(
             pedIdx,
@@ -1046,17 +1479,13 @@ export class SawariGameEngine {
     }
 
     // 3. Sound Engine RPM
-    this.sound.updateEngine(phys.rpmNormalized, true);
+    this.sound.updateEngine(phys.rpmNormalized, true, input.throttle, phys.gear);
+    this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
-    this.cityWorld?.updateStreaming(
-      phys.position.x,
-      phys.position.z,
-      this.camera,
-      this.getActiveChunkRadius()
-    );
-    this.sunLight.position.copy(phys.position).addScaledVector(this.sunDir, 95);
-    this.sunLight.target.position.copy(phys.position);
+    this.cityWorld?.setAllRound?.(Boolean(this.cockpit?.shown));
+    this.atmosphere.follow(phys.position.x, 0, phys.position.z);
+    this.shadeAhead(dt);
     if (this.rainMesh.visible) {
       this.updateRain(dt, phys.position);
     }
@@ -1067,23 +1496,34 @@ export class SawariGameEngine {
 
     this.traffic.update(
       dt,
-      this.currentCity,
       this.roadGraph,
       this.physics,
       this.cityWorld?.trafficLights ?? [],
       phys.position,
-      this.settings.timeOfDay !== 'day'
+      this.lightsOn,
+      [...this.pedestrians.getWalkers(), ...this.emergency.staff()],
+      this.emergency.sirens,
+      this.emergency.keepOut
     );
+    this.watchRules(dt, phys.position.x, phys.position.z, playerHeading, phys.speedKmh, phys.forwardSpeedMs);
     this.pedestrians.updateSidewalkWalkers(
       dt,
       this.roadGraph,
       phys.position,
       phys.speedKmh,
       this.physics,
-      this.traffic.getTrafficColliders()
+      // They walk round everything that stands, the taxi and the vehicles of an accident too
+      [
+        ...this.traffic.getTrafficColliders(),
+        ...[...this.emergency.boxes, ...(Math.abs(phys.forwardSpeedMs) < 0.7 ? [this.taxiBox(phys.position.x, phys.position.z, playerHeading)] : [])]
+          .map((b) => ({ x: b.x, z: b.z, headingRad: b.headingRad, halfWidth: b.halfW, halfLength: b.halfL, speedMs: 0 })),
+      ]
     );
 
-    const overlapHit = this.pedestrians.checkPlayerOverlap(
+    // Somebody who walks into a car that stands is not run over
+    const rolls = Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7;
+    this.rolledMs = phys.forwardSpeedMs;
+    const overlapHit = rolls && this.pedestrians.checkPlayerOverlap(
       phys.position.x,
       phys.position.z,
       playerHeading,
@@ -1130,11 +1570,12 @@ export class SawariGameEngine {
       dt,
       phys.position.x,
       phys.position.z,
-      playerHeading,
       phys.speedKmh,
-      this.settings.timeOfDay !== 'day',
-      this.getEmergencyCallbacks()
+      this.lightsOn,
+      this.getEmergencyCallbacks(),
+      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph, phys.position), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
+    this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
     this.emergency.resolveSolidCollisions(this.physics, (_kind, impactSpeed, cx, cz) => {
       if (nowMs - this.lastEmergencyBumpMs < 360) return;
@@ -1169,7 +1610,7 @@ export class SawariGameEngine {
       graph: this.roadGraph,
       playerX: phys.position.x,
       playerZ: phys.position.z,
-      nowMs,
+      nowMs: this.playMs,
     });
     if (autoDispatch.event === 'offer_dispatched') {
       this.sound.playChime('click');
@@ -1203,23 +1644,29 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
     }
 
-    const passengerSync = this.pedestrians.syncPassengerForJob(
-      this.jobs.activeJob,
-      dt,
-      phys.position,
-      playerHeading,
-      this.physics
-    );
-    this.doorOpenSmooth = THREE.MathUtils.lerp(
-      this.doorOpenSmooth,
-      Math.max(passengerSync.doorOpenAmount, emergencyUpdate.doorOpenAmount),
-      1 - Math.exp(-8 * dt)
-    );
+    const ending = this.jobs.activeJob;
+    const passengerStage = {
+      car: this.carFrame,
+      driver: this.driver,
+      floor: this.floorAt,
+      speedMs: phys.speedKmh / 3.6,
+      accel: dt > 0 ? (phys.forwardSpeedMs - this.lastForwardMs) / dt : 0,
+      sideAccel: phys.forwardSpeedMs * phys.steerAngleRad * 1.6,
+      bumped: this.trauma > 0.25,
+    };
+    const passengerSync = this.pedestrians.syncPassengerForJob(ending, dt, phys.position, passengerStage, this.physics);
+    this.lastForwardMs = phys.forwardSpeedMs;
+    const stopping = this.emergency.isStopSequenceActive();
+    this.sceneBusy = passengerSync.busy || stopping;
+    this.sceneTime = this.sceneBusy || this.farewell ? this.sceneTime + dt : 0;
+    this.updateDriver(dt, stopping && this.emergency.actsDriver);
 
+    this.jobs.cleanDrive = this.rules.clean;
     const jobProgress = this.jobs.updateProgress({
       playerX: phys.position.x,
       playerZ: phys.position.z,
-      speedKmh: phys.speedKmh,
+      // While the police are at the window nobody gets in or out
+      speedKmh: stopping ? 99 : phys.speedKmh,
       simplifiedBoarding: this.settings.simplifiedBoarding,
       boardingAnimDone: passengerSync.boardingDone,
       exitingAnimDone: passengerSync.exitingDone,
@@ -1227,44 +1674,37 @@ export class SawariGameEngine {
       graph: this.roadGraph,
     });
 
+    if (jobProgress.event === 'picked_up' || jobProgress.event === 'completed') this.rules.newRide();
     if (jobProgress.event === 'picked_up') {
       this.sound.playChime('pickup');
       this.lastTelemetryMs = 0;
     } else if (jobProgress.event === 'completed' && jobProgress.fare) {
       this.sound.playChime('fare');
-      this.pedestrians.clearPassengerRig();
       this.pedestrians.hideRouteGuide();
-      this.setGameState('ride_summary');
+      // The money is in the wallet now; the bill is shown after the goodbye
       this.callbacks.onRideCompleted(jobProgress.fare);
+      this.farewell = { left: this.settings.simplifiedBoarding ? 1.4 : 1.9 };
+      if (this.settings.simplifiedBoarding && ending) this.pedestrians.letOut(ending, phys.position, passengerStage);
+    }
+    if (this.farewell && (this.farewell.left -= dt) <= 0) {
+      this.farewell = null;
+      this.setGameState('ride_summary');
+      return;
     }
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
-    if (!this.xrActive) {
-      if (emergencyUpdate.stopCamera) {
-        const sc = emergencyUpdate.stopCamera;
-        this._v1.set(sc.camX, sc.camY, sc.camZ);
-        this._v2.set(sc.lookX, sc.lookY, sc.lookZ);
-        for (const b of this.buildingColliders) {
-          if (
-            this._v1.x >= b.minX &&
-            this._v1.x <= b.maxX &&
-            this._v1.z >= b.minZ &&
-            this._v1.z <= b.maxZ &&
-            this._v1.y <= b.height
-          ) {
-            this._v1.lerp(this._v2, 0.45);
-            this._v1.y = Math.max(this._v1.y, 2.2);
-          }
-        }
-        const alpha = 1 - Math.exp(-5.5 * dt);
-        this.camPos.lerp(this._v1, alpha);
-        this.camTarget.lerp(this._v2, alpha);
-        this.camera.position.copy(this.camPos);
-        this.camera.lookAt(this.camTarget);
-      } else {
-        this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
-      }
-    }
+    // Whoever waits at an accident sees the rescue; touching the pedals gives the road back
+    const waits = phys.speedKmh < 4 && input.throttle < 0.05 && input.brake < 0.05 && this.emergency.atWork;
+    const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : waits ? 'rescue' : null;
+    if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
+    // After the camera has its place: what is left out must fit this picture, not the last one
+    this.camera.updateMatrixWorld(true);
+    this.cityWorld?.updateStreaming(
+      phys.position.x,
+      phys.position.z,
+      this.camera,
+      this.getActiveChunkRadius()
+    );
 
     // 7. Throttled Telemetry Dispatch (~15Hz)
     if (nowMs - this.lastTelemetryMs >= 65) {
@@ -1298,16 +1738,17 @@ export class SawariGameEngine {
         playerZ: phys.position.z,
         playerHeadingRad: playerHeading,
         fuelPercent: Math.round(this.fuelPercent),
+        playMs: this.playMs,
+        road: this.place && { limitKmh: this.place.limitKmh, signal: this.place.toLine !== null && this.place.toLine > -1 && this.place.toLine < 75 ? this.place.signal : null },
         activeJob: activeJob ? { ...activeJob } : null,
         activeRouteNodeIds: [...this.jobs.activeRouteNodeIds],
         navInstruction,
-        pendingDispatchOffer: this.jobs.getPendingOfferView(nowMs),
+        pendingDispatchOffer: this.jobs.getPendingOfferView(this.playMs),
         driverPriority: this.saveData.driverPriority,
         availableJobs: [...this.jobs.availableJobs],
         nearestDistToTargetM: nearestDist,
         fpsEstimate: Math.round(this.fpsEstimate),
-        xrSupported: this.xrSupported,
-        xrActive: this.xrActive,
+        scene: this.sceneBusy || this.farewell !== null,
         emergencyStatus: this.lastEmergencyStatus,
       });
     }
@@ -1321,11 +1762,15 @@ export class SawariGameEngine {
         this.callbacks.onPoliceFine?.(fine);
       },
       onPoliceEvaded: () => {
-        this.callbacks.onEmergencyNotice?.('You evaded the police!');
+        this.callbacks.onEmergencyNotice?.('evaded');
       },
       onAmbulanceRescued: (pedestrianIndex) => {
         this.pedestrians.evacuatePedestrianToAmbulance(pedestrianIndex, this.roadGraph);
       },
+      patientAt: (index) => this.pedestrians.patientAt(index),
+      settle: (index, x, z) => this.pedestrians.settle(index, x, z),
+      carry: (index, patient) => this.pedestrians.carry(index, patient),
+      staysHere: (index) => this.pedestrians.staysHere(index),
       onNotice: (message) => {
         this.callbacks.onEmergencyNotice?.(message);
       },
@@ -1358,6 +1803,349 @@ export class SawariGameEngine {
     );
   }
 
+  private get mirrorLevel(): MirrorLevel {
+    if (this.isSoftwareGl) return this.tier === 'low' || this.tier === 'lowest' ? 'still' : 'slow';
+    return this.tier === 'low' || this.tier === 'lowest' ? 'still' : this.tier === 'medium' ? 'slow' : 'live';
+  }
+
+  /** What the meter in the taxi shows during a ride; the final price also counts tips and fees. */
+  private runningFare(): string | null {
+    const job = this.jobs.activeJob;
+    if (!job || job.pickedUpAtMs <= 0) return null;
+    const total = Math.max(1, job.estimatedDistanceM);
+    const left = Math.min(total, Math.hypot(job.dropoffX - this.lastPlayerX, job.dropoffZ - this.lastPlayerZ));
+    const { currencySymbol, currencyRate } = this.currentCity;
+    return `${currencySymbol}${Math.round(job.baseFare * job.vipMultiplier * currencyRate * (1 - 0.65 * (left / total))).toLocaleString('en-US')}`;
+  }
+
+  /** Builds the inside of the current car the first time it is wanted. */
+  private async loadCockpit(): Promise<void> {
+    const model = this.playerModel;
+    if (this.cockpitLoading || !model || !this.textures) return;
+    this.cockpitLoading = true;
+    try {
+      const [{ Cockpit }, arms] = await Promise.all([import('../3d/cockpit'), assetLoader.loadDriverArms()]);
+      if (this.disposed || this.playerModel !== model) return;
+      const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+      const side = this.currentCity.drivingSide === 'left' ? -1 : 1;
+      this.cockpit?.dispose();
+      this.cockpit = new Cockpit(spec.vehicleClass, model, side, arms, this.textures.windshieldCrackMap, () => this.mapSource(), usesMiles(this.currentCity.id));
+    } catch (err) {
+      console.warn('The inside view is unavailable:', err);
+      this.settings.cameraMode = 'chase';
+      this.callbacks.onCameraMode?.('chase');
+    } finally {
+      this.cockpitLoading = false;
+    }
+  }
+
+  /** Seats the driver and learns where the doors and seats of a new car are. */
+  private async manCar(): Promise<void> {
+    const model = this.playerModel;
+    if (!model || !this.textures) return;
+    this.shot = null;
+    this.carFrame = new CarFrame(model, this.getVehicleSpec(this.saveData.selectedVehicleId), this.currentCity.drivingSide);
+    if (this.driver) return;
+    const epoch = ++this.driverEpoch;
+    const rig = await loadAndBuildHumanRig(0, this.textures);
+    if (this.disposed || this.driverEpoch !== epoch) return rig.dispose();
+    this.driver = new Actor(rig, 'sit');
+    this.scene.add(rig.root);
+  }
+
+  /** Hands on the rim, which slips through them after the first part of a turn. */
+  private holdWheel = (driver: Actor): void => {
+    const pivot = this.playerModel?.steeringWheelPivot;
+    if (!pivot) return;
+    const bar = this.getVehicleSpec(this.saveData.selectedVehicleId).vehicleClass === 'tuk_tuk';
+    const turn = pivot.rotation.z - ((pivot.userData.baseRotZ as number | undefined) ?? 0);
+    const follow = 0.95 * Math.tanh(turn / 1.15) - turn;
+    // The player has the wheel, so the driver's hands rest on the knees
+    if (this.handWheel && this.carFrame && !this.sceneBusy) {
+      const { x, y, z } = this.carFrame.driverSeat;
+      for (const side of ['l', 'r'] as const) driver.reach(side, this.carFrame.world(x + (side === 'l' ? 0.13 : -0.13), y + 0.17, z + 0.3, this._v2));
+      return;
+    }
+    for (const side of ['l', 'r'] as const) {
+      const a = (side === 'l' ? 0.35 : Math.PI - 0.35) + follow;
+      if (bar) this._v2.set(side === 'l' ? 0.25 : -0.25, 0.02, -0.05);
+      else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0);
+      driver.reach(side, pivot.localToWorld(this._v2));
+    }
+  };
+
+  private updateDriver(dt: number, busy: boolean): void {
+    const { driver, carFrame } = this;
+    if (!driver || !carFrame) return;
+    driver.rig.root.visible = !this.cockpit?.shown;
+    driver.rig.setDistance(this.shot || this.camera.position.distanceTo(driver.position) < 5 ? 0 : 30);
+    driver.rig.shadowDisc.visible = false;
+    if (busy) return;
+    if (!this.sceneBusy) {
+      this.holdWheel(driver);
+      driver.lookAt(null);
+    }
+    carFrame.seat(driver, carFrame.driverSeat);
+    driver.play({ sit: 1 }).bend(0);
+    driver.update(dt);
+  }
+
+  private floorAt = (x: number, z: number): number => (this.cityWorld?.isRoad?.(x, z) ?? false ? 0.02 : 0.15);
+
+  /** Ends the short scene that is playing; what it stands for still happens. */
+  skipScene(): boolean {
+    if (this.farewell) {
+      this.farewell.left = 0;
+      return true;
+    }
+    if (!this.sceneBusy) return false;
+    this.pedestrians.skipScene();
+    this.emergency.skipStop();
+    return true;
+  }
+
+  private taxiBox(x: number, z: number, headingRad: number): Box {
+    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    return { x, z, headingRad, halfW: spec.chassisWidth / 2, halfL: spec.chassisLength / 2, height: spec.chassisHeight };
+  }
+
+  /** The traffic round a point. */
+  private carsNear(x: number, z: number, reach = 60): Box[] {
+    return this.traffic.boxesNear(x, z, reach);
+  }
+
+  /** Whether the player would notice something that appears here. */
+  private seenByPlayer = (x: number, z: number): boolean => {
+    const { x: cx, y: cy, z: cz } = this.camera.position;
+    const far = Math.hypot(x - cx, z - cz);
+    if (far < 22) return true;
+    if (far > 170) return false;
+    this.camera.getWorldDirection(this._v1);
+    const ahead = ((x - cx) * this._v1.x + (z - cz) * this._v1.z) / (far * (Math.hypot(this._v1.x, this._v1.z) || 1));
+    // The field of view with room for a whole vehicle
+    if (ahead < Math.cos(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect) + 5 / far)) return false;
+    void cy;
+    const n = Math.ceil(far / 1.5);
+    for (let i = 1; i < n; i++) if (this.streets?.ground.isSolid(cx + ((x - cx) * i) / n, cz + ((z - cz) * i) / n)) return false;
+    return true;
+  };
+
+  /** Close to a wall the driver could not get out: the taxi stands a little further off then. */
+  private freeDriverDoor = (): void => {
+    const { carFrame: car, streets } = this;
+    if (!car || !streets) return;
+    const { x, z } = car.model.root.position;
+    const taxi = this.taxiBox(x, z, car.heading);
+    // The two keep more than a metre from the taxi, and so does the taxi from them
+    const wide = (b: Box): Box => ({ ...b, halfW: b.halfW + 1.2, halfL: b.halfL + 1.2 });
+    const others = [...this.carsNear(x, z, 20), ...[...this.emergency.boxes, ...this.emergency.claims].map(wide)];
+    // The taxi together with the strip beside it where the driver and the officer stand
+    const strip = 1.7;
+    const [right, side] = [[Math.cos(car.heading), -Math.sin(car.heading)], car.driverSide];
+    const both: Box = { ...taxi, x: x + right[0] * side * (strip / 2), z: z + right[1] * side * (strip / 2), halfW: taxi.halfW + strip / 2 };
+    const room = nearestRoom(streets.ground, both, others, 0.3, 7);
+    if (!room || Math.hypot(room.x - both.x, room.z - both.z) < 0.05) return;
+    this.physics.resetVehicleUpright(x + room.x - both.x, z + room.z - both.z, car.heading);
+  };
+
+  /** Where the action is and from where it may be watched, in the axes of the car or the ambulance. */
+  private sceneStage(): { x: number; z: number; headingRad: number; targets: Spot[]; spots: Spot[]; car: Surroundings['car'] } | null {
+    const car = this.carFrame;
+    if (!car) return null;
+    const { x, z } = car.model.root.position;
+    const frame = { x, z, headingRad: car.heading, car: { halfW: car.halfW, halfL: car.halfL, height: car.cabin.roof } };
+    return { ...frame, ...kerbStage(car.kerb, car.halfW, car.rearSeat.z, car.driverSeat.z) };
+  }
+
+  /** The free view of a scene, in the scene's axes. Public so that a check can try every stop of a city. */
+  findSceneView(stage: { x: number; z: number; headingRad: number; targets: Spot[]; spots: Spot[]; car: Surroundings['car'] }): { spot: Spot; hidden: number } {
+    const [sin, cos] = [Math.sin(stage.headingRad), Math.cos(stage.headingRad)];
+    // Cars that wait beside the taxi hide it as well as a wall does
+    const others = [...this.carsNear(stage.x, stage.z, 12), ...this.emergency.boxes].filter((b) => Math.hypot(b.x - stage.x, b.z - stage.z) > 2.5);
+    return pickSpot(stage.spots, stage.targets, {
+      toWorld: (x, z) => ({ x: stage.x + cos * x + sin * z, z: stage.z - sin * x + cos * z }),
+      inBuilding: (x, z) => (this.cityWorld?.isInsideBuilding?.(x, z) ?? false) || others.some((b) => toBox(b, x, z) < 0.3),
+      posts: (this.cityWorld?.staticColliders ?? []).filter((c) => c.kind === 'cylinder' && Math.hypot(c.x - stage.x, c.z - stage.z) < 9),
+      car: stage.car,
+    });
+  }
+
+  /** Glides to a side view of the scene with nothing in the way. */
+  private updateSceneCamera(dt: number, kind: SceneKind | null): boolean {
+    if (!kind || !this.settings.shortScenes) {
+      this.shot = null;
+      return false;
+    }
+    if (kind !== 'kerb') return this.updateAccidentCamera(dt, kind);
+    if (this.shot?.kind !== kind) {
+      const stage = this.sceneStage();
+      if (!stage) return this.shot !== null && this.holdShot(dt);
+      const { spot } = this.findSceneView(stage);
+      const n = stage.targets.length;
+      const aim = stage.targets.reduce<THREE.Vector3>((v, t) => v.add(new THREE.Vector3(t.x, t.y, t.z).divideScalar(n)), new THREE.Vector3());
+      const place = new THREE.Matrix4().makeRotationY(stage.headingRad).setPosition(stage.x, 0, stage.z);
+      this.cutTo(kind, new THREE.Vector3(spot.x, spot.y, spot.z).applyMatrix4(place), aim.setY(Math.min(aim.y, 1)).applyMatrix4(place));
+    }
+    return this.holdShot(dt);
+  }
+
+  private cutTo(kind: SceneKind, from: THREE.Vector3, to: THREE.Vector3, fov?: number, hard = false): void {
+    const cut = hard || this.shot !== null;
+    this.shot = { kind, from, to, fov };
+    this.shotDark = 0;
+    this.shotAge = 0;
+    // From one scene to the next it is a cut: a glide would pass through cars and walls
+    if (!cut) return;
+    this.camPos.copy(from);
+    this.camTarget.copy(to);
+    if (fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Shows the people of an accident, and looks for a better place when something hides them. */
+  private updateAccidentCamera(dt: number, kind: 'rescue' | 'police'): boolean {
+    const car = this.carFrame;
+    if (!car || !this.streets) return this.shot !== null && this.holdShot(dt);
+    const { x, z } = car.model.root.position;
+    const world: ShotWorld = {
+      ground: this.streets.ground,
+      boxes: [{ x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL, height: car.cabin.roof }, ...this.emergency.boxes, ...this.carsNear(x, z)],
+    };
+    const { aspect } = this.camera;
+    this.shotAge += dt;
+    // Somebody who still comes from further off is not worth a wider picture
+    const now = this.emergency.castNow(kind, this.driver).filter((p) => kind === 'rescue' || Math.hypot(p.x - x, p.z - z) < 14);
+    // A taxi that still rolls would leave the picture
+    if (kind === 'police' && this.speedKmh > 4) {
+      this.shot = null;
+      return false;
+    }
+    let pick = this.shot?.kind !== kind || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
+    if (!pick && this.shot && now.length) {
+      this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
+      pick = this.shotDark > 0.5 && this.shotAge > 1.6;
+    }
+    if (pick) {
+      const planned = this.emergency.cast(kind, car);
+      if (planned.length === 0 && now.length === 0) return this.shot !== null && this.holdShot(dt);
+      const again = this.shot?.kind === kind;
+      // The second time what counts is where they are now
+      const people = again ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
+      if (kind === 'police') world.boxes = [...world.boxes, ...this.emergency.claims];
+      const { eye, aim, fov } = pickShot(people, aspect, world);
+      // Never a place without the taxi's surroundings
+      if (Math.hypot(aim.x - x, aim.z - z) > 40) {
+        this.shot = null;
+        return false;
+      }
+      this.shotTaxi = { x, z };
+      this.cutTo(kind, new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(aim.x, aim.y, aim.z), fov, true);
+    }
+    return this.holdShot(dt);
+  }
+
+  private holdShot(dt: number): boolean {
+    this.updateInsideCamera(dt, false);
+    const k = 1 - Math.exp(-4.2 * dt);
+    this.camPos.lerp(this.shot!.from, k);
+    this.camTarget.lerp(this.shot!.to, k);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camTarget);
+    // Nearer places need a wider view
+    const wanted = this.shot!.fov ?? THREE.MathUtils.clamp(170 / Math.max(2.5, this.shot!.from.distanceTo(this.shot!.to)), 38, 62);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, k);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    return true;
+  }
+
+  private dropCockpit(): void {
+    this.cockpit?.dispose();
+    this.cockpit = null;
+  }
+
+  /** The view from the driver's seat. Returns false while another camera is in charge. */
+  private updateInsideCamera(dt: number, wanted: boolean): boolean {
+    const model = this.playerModel;
+    if (wanted && !this.cockpit) void this.loadCockpit();
+    const cockpit = this.cockpit;
+    const active = Boolean(wanted && cockpit && model && this.cockpitState);
+    cockpit?.setShown(active);
+    this.sound.setInside(active);
+    if (document.body.dataset.view !== (active ? 'inside' : 'outside')) {
+      document.body.dataset.view = active ? 'inside' : 'outside';
+      this.camera.near = active ? 0.1 : 0.25;
+      this.camera.updateProjectionMatrix();
+      this.look.yaw = this.look.pitch = 0;
+      if (!active && this.camera.view && this.gameState !== 'title') this.camera.clearViewOffset();
+    }
+    if (!active || !cockpit || !model) return false;
+    model.root.updateWorldMatrix(true, true);
+    cockpit.update(this.cockpitState!);
+
+    // Look around with a drag; let go and the eyes return to the road
+    const { look } = this;
+    this.reverseSec = this.cockpitState!.gear === 'R' ? this.reverseSec + dt : 0;
+    const side = Math.sign(cockpit.eye.x) || 1;
+    // With the wheel in the player's hand it has to stay in sight; the mirrors show the way back
+    const restYaw = this.reverseSec > 0.7 && !this.handWheel ? -side * 2.5 : 0;
+    if (look.held < 0) {
+      const ease = 1 - Math.exp(-(restYaw ? 3 : 5) * dt);
+      look.yaw += (restYaw - look.yaw) * ease;
+      look.pitch += (0 - look.pitch) * ease;
+    }
+    // Portrait windows need a taller view; very wide ones a flatter one
+    const fov = THREE.MathUtils.clamp((Math.atan(Math.tan(0.79) / this.camera.aspect) * 360) / Math.PI, 48, 66);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    // The wheel moves towards the thumb on the left, away from the pedals
+    const { width, height } = stageSize();
+    if (this.handWheel) {
+      const shift = Math.round(width * 0.1);
+      if (this.camera.view?.offsetX !== shift || this.camera.view.fullWidth !== width) this.camera.setViewOffset(width, height, shift, 0, width, height);
+    } else if (this.camera.view) this.camera.clearViewOffset();
+    // The car leans and dives; the driver's eyes take up half of it
+    const back = Math.min(1, Math.abs(look.yaw) / 1.6);
+    this._v1.copy(cockpit.eye).add(cockpit.head);
+    this._v1.x -= side * 0.16 * back;
+    this._v1.z += 0.1 * back;
+    model.chassisGroup.localToWorld(this._v1);
+    this.camera.position.copy(this._v1);
+    const tilt = this._euler.setFromQuaternion(model.root.quaternion, 'YXZ');
+    const heading = tilt.y;
+    const lean = (tilt.z + model.chassisGroup.rotation.z) * 0.5;
+    const dive = (tilt.x + model.chassisGroup.rotation.x) * 0.5;
+    this.camera.rotation.set(look.pitch - (this.handWheel ? 0.17 : 0.09) - dive, heading + Math.PI + look.yaw, -lean, 'YXZ');
+    return true;
+  }
+
+  private onLookDown = (e: PointerEvent): void => {
+    if (!this.cockpit?.shown || this.look.held >= 0) return;
+    const at = toStage(e.clientX, e.clientY);
+    Object.assign(this.look, { held: e.pointerId, x: at.x, y: at.y });
+  };
+
+  private onLookMove = (e: PointerEvent): void => {
+    if (e.pointerId !== this.look.held) return;
+    const at = toStage(e.clientX, e.clientY);
+    const k = 2.6 / Math.max(400, stageSize().width);
+    // As if turning the head: the view goes where the finger pulls it from
+    this.look.yaw = THREE.MathUtils.clamp(this.look.yaw + (at.x - this.look.x) * k, -2.6, 2.6);
+    this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + (at.y - this.look.y) * k, -0.6, 0.45);
+    this.look.x = at.x;
+    this.look.y = at.y;
+  };
+
+  private onLookUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.look.held) this.look.held = -1;
+  };
+
   private updateDrivingCamera(
     dt: number,
     pos: THREE.Vector3,
@@ -1370,7 +2158,16 @@ export class SawariGameEngine {
     this._fwd.y = 0;
     if (this._fwd.lengthSq() > 0.0001) this._fwd.normalize();
 
+    // The view opens up a little with speed
+    const wanted = this.baseFov + 7 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-2.5 * dt));
+    if (Math.abs(fov - this.camera.fov) > 0.005) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+
     const mode = this.settings.cameraMode;
+    if (this.updateInsideCamera(dt, mode === 'inside')) return;
     const distScale = this.settings.cameraDistance;
 
     if (mode === 'hood') {
@@ -1394,6 +2191,23 @@ export class SawariGameEngine {
       pos.z - this._fwd.z * desiredBack
     );
 
+    // Bring the camera in front of any wall between it and the taxi
+    const inside = this.cityWorld?.isInsideBuilding;
+    if (inside) {
+      let clear = 1;
+      for (let t = 0.3; t <= 1.001; t += 0.07) {
+        if (inside(pos.x + (this._v1.x - pos.x) * t, pos.z + (this._v1.z - pos.z) * t)) {
+          clear = Math.max(0.24, t - 0.12);
+          break;
+        }
+      }
+      if (clear < 1) {
+        this._v1.x = pos.x + (this._v1.x - pos.x) * clear;
+        this._v1.z = pos.z + (this._v1.z - pos.z) * clear;
+        this._v1.y += (1 - clear) * 1.6;
+      }
+    }
+
     // Wall pull-in against building AABBs so camera never clips inside buildings
     for (const b of this.buildingColliders) {
       if (
@@ -1410,6 +2224,7 @@ export class SawariGameEngine {
 
     const followAlpha = 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt);
     this.camPos.lerp(this._v1, followAlpha);
+    this.freeCamera(this.camPos, pos);
 
     this._v2.set(
       pos.x + this._fwd.x * 6.5,
@@ -1427,33 +2242,92 @@ export class SawariGameEngine {
     this.camera.lookAt(this.camTarget);
   }
 
-  private updateGarageOrbitCamera(dt: number, pos: THREE.Vector3): void {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const isLandscapeSplit = w > h && w <= 1100 && h <= 600;
-    const isPortraitBottom = h > w;
-
-    const r = isLandscapeSplit ? 6.4 : isPortraitBottom ? 8.2 : 6.7;
-    this._v1.set(
-      pos.x + Math.cos(this.garageOrbitAngle) * r,
-      pos.y + (isLandscapeSplit ? 1.85 : isPortraitBottom ? 2.15 : 2.1),
-      pos.z + Math.sin(this.garageOrbitAngle) * r
-    );
-    this.camera.position.lerp(this._v1, 1 - Math.exp(-8 * dt));
-
-    const targetY = pos.y + (isLandscapeSplit ? 0.68 : isPortraitBottom ? -1.05 : -0.65);
-    if (isLandscapeSplit) {
-      // Shift lookAt toward camera's right so the car renders dead-center in the LEFT open preview half
-      const toCarX = pos.x - this.camera.position.x;
-      const toCarZ = pos.z - this.camera.position.z;
-      const len = Math.hypot(toCarX, toCarZ) || 1;
-      const rightX = -toCarZ / len;
-      const rightZ = toCarX / len;
-      const shift = Math.min(2.9, Math.max(2.1, r * 0.42));
-      this.camera.lookAt(pos.x + rightX * shift, targetY, pos.z + rightZ * shift);
-    } else {
-      this.camera.lookAt(pos.x, targetY, pos.z);
+  /** Takes the camera out of walls, and out from under awnings and balconies beside them. */
+  private freeCamera(at: THREE.Vector3, car: THREE.Vector3): void {
+    const inside = this.cityWorld?.isInsideBuilding;
+    if (!inside) return;
+    const near = (x: number, z: number, r: number) => inside(x, z) || inside(x + r, z) || inside(x - r, z) || inside(x, z + r) || inside(x, z - r);
+    if (!near(at.x, at.z, 1.7)) return;
+    const [dx, dz] = [at.x - car.x, at.z - car.z];
+    let k = 1;
+    while (k > 0.3 && near(car.x + dx * k, car.z + dz * k, 0.45)) k -= 0.05;
+    if (k <= 0.3) {
+      // No room behind the car: from above it
+      at.set(car.x + dx * 0.3, car.y + 4.6, car.z + dz * 0.3);
+      if (near(at.x, at.z, 0.3)) at.set(car.x, car.y + 5, car.z);
+      return;
     }
+    at.x = car.x + dx * k;
+    at.z = car.z + dz * k;
+    // Shades and balconies begin above a person's head
+    if (near(at.x, at.z, 1.7)) at.y = Math.min(at.y, car.y + 2.05);
+  }
+
+  /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
+  private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {
+    this.titleOrbitAngle += dt;
+    const { width, height } = stageSize();
+    const upright = width < height;
+    const sway = Math.sin(this.titleOrbitAngle * 0.13);
+    this.titleAngle ??= this.findTitleAngle(pos);
+    const angle = this.titleAngle + sway * 0.12;
+    let distance = (upright ? 8.4 : 5.4) + spec.chassisLength * 0.35;
+    const inside = this.cityWorld?.isInsideBuilding;
+    while (inside && distance > 5 && inside(pos.x + Math.sin(angle) * distance, pos.z + Math.cos(angle) * distance)) distance -= 0.4;
+    this.camera.position.set(pos.x + Math.sin(angle) * distance, pos.y + 1.25 + sway * 0.15, pos.z + Math.cos(angle) * distance);
+    this.camera.lookAt(pos.x, pos.y + (upright ? 0.9 : 1.05), pos.z);
+    const x = upright ? 0 : -width * 0.17 * this.titleSide;
+    const y = upright ? height * 0.13 : -height * 0.05;
+    this.camera.setViewOffset(width, height, x, y, width, height);
+  }
+
+  /** Looks for the view past the front of the taxi with the longest open street behind it. */
+  private findTitleAngle(pos: THREE.Vector3): number {
+    const heading = this.getPlayerHeadingRad();
+    const inside = this.cityWorld?.isInsideBuilding;
+    let best = heading + 0.5 * this.titleSide;
+    let depth = -Infinity;
+    for (let offset = 0.26; inside && offset <= 0.95; offset += 0.05) {
+      const angle = heading + offset * this.titleSide;
+      // The right part of the picture, beside the menu, matters most
+      let open = 0;
+      for (const spread of [-0.05, -0.2, -0.35]) {
+        const a = angle + spread * this.titleSide;
+        let d = 4;
+        while (d < 220 && !inside(pos.x - Math.sin(a) * d, pos.z - Math.cos(a) * d)) d += 4;
+        open += d;
+      }
+      open -= this.postsBeforeTaxi(pos, angle) * 200;
+      if (open > depth) [depth, best] = [open, angle];
+    }
+    return best;
+  }
+
+  /** Trees and posts that would stand large in the picture, between the camera and the taxi. */
+  private postsBeforeTaxi(pos: THREE.Vector3, angle: number): number {
+    const reach = 5.4 + 1.6;
+    let count = 0;
+    for (const c of this.cityWorld?.staticColliders ?? []) {
+      if (c.kind !== 'cylinder') continue;
+      const dx = c.x - pos.x;
+      const dz = c.z - pos.z;
+      const ahead = dx * Math.sin(angle) + dz * Math.cos(angle);
+      if (ahead < -1 || ahead > reach) continue;
+      const aside = Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle));
+      if (aside < 2.4 + (reach - ahead) * 0.75) count++;
+    }
+    return count;
+  }
+
+  /** 1 when the menu is on the left, -1 when it is on the right. */
+  setTitleSide(side: 1 | -1): void {
+    if (this.titleSide !== side) this.titleAngle = null;
+    this.titleSide = side;
+  }
+
+  private updateShowroom(dt: number): void {
+    const { width, height } = stageSize();
+    this.showroom?.update(dt, width, height);
   }
 
   private spawnCollisionParticles(origin: THREE.Vector3, count: number): void {
@@ -1484,7 +2358,10 @@ export class SawariGameEngine {
       );
       this.particlePositions[i * 3 + 2] += this.particleVelocities[i * 3 + 2] * dt;
 
-      const s = Math.max(0, this.particleLife[i] * 1.6);
+      // Never a disc across the windscreen: small on the screen, and none inside the car
+      const [px, py, pz] = this.particlePositions.subarray(i * 3, i * 3 + 3);
+      const away = this.camera.position.distanceTo(this._v2.set(px, py, pz));
+      const s = this.cockpit?.shown && away < 2.6 ? 0 : THREE.MathUtils.clamp(this.particleLife[i] * 1.6, 0, away * 0.055);
       this._dummy.position.set(
         this.particlePositions[i * 3],
         this.particlePositions[i * 3 + 1],
@@ -1500,7 +2377,7 @@ export class SawariGameEngine {
   }
 
   private updateRain(dt: number, center: THREE.Vector3): void {
-    for (let i = 0; i < RAIN_COUNT; i++) {
+    for (let i = 0; i < this.rainMesh.count; i++) {
       this.rainCoords[i * 3 + 1] -= 28 * dt;
       if (this.rainCoords[i * 3 + 1] < 0) {
         this.rainCoords[i * 3] = (Math.random() - 0.5) * 55;
@@ -1527,14 +2404,6 @@ export class SawariGameEngine {
     return this.traffic.getTrafficPositions();
   }
 
-  isXRSupported(): boolean {
-    return this.xrSupported;
-  }
-
-  isXRActive(): boolean {
-    return this.xrActive;
-  }
-
   warpToActiveJobTargetForTest(): boolean {
     const job = this.jobs.activeJob;
     if (!job || !this.roadGraph) return false;
@@ -1544,16 +2413,7 @@ export class SawariGameEngine {
     const isPickup = job.state === 'EN_ROUTE_PICKUP';
     const targetX = isPickup ? job.pickupX : job.dropoffX;
     const targetZ = isPickup ? job.pickupZ : job.dropoffZ;
-    // Align heading along connected road segment toward curb stop
-    const node = this.roadGraph.nodesById.get(isPickup ? job.pickupNodeId : job.dropoffNodeId);
-    let headingRad = 0;
-    if (node) {
-      const adj = this.roadGraph.adjacency.get(node.id)?.[0];
-      const next = adj ? this.roadGraph.nodesById.get(adj.toNodeId) : undefined;
-      if (next) {
-        headingRad = Math.atan2(next.x - node.x, next.z - node.z);
-      }
-    }
+    const headingRad = isPickup ? job.pickupHeadingRad : job.dropoffHeadingRad;
     this.physics.resetVehicleUpright(targetX, targetZ, headingRad);
     this.lastPlayerX = targetX;
     this.lastPlayerZ = targetZ;
@@ -1583,9 +2443,6 @@ export class SawariGameEngine {
         ? Math.round(this.playerModel.passengerDoorPivot.rotation.y * 1000) / 1000
         : 0,
       isSoftwareGl: this.isSoftwareGl,
-      xrBlocksLifecycle: xb.core.lifecycle,
-      xrSupported: this.xrSupported,
-      xrActive: this.xrActive,
       surfaceType: this.lastSurfaceType,
       driverPriority: this.saveData.driverPriority,
       cameraPos: this.camera
@@ -1614,11 +2471,67 @@ export class SawariGameEngine {
     };
   }
 
+  /** Puts a stuck or overturned taxi back on the nearest lane. */
+  /** Compares the player's driving with the signs and signals of the street. */
+  private watchRules(dt: number, x: number, z: number, heading: number, speedKmh: number, forwardMs: number): void {
+    const place = roadPlace(this.roadGraph, this.traffic.signals, x, z, heading);
+    const miles = usesMiles(this.currentCity.id);
+    if (place) place.limitKmh = signLimitKmh(place.limitKmh, miles);
+    this.place = place;
+    const [fx, fz] = [Math.sin(heading), Math.cos(heading)];
+    const before = (px: number, pz: number, far: number, wide: number) => {
+      const [dx, dz] = [px - x, pz - z];
+      const ahead = dx * fx + dz * fz;
+      return ahead > 0.5 && ahead < far && Math.abs(dx * fz - dz * fx) < wide;
+    };
+    const street = this.cityWorld?.isRoad;
+    const walking = (far: number, wide: number) => Boolean(street) && this.pedestrians.getWalkers().some((w) => before(w.worldX, w.worldZ, far, wide) && street!(w.worldX, w.worldZ));
+    // Somebody who steps out right in front of the car is nobody's fault
+    this.personSeenSec = walking(28, 2.4) ? this.personSeenSec + dt : 0;
+    const job = this.jobs.activeJob;
+    const target = job && (job.state === 'EN_ROUTE_PICKUP' ? [job.pickupX, job.pickupZ] : [job.dropoffX, job.dropoffZ]);
+    const event = this.rules.update({
+      dt,
+      speedKmh: forwardMs > 0 ? speedKmh : 0,
+      place,
+      onPavement: this.lastSurfaceType === 'shoulder',
+      personAhead: this.personSeenSec > 1.4 && walking(6.5, 1.3),
+      excused:
+        this.sceneBusy || this.farewell !== null || this.emergency.sirens.length > 0 || this.trauma > 0.15 ||
+        // Round something that stands in the lane, or drawing up to the kerb for a passenger
+        this.traffic.getTrafficColliders().some((c) => c.speedMs < 1.5 && before(c.x, c.z, 24, 3.2)) ||
+        Boolean(target && Math.hypot(target[0] - x, target[1] - z) < 16),
+    });
+    if (!event) return;
+    const firstRide = this.saveData.totalRidesCompleted === 0;
+    const kind = this.settings.trafficRules === 'warn' || firstRide ? 'warn' : event.kind;
+    if (kind !== 'warn') this.jobs.recordOffence();
+    this.callbacks.onRule(kind, event.offence, kind === 'fine' ? RULE_FINE : 0);
+    if (kind === 'police' && this.textures) {
+      this.emergency.triggerAccidentResponse(
+        { accidentX: x, accidentZ: z, pedestrianIndex: -1, playerX: x, playerZ: z, playerHeadingRad: heading, city: this.currentCity, textures: this.textures, isSoftwareGl: this.isSoftwareGl },
+        this.getEmergencyCallbacks(),
+        'rules'
+      );
+    }
+  }
+
+  returnToRoad(): void {
+    this.rules.forgive();
+    const pos = this.playerModel?.root.position;
+    if (!pos) return;
+    const heading = this.getPlayerHeadingRad();
+    const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading, this.jobs.activeRouteNodeIds?.[0]);
+    this.bodyMotion.reset();
+    this.physics.resetVehicleUpright(lane?.x ?? pos.x, lane?.z ?? pos.z, lane?.headingRad ?? heading);
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.gameState === 'title') {
       if (e.code === 'Enter' || e.code === 'Space') {
         const activeModal = document.querySelector('[data-modal-open="true"]');
-        if (!activeModal) {
+        // A focused menu entry handles the key itself
+        if (!activeModal && !document.activeElement?.closest('button, a')) {
           e.preventDefault();
           const startBtn = document.querySelector<HTMLElement>('[data-start="true"]');
           startBtn?.click();
@@ -1636,6 +2549,11 @@ export class SawariGameEngine {
     }
 
     if (this.gameState !== 'playing') return;
+    // A key still held or tapped from braking is not meant for the scene
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.sceneTime > 1.5 && this.skipScene()) {
+      e.preventDefault();
+      return;
+    }
 
     if (
       e.code === 'ArrowUp' ||
@@ -1655,10 +2573,7 @@ export class SawariGameEngine {
     } else if (e.code === this.settings.keyBindings.horn) {
       this.sound.playHorn();
     } else if (e.code === 'KeyR') {
-      const pos = this.playerModel?.root.position;
-      if (pos) {
-        this.physics.resetVehicleUpright(pos.x, pos.z, this.getPlayerHeadingRad());
-      }
+      this.returnToRoad();
     }
   };
 
@@ -1667,29 +2582,34 @@ export class SawariGameEngine {
   };
 
   private onBlur = () => {
+    this.setHorn(false);
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-    this.tiltSteerValue = 0;
+    this.analogSteer = 0;
   };
 
   private onVisibilityChange = () => {
     if (document.hidden) {
-      this.keysHeld.clear();
-      this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-      this.tiltSteerValue = 0;
-    }
+      this.onBlur();
+      // Behind another app nothing runs on: no ride, no engine sound
+      if (this.gameState === 'playing') this.callbacks.onPauseRequested();
+      this.sound.sleep();
+    } else this.sound.wake();
   };
 
   private onResize = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { width: w, height: h } = stageSize();
     if (w <= 0 || h <= 0 || !this.camera || !this.renderer) return;
     const aspect = w / h;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 1 ? Math.min(82, 62 + (1 - aspect) * 38) : 62;
+    this.baseFov = aspect < 1 ? Math.min(82, 62 + (1 - aspect) * 38) : 62;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
+    this.post?.resize(this.renderer);
+    // A new size empties the picture, and the next frame may be left out by the frame limit
+    if (!this.disposed && !this.contextLost && !this.cityLoading && this.gameState !== 'loading') this.drawScene();
   };
 
   private onOrientationChange = () => {
@@ -1701,9 +2621,14 @@ export class SawariGameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    this.canvasEl.addEventListener('pointerdown', this.onLookDown);
+    window.addEventListener('pointermove', this.onLookMove);
+    window.addEventListener('pointerup', this.onLookUp);
+    window.addEventListener('pointercancel', this.onLookUp);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
+    window.addEventListener('sawari:stage', this.onResize);
   }
 
   dispose(): void {
@@ -1712,9 +2637,15 @@ export class SawariGameEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('pointermove', this.onLookMove);
+    window.removeEventListener('pointerup', this.onLookUp);
+    window.removeEventListener('pointercancel', this.onLookUp);
+    this.dropCockpit();
+    this.driver?.dispose();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
+    window.removeEventListener('sawari:stage', this.onResize);
 
     this.traffic.dispose();
     this.pedestrians.dispose();
@@ -1722,11 +2653,13 @@ export class SawariGameEngine {
     this.cityWorld?.dispose();
     this.playerModel?.dispose();
     this.textures?.dispose();
-    if (this.sky) {
-      this.sky.geometry.dispose();
-      (this.sky.material as THREE.Material).dispose();
-    }
+    this.atmosphere?.dispose();
+    this.showroom?.dispose();
+    this.nightLights?.dispose();
+    this.postWanted = false;
+    this.post?.dispose();
     this.sound.dispose();
-    void xb.core.dispose();
+    this.renderer?.setAnimationLoop(null);
+    this.renderer?.dispose();
   }
 }

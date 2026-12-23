@@ -1,3 +1,4 @@
+import { readableName } from '../data/streetNames';
 import type {
   CityGeographyData,
   DrivingSide,
@@ -7,17 +8,27 @@ import type {
   TurnInstruction,
   TurnManeuver,
 } from '../types';
+import { getCityDefinition } from '../data/cities';
+import { junctionRadius, laneOffset, lanePath, RoadPath, turnPath } from './roadPath';
 
 export interface DirectedEdge {
+  fromNodeId: string;
   toNodeId: string;
   segment: RoadSegment;
   distance: number;
+  /** Centreline in the direction of travel. */
+  path: RoadPath;
+  /** Against a one-way street: only for sirens. */
+  against?: boolean;
 }
 
 export interface RoadGraph {
   nodesById: Map<string, RoadNode>;
   adjacency: Map<string, DirectedEdge[]>;
   segments: RoadSegment[];
+  /** Centreline of each segment, from `from` to `to`. */
+  paths: Map<string, RoadPath>;
+  drivingSide: DrivingSide;
 }
 
 export interface RouteGuideArrow {
@@ -26,9 +37,16 @@ export interface RouteGuideArrow {
   yawRad: number;
 }
 
-export function buildRoadGraph(geo: CityGeographyData): RoadGraph {
+export function buildRoadGraph(map: CityGeographyData): RoadGraph {
+  // Copies: a downloaded city is stored and checked as it came
+  const geo = {
+    ...map,
+    nodes: map.nodes.map((n) => ({ ...n, label: n.label && readableName(n.label) })),
+    segments: map.segments.map((s) => ({ ...s, name: s.name && readableName(s.name) })),
+  };
   const nodesById = new Map<string, RoadNode>();
   const adjacency = new Map<string, DirectedEdge[]>();
+  const paths = new Map<string, RoadPath>();
 
   for (const node of geo.nodes) {
     nodesById.set(node.id, node);
@@ -39,14 +57,29 @@ export function buildRoadGraph(geo: CityGeographyData): RoadGraph {
     const a = nodesById.get(seg.from);
     const b = nodesById.get(seg.to);
     if (!a || !b) continue;
-    const dist = Math.hypot(b.x - a.x, b.z - a.z);
-    adjacency.get(a.id)?.push({ toNodeId: b.id, segment: seg, distance: dist });
+    const path = RoadPath.forSegment(seg, a, b);
+    paths.set(seg.id, path);
+    adjacency
+      .get(a.id)
+      ?.push({ fromNodeId: a.id, toNodeId: b.id, segment: seg, distance: path.length, path });
     if (!seg.oneWay) {
-      adjacency.get(b.id)?.push({ toNodeId: a.id, segment: seg, distance: dist });
+      adjacency.get(b.id)?.push({
+        fromNodeId: b.id,
+        toNodeId: a.id,
+        segment: seg,
+        distance: path.length,
+        path: path.reversed(),
+      });
     }
   }
 
-  return { nodesById, adjacency, segments: geo.segments };
+  return {
+    nodesById,
+    adjacency,
+    segments: geo.segments,
+    paths,
+    drivingSide: getCityDefinition(geo.cityId).drivingSide,
+  };
 }
 
 function normalizeAngleDiff(angleRad: number): number {
@@ -182,15 +215,14 @@ export function findLegalRouteFromPose(
     const a = graph.nodesById.get(seg.from);
     const b = graph.nodesById.get(seg.to);
     if (!a || !b) continue;
-    const d = pointToSegmentDistance(playerX, playerZ, a.x, a.z, b.x, b.z);
-    if (d <= seg.width * 0.9 + 4) {
+    const path = graph.paths.get(seg.id)!;
+    const hit = path.project(playerX, playerZ, seg.width * 0.9 + 4);
+    if (hit) {
       // On one-way street (a -> b), legal forward exit is b; only allow a if player is right at a
-      const distB = Math.hypot(b.x - playerX, b.z - playerZ);
-      const distA = Math.hypot(a.x - playerX, a.z - playerZ);
-      const segDx = b.x - a.x;
-      const segDz = b.z - a.z;
-      const segLen = Math.hypot(segDx, segDz) || 1;
-      const segDotFwd = (segDx * fwdX + segDz * fwdZ) / segLen;
+      const distB = Math.hypot(path.length - hit.along, hit.distance);
+      const distA = Math.hypot(hit.along, hit.distance);
+      const here = path.poseAt(hit.along);
+      const segDotFwd = here.dirX * fwdX + here.dirZ * fwdZ;
 
       if (seg.oneWay) {
         if (distB < (candidateCosts.get(b.id) ?? Infinity)) {
@@ -279,39 +311,17 @@ export function detectWrongWayOnOneWay(
 
   for (const seg of graph.segments) {
     if (!seg.oneWay) continue;
-    const a = graph.nodesById.get(seg.from);
-    const b = graph.nodesById.get(seg.to);
-    if (!a || !b) continue;
-    const dist = pointToSegmentDistance(playerX, playerZ, a.x, a.z, b.x, b.z);
-    if (dist <= seg.width * 0.52) {
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const dot = (dx * fwdX + dz * fwdZ) / len;
-      if (dot < -0.45) {
-        return true;
-      }
-    }
+    const path = graph.paths.get(seg.id);
+    const hit = path?.project(playerX, playerZ, seg.width * 0.52);
+    if (!path || !hit) continue;
+    // Junction areas belong to every street that meets there
+    const from = graph.nodesById.get(seg.from)!;
+    const to = graph.nodesById.get(seg.to)!;
+    if (hit.along < junctionRadius(from) || hit.along > path.length - junctionRadius(to)) continue;
+    const here = path.poseAt(hit.along);
+    if (here.dirX * fwdX + here.dirZ * fwdZ < -0.45) return true;
   }
   return false;
-}
-
-export function pointToSegmentDistance(
-  px: number,
-  pz: number,
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number
-): number {
-  const vx = bx - ax;
-  const vz = bz - az;
-  const lenSq = vx * vx + vz * vz;
-  if (lenSq < 0.0001) return Math.hypot(px - ax, pz - az);
-  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq));
-  const projX = ax + vx * t;
-  const projZ = az + vz * t;
-  return Math.hypot(px - projX, pz - projZ);
 }
 
 /**
@@ -324,21 +334,96 @@ export function detectSurfaceType(
   isRaining: boolean
 ): SurfaceType {
   for (const node of graph.nodesById.values()) {
-    const r = node.isRoundabout ? 13.5 : 8.6;
+    const r = junctionRadius(node);
     if (Math.hypot(x - node.x, z - node.z) <= r) {
       return isRaining ? 'wet' : 'asphalt';
     }
   }
   for (const seg of graph.segments) {
-    const a = graph.nodesById.get(seg.from);
-    const b = graph.nodesById.get(seg.to);
-    if (!a || !b) continue;
-    const d = pointToSegmentDistance(x, z, a.x, a.z, b.x, b.z);
-    if (d <= seg.width * 0.55) {
+    if (graph.paths.get(seg.id)?.project(x, z, seg.width * 0.55)) {
       return isRaining ? 'wet' : 'asphalt';
     }
   }
   return 'shoulder';
+}
+
+export interface RoadStop {
+  nodeId: string;
+  viaNodeId?: string;
+  x: number;
+  z: number;
+}
+
+/** Legal route that ends by driving along the stop's own road, so the taxi passes the stop. */
+export function findRouteToStop(
+  graph: RoadGraph,
+  x: number,
+  z: number,
+  headingRad: number,
+  stop: RoadStop
+): { nodeIds: string[]; totalDistance: number } | null {
+  const edge = stop.viaNodeId
+    ? graph.adjacency.get(stop.viaNodeId)?.find((e) => e.toNodeId === stop.nodeId)
+    : undefined;
+  if (!edge) return findLegalRouteFromPose(graph, x, z, headingRad, stop.nodeId);
+
+  const here = edge.path.project(x, z, edge.segment.width / 2 + 3);
+  const target = edge.path.project(stop.x, stop.z)!;
+  if (here && here.along < target.along + 4) {
+    const pose = edge.path.poseAt(here.along);
+    if (pose.dirX * Math.sin(headingRad) + pose.dirZ * Math.cos(headingRad) > -0.2) {
+      return { nodeIds: [edge.fromNodeId, edge.toNodeId], totalDistance: target.along - here.along };
+    }
+  }
+  const route = findLegalRouteFromPose(graph, x, z, headingRad, edge.fromNodeId);
+  return route && { nodeIds: [...route.nodeIds, edge.toNodeId], totalDistance: route.totalDistance + target.along };
+}
+
+/** Path between two consecutive route nodes, or a straight line if no road joins them. */
+function hopPath(graph: RoadGraph, fromId: string, toId: string): RoadPath {
+  const edge = graph.adjacency.get(fromId)?.find((e) => e.toNodeId === toId);
+  if (edge) return edge.path;
+  const back = graph.adjacency.get(toId)?.find((e) => e.toNodeId === fromId);
+  if (back) return back.path.reversed();
+  const a = graph.nodesById.get(fromId)!;
+  const b = graph.nodesById.get(toId)!;
+  return new RoadPath([a.x, a.z, b.x, b.z]);
+}
+
+/** The street the player is driving along towards the first route node, if any. */
+function findLeadIn(
+  graph: RoadGraph,
+  route: string[],
+  x: number,
+  z: number,
+  headingRad: number | null
+): { edge: DirectedEdge; distance: number } | null {
+  const target = graph.nodesById.get(route[0]);
+  if (!target || Math.hypot(target.x - x, target.z - z) <= 13) return null;
+  let best: { edge: DirectedEdge; distance: number } | null = null;
+  for (const seg of graph.segments) {
+    if (seg.from !== target.id && seg.to !== target.id) continue;
+    const otherId = seg.from === target.id ? seg.to : seg.from;
+    if (otherId === route[1]) continue;
+    const edge = graph.adjacency.get(otherId)?.find((e) => e.segment === seg);
+    const hit = edge?.path.project(x, z, 14);
+    if (!edge || !hit || (best && hit.distance >= best.distance)) continue;
+    if (headingRad !== null) {
+      const here = edge.path.poseAt(hit.along);
+      if (here.dirX * Math.sin(headingRad) + here.dirZ * Math.cos(headingRad) < -0.1) continue;
+    }
+    best = { edge, distance: hit.distance };
+  }
+  return best;
+}
+
+function maneuverForTurn(turnDeg: number): TurnManeuver {
+  if (Math.abs(turnDeg) > 140) return 'uturn';
+  if (turnDeg >= 40) return 'left';
+  if (turnDeg >= 16) return 'slight_left';
+  if (turnDeg <= -40) return 'right';
+  if (turnDeg <= -16) return 'slight_right';
+  return 'straight';
 }
 
 /**
@@ -348,6 +433,8 @@ export function computeTurnByTurnGuidance(params: {
   graph: RoadGraph;
   routeNodeIds: string[];
   targetNodeId: string;
+  /** Junction the taxi must come from, because the stop is on the road between the two. */
+  targetViaNodeId?: string;
   targetX: number;
   targetZ: number;
   playerX: number;
@@ -361,6 +448,7 @@ export function computeTurnByTurnGuidance(params: {
   const {
     graph,
     targetNodeId,
+    targetViaNodeId,
     targetX,
     targetZ,
     playerX,
@@ -389,10 +477,8 @@ export function computeTurnByTurnGuidance(params: {
   let minRouteDist = Infinity;
   let closestSegIdx = 0;
   for (let i = 0; i < route.length - 1; i++) {
-    const a = graph.nodesById.get(route[i]);
-    const b = graph.nodesById.get(route[i + 1]);
-    if (!a || !b) continue;
-    const d = pointToSegmentDistance(playerX, playerZ, a.x, a.z, b.x, b.z);
+    if (!graph.nodesById.has(route[i]) || !graph.nodesById.has(route[i + 1])) continue;
+    const d = hopPath(graph, route[i], route[i + 1]).project(playerX, playerZ)!.distance;
     if (d < minRouteDist) {
       minRouteDist = d;
       closestSegIdx = i;
@@ -405,15 +491,21 @@ export function computeTurnByTurnGuidance(params: {
     if (single) minRouteDist = Math.hypot(playerX - single.x, playerZ - single.z);
   }
 
+  // Driving up to the first route node along a connecting street also counts as on route
+  const approaching = findLeadIn(graph, route, playerX, playerZ, playerHeadingRad);
+  if (approaching && approaching.distance < minRouteDist) {
+    minRouteDist = approaching.distance;
+    closestSegIdx = 0;
+  }
+
   // Off-route or illegal-hop trigger -> recalculate traffic-legal route from pose
-  if (hasIllegalHop || route.length < 2 || minRouteDist > 24) {
-    const fresh = findLegalRouteFromPose(
-      graph,
-      playerX,
-      playerZ,
-      playerHeadingRad,
-      targetNodeId
-    );
+  if (hasIllegalHop || (route.length < 2 && !approaching) || minRouteDist > 24) {
+    const fresh = findRouteToStop(graph, playerX, playerZ, playerHeadingRad, {
+      nodeId: targetNodeId,
+      viaNodeId: targetViaNodeId,
+      x: targetX,
+      z: targetZ,
+    });
     if (fresh && fresh.nodeIds.length >= 1) {
       route = fresh.nodeIds;
       closestSegIdx = 0;
@@ -439,32 +531,24 @@ export function computeTurnByTurnGuidance(params: {
 
   const wrongWay = detectWrongWayOnOneWay(graph, playerX, playerZ, playerHeadingRad);
 
-  // Compute remaining distance along route to target
-  let remainingDistanceM = 0;
-  if (route.length >= 2) {
-    const n0 = graph.nodesById.get(route[0]);
-    const n1 = graph.nodesById.get(route[1]);
-    if (n0 && n1) {
-      const segDx = n1.x - n0.x;
-      const segDz = n1.z - n0.z;
-      const segLen = Math.hypot(segDx, segDz) || 1;
-      const projT = Math.max(
-        0,
-        Math.min(1, ((playerX - n0.x) * segDx + (playerZ - n0.z) * segDz) / (segLen * segLen))
-      );
-      remainingDistanceM += (1 - projT) * segLen;
-    }
-    for (let i = 1; i < route.length - 1; i++) {
-      const a = graph.nodesById.get(route[i]);
-      const b = graph.nodesById.get(route[i + 1]);
-      if (a && b) remainingDistanceM += Math.hypot(b.x - a.x, b.z - a.z);
-    }
-  } else {
-    remainingDistanceM = Math.hypot(targetX - playerX, targetZ - playerZ);
+  const leadIn = findLeadIn(graph, route, playerX, playerZ, playerHeadingRad);
+  const hops: RoadPath[] = leadIn ? [leadIn.edge.path] : [];
+  for (let i = 0; i < route.length - 1; i++) hops.push(hopPath(graph, route[i], route[i + 1]));
+
+  // Remaining distance along the road to the stop
+  const current = hops[0]?.project(playerX, playerZ);
+  let remainingDistanceM =
+    hops.reduce((sum, hop) => sum + hop.length, 0) - (current ? current.along : 0);
+  if (targetViaNodeId && hops.length > 0) {
+    // The stop is short of the last junction
+    const last = hops[hops.length - 1];
+    const stop = last.project(targetX, targetZ, 20);
+    if (stop) remainingDistanceM = Math.max(0, remainingDistanceM - (last.length - stop.along));
   }
+  if (hops.length === 0) remainingDistanceM = Math.hypot(targetX - playerX, targetZ - playerZ);
 
   const distDirect = Math.hypot(targetX - playerX, targetZ - playerZ);
-  if (distDirect < 28 || route.length <= 1) {
+  if (distDirect < 28 || hops.length === 0) {
     return {
       routeNodeIds: route,
       instruction: {
@@ -481,167 +565,57 @@ export function computeTurnByTurnGuidance(params: {
     };
   }
 
-  const currNode = graph.nodesById.get(route[0])!;
-  const nextNode = graph.nodesById.get(route[1])!;
-  const distToNextNode = Math.hypot(nextNode.x - playerX, nextNode.z - playerZ);
-
-  const edge1 = (graph.adjacency.get(currNode.id) ?? []).find((e) => e.toNodeId === nextNode.id);
-  const currentStreet = edge1?.segment.name ?? 'Main Avenue';
-
-  // If player is approaching route[0] from an incoming street (>14m before route[0]), guide the turn AT route[0]
-  const distToCurrNode = Math.hypot(currNode.x - playerX, currNode.z - playerZ);
-  if (distToCurrNode > 14) {
-    let bestPrev: RoadNode | null = null;
-    let bestSegDist = 14;
-    for (const seg of graph.segments) {
-      const a = graph.nodesById.get(seg.from);
-      const b = graph.nodesById.get(seg.to);
-      if (!a || !b) continue;
-      let candidatePrev: RoadNode | null = null;
-      if (b.id === currNode.id) candidatePrev = a;
-      else if (!seg.oneWay && a.id === currNode.id) candidatePrev = b;
-      if (!candidatePrev) continue;
-      const d = pointToSegmentDistance(playerX, playerZ, candidatePrev.x, candidatePrev.z, currNode.x, currNode.z);
-      if (d < bestSegDist) {
-        bestSegDist = d;
-        bestPrev = candidatePrev;
-      }
-    }
-    if (bestPrev) {
-      const hIn = Math.atan2(currNode.x - bestPrev.x, currNode.z - bestPrev.z);
-      const hOut = Math.atan2(nextNode.x - currNode.x, nextNode.z - currNode.z);
-      const diffIn = Math.abs(normalizeAngleDiff(hIn - playerHeadingRad));
-      if (diffIn < (95 * Math.PI) / 180) {
-        const turnAngle = normalizeAngleDiff(hOut - hIn);
-        const turnDeg = (turnAngle * 180) / Math.PI;
-        let approachManeuver: TurnManeuver = 'straight';
-        if (currNode.isRoundabout) approachManeuver = 'roundabout';
-        else if (Math.abs(turnDeg) > 140) approachManeuver = 'uturn';
-        else if (turnDeg >= 40) approachManeuver = 'left';
-        else if (turnDeg >= 16) approachManeuver = 'slight_left';
-        else if (turnDeg <= -40) approachManeuver = 'right';
-        else if (turnDeg <= -16) approachManeuver = 'slight_right';
-
-        const roundedDist = Math.max(5, Math.round(distToCurrNode));
-        const rbSideNote = drivingSide === 'right' ? 'keep right' : 'keep left';
-        const approachLabels: Record<TurnManeuver, string> = {
-          straight: `Continue straight on ${currentStreet} (${roundedDist} m)`,
-          left: `Turn left onto ${currentStreet} in ${roundedDist} m`,
-          slight_left: `Bear left onto ${currentStreet} in ${roundedDist} m`,
-          right: `Turn right onto ${currentStreet} in ${roundedDist} m`,
-          slight_right: `Bear right onto ${currentStreet} in ${roundedDist} m`,
-          uturn: `Make a U-turn onto ${currentStreet} in ${roundedDist} m`,
-          roundabout: `Enter roundabout (${rbSideNote}) onto ${currentStreet} in ${roundedDist} m`,
-          arrive: `Arrive in ${roundedDist} m`,
-        };
-        return {
-          routeNodeIds: route,
-          instruction: {
-            maneuver: wrongWay ? 'uturn' : approachManeuver,
-            instructionText: wrongWay
-              ? `Wrong way! Turn around · ${approachLabels[approachManeuver]}`
-              : approachLabels[approachManeuver],
-            streetName: currentStreet,
-            distanceToTurnM: roundedDist,
-            remainingDistanceM: Math.round(remainingDistanceM + distToCurrNode),
-            recalculated,
-            wrongWay,
-          },
-        };
-      }
-    }
-  }
-
-  const toTargetAngle = Math.atan2(nextNode.x - playerX, nextNode.z - playerZ);
-  const playerToNextDiff = normalizeAngleDiff(toTargetAngle - playerHeadingRad);
-  const facingOppositeWay = Math.abs(playerToNextDiff) > (130 * Math.PI) / 180 && distToNextNode > 12;
-
-  if (route.length === 2 || facingOppositeWay) {
-    const absDeg = (Math.abs(playerToNextDiff) * 180) / Math.PI;
-    const maneuver: TurnManeuver =
-      wrongWay || facingOppositeWay
-        ? 'uturn'
-        : absDeg > 135
-          ? 'uturn'
-          : absDeg > 45
-            ? playerToNextDiff > 0
-              ? 'left'
-              : 'right'
-            : 'straight';
-    const text = wrongWay
-      ? `Wrong way on one-way! Turn around onto ${currentStreet}`
-      : maneuver === 'uturn'
-        ? `Make a legal U-turn onto ${currentStreet}`
-        : maneuver === 'left'
-          ? `Turn left onto ${currentStreet}`
-          : maneuver === 'right'
-            ? `Turn right onto ${currentStreet}`
-            : `Continue on ${currentStreet} (${Math.round(distToNextNode)} m)`;
-    return {
-      routeNodeIds: route,
-      instruction: {
-        maneuver,
-        instructionText: text,
-        streetName: currentStreet,
-        distanceToTurnM: Math.round(distToNextNode),
-        remainingDistanceM: Math.round(remainingDistanceM),
-        recalculated,
-        wrongWay,
-      },
-    };
-  }
-
-  const afterNode = graph.nodesById.get(route[2])!;
-  const edge2 = (graph.adjacency.get(nextNode.id) ?? []).find((e) => e.toNodeId === afterNode.id);
-  const nextStreet = edge2?.segment.name ?? currentStreet;
-
-  const h1 = Math.atan2(nextNode.x - currNode.x, nextNode.z - currNode.z);
-  const h2 = Math.atan2(afterNode.x - nextNode.x, afterNode.z - nextNode.z);
-  const turnAngle = normalizeAngleDiff(h2 - h1);
-  const turnDeg = (turnAngle * 180) / Math.PI;
-
-  let maneuver: TurnManeuver = 'straight';
-  if (nextNode.isRoundabout) {
-    maneuver = 'roundabout';
-  } else if (Math.abs(turnDeg) > 140) {
-    maneuver = 'uturn';
-  } else if (turnDeg >= 40) {
-    maneuver = 'left';
-  } else if (turnDeg >= 16) {
-    maneuver = 'slight_left';
-  } else if (turnDeg <= -40) {
-    maneuver = 'right';
-  } else if (turnDeg <= -16) {
-    maneuver = 'slight_right';
-  }
-
-  const roundedTurnDist = Math.max(5, Math.round(distToNextNode));
-  const rbSideNote = drivingSide === 'right' ? 'keep right' : 'keep left';
-  const labelMap: Record<TurnManeuver, string> = {
-    straight: `Continue straight on ${nextStreet} (${roundedTurnDist} m)`,
-    left: `Turn left onto ${nextStreet} in ${roundedTurnDist} m`,
-    slight_left: `Bear left onto ${nextStreet} in ${roundedTurnDist} m`,
-    right: `Turn right onto ${nextStreet} in ${roundedTurnDist} m`,
-    slight_right: `Bear right onto ${nextStreet} in ${roundedTurnDist} m`,
-    uturn: `Make a U-turn onto ${nextStreet} in ${roundedTurnDist} m`,
-    roundabout: `Enter roundabout (${rbSideNote}) onto ${nextStreet} in ${roundedTurnDist} m`,
-    arrive: `Arrive in ${roundedTurnDist} m`,
-  };
-
-  return {
+  const nodeIds = leadIn ? [leadIn.edge.fromNodeId, ...route] : route;
+  const streetOf = (hop: number): string =>
+    findSegmentForEdge(graph, nodeIds[hop], nodeIds[hop + 1])?.name ?? 'Main Avenue';
+  const here = hops[0].poseAt(current!.along);
+  const facing = here.dirX * Math.sin(playerHeadingRad) + here.dirZ * Math.cos(playerHeadingRad);
+  const respond = (maneuver: TurnManeuver, text: string, street: string, distance: number) => ({
     routeNodeIds: route,
     instruction: {
-      maneuver: wrongWay ? 'uturn' : maneuver,
-      instructionText: wrongWay
-        ? `Wrong way! Turn around · ${labelMap[maneuver]}`
-        : labelMap[maneuver],
-      streetName: nextStreet,
-      distanceToTurnM: roundedTurnDist,
+      maneuver: wrongWay ? ('uturn' as const) : maneuver,
+      instructionText: wrongWay ? `Wrong way! Turn around · ${text}` : text,
+      streetName: street,
+      distanceToTurnM: distance,
       remainingDistanceM: Math.round(remainingDistanceM),
       recalculated,
       wrongWay,
     },
-  };
+  });
+
+  const toFirstNode = hops[0].length - current!.along;
+  if (facing < -0.64 && toFirstNode > 12) {
+    return respond('uturn', `Make a legal U-turn onto ${streetOf(0)}`, streetOf(0), Math.round(toFirstNode));
+  }
+
+  // Look past junctions that are driven straight through and announce the next real turn
+  let distance = toFirstNode;
+  for (let hop = 1; hop < hops.length; hop++) {
+    const node = graph.nodesById.get(nodeIds[hop])!;
+    const before = hops[hop - 1].poseAt(hops[hop - 1].length - Math.min(8, hops[hop - 1].length / 2));
+    const after = hops[hop].poseAt(Math.min(8, hops[hop].length / 2));
+    const turnRad = normalizeAngleDiff(
+      Math.atan2(after.dirX, after.dirZ) - Math.atan2(before.dirX, before.dirZ)
+    );
+    const maneuver = node.isRoundabout ? 'roundabout' : maneuverForTurn((turnRad * 180) / Math.PI);
+    if (maneuver === 'straight') {
+      distance += hops[hop].length;
+      continue;
+    }
+    const street = streetOf(hop);
+    const metres = Math.max(5, Math.round(distance));
+    const text: Record<Exclude<TurnManeuver, 'straight' | 'arrive'>, string> = {
+      left: `Turn left onto ${street} in ${metres} m`,
+      slight_left: `Bear left onto ${street} in ${metres} m`,
+      right: `Turn right onto ${street} in ${metres} m`,
+      slight_right: `Bear right onto ${street} in ${metres} m`,
+      uturn: `Make a U-turn onto ${street} in ${metres} m`,
+      roundabout: `Enter roundabout (keep ${drivingSide}) onto ${street} in ${metres} m`,
+    };
+    return respond(maneuver, text[maneuver as keyof typeof text], street, metres);
+  }
+  const street = streetOf(hops.length - 1);
+  return respond('straight', `Continue on ${street} (${Math.round(distance)} m)`, street, Math.round(distance));
 }
 
 /**
@@ -696,147 +670,154 @@ export function sampleRouteGuidancePoints(params: {
     maxArrows = 48,
   } = params;
 
-  if (routeNodeIds.length < 2) return [];
-  const arrows: RouteGuideArrow[] = [];
+  const lane = routeLanePath(graph, routeNodeIds, drivingSide, playerX, playerZ);
+  if (!lane) return [];
+  const start = (lane.project(playerX, playerZ)?.along ?? 0) + 4.5;
   const phase = ((flowPhaseM % spacingM) + spacingM) % spacingM;
-
-  // If player is approaching routeNodeIds[0] along an incoming street, emit lead-in arrows right ahead of the car
-  const startNode = graph.nodesById.get(routeNodeIds[0]);
-  if (startNode && Math.hypot(startNode.x - playerX, startNode.z - playerZ) > 13) {
-    let bestSeg: RoadSegment | null = null;
-    let bestFrom: RoadNode | null = null;
-    let bestDist = 14;
-    for (const seg of graph.segments) {
-      const a = graph.nodesById.get(seg.from);
-      const b = graph.nodesById.get(seg.to);
-      if (!a || !b) continue;
-      let prevN: RoadNode | null = null;
-      if (b.id === startNode.id) prevN = a;
-      else if (!seg.oneWay && a.id === startNode.id) prevN = b;
-      if (!prevN) continue;
-      const d = pointToSegmentDistance(playerX, playerZ, prevN.x, prevN.z, startNode.x, startNode.z);
-      if (d < bestDist) {
-        bestDist = d;
-        bestSeg = seg;
-        bestFrom = prevN;
-      }
-    }
-    if (bestFrom && bestSeg) {
-      const dx = startNode.x - bestFrom.x;
-      const dz = startNode.z - bestFrom.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const lane = computeLaneCenterOffset(dx, dz, bestSeg.width, drivingSide, bestSeg.oneWay);
-      const yawRad = Math.atan2(dx, dz);
-      const projDist = ((playerX - bestFrom.x) * dx + (playerZ - bestFrom.z) * dz) / len;
-      const minD = Math.max(7.5, projDist + 5.5);
-      const maxD = len - (startNode.isRoundabout ? 13.8 : 7.5);
-      let d = Math.floor(minD / spacingM) * spacingM + phase;
-      while (d < minD) d += spacingM;
-      for (; d <= maxD && arrows.length < maxArrows; d += spacingM) {
-        const t = d / len;
-        arrows.push({
-          x: bestFrom.x + dx * t + lane.offsetX,
-          z: bestFrom.z + dz * t + lane.offsetZ,
-          yawRad,
-        });
-      }
-    }
+  const arrows: RouteGuideArrow[] = [];
+  let d = Math.floor(start / spacingM) * spacingM + phase;
+  if (d < start) d += spacingM;
+  for (; d <= lane.length && arrows.length < maxArrows; d += spacingM) {
+    const pose = lane.poseAt(d);
+    arrows.push({ x: pose.x, z: pose.z, yawRad: Math.atan2(pose.dirX, pose.dirZ) });
   }
-
-  for (let i = 0; i < routeNodeIds.length - 1 && arrows.length < maxArrows; i++) {
-    const a = graph.nodesById.get(routeNodeIds[i]);
-    const b = graph.nodesById.get(routeNodeIds[i + 1]);
-    if (!a || !b) continue;
-
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const len = Math.hypot(dx, dz);
-    if (len < 1) continue;
-
-    const seg = findSegmentForEdge(graph, a.id, b.id);
-    const roadWidth = seg?.width ?? 12;
-    const oneWay = seg?.oneWay ?? false;
-    const lane = computeLaneCenterOffset(dx, dz, roadWidth, drivingSide, oneWay);
-    const yawRad = Math.atan2(dx, dz);
-
-    const trimStart = a.isRoundabout ? 13.8 : 7.5;
-    const trimEnd = b.isRoundabout ? 13.8 : 7.5;
-
-    let minDist = trimStart;
-    if (i === 0) {
-      // Only show arrows AHEAD of the player on the active segment
-      const projDist = ((playerX - a.x) * dx + (playerZ - a.z) * dz) / len;
-      minDist = Math.max(trimStart, projDist + 4.5);
-    }
-
-    const maxDist = len - trimEnd;
-    if (maxDist > minDist) {
-      const phase = ((flowPhaseM % spacingM) + spacingM) % spacingM;
-      // Align moving arrows forward with stable phase relative to segment start
-      let d = Math.floor(minDist / spacingM) * spacingM + phase;
-      while (d < minDist) d += spacingM;
-
-      for (; d <= maxDist && arrows.length < maxArrows; d += spacingM) {
-        const t = d / len;
-        arrows.push({
-          x: a.x + dx * t + lane.offsetX,
-          z: a.z + dz * t + lane.offsetZ,
-          yawRad,
-        });
-      }
-    }
-
-    // If b is a roundabout and route continues to c, curve arrows around the ring in the legal traffic direction
-    if (b.isRoundabout && i + 2 < routeNodeIds.length && arrows.length < maxArrows) {
-      const c = graph.nodesById.get(routeNodeIds[i + 2]);
-      if (c) {
-        const ringR = 8.9;
-        const outDx = c.x - b.x;
-        const outDz = c.z - b.z;
-        const outSeg = findSegmentForEdge(graph, b.id, c.id);
-        const outLane = computeLaneCenterOffset(
-          outDx,
-          outDz,
-          outSeg?.width ?? 12,
-          drivingSide,
-          outSeg?.oneWay ?? false
-        );
-
-        const entryX = b.x - (dx / len) * 13.5 + lane.offsetX;
-        const entryZ = b.z - (dz / len) * 13.5 + lane.offsetZ;
-        const outLen = Math.hypot(outDx, outDz) || 1;
-        const exitX = b.x + (outDx / outLen) * 13.5 + outLane.offsetX;
-        const exitZ = b.z + (outDz / outLen) * 13.5 + outLane.offsetZ;
-
-        const entryTheta = Math.atan2(entryX - b.x, entryZ - b.z);
-        const exitTheta = Math.atan2(exitX - b.x, exitZ - b.z);
-
-        // Right-hand drive circles counter-clockwise (+theta in XZ); Left-hand drive circles clockwise (-theta)
-        const dirSign = drivingSide === 'right' ? 1 : -1;
-        let sweep = exitTheta - entryTheta;
-        if (dirSign > 0) {
-          while (sweep <= 0.1) sweep += Math.PI * 2;
-        } else {
-          while (sweep >= -0.1) sweep -= Math.PI * 2;
-        }
-
-        const arcLen = Math.abs(sweep) * ringR;
-        const steps = Math.max(2, Math.min(6, Math.round(arcLen / 7.5)));
-        for (let s = 1; s <= steps && arrows.length < maxArrows; s++) {
-          const frac = s / (steps + 1);
-          const theta = entryTheta + sweep * frac;
-          // Tangent along circle (ringR * sin(theta), ringR * cos(theta)) in direction dirSign
-          const tx = dirSign * Math.cos(theta);
-          const tz = -dirSign * Math.sin(theta);
-          arrows.push({
-            x: b.x + Math.sin(theta) * ringR,
-            z: b.z + Math.cos(theta) * ringR,
-            yawRad: Math.atan2(tx, tz),
-          });
-        }
-      }
-    }
-  }
-
   return arrows;
+}
+
+const laneCache = new WeakMap<RoadGraph, { key: string; path: RoadPath | null }>();
+
+/** One continuous lane-accurate line for the whole route, including every turn. */
+function routeLanePath(
+  graph: RoadGraph,
+  routeNodeIds: string[],
+  side: DrivingSide,
+  playerX: number,
+  playerZ: number
+): RoadPath | null {
+  const leadIn = findLeadIn(graph, routeNodeIds, playerX, playerZ, null);
+  const ids = leadIn ? [leadIn.edge.fromNodeId, ...routeNodeIds] : routeNodeIds;
+  const key = `${side}:${ids.join('>')}`;
+  const cached = laneCache.get(graph);
+  if (cached?.key === key) return cached.path;
+
+  const points: number[] = [];
+  let previous: { lane: RoadPath; nodeId: string } | null = null;
+  for (let i = 0; i < ids.length - 1; i++) {
+    const segment = findSegmentForEdge(graph, ids[i], ids[i + 1]);
+    const from = graph.nodesById.get(ids[i]);
+    const to = graph.nodesById.get(ids[i + 1]);
+    if (!segment || !from || !to) continue;
+    const lane = lanePath(hopPath(graph, from.id, to.id), segment, from, to, side);
+    if (previous?.nodeId === from.id) {
+      points.push(...turnPath(from, previous.lane, lane, side).points.slice(2));
+      points.push(...lane.points.slice(2));
+    } else {
+      points.push(...lane.points);
+    }
+    previous = { lane, nodeId: to.id };
+  }
+  const path = points.length >= 4 ? new RoadPath(points) : null;
+  laneCache.set(graph, { key, path });
+  return path;
+}
+
+/** Kerbside point where a taxi can stop close to a junction without blocking it. */
+export function findKerbStop(
+  graph: RoadGraph,
+  nodeId: string
+): { x: number; z: number; headingRad: number; kerbX: number; kerbZ: number; viaNodeId?: string } {
+  const node = graph.nodesById.get(nodeId)!;
+  let arriving: DirectedEdge | undefined;
+  for (const seg of graph.segments) {
+    if (seg.from !== nodeId && seg.to !== nodeId) continue;
+    const otherId = seg.from === nodeId ? seg.to : seg.from;
+    const edge = graph.adjacency.get(otherId)?.find((e) => e.segment === seg);
+    if (edge && edge.distance > (arriving?.distance ?? 0)) arriving = edge;
+  }
+  if (!arriving) {
+    return { x: node.x, z: node.z, headingRad: 0, kerbX: node.x + 2, kerbZ: node.z + 2 };
+  }
+  const { path, segment } = arriving;
+  const pose = path.poseAt(path.length - Math.min(path.length * 0.5, junctionRadius(node) + 9));
+  const side = graph.drivingSide === 'right' ? 1 : -1;
+  const stop = (segment.width / 2 - 1.5) * side;
+  const kerb = (segment.width / 2 + 1) * side;
+  return {
+    x: pose.x - pose.dirZ * stop,
+    z: pose.z + pose.dirX * stop,
+    kerbX: pose.x - pose.dirZ * kerb,
+    kerbZ: pose.z + pose.dirX * kerb,
+    headingRad: Math.atan2(pose.dirX, pose.dirZ),
+    viaNodeId: arriving.fromNodeId,
+  };
+}
+
+/** Closest legal lane position to a point, facing the way the driver was already heading if possible. */
+export function findNearestLanePose(
+  graph: RoadGraph,
+  x: number,
+  z: number,
+  headingRad: number,
+  /** Next junction on the active route; the lane that leads there is preferred. */
+  towardsNodeId?: string
+): { x: number; z: number; headingRad: number } | null {
+  let best: { edge: DirectedEdge; along: number; score: number } | null = null;
+  for (const edges of graph.adjacency.values()) {
+    for (const edge of edges) {
+      const hit = edge.path.project(x, z, 80);
+      if (!hit) continue;
+      const pose = edge.path.poseAt(hit.along);
+      const facing = pose.dirX * Math.sin(headingRad) + pose.dirZ * Math.cos(headingRad);
+      const score = hit.distance - facing * 2 - (edge.toNodeId === towardsNodeId ? 5 : 0);
+      if (!best || score < best.score) best = { edge, along: hit.along, score };
+    }
+  }
+  if (!best) return null;
+  const { edge } = best;
+  const pose = edge.path.offset(laneOffset(edge.segment, graph.drivingSide)).poseAt(best.along);
+  return { x: pose.x, z: pose.z, headingRad: Math.atan2(pose.dirX, pose.dirZ) };
+}
+
+/** Starting pose for a shift: a wide, reasonably long road as close to the city centre as possible. */
+/** Share of the road ahead that has houses beside it, from 0 to 1. */
+function builtUp(edge: DirectedEdge, isHouse: (x: number, z: number) => boolean): number {
+  let seen = 0;
+  let all = 0;
+  for (let d = 4; d < Math.min(edge.distance, 90); d += 8) {
+    const p = edge.path.poseAt(d);
+    for (const side of [-1, 1]) {
+      all++;
+      for (const o of [3, 5, 7, 9, 12]) {
+        const off = side * (edge.segment.width / 2 + o);
+        if (!isHouse(p.x - p.dirZ * off, p.z + p.dirX * off)) continue;
+        seen++;
+        break;
+      }
+    }
+  }
+  return all ? seen / all : 0;
+}
+
+/** A street near the middle of the map; with `isHouse`, one with houses on both sides. */
+export function findSpawnPose(graph: RoadGraph, isHouse?: (x: number, z: number) => boolean): { x: number; z: number; headingRad: number } {
+  let best: { edge: DirectedEdge; score: number } | null = null;
+  for (const edges of graph.adjacency.values()) {
+    for (const edge of edges) {
+      const mid = edge.path.poseAt(edge.distance / 2);
+      const score =
+        Math.hypot(mid.x, mid.z) - Math.min(edge.distance, 90) * 1.2 - Math.min(edge.segment.width, 15) * 8 - (isHouse ? builtUp(edge, isHouse) * 320 : 0);
+      if (!best || score < best.score) best = { edge, score };
+    }
+  }
+  if (!best) return { x: 0, z: 0, headingRad: 0 };
+  const { edge } = best;
+  const lane = lanePath(
+    edge.path,
+    edge.segment,
+    graph.nodesById.get(edge.fromNodeId)!,
+    graph.nodesById.get(edge.toNodeId)!,
+    graph.drivingSide
+  );
+  const pose = lane.poseAt(lane.length * 0.15);
+  return { x: pose.x, z: pose.z, headingRad: Math.atan2(pose.dirX, pose.dirZ) };
 }
