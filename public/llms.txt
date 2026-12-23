@@ -1,6 +1,6 @@
 # Sawari — 3D Taxi Game
 
-> Free 3D taxi game in the browser. Drive through districts of New York, London, Tokyo and Cairo built on real street maps, pick up passengers, follow the route, and spend fares on nine vehicles, upgrades and paint. Playable on computers, phones and tablets (landscape), offline after the first visit, and in VR on browsers with WebXR.
+> Free 3D taxi game in the browser. Drive through districts of New York, London, Tokyo and Cairo built on real street maps, pick up passengers, follow the route, and spend fares on nine vehicles, upgrades and paint. Playable on computers, phones and tablets (landscape), and offline after the first visit.
 
 - Play Now: __SAWARI_BASE__/
 - About Sawari: __SAWARI_BASE__/about.html

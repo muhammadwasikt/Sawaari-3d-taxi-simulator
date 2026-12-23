@@ -78,7 +78,6 @@ const TEXT = {
   guide: ['Driver guide', 'Guía', 'Guide', 'الدليل', 'ガイド'],
   privacy: ['Privacy', 'Privacidad', 'Confidentialité', 'الخصوصية', 'プライバシー'],
   terms: ['Terms', 'Condiciones', 'Conditions', 'الشروط', '利用規約'],
-  enterVr: ['Play in VR', 'Jugar en RV', 'Jouer en RV', 'اللعب بالواقع الافتراضي', 'VR で遊ぶ'],
   // Cities
   leftSide: ['Drive on the left', 'Se conduce por la izquierda', 'Conduite à gauche', 'القيادة على اليسار', '左側通行'],
   rightSide: ['Drive on the right', 'Se conduce por la derecha', 'Conduite à droite', 'القيادة على اليمين', '右側通行'],

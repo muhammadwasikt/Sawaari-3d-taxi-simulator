@@ -270,7 +270,6 @@ export class SawariUI {
     save: this.saveData,
     settings: this.settings,
     pwa: this.pwa,
-    xr: this.engine.isXRSupported(),
     muted: this.engine.sound.isMuted(),
     money: (credits) => this.fmtMoney(credits),
   });
@@ -565,8 +564,6 @@ export class SawariUI {
         this.engine.acceptDispatchOffer();
       } else if (action === 'decline-dispatch') {
         this.engine.declineDispatchOffer();
-      } else if (action === 'toggle-xr') {
-        void this.engine.toggleXRSession();
       } else if (action === 'install-pwa') {
         void this.pwa.triggerInstallPrompt().then((res) => {
           if (res.outcome === 'unavailable') {

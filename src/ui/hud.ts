@@ -50,7 +50,7 @@ export class Hud {
       <div id="hud-stop-caption" class="caption" dir="auto" hidden></div>
       <button type="button" class="skip-scene" data-action="skip-scene" tabindex="-1">${t('skip')}${touch ? '' : ' <kbd>Space</kbd>'}${icon('next', 20)}</button>
       <div class="hud-right">
-        <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${ctx.xr ? tool('toggle-xr', 'headset', t('enterVr'), true) : ''}${tool('pause-game', 'pause', t('pauseKey'))}</div>
+        <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${tool('pause-game', 'pause', t('pauseKey'))}</div>
         <canvas id="hud-minimap" width="300" height="300" aria-hidden="true"></canvas>
         <p class="purse"><b id="hud-wallet">${esc(ctx.money(ctx.save.wallet))}</b><span title="${t('priority')}">${icon('star', 15)}<span id="hud-priority">${ctx.save.driverPriority}</span></span></p>
       </div>

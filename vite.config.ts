@@ -170,11 +170,11 @@ export default defineConfig(({ mode }) => {
           // and a returning player would keep the models of the last version with the code of the new one.
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
-          // Headset and feedback code loads on demand; most players never need it.
-          globIgnores: ['assets/xr/**', 'assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html', 'assets/cities/{london,tokyo,cairo}*.json'],
+          // Feedback code loads on demand; most players never need it.
+          globIgnores: ['assets/feedback/**', 'assets/{draco,basis}_*', 'promo.html', 'assets/cities/{london,tokyo,cairo}*.json'],
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/(xr|feedback)\//,
+              urlPattern: /\/assets\/feedback\//,
               handler: 'CacheFirst',
               options: { cacheName: 'sawari-on-demand-code', expiration: { maxEntries: 60 } },
             },
@@ -197,9 +197,6 @@ export default defineConfig(({ mode }) => {
           chunkFileNames: (chunk) => {
             const from = (pattern: RegExp) => chunk.moduleIds.some((id) => pattern.test(id));
             if (from(/node_modules\/(@?firebase|@grpc)\//)) return 'assets/feedback/[name]-[hash].js';
-            if (from(/node_modules\/(xrblocks|@pmndrs|lit|@lit|lit-html|lit-element|yoga-layout)\/|three\.(webgpu|tsl)/)) {
-              return 'assets/xr/[name]-[hash].js';
-            }
             return 'assets/[name]-[hash].js';
           },
         },

@@ -62,7 +62,7 @@ export interface CityWorldResult {
   loadDetail?: () => Promise<void>;
   /** How much of them is shown: 0 nothing, 3 everything. */
   setStreetDetail?: (detail: 0 | 1 | 2 | 3) => void;
-  /** Mirrors and headsets look behind the player too, so nothing may be left out there. */
+  /** The mirrors look behind the player too, so nothing may be left out there. */
   setAllRound?: (on: boolean) => void;
   dispose: () => void;
 }

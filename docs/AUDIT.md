@@ -42,7 +42,6 @@ Pictures: [before](audit/before.jpg), [after](audit/after.jpg), [New York, Londo
 - No post, tree or pillar stands on a road in any city.
 - Map credits checked against OSMF's guideline for games and Overture's attribution page. They appear on the title screen, in the credits window and on the About page, with the ODbL notice beside the data.
 - Reload with the network off, and a 404 for an unknown address while the service worker is active.
-- Entering and leaving VR in an emulator. The view now travels with the taxi.
 - All nine vehicles a player can own, built as the player's car: paint colour, dents, cracked windscreen and wheels. The opening rear door, damage and repair were also checked in pictures, on the starting car.
 - Steering wheels, wheel spin, brake lamps, indicators, body pitch and roll, field of view, and engine, tyre and wind levels while driving, read from the running game. With the same traffic, the autopilot's rides were identical before and after the new vehicles, so handling, grip and collisions did not change. Its times changed afterwards, when the mix of traffic did. **Nobody has listened to the new sounds.**
 
@@ -377,7 +376,7 @@ The information pages, the FAQ and its structured data, `llms.txt`, the shared p
 
 ## Last full run
 
-On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline, unknown address and VR emulator; traffic rules, the police stop and a lawful driver in four cities; steering 57 of 57; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
+On the build of 23 December 2026: 92 unit tests; rides through the menus in all four cities, offline and unknown address; traffic rules, the police stop and a lawful driver in four cities; steering 57 of 57; layout with 1,152 screens, upright phones included; 502 stops with a free view; drop-off in Tokyo; dense traffic without overlaps; crashes into the city's edge, none got through; pictures without flashes in New York, London and Cairo, and no thin, white or black picture in New York, Cairo and Tokyo; no road through three cars; loading and landscape checks as described above; pause, restart and return; an old save after the update; Chrome's installability check.
 
 The steering check failed twice on the way for an upright phone. The game was right: the check still read a mark on the page that had been removed, and sent its imitated sensor the wrong angle.
 
@@ -395,7 +394,7 @@ The steering check failed twice on the way for an upright phone. The game was ri
 
 ## Not checked
 
-- **Frame rate on any device, real graphics cards, real phones and tablets, headsets, Safari and Firefox.**
+- **Frame rate on any device, real graphics cards, real phones and tablets, Safari and Firefox.**
 - Tilt in the hand, the lock to landscape, the back gesture and the notch on real phones.
 - **All sounds.** Nobody has listened to them.
 - A real Vercel deployment, and Chrome's own install banner.

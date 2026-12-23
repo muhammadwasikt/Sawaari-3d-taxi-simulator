@@ -43,7 +43,6 @@ import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManag
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
 import { TrafficManager } from '../sim/trafficManager';
-import { XRSessionController } from '../xr/xrSession';
 import { Showroom } from '../3d/showroom';
 import { stageSize, toStage } from '../ui/viewport';
 import type {
@@ -105,12 +104,7 @@ export class SawariGameEngine {
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
-  /** Identity on screen; carries the headset along with the taxi in VR. */
-  private cameraRig = new THREE.Group();
-  private xr: XRSessionController | null = null;
   private isSoftwareGl: boolean;
-  private xrSupported = false;
-  private xrActive = false;
 
   private atmosphere!: Atmosphere;
   private nightLights!: NightLights;
@@ -294,8 +288,7 @@ export class SawariGameEngine {
     this.renderer.setSize(stage.width, stage.height);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera();
-    this.cameraRig.add(this.camera);
-    this.scene.add(this.cameraRig);
+    this.scene.add(this.camera);
 
     const initAspect = stage.width / Math.max(1, stage.height);
     this.baseFov = initAspect < 1 ? Math.min(82, 62 + (1 - initAspect) * 38) : 62;
@@ -340,39 +333,13 @@ export class SawariGameEngine {
     } else {
       this.renderer.setAnimationLoop(this.renderFrame);
     }
-
-    this.xr = new XRSessionController(this.renderer, this.onXRActiveChange);
-    void this.xr.probe().then((supported) => {
-      this.xrSupported = supported;
-      this.lastTelemetryMs = 0;
-    });
   }
-
-  private onXRActiveChange = (active: boolean): void => {
-    this.xrActive = active;
-    this.lastTelemetryMs = 0;
-    if (!active) {
-      this.cameraRig.position.set(0, 0, 0);
-      this.cameraRig.rotation.set(0, 0, 0);
-      // three.js still counts as presenting inside this event; restore the screen camera right after
-      window.setTimeout(this.onResize, 0);
-    }
-    if (this.isSoftwareGl) {
-      if (active) {
-        this.stopSoftwareGlLoop();
-        this.renderer.setAnimationLoop(this.renderFrame);
-      } else {
-        this.renderer.setAnimationLoop(null);
-        this.startSoftwareGlLoop();
-      }
-    }
-  };
 
   private renderFrame = (): void => {
     if (this.disposed || this.contextLost || this.cityLoading || this.gameState === 'loading') return;
     const now = performance.now();
     // A little early is fine: the next screen refresh would be much too late
-    if (this.settings.limitFps && !this.xrActive && now - this.lastTimeMs < 1000 / 30 - 5) return;
+    if (this.settings.limitFps && now - this.lastTimeMs < 1000 / 30 - 5) return;
     this.measureFrame(now - this.lastTimeMs, now);
     this.advanceFrame(now);
     this.drawScene();
@@ -496,7 +463,7 @@ export class SawariGameEngine {
 
   /** The shadow area covers what the camera sees, with a little behind it for the mirrors. */
   private shadeAhead(dt = 0): void {
-    if (this.xrActive || this.standingShade) return;
+    if (this.standingShade) return;
     this.camera.getWorldDirection(this._fwd).setY(0).normalize();
     const reach = SHADOW_HALF_M * 0.62;
     this.atmosphere.shadeAround(this.camera.position.x + this._fwd.x * reach, 0, this.camera.position.z + this._fwd.z * reach);
@@ -520,7 +487,7 @@ export class SawariGameEngine {
   }
 
   private drawScene(): void {
-    if (this.garagePreviewActive && this.showroom && !this.xrActive) {
+    if (this.garagePreviewActive && this.showroom) {
       const exposure = this.renderer.toneMappingExposure;
       this.renderer.toneMappingExposure = 0.95;
       this.renderer.render(this.showroom.scene, this.showroom.camera);
@@ -528,7 +495,7 @@ export class SawariGameEngine {
       return;
     }
     const ratio = this.getTargetPixelRatio();
-    if (!this.xrActive && Math.abs(this.renderer.getPixelRatio() - ratio) > 0.001) {
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.001) {
       this.renderer.setPixelRatio(ratio);
       this.post?.resize(this.renderer);
     }
@@ -537,10 +504,10 @@ export class SawariGameEngine {
     if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
     this.mendCamera();
     this.drawStandingShade();
-    if (this.post && !this.xrActive) this.post.render(0);
+    if (this.post) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
     const { tier, scale, streets } = this.quality;
-    if (this.gameState === 'playing' && !this.xrActive && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
+    if (this.gameState === 'playing' && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
     else this.watch.forget();
   }
 
@@ -855,7 +822,7 @@ export class SawariGameEngine {
         this.jobs.scheduleNextAutoOffer(this.playMs, 950);
       }
       // Snap chase camera squarely behind player when entering drive mode from title/menu
-      if (this.playerModel && !this.xrActive) {
+      if (this.playerModel) {
         const p = this.playerModel.root.position;
         this._fwd.set(0, 0, 1).applyQuaternion(this.playerModel.root.quaternion);
         this._fwd.y = 0;
@@ -872,15 +839,6 @@ export class SawariGameEngine {
     } else if (nextState === 'title') {
       this.lastTelemetryMs = 0;
       this.stepSimulation(0.016, performance.now());
-    }
-  }
-
-  async toggleXRSession(): Promise<void> {
-    if (!this.xrSupported || !this.xr) return;
-    if (this.xrActive) {
-      await this.xr.end();
-    } else {
-      this.xr.start();
     }
   }
 
@@ -1074,7 +1032,7 @@ export class SawariGameEngine {
   /** Feeds automatic quality with real driving frames only. */
   private measureFrame(frameMs: number, nowMs: number): void {
     if (this.settings.graphicsQuality !== 'auto' || this.isSoftwareGl) return;
-    if (this.gameState !== 'playing' || this.xrActive || this.garagePreviewActive || frameMs > 1000) {
+    if (this.gameState !== 'playing' || this.garagePreviewActive || frameMs > 1000) {
       if (this.adaptive.rest(nowMs)) this.applyQualityToRenderer();
       this.settleLight();
       this.adaptive.pause(nowMs);
@@ -1206,14 +1164,14 @@ export class SawariGameEngine {
   }
 
   private startSoftwareGlLoop(): void {
-    if (this.disposed || !this.isSoftwareGl || this.xrActive) return;
+    if (this.disposed || !this.isSoftwareGl) return;
     this.stopSoftwareGlLoop();
 
     const tick = () => {
-      if (this.disposed || this.xrActive) return;
+      if (this.disposed) return;
       this.renderFrame();
       this.afterDrawSoftwareGl(() => {
-        if (!this.disposed && !this.xrActive) {
+        if (!this.disposed) {
           this.softwareGlTimerId = window.requestAnimationFrame(tick);
         }
       });
@@ -1260,18 +1218,6 @@ export class SawariGameEngine {
     const dt = Math.min(rawDt, 0.125);
     this.fpsEstimate = THREE.MathUtils.lerp(this.fpsEstimate, 1 / rawDt, 0.08);
     this.stepSimulation(dt, nowMs);
-    if (this.xrActive && this.playerModel) {
-      // Seat the headset above the bonnet, facing the way the taxi faces
-      const heading = this.getPlayerHeadingRad();
-      const forward = this.getVehicleSpec(this.saveData.selectedVehicleId).chassisLength * 0.25;
-      const p = this.playerModel.root.position;
-      this.cameraRig.position.set(
-        p.x + Math.sin(heading) * forward,
-        p.y,
-        p.z + Math.cos(heading) * forward
-      );
-      this.cameraRig.rotation.y = heading + Math.PI;
-    }
   }
 
   private updateNightLights(dt: number, spec: VehicleSpec): void {
@@ -1338,7 +1284,7 @@ export class SawariGameEngine {
       );
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
       this.updateInsideCamera(dt, false);
-      if (!this.xrActive) this.updateTitleCamera(dt, playerPos, spec);
+      this.updateTitleCamera(dt, playerPos, spec);
       this.camera.updateMatrixWorld(true);
       this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera, this.getActiveChunkRadius());
       return;
@@ -1511,7 +1457,7 @@ export class SawariGameEngine {
     this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
-    this.cityWorld?.setAllRound?.(this.xrActive || Boolean(this.cockpit?.shown));
+    this.cityWorld?.setAllRound?.(Boolean(this.cockpit?.shown));
     this.atmosphere.follow(phys.position.x, 0, phys.position.z);
     this.shadeAhead(dt);
     if (this.rainMesh.visible) {
@@ -1713,10 +1659,8 @@ export class SawariGameEngine {
     }
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
-    if (!this.xrActive) {
-      const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : null;
-      if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
-    }
+    const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : null;
+    if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     // After the camera has its place: what is left out must fit this picture, not the last one
     this.camera.updateMatrixWorld(true);
     this.cityWorld?.updateStreaming(
@@ -1768,8 +1712,6 @@ export class SawariGameEngine {
         availableJobs: [...this.jobs.availableJobs],
         nearestDistToTargetM: nearestDist,
         fpsEstimate: Math.round(this.fpsEstimate),
-        xrSupported: this.xrSupported,
-        xrActive: this.xrActive,
         scene: this.sceneBusy || this.farewell !== null,
         emergencyStatus: this.lastEmergencyStatus,
       });
@@ -1958,7 +1900,7 @@ export class SawariGameEngine {
 
   /** Glides to a side view of the scene with nothing in the way. */
   private updateSceneCamera(dt: number, kind: SceneKind | null): boolean {
-    if (!kind || !this.settings.shortScenes || this.xrActive) {
+    if (!kind || !this.settings.shortScenes) {
       this.shot = null;
       return false;
     }
@@ -2092,14 +2034,12 @@ export class SawariGameEngine {
     this._fwd.y = 0;
     if (this._fwd.lengthSq() > 0.0001) this._fwd.normalize();
 
-    // The view opens up a little with speed. A headset sets its own field of view.
-    if (!this.xrActive) {
-      const wanted = this.baseFov + 7 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
-      const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-2.5 * dt));
-      if (Math.abs(fov - this.camera.fov) > 0.005) {
-        this.camera.fov = fov;
-        this.camera.updateProjectionMatrix();
-      }
+    // The view opens up a little with speed
+    const wanted = this.baseFov + 7 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-2.5 * dt));
+    if (Math.abs(fov - this.camera.fov) > 0.005) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
     }
 
     const mode = this.settings.cameraMode;
@@ -2340,14 +2280,6 @@ export class SawariGameEngine {
     return this.traffic.getTrafficPositions();
   }
 
-  isXRSupported(): boolean {
-    return this.xrSupported;
-  }
-
-  isXRActive(): boolean {
-    return this.xrActive;
-  }
-
   warpToActiveJobTargetForTest(): boolean {
     const job = this.jobs.activeJob;
     if (!job || !this.roadGraph) return false;
@@ -2387,8 +2319,6 @@ export class SawariGameEngine {
         ? Math.round(this.playerModel.passengerDoorPivot.rotation.y * 1000) / 1000
         : 0,
       isSoftwareGl: this.isSoftwareGl,
-      xrSupported: this.xrSupported,
-      xrActive: this.xrActive,
       surfaceType: this.lastSurfaceType,
       driverPriority: this.saveData.driverPriority,
       cameraPos: this.camera
@@ -2538,7 +2468,7 @@ export class SawariGameEngine {
     if (document.hidden) {
       this.onBlur();
       // Behind another app nothing runs on: no ride, no engine sound
-      if (this.gameState === 'playing' && !this.xrActive) this.callbacks.onPauseRequested();
+      if (this.gameState === 'playing') this.callbacks.onPauseRequested();
       this.sound.sleep();
     } else this.sound.wake();
   };
@@ -2605,7 +2535,6 @@ export class SawariGameEngine {
     this.postWanted = false;
     this.post?.dispose();
     this.sound.dispose();
-    this.xr?.dispose();
     this.renderer?.setAnimationLoop(null);
     this.renderer?.dispose();
   }

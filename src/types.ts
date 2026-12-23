@@ -436,8 +436,6 @@ export interface TelemetrySnapshot {
   availableJobs: PassengerJob[];
   nearestDistToTargetM: number;
   fpsEstimate: number;
-  xrSupported: boolean;
-  xrActive: boolean;
   /** A short scene is playing that a tap can end. */
   scene: boolean;
   emergencyStatus?: EmergencyStatus;

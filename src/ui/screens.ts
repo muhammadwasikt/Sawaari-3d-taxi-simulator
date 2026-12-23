@@ -12,7 +12,6 @@ export interface ScreenContext {
   save: PlayerSaveData;
   settings: GameSettings;
   pwa: PWAManager;
-  xr: boolean;
   muted: boolean;
   money(credits: number): string;
 }
@@ -218,7 +217,6 @@ export function moreScreen(ctx: ScreenContext): string {
   const link = (href: string, name: IconName, label: string) => `<a class="menu-item" href="${href}">${icon(name, 24)}<span>${label}</span></a>`;
   return sheet(ctx, t('more'), `<div class="more">
       ${ctx.pwa.shouldShowInstallButton() ? row('data-action="install-pwa"', 'download', t('install'), t('installSub')) : ''}
-      ${ctx.xr ? row('data-action="toggle-xr"', 'headset', t('enterVr')) : ''}
       ${row('data-open-modal="feedback"', 'chat', t('feedback'))}${link('/about.html', 'book', t('guide'))}${row('data-open-modal="credits"', 'info', t('credits'))}
       ${link('/privacy.html', 'shield', t('privacy'))}${link('/terms.html', 'shield', t('terms'))}</div>`);
 }
@@ -234,7 +232,7 @@ export function creditsScreen(ctx: ScreenContext): string {
         .replace('[2]', out('https://opendatacommons.org/licenses/odbl/1-0/', '<bdi>Open Database License</bdi>'))
         .replace('[3]', out('/assets/cities/README.txt', '<bdi>README</bdi>'))}</p>
       <p>${t('creditInvented')}</p>
-      <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), '<bdi>MakeHuman (CC0)</bdi>.')} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier, XR Blocks</bdi>.')} ${t('creditSound')}</p></div>`);
+      <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), '<bdi>MakeHuman (CC0)</bdi>.')} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier</bdi>.')} ${t('creditSound')}</p></div>`);
 }
 
 export function installScreen(ctx: ScreenContext): string {
