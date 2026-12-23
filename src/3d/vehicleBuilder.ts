@@ -58,6 +58,8 @@ export interface VehicleModelInstance {
   isTwoWheeler: boolean;
   /** Crank and legs of a cyclist. */
   pedals?: THREE.Object3D[];
+  /** Moves the legs of a real person along with the cranks. */
+  turnPedals?: (angle: number) => void;
   deformableMeshes: DeformableMeshRecord[];
   lastDamageKey: string;
   dispose: () => void;
@@ -224,7 +226,11 @@ const asDeformable = (mesh: THREE.Mesh): DeformableMeshRecord => ({
 /** Traffic cars: one mesh per material, all of it dentable, plus the four wheels. */
 function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance {
   const legs = PEDAL_PARTS.map((name) => model.chassisGroup.getObjectByName(name)).filter((o) => o !== undefined);
-  const owned = mergeStaticMeshes(model.chassisGroup, new Set<THREE.Object3D>([model.windshieldCrackPlane, ...legs]));
+  // People and their helmets are set down later
+  const figures: THREE.Object3D[] = [];
+  model.chassisGroup.traverse((o) => (o.userData.figure || o.name === 'helmet') && figures.push(o));
+  const owned = mergeStaticMeshes(model.chassisGroup, new Set<THREE.Object3D>([model.windshieldCrackPlane, ...legs, ...figures]));
+  for (const f of figures) owned.push(...mergeStaticMeshes(f));
   if (legs.length === PEDAL_PARTS.length) model.pedals = legs;
   for (const w of model.wheels) owned.push(...mergeStaticMeshes(w.spinMesh));
   model.deformableMeshes = [];
@@ -251,6 +257,10 @@ export function pedal(model: VehicleModelInstance, angle: number): void {
   if (!model.pedals) return;
   const [crank, ...legs] = model.pedals;
   crank.rotation.x = angle;
+  if (model.turnPedals) {
+    model.turnPedals(angle);
+    return;
+  }
   for (const side of [0, 1]) {
     const [thigh, shin] = [legs[side * 2], legs[side * 2 + 1]];
     const a = angle + (side ? Math.PI : 0);

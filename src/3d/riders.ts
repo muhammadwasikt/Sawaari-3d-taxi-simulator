@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import { loadAndBuildHumanRig, type HumanRig } from './humanBuilder';
+import type { TextureBundle } from './textures';
+import type { VehicleModelInstance } from './vehicleBuilder';
+
+/** Where a person sits, in the vehicle's own axes. */
+interface Figure {
+  hip: [number, number, number];
+  /** Of the left hand and foot; the right ones mirror them. Null leaves them as they are when sitting. */
+  hands: [number, number, number] | null;
+  feet: [number, number, number] | null;
+  /** How far the chest is ahead of the hips, in metres. */
+  lean: number;
+  /** How far the knees point outwards. */
+  knees: number;
+  /** -1 for somebody who sits facing back. */
+  face?: number;
+  /** Height and place of a bicycle's cranks. */
+  crank?: [number, number];
+}
+
+/** Those of the people who are dressed for it: casual clothes and overalls. */
+const RIDERS = [0, 6];
+const PASSENGERS = [1, 8, 5, 4, 3, 7];
+const CRANK_M = 0.17;
+/** Positions of the pedals that are kept ready. */
+const PEDAL_STEPS = 24;
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Quaternion();
+const _s = new THREE.Quaternion();
+
+function swing(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
+  _q.setFromUnitVectors(_a.copy(from).normalize(), _b.copy(to).normalize());
+  bone.getWorldQuaternion(_p);
+  bone.parent!.getWorldQuaternion(_s).invert();
+  bone.quaternion.copy(_s.multiply(_q.multiply(_p)));
+  bone.updateWorldMatrix(false, true);
+}
+
+/** Bends an arm or a leg so that its end meets `target`; the joint in between points towards `pole`. */
+function reach(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3): void {
+  const from = upper.getWorldPosition(new THREE.Vector3());
+  const joint = lower.getWorldPosition(new THREE.Vector3());
+  const tip = end.getWorldPosition(new THREE.Vector3());
+  const [l1, l2] = [from.distanceTo(joint), joint.distanceTo(tip)];
+  const line = new THREE.Vector3().subVectors(target, from);
+  const far = THREE.MathUtils.clamp(line.length(), Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.003);
+  line.normalize();
+  const cos = (l1 * l1 + far * far - l2 * l2) / (2 * l1 * far);
+  const out = pole.clone().addScaledVector(line, -pole.dot(line)).normalize();
+  const bent = out.multiplyScalar(l1 * Math.sqrt(Math.max(0, 1 - cos * cos))).addScaledVector(line, l1 * cos);
+  swing(upper, _c.subVectors(joint, from), bent);
+  lower.getWorldPosition(joint);
+  end.getWorldPosition(tip);
+  swing(lower, _c.subVectors(tip, joint), new THREE.Vector3().copy(from).addScaledVector(line, far).sub(joint));
+}
+
+/** Sits a person down and returns the pose of the head. */
+function pose(rig: HumanRig, figure: Figure, crankAngle: number | null): THREE.Matrix4 {
+  const { root } = rig;
+  const bone = (name: string) => root.getObjectByName(name)!;
+  for (const action of Object.values(rig.actions)) action.stop();
+  rig.actions.sit.reset().play();
+  rig.mixer.setTime(0.1);
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, figure.face === -1 ? Math.PI : 0, 0);
+  root.updateWorldMatrix(true, true);
+  const hips = bone('hips').getWorldPosition(new THREE.Vector3());
+  root.position.set(...figure.hip).sub(hips);
+  let angle = Math.asin(Math.min(0.9, figure.lean / 0.42));
+  if (figure.hands) {
+    // Arms that would be too short: the rider leans on a little
+    const arm = bone('arm_l').getWorldPosition(new THREE.Vector3()).sub(hips);
+    const length = 0.93 * (bone('forearm_l').getWorldPosition(_a).distanceTo(bone('arm_l').getWorldPosition(_b)) + bone('hand_l').getWorldPosition(_c).distanceTo(_a));
+    const far = (a: number) => Math.hypot(figure.hip[0] + arm.x - figure.hands![0], figure.hip[1] + arm.y * Math.cos(a) - arm.z * Math.sin(a) - figure.hands![1], figure.hip[2] + arm.z * Math.cos(a) + arm.y * Math.sin(a) - figure.hands![2] + 0.075);
+    while (far(angle) > length && angle < 1) angle += 0.04;
+  }
+  if (angle > 0.05) {
+    bone('spine').quaternion.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), angle * 0.6));
+    bone('chest').quaternion.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), angle * 0.4));
+    // Eyes on the road
+    bone('neck').quaternion.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), -angle * 0.8));
+  }
+  root.updateWorldMatrix(true, true);
+  for (const [side, s] of [['l', 1], ['r', -1]] as const) {
+    if (figure.hands) {
+      const [x, y, z] = figure.hands;
+      // The wrist stays behind the grip, with the palm on it
+      reach(bone(`arm_${side}`), bone(`forearm_${side}`), bone(`hand_${side}`), new THREE.Vector3(s * x, y + 0.015, z - 0.08), new THREE.Vector3(s * 0.7, -1, -0.2));
+    }
+    let foot = figure.feet && new THREE.Vector3(s * figure.feet[0], figure.feet[1] + 0.1, figure.feet[2] - 0.03);
+    if (figure.crank && crankAngle !== null) {
+      const a = crankAngle + (s > 0 ? 0 : Math.PI);
+      foot = new THREE.Vector3(s * 0.13, figure.crank[0] - Math.cos(a) * CRANK_M + 0.115, figure.crank[1] - Math.sin(a) * CRANK_M - 0.1);
+    }
+    if (foot) {
+      reach(bone(`thigh_${side}`), bone(`shin_${side}`), bone(`foot_${side}`), foot, new THREE.Vector3(s * figure.knees, 0.7, 1));
+      // Sole level, toes ahead
+      const ankle = bone(`foot_${side}`);
+      ankle.parent!.getWorldQuaternion(_s).invert();
+      const level = ankle.userData.level as THREE.Quaternion;
+      ankle.quaternion.copy(_s.multiply(level));
+      ankle.updateWorldMatrix(false, true);
+    }
+  }
+  root.updateWorldMatrix(true, true);
+  return bone('head').matrixWorld.clone();
+}
+
+/** Freezes the skin in its present pose, so that a rider costs no more than a parcel. */
+function bake(mesh: THREE.SkinnedMesh): THREE.BufferGeometry {
+  // Also tells the skin where it hangs now, which the shorter update leaves out
+  mesh.updateMatrixWorld(true);
+  mesh.skeleton.update();
+  const { position, normal, uv } = mesh.geometry.attributes;
+  const at = new Float32Array(position.count * 3);
+  const facing = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    _a.fromBufferAttribute(position, i);
+    _b.fromBufferAttribute(normal, i).multiplyScalar(0.01).add(_a);
+    mesh.applyBoneTransform(i, _a);
+    mesh.applyBoneTransform(i, _b);
+    _a.applyMatrix4(mesh.matrixWorld);
+    _b.applyMatrix4(mesh.matrixWorld).sub(_a).normalize();
+    _a.toArray(at, i * 3);
+    _b.toArray(facing, i * 3);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(facing, 3));
+  out.setAttribute('uv', uv);
+  out.setIndex(mesh.geometry.index);
+  out.computeBoundingSphere();
+  return out;
+}
+
+/** Puts real people in place of the plain figures that a model comes with. */
+export async function seatPeople(model: VehicleModelInstance, seed: number, textures: TextureBundle): Promise<void> {
+  const places: THREE.Object3D[] = [];
+  model.chassisGroup.traverse((o) => o.userData.figure && places.push(o));
+  const baked: THREE.BufferGeometry[] = [];
+  let gone = false;
+  const dispose = model.dispose;
+  model.dispose = () => {
+    gone = true;
+    dispose();
+    baked.forEach((g) => g.dispose());
+  };
+  for (const [i, place] of places.entries()) {
+    const figure = place.userData.figure as Figure;
+    const rig = await loadAndBuildHumanRig(figure.hands ? RIDERS[seed % RIDERS.length] : PASSENGERS[(seed + i) % PASSENGERS.length], textures);
+    if (gone) return rig.dispose();
+    const skin = rig.root.getObjectByName('person_far') as THREE.SkinnedMesh;
+    // Standing, the feet are level: that is how they rest on a peg or a pedal
+    rig.actions.idle.play();
+    rig.mixer.setTime(0);
+    rig.root.updateWorldMatrix(true, true);
+    for (const side of ['l', 'r']) {
+      const foot = rig.root.getObjectByName(`foot_${side}`)!;
+      foot.userData.level = foot.getWorldQuaternion(new THREE.Quaternion());
+    }
+    const head = pose(rig, figure, figure.crank ? 0 : null);
+    const person = new THREE.Mesh(bake(skin), skin.material);
+    baked.push(person.geometry);
+    person.castShadow = person.receiveShadow = true;
+    if (figure.crank) {
+      const steps = Array.from({ length: PEDAL_STEPS }, (_, k) => {
+        pose(rig, figure, (k / PEDAL_STEPS) * Math.PI * 2);
+        return bake(skin);
+      });
+      baked.push(...steps);
+      model.turnPedals = (angle) => {
+        person.geometry = steps[(((Math.round((angle / (Math.PI * 2)) * PEDAL_STEPS) % PEDAL_STEPS) + PEDAL_STEPS) % PEDAL_STEPS)];
+      };
+      // The plain legs hung on the cranks' own parts
+      for (const leg of model.pedals?.slice(1) ?? []) leg.visible = false;
+    }
+    const helmet = model.chassisGroup.getObjectByName('helmet');
+    if (helmet && figure.hands) {
+      // Middle of the skull, a little above the joint of the neck
+      helmet.position.setFromMatrixPosition(head).add(_a.set(0, figure.crank ? 0.05 : 0.03, 0.02));
+      helmet.rotation.x = 0.06;
+      if (!figure.crank) helmet.scale.set(1, 1.14, 1.06);
+    }
+    place.removeFromParent();
+    model.chassisGroup.add(person);
+    rig.dispose();
+  }
+}

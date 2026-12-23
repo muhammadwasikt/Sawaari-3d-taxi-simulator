@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureBundle } from '../3d/textures';
+import { seatPeople } from '../3d/riders';
 import { aheadOnRoute, waysCross } from './junction';
 import {
   applyVehicleDamageVisuals,
@@ -317,6 +318,7 @@ export class TrafficManager {
       skipHiddenParts(model);
       if (agent.damage.overallCondition < 100) applyVehicleDamageVisuals(model, agent.damage, spec);
       this.group.add(model.root);
+      void seatPeople(model, agent.index, textures);
     }
   }
 

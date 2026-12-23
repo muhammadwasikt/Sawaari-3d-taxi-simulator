@@ -143,11 +143,12 @@ Not tested: a real motion sensor. The poses of the phone are calculated, so the 
 - Ambulance: one-box high-roof van with a red swoosh, light bar and rear doors that open for the stretcher. New York has a pickup cab with a tall square box instead.
 - [Both ambulances](audit/ambulances.jpg): words read correctly on both sides. A fault in the generator had printed one side of the police car, too, in mirror writing; that is corrected.
 - Motorcycle: a slim 70 cc style commuter with spoked wheels, and a faired sport bike. New in traffic: motorcycle rickshaw with two passengers and decorated truck (Cairo), cyclist with pedalling legs (the other cities).
+- [Riders, cyclists and rickshaw passengers](audit/riders.jpg) are the same people as on the pavement, set down in a fixed pose, so each costs one draw call and no extra download; the cyclist's legs follow the pedals. Their hands lie on the grips without closing.
 - Joints between panels no longer break up into dots at a distance.
 
 Traffic was measured with the real outlines of the vehicles (`node scripts/check-traffic.mjs <url>`, three minutes in each city). Before, vehicles stood inside each other 1 time in New York, 3 in Cairo and 3 in London, for up to 106 seconds, because two that turned into the same road did not see each other. Now each takes its turn at a junction: 0 overlaps in all four cities, and vehicles cover the same distance as before.
 
-The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. Riders and cyclists are simple figures, not the detailed people. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
+The hatchback keeps 3.96 m length and 2.48 m wheelbase, because the handling depends on them; its proportions stay a little longer than a real small hatchback. Wheels keep their size for the same reason. The New York ambulance has a dark opening instead of a furnished room, and the paramedics' feet show below it for a moment while they load the stretcher.
 
 ## People scenes
 

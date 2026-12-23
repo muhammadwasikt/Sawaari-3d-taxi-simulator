@@ -461,6 +461,10 @@ function buildCar(id, c) {
   for (const [colour, mesh] of cab.parts) trim('chassis', colour, mesh);
   // Left out for the player's car, whose driver is a real figure
   for (const [colour, mesh] of cab.driver) trim('driver', colour, mesh);
+  if (c.rickshaw) {
+    const [, wy, wz] = cab.wheelAt;
+    nodes.get('driver').extras = { figure: { hip: [0, c.seatY + 0.13, c.seats[0] - 0.02], hands: [0.25, wy, wz - 0.03], feet: [0.17, 0.4, c.seats[0] + 0.5], lean: 0.06, knees: 0.12 } };
+  }
   nodes.set('steering_wheel', { at: cab.wheelAt, turn: [0.42, 0, 0], parent: 'chassis', meshes: new Map() });
   const [su, sv] = swatch('cabin');
   nodes.get('steering_wheel').meshes.set('trim', [{ mesh: c.rickshaw ? join(rod([-0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0.27, 0.02, -0.05], [0, 0, 0], 0.014), rod([0, 0, 0], [0, -0.35, 0.1], 0.02)) : steeringWheel(), uv: () => [su, sv] }]);
@@ -886,6 +890,7 @@ async function write(id, c, file) {
     const parent = n.parent ? make(n.parent) : root;
     const base = n.parent ? origin.get(n.parent) : [0, 0, 0];
     const gn = doc.createNode(name).setTranslation(n.at.map((v, i) => v - (n.parent ? base[i] : 0)));
+    if (n.extras) gn.setExtras(n.extras);
     if (n.turn) gn.setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(...n.turn)).toArray());
     parent.addChild(gn);
     made.set(name, gn);

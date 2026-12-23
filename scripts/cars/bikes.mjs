@@ -1,5 +1,6 @@
 /** Two and three wheelers with their riders, made of smooth sweeps along the length of the bike. */
 import * as THREE from 'three';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { curve, empty, join, shade, solid, turned } from './mesh.mjs';
 import { ball, box, rod, wheel } from './parts.mjs';
 
@@ -27,11 +28,13 @@ function sweep(stations, n = 2.4, around = 16, along = 18) {
   return shade(out);
 }
 
-function rider(c, trim) {
+function rider(c, { trim, node }) {
   const { seat, grip, peg, suit } = c;
   const bare = c.helmet === 'hair' || c.pedal;
   const hip = [0, seat[1] + 0.09, seat[2]];
   const chest = [0, hip[1] + 0.42, hip[2] + c.lean];
+  // The game puts one of its people here: middle of the hips, palms and heels
+  node('figure_rider').extras = { figure: { hip, hands: [grip[0], grip[1], grip[2]], feet: [peg[0], peg[1] - 0.02, peg[2]], lean: c.lean, knees: c.kneeOut > 0.2 ? 0.35 : 0.12, ...(c.pedal ? { crank: c.crank } : {}) } };
   const parts = [
     rod([0, hip[1], hip[2]], [0, chest[1] - 0.12, chest[2] - 0.05], 0.15, 0.165, 12),
     rod([-0.13, chest[1], chest[2]], [0.13, chest[1], chest[2]], 0.085, 0.085, 10),
@@ -45,21 +48,22 @@ function rider(c, trim) {
     skin.push(ball(0.045, { at: hand }, 10));
     const foot = [s * peg[0], peg[1], peg[2]];
     const knee = [s * (peg[0] + 0.03), (hip[1] + foot[1]) / 2 + c.kneeUp, Math.max(hip[2], foot[2]) + c.kneeOut];
-    if (!c.pedal) trim('chassis', c.trousers, join(rod([s * 0.1, hip[1], hip[2] + 0.02], knee, 0.085, 0.06, 10), rod(knee, foot, 0.058, 0.042, 10)));
-    if (!c.pedal) trim('chassis', 'blackMatte', box(0.09, 0.08, 0.26, 0.035, { at: [foot[0], foot[1] - 0.03, foot[2] + 0.06] }));
+    if (!c.pedal) trim('figure_rider', c.trousers, join(rod([s * 0.1, hip[1], hip[2] + 0.02], knee, 0.085, 0.06, 10), rod(knee, foot, 0.058, 0.042, 10)));
+    if (!c.pedal) trim('figure_rider', 'blackMatte', box(0.09, 0.08, 0.26, 0.035, { at: [foot[0], foot[1] - 0.03, foot[2] + 0.06] }));
   }
-  trim('chassis', suit, join(...parts));
-  trim('chassis', bare ? 'skin' : 'blackMatte', join(...skin));
+  trim('figure_rider', suit, join(...parts));
+  trim('figure_rider', bare ? 'skin' : 'blackMatte', join(...skin));
   const head = [0, chest[1] + 0.27, chest[2] + 0.05];
-  trim('chassis', 'skin', rod([0, chest[1] + 0.05, chest[2]], [0, chest[1] + 0.17, chest[2] + 0.03], 0.055));
+  if (c.pedal || !bare) node('helmet', 'chassis', head);
+  trim('figure_rider', 'skin', rod([0, chest[1] + 0.05, chest[2]], [0, chest[1] + 0.17, chest[2] + 0.03], 0.055));
   if (bare) {
-    trim('chassis', 'skin', ball(0.105, { at: [0, head[1] - 0.02, head[2]], scale: [0.8, 1.15, 0.95] }, 16));
-    trim('chassis', 'hair', ball(0.112, { at: [0, head[1] + 0.02, head[2] - 0.022], scale: [0.82, 1.02, 0.95] }, 16));
-    if (c.pedal) trim('chassis', c.helmet, solid(new THREE.SphereGeometry(0.128, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.46), { at: [0, head[1] + 0.045, head[2] - 0.005], scale: [0.86, 0.95, 1.18], turn: [0.12, 0, 0] }));
+    trim('figure_rider', 'skin', ball(0.105, { at: [0, head[1] - 0.02, head[2]], scale: [0.8, 1.15, 0.95] }, 16));
+    trim('figure_rider', 'hair', ball(0.112, { at: [0, head[1] + 0.02, head[2] - 0.022], scale: [0.82, 1.02, 0.95] }, 16));
+    if (c.pedal) trim('helmet', c.helmet, solid(new THREE.SphereGeometry(0.128, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.46), { at: [0, head[1] + 0.045, head[2] - 0.005], scale: [0.86, 0.95, 1.18], turn: [0.12, 0, 0] }));
     return;
   }
-  trim('chassis', c.helmet, ball(0.14, { at: head, scale: [0.9, 1.02, 1.08] }, 18));
-  trim('chassis', 'farGlass', solid(new THREE.SphereGeometry(0.143, 16, 6, Math.PI * 1.5 - 1.15 + Math.PI, 2.3, 1.25, 0.6), { at: head, scale: [0.91, 1.02, 1.09] }));
+  trim('helmet', c.helmet, ball(0.14, { at: head, scale: [0.9, 1.02, 1.08] }, 18));
+  trim('helmet', 'farGlass', solid(new THREE.SphereGeometry(0.143, 16, 6, Math.PI * 1.5 - 1.15 + Math.PI, 2.3, 1.25, 0.6), { at: head, scale: [0.91, 1.02, 1.09] }));
 }
 
 /** Tyre, rim and thin crossed spokes, for a wheel with its axle along X. */
@@ -154,20 +158,51 @@ function bars(c, trim, stem, mirrors = true) {
   trim('chassis', 'chrome', join(...[1, -1].map((s) => solid(new THREE.CircleGeometry(0.047, 14), { at: [s * (gx - 0.04), top + 0.2, gz + 0.041], turn: [0, Math.PI, 0], scale: [1, 0.72, 1] }))));
 }
 
+/** A bent plate with crisp edges on one side of the bike; `points` are its corners as [z, y]. */
+function plate(points, side, x, bulge, thick = 0.014) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
+  const flat = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, steps: 1 });
+  // Smaller triangles, so that it can bend
+  const m = solid(new TessellateModifier(0.07, 5).modify(flat));
+  const zs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const mid = [(Math.min(...zs) + Math.max(...zs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const half = [(Math.max(...zs) - Math.min(...zs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2];
+  m.v.forEach((v) => {
+    const [z, y, out, nz, ny, nx] = v;
+    v[0] = side * (x + out - thick + bulge * (1 - ((z - mid[0]) / half[0]) ** 2 * 0.7 - ((y - mid[1]) / half[1]) ** 2 * 0.3));
+    v[1] = y;
+    v[2] = z;
+    v[3] = side * nx;
+    v[4] = ny;
+    v[5] = nz;
+  });
+  if (side > 0) m.t = m.t.map(([a, b, c]) => [a, c, b]);
+  return m;
+}
+
 /** Fully faired: a pointed nose with two lamps, a stepped seat and a tail that points up. */
 function sport(c, { put, trim }) {
   const f = c.wheelbase / 2, r = c.wheelRadius;
+  // The fairing is a set of plates with gaps between them, over a black inner skin
+  const both = (points, x, bulge, thick) => join(...[1, -1].map((s) => plate(points, s, x, bulge, thick)));
   put('chassis', 'paint_body', join(
-    sweep([[-0.06, 0.8, 0.09, 0.06], [0.08, 0.86, 0.15, 0.11], [0.26, 0.88, 0.155, 0.12], [0.4, 0.84, 0.1, 0.07]]),
-    sweep([[0.3, 0.82, 0.16, 0.12], [0.5, 0.84, 0.19, 0.14], [0.68, 0.81, 0.15, 0.1], [0.84, 0.75, 0.07, 0.045]], 2.6),
-    ...[1, -1].map((s) => { const m = sweep([[-0.2, 0.42, 0.02, 0.09], [0.0, 0.5, 0.03, 0.2], [0.3, 0.6, 0.032, 0.24], [0.5, 0.7, 0.026, 0.16], [0.62, 0.76, 0.015, 0.08]], 3); m.v.forEach((v) => { v[0] += s * 0.165; }); return m; }),
-    sweep([[-0.98, 0.99, 0.035, 0.02], [-0.8, 0.95, 0.075, 0.04], [-0.5, 0.86, 0.1, 0.06], [-0.28, 0.79, 0.1, 0.05]]),
+    sweep([[-0.06, 0.8, 0.085, 0.06], [0.08, 0.86, 0.15, 0.11], [0.26, 0.885, 0.155, 0.12], [0.4, 0.84, 0.1, 0.07]], 2.6),
+    sweep([[0.4, 0.88, 0.15, 0.09], [0.54, 0.875, 0.165, 0.095], [0.68, 0.835, 0.125, 0.07], [0.8, 0.785, 0.07, 0.04], [0.89, 0.745, 0.02, 0.012]], 2.3),
+    both([[0.72, 0.78], [0.46, 0.885], [0.2, 0.8], [0.03, 0.665], [0.13, 0.585], [0.42, 0.655]], 0.168, 0.03),
+    both([[0.43, 0.6], [0.36, 0.5], [0.08, 0.43], [-0.2, 0.37], [-0.17, 0.3], [0.1, 0.245], [0.32, 0.31], [0.45, 0.47]], 0.15, 0.035),
+    sweep([[-1.0, 1.0, 0.025, 0.012], [-0.82, 0.965, 0.07, 0.03], [-0.52, 0.875, 0.1, 0.045], [-0.3, 0.8, 0.1, 0.045]], 3),
     arcGuard(r, f, 0.55, 2.4, 0.06)
   ));
   trim('chassis', 'blackGloss', join(
-    sweep([[-0.24, 0.26, 0.08, 0.03], [0.1, 0.25, 0.13, 0.05], [0.36, 0.34, 0.1, 0.06]], 3),
-    ...[1, -1].map((s) => sweep([[-0.1, 0.44, 0.0, 0.0], [0.1, 0.5, 0.0, 0.0]].map(([z, y]) => [z, y, 0.012, 0.05]), 3, 8, 4)).map((m, i) => { m.v.forEach((v) => { v[0] += (i ? -1 : 1) * 0.192; }); return m; })
+    // What shows through the gaps, the vent behind the front wheel, the mask round the lamps and the belly
+    ...[1, -1].map((s) => { const m = sweep([[-0.16, 0.42, 0.015, 0.09], [0.05, 0.5, 0.02, 0.18], [0.3, 0.6, 0.02, 0.22], [0.5, 0.72, 0.018, 0.13], [0.62, 0.78, 0.012, 0.06]], 4); m.v.forEach((v) => { v[0] += s * 0.142; }); return m; }),
+    both([[0.4, 0.64], [0.12, 0.57], [-0.04, 0.5], [0.05, 0.445], [0.34, 0.515]], 0.162, 0.012, 0.012),
+    sweep([[0.6, 0.79, 0.118, 0.05], [0.72, 0.772, 0.098, 0.042], [0.83, 0.75, 0.05, 0.02], [0.875, 0.74, 0.018, 0.008]], 2.6),
+    sweep([[-0.96, 0.972, 0.03, 0.014], [-0.78, 0.925, 0.06, 0.022], [-0.5, 0.835, 0.085, 0.03]], 3),
+    sweep([[-0.24, 0.25, 0.07, 0.025], [0.1, 0.235, 0.12, 0.04], [0.34, 0.33, 0.09, 0.05]], 3)
   ));
+  // A pale line along the upper plate and the tail
+  trim('chassis', 'white', join(both([[0.6, 0.79], [0.44, 0.83], [0.2, 0.755], [0.195, 0.745], [0.44, 0.816], [0.6, 0.778]], 0.1875, 0.012, 0.004), ...[1, -1].map((s) => rod([s * 0.094, 0.885, -0.5], [s * 0.062, 0.972, -0.84], 0.004, 0.003, 6))));
   trim('chassis', 'farGlass', sweep([[0.42, 1.0, 0.1, 0.05], [0.54, 0.99, 0.115, 0.075], [0.68, 0.92, 0.09, 0.05]], 2, 14, 8));
   // Rider's seat low, passenger's pad one step up
   trim('chassis', 'blackMatte', join(sweep([[-0.44, 0.85, 0.12, 0.035], [-0.24, 0.835, 0.13, 0.04], [-0.04, 0.85, 0.09, 0.035]], 3), sweep([[-0.8, 0.985, 0.06, 0.022], [-0.62, 0.97, 0.09, 0.03], [-0.48, 0.94, 0.08, 0.025]], 3)));
@@ -175,7 +210,7 @@ function sport(c, { put, trim }) {
   trim('chassis', 'steel', join(...[1, -1].map((s) => solid(new THREE.CylinderGeometry(0.15, 0.15, 0.006, 26).rotateZ(Math.PI / 2), { at: [s * 0.07, r, f] }))));
   trim('chassis', 'alloyDark', join(sweep([[-0.24, 0.42, 0.11, 0.12], [0.02, 0.43, 0.14, 0.14], [0.24, 0.44, 0.1, 0.12]], 4), ...[1, -1].map((s) => rod([s * 0.09, 0.42, -0.2], [s * 0.1, r, -f], 0.03, 0.024))));
   trim('chassis', 'steel', join(rod([-0.15, 0.3, 0.02], [-0.18, 0.42, -0.46], 0.03, 0.036), rod([-0.18, 0.42, -0.46], [-0.2, 0.52, -0.82], 0.052, 0.045, 12)));
-  for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) put('chassis', name, solid(new THREE.SphereGeometry(0.05, 14, 7), { at: [s * 0.068, 0.775, 0.782], scale: [1.15, 0.5, 0.5], turn: [0, s * 0.4, s * 0.25] }));
+  for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) put('chassis', name, solid(new THREE.SphereGeometry(0.05, 14, 7), { at: [s * 0.062, 0.778, 0.772], scale: [1.05, 0.34, 0.6], turn: [0.25, s * 0.62, s * 0.38] }));
   put('chassis', 'taillight', box(0.09, 0.02, 0.03, 0.008, { at: [0, 0.985, -0.99] }));
   put('chassis', 'brakelight', box(0.07, 0.02, 0.03, 0.008, { at: [0, 0.962, -0.975] }));
   for (const [name, s] of [['indicator_l', 1], ['indicator_r', -1]]) put('chassis', name, join(box(0.05, 0.018, 0.03, 0.007, { at: [s * 0.12, 0.93, -0.93] }), box(0.02, 0.02, 0.05, 0.007, { at: [s * 0.2, 0.86, 0.56] })));
@@ -214,10 +249,12 @@ function cart(c, tools) {
   trim('chassis', 'white', box(0.24, 0.12, 0.008, 0.003, { at: [0, 0.57, z0 - 0.024] }));
   // Two passengers
   for (const [x, z, face, shirt, trousers] of [[0.24, z1 - 0.2, -1, 'cloth', 'cabin'], [-0.2, z0 + 0.2, 1, 'shirt', 'jeans']]) {
-    trim('chassis', shirt, join(rod([x, 0.94, z], [x, 1.2, z - face * 0.05], 0.14, 0.15, 12), ...[1, -1].map((s) => rod([x + s * 0.18, 1.24, z - face * 0.04], [x + s * 0.17, 0.98, z + face * 0.2], 0.05, 0.036))));
-    trim('chassis', trousers, join(...[1, -1].flatMap((s) => [rod([x + s * 0.09, 0.93, z], [x + s * 0.1, 0.94, z + face * 0.38], 0.075, 0.058), rod([x + s * 0.1, 0.94, z + face * 0.38], [x + s * 0.1, 0.56, z + face * 0.42], 0.055, 0.04)])));
-    trim('chassis', 'skin', join(ball(0.1, { at: [x, 1.46, z], scale: [0.8, 1.12, 0.94] }, 14), rod([x, 1.28, z - face * 0.03], [x, 1.38, z], 0.05)));
-    trim('chassis', 'hair', ball(0.108, { at: [x, 1.49, z - face * 0.02], scale: [0.82, 1.0, 0.95] }, 14));
+    const figure = `figure_${face > 0 ? 'back' : 'front'}`;
+    tools.node(figure).extras = { figure: { hip: [x, 0.95, z], hands: null, feet: null, lean: 0, knees: 0.1, face } };
+    trim(figure, shirt, join(rod([x, 0.94, z], [x, 1.2, z - face * 0.05], 0.14, 0.15, 12), ...[1, -1].map((s) => rod([x + s * 0.18, 1.24, z - face * 0.04], [x + s * 0.17, 0.98, z + face * 0.2], 0.05, 0.036))));
+    trim(figure, trousers, join(...[1, -1].flatMap((s) => [rod([x + s * 0.09, 0.93, z], [x + s * 0.1, 0.94, z + face * 0.38], 0.075, 0.058), rod([x + s * 0.1, 0.94, z + face * 0.38], [x + s * 0.1, 0.56, z + face * 0.42], 0.055, 0.04)])));
+    trim(figure, 'skin', join(ball(0.1, { at: [x, 1.46, z], scale: [0.8, 1.12, 0.94] }, 14), rod([x, 1.28, z - face * 0.03], [x, 1.38, z], 0.05)));
+    trim(figure, 'hair', ball(0.108, { at: [x, 1.49, z - face * 0.02], scale: [0.82, 1.0, 0.95] }, 14));
   }
 }
 
@@ -249,11 +286,22 @@ function bicycle(c, { put, trim, node }) {
 }
 
 /** `put` and `trim` add a mesh to a node, as in build-cars.mjs. Returns the wheel meshes. */
+/** Car wheels are drawn for one side only; between forks a wheel is seen from both. */
+const bothSides = (parts) => parts.map(([name, m]) => {
+  const back = { ...m, v: m.v.map(([x, y, z, nx, ny, nz, ...rest]) => [-x, y, z, -nx, ny, nz, ...rest]), t: m.t.map(([a, b, c]) => [a, c, b]) };
+  return [name, join(m, back)];
+});
+
+/** Builds the bike itself with `tools` and returns the parts of one wheel. */
 export function buildBike(c, tools) {
+  return bothSides(shapes(c, tools));
+}
+
+function shapes(c, tools) {
   const { put, trim } = tools;
   if (c.kind) {
     ({ commuter, sport, cart, bicycle })[c.kind](c, tools);
-    rider(c, trim);
+    rider(c, tools);
     if (c.kind === 'sport') return wheel(c.wheelRadius, c.wheelWidth, 5, false, { size: 0.74 }).map(([name, m]) => [name === 'alloy' ? 'blueRim' : name, m]);
     return wireWheel(c.wheelRadius, c.wheelWidth, c.kind === 'bicycle' ? 32 : 36, c.kind === 'bicycle' ? 'alloyDark' : 'chrome');
   }
@@ -314,7 +362,7 @@ export function buildBike(c, tools) {
   }
   trim('chassis', 'white', box(0.17, 0.11, 0.008, 0.003, { at: [0, ty - 0.16, tz + 0.0] }));
   trim('chassis', 'plastic', rod([0, ty - 0.02, tz + 0.06], [0, ty - 0.2, tz + 0.02], 0.02, 0.012, 6));
-  rider(c, trim);
+  rider(c, tools);
   return wheel(r, c.wheelWidth, c.scooter ? 5 : 6, false);
 }
 
