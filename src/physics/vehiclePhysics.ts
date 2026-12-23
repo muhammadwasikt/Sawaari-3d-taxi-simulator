@@ -965,7 +965,30 @@ export class PhysicsSimulation {
     return next;
   }
 
+  /** Where the standing car is held; null while it moves. */
+  private stoodAt: { x: number; z: number } | null = null;
+
+  letGo(): void {
+    this.stoodAt = null;
+  }
+
+  /** A car slower than `slowMs` stays exactly where it is. */
+  holdStill(slowMs: number): void {
+    const v = this.playerBody.linvel();
+    const at = this.playerBody.translation();
+    // Held before, but something has knocked it on
+    if (Math.hypot(v.x, v.z) > slowMs || (this.stoodAt && Math.hypot(at.x - this.stoodAt.x, at.z - this.stoodAt.z) > 0.15)) {
+      this.stoodAt = null;
+      return;
+    }
+    this.stoodAt ??= { x: at.x, z: at.z };
+    this.playerBody.setTranslation({ x: this.stoodAt.x, y: at.y, z: this.stoodAt.z }, true);
+    this.playerBody.setLinvel({ x: 0, y: Math.min(0, v.y), z: 0 }, true);
+    this.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
   resetVehicleUpright(x: number, z: number, headingRad: number): void {
+    this.stoodAt = null;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingRad);
     this.playerBody.setTranslation({ x, y: 0.03, z }, true);
     this.playerBody.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);

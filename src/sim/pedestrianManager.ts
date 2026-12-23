@@ -605,6 +605,23 @@ export class PedestrianManager {
     return w && w.fallTimer > 0.6 ? { position: new THREE.Vector3(w.worldX, this.floor(w.worldX, w.worldZ), w.worldZ), yaw: w.headingRad } : null;
   }
 
+  /** Lays an injured person at a place where there is room. */
+  settle(index: number, x: number, z: number): void {
+    if (index === this.walkers.length) {
+      this.passengerPos.x = x;
+      this.passengerPos.z = z;
+      this.passengerKnockVelX = this.passengerKnockVelZ = 0;
+      return;
+    }
+    const w = this.walkers[index];
+    if (!w) return;
+    w.knockOffsetX += x - w.worldX;
+    w.knockOffsetZ += z - w.worldZ;
+    w.worldX = x;
+    w.worldZ = z;
+    w.knockVelX = w.knockVelZ = 0;
+  }
+
   carry(index: number, patient: Patient): void {
     const w = this.walkers[index];
     if (w) w.carried = patient;

@@ -22,6 +22,9 @@ export class Rescue {
   private pos = new THREE.Vector3();
   private yaw: number;
   private from: THREE.Vector3;
+  /** Beside the patient, where the stretcher stops. */
+  private beside: THREE.Vector3;
+  private next: number;
   private start: Patient;
 
   constructor(
@@ -31,23 +34,26 @@ export class Rescue {
     private floor: Floor,
     /** False when the injured person can stand up again and does not ride along. */
     private takesPatient: boolean,
-    private doors: (amount: number) => void
+    private doors: (amount: number) => void,
+    /** From behind the ambulance to the patient's side, round whatever is in between. */
+    private way: readonly { x: number; z: number }[]
   ) {
-    const a = ambulance;
     this.start = { position: patient.position.clone(), yaw: patient.yaw };
-    this.from = this.behind(0.9);
+    this.from = new THREE.Vector3(way[0].x, 0, way[0].z);
+    this.beside = new THREE.Vector3(way[way.length - 1].x, 0, way[way.length - 1].z);
     this.pos.copy(this.from);
-    this.yaw = Math.atan2(patient.position.x - this.from.x, patient.position.z - this.from.z);
-    void a;
+    this.yaw = Math.atan2(way[1].x - this.from.x, way[1].z - this.from.z);
+    this.next = 1;
+    const far = way.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - way[i].x, p.z - way[i].z), 0);
     this.build();
     const near = () => this.pos.distanceToSquared(this.beside) < 0.03;
     const home = () => this.pos.distanceToSquared(this.from) < 0.03;
     this.timeline = new Timeline<RescueStep>([
       { name: 'doors', seconds: 0.6 },
-      { name: 'roll', seconds: 7, until: near },
+      { name: 'roll', seconds: far / 1.6 + 3, until: near },
       { name: 'kneel', seconds: 2.6 },
       { name: 'lift', seconds: takesPatient ? 1.5 : 0.8 },
-      { name: 'back', seconds: 7, until: home },
+      { name: 'back', seconds: far / 1.5 + 3, until: home },
       { name: 'load', seconds: 1.1 },
       { name: 'shut', seconds: 0.6 },
     ]);
@@ -60,12 +66,13 @@ export class Rescue {
     return new THREE.Vector3(a.x - Math.sin(a.headingRad) * d, 0, a.z - Math.cos(a.headingRad) * d);
   }
 
-  /** The stretcher stops along the patient's side, on the side it comes from. */
-  private get beside(): THREE.Vector3 {
-    const p = this.start.position;
-    const [rx, rz] = [Math.cos(this.start.yaw), -Math.sin(this.start.yaw)];
-    const s = Math.sign((this.from.x - p.x) * rx + (this.from.z - p.z) * rz) || 1;
-    return new THREE.Vector3(p.x + rx * s * 0.85, 0, p.z + rz * s * 0.85);
+  /** The next point of the way the stretcher rolls to; `step` is 1 on the way there and -1 back. */
+  private toward(step: 1 | -1): THREE.Vector3 {
+    const last = step > 0 ? this.way.length - 1 : 0;
+    const p = this.way[this.next];
+    if (this.next !== last && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 0.35) this.next += step;
+    const q = this.way[this.next];
+    return new THREE.Vector3(q.x, 0, q.z);
   }
 
   private build(): void {
@@ -121,11 +128,14 @@ export class Rescue {
     const loaded = this.takesPatient && (t.is('back', 'load', 'shut') || t.done || (t.is('lift') && t.k > 0.95));
     if (t.is('roll')) {
       const d = this.pos.distanceTo(this.beside);
-      this.move(this.beside, d < 1 ? 1 : 2.1, dt, d < 1.6 ? start.yaw : Math.atan2(this.beside.x - this.pos.x, this.beside.z - this.pos.z));
+      const to = this.toward(1);
+      this.move(to, d < 1 ? 1 : 2.1, dt, d < 1.6 ? start.yaw : Math.atan2(to.x - this.pos.x, to.z - this.pos.z));
       stride = 1.8;
     } else if (t.is('back')) {
-      const home = Math.atan2(this.from.x - this.pos.x, this.from.z - this.pos.z);
-      this.move(this.from, 1.8, dt, this.pos.distanceTo(this.from) < 1.4 ? this.ambulance.headingRad : home);
+      if (this.next === this.way.length - 1) this.next = this.way.length - 2;
+      const to = this.toward(-1);
+      const home = Math.atan2(to.x - this.pos.x, to.z - this.pos.z);
+      this.move(to, 1.8, dt, this.pos.distanceTo(this.from) < 1.4 ? this.ambulance.headingRad : home);
       stride = 1.7;
     } else if (t.is('load')) this.move(this.behind(0.9 - 2.1 * t.ease), 9, dt, this.ambulance.headingRad);
     this.pos.y += (floor(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 10);

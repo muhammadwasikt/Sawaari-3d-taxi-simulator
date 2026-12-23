@@ -20,6 +20,7 @@ import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../types';
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
 import { runsAlong, SignalClock } from './signals';
+import { gapBetween, type Box } from './scenes/ground';
 import { approachSpeed } from './speedControl';
 
 interface TrafficAgent {
@@ -501,7 +502,9 @@ export class TrafficManager {
     playerPos: THREE.Vector3,
     headlightsOn: boolean,
     walkers: readonly { worldX: number; worldZ: number; headingRad?: number }[] = [],
-    sirens: readonly { x: number; z: number; headingRad: number }[] = []
+    sirens: readonly { x: number; z: number; headingRad: number }[] = [],
+    /** Vehicles and ground of an accident: nobody drives into them. */
+    keepOut: readonly Box[] = []
   ): void {
     this.signals.update(dt);
     const [first, second] = [this.signals.colour(true), this.signals.colour(false)];
@@ -619,9 +622,26 @@ export class TrafficManager {
         }
       }
 
+      // An accident ahead: looked for along the way it will really take
+      let held = false;
+      for (const box of keepOut) {
+        if (Math.hypot(box.x - a.x, box.z - a.z) > 32) continue;
+        const size = { halfW: a.spec.chassisWidth / 2 + 0.2 + a.aside, halfL: nose };
+        for (let d = 0.6; d < 24; d += 1.2) {
+          const s = a.along + d;
+          const over = s - (a.inTurn ? a.turn.length : a.lane.length);
+          const [path, at] = over <= 0 ? [a.inTurn ? a.turn : a.lane, s] : a.inTurn ? [a.nextLane, over] : over <= a.turn.length ? [a.turn, over] : [a.nextLane, over - a.turn.length];
+          const p = path.poseAt(at);
+          if (gapBetween({ x: p.x, z: p.z, headingRad: Math.atan2(p.dirX, p.dirZ), ...size }, box) > 0.3) continue;
+          limit = Math.min(limit, brakingSpeed(d - 2.2));
+          held = true;
+          break;
+        }
+      }
+
       a.pushThroughSec = Math.max(0, a.pushThroughSec - dt);
       if (a.speedMs > 3) a.jams = 0;
-      a.stuckSec = a.speedMs < 0.3 && !waitingAtLight ? a.stuckSec + dt : 0;
+      a.stuckSec = a.speedMs < 0.3 && !waitingAtLight && !held ? a.stuckSec + dt : 0;
       if (a.stuckSec > 9) {
         a.stuckSec = 0;
         a.pushThroughSec = 4;
@@ -637,6 +657,18 @@ export class TrafficManager {
 
       // 3. Advance along the lane, then the turn curve, then the next lane
       a.along += a.speedMs * dt;
+      if (held) {
+        // Whatever the brakes say: never into them
+        const path = a.inTurn ? a.turn : a.lane;
+        const size = { halfW: a.spec.chassisWidth / 2, halfL: nose };
+        const p = path.poseAt(a.along);
+        const next = { x: p.x, z: p.z, headingRad: Math.atan2(p.dirX, p.dirZ), ...size };
+        const now = { x: a.x, z: a.z, headingRad: a.headingRad, ...size };
+        if (keepOut.some((b) => !b.soft && Math.hypot(b.x - a.x, b.z - a.z) < 14 && gapBetween(next, b) < 0.25 && gapBetween(next, b) <= gapBetween(now, b))) {
+          a.along -= a.speedMs * dt;
+          a.speedMs = 0;
+        }
+      }
       if (!a.inTurn && a.along >= a.lane.length) {
         a.along -= a.lane.length;
         a.inTurn = true;
@@ -653,7 +685,8 @@ export class TrafficManager {
 
       const path = a.inTurn ? a.turn : a.lane;
       const pose = path.poseAt(a.along);
-      a.aside += ((makeRoom ? 0.9 : 0) - a.aside) * Math.min(1, dt * 1.5);
+      // Not back into the lane while an ambulance or police car stands beside it
+      if (!held) a.aside += ((makeRoom ? 0.9 : 0) - a.aside) * Math.min(1, dt * 1.5);
       const kerbward = (graph.drivingSide === 'right' ? 1 : -1) * a.aside;
       a.x = pose.x - pose.dirZ * kerbward;
       a.z = pose.z + pose.dirX * kerbward;
@@ -710,6 +743,17 @@ export class TrafficManager {
 
       physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
     }
+  }
+
+  /** Takes a car off the street that keeps an ambulance from getting through. */
+  clearAway(box: { x: number; z: number }, graph: RoadGraph, playerPos: THREE.Vector3): void {
+    for (const a of this.agents) if (!a.resting && Math.hypot(a.x - box.x, a.z - box.z) < 0.5) this.relocate(a, graph, playerPos);
+  }
+
+  boxesNear(x: number, z: number, reach: number): Box[] {
+    return this.agents.filter((a) => !a.resting && Math.hypot(a.x - x, a.z - z) < reach).map((a) => ({
+      x: a.x, z: a.z, headingRad: a.headingRad, halfW: a.spec.chassisWidth / 2, halfL: a.spec.chassisLength / 2, height: a.spec.chassisHeight,
+    }));
   }
 
   getTrafficPositions(): { x: number; z: number }[] {

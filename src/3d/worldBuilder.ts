@@ -54,6 +54,8 @@ export interface CityWorldResult {
   /** Exact ground checks; only mapped cities provide them. */
   isRoad?: (x: number, z: number) => boolean;
   isInsideBuilding?: (x: number, z: number) => boolean;
+  /** Crowns of the trees: middle, radius, and the height they begin at. */
+  treeCrowns?: { x: number; z: number; radius: number; from: number }[];
   /** Water, and everything behind the fence at the end of the map. */
   isOutOfBounds?: (x: number, z: number) => boolean;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;

@@ -983,6 +983,11 @@ export async function buildMappedCity(
     staticColliders,
     trafficLights: [lampMats],
     lampHeads,
+    treeCrowns: trees.map((m) => {
+      const size = Math.hypot(m.elements[0], m.elements[2]);
+      const [radius, from] = city.id === 'cairo_nile' ? [2.6, 5.1] : [2.25, 2.75];
+      return { x: m.elements[12], z: m.elements[14], radius: radius * size, from: from * size };
+    }),
     isRoad: (x, z) => roads.has(x, z),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
     isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),

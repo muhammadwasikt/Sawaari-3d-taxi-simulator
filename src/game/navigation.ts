@@ -18,6 +18,8 @@ export interface DirectedEdge {
   distance: number;
   /** Centreline in the direction of travel. */
   path: RoadPath;
+  /** Against a one-way street: only for sirens. */
+  against?: boolean;
 }
 
 export interface RoadGraph {

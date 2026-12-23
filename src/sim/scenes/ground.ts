@@ -1,0 +1,241 @@
+/** What stands where: used to find room for vehicles, people and the camera of a scene. */
+
+/** The outline of a vehicle on the ground. */
+export interface Box {
+  x: number;
+  z: number;
+  headingRad: number;
+  halfW: number;
+  halfL: number;
+  /** Only the camera needs to know it. */
+  height?: number;
+  /** Not a vehicle but ground that people need: a hand's breadth away is far enough. */
+  soft?: boolean;
+}
+
+export interface Post {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export interface GroundSource {
+  isRoad(x: number, z: number): boolean;
+  /** Houses, water and everything behind the fence at the end of the map. */
+  isSolid(x: number, z: number): boolean;
+  posts: readonly Post[];
+  /** Crowns of trees: middle, radius, and from what height on they hide something. */
+  crowns?: readonly { x: number; z: number; radius: number; from: number }[];
+}
+
+const CELL = 8;
+
+export class Ground {
+  private grid = new Map<number, Post[]>();
+
+  constructor(readonly source: GroundSource) {
+    for (const p of source.posts) {
+      const key = this.key(p.x, p.z);
+      const list = this.grid.get(key);
+      if (list) list.push(p);
+      else this.grid.set(key, [p]);
+    }
+  }
+
+  private key(x: number, z: number): number {
+    return Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
+  }
+
+  isRoad(x: number, z: number): boolean {
+    return this.source.isRoad(x, z);
+  }
+
+  isSolid(x: number, z: number): boolean {
+    return this.source.isSolid(x, z);
+  }
+
+  /** Nothing solid within `r`. */
+  clear(x: number, z: number, r: number): boolean {
+    if (this.isSolid(x, z)) return false;
+    for (let i = 0; i < 8; i++) if (this.isSolid(x + Math.sin((i * Math.PI) / 4) * r, z + Math.cos((i * Math.PI) / 4) * r)) return false;
+    return !this.postsNear(x, z, r + 1).some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + r);
+  }
+
+  postsNear(x: number, z: number, r: number): Post[] {
+    const out: Post[] = [];
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+        for (const p of this.grid.get(i * 65536 + j) ?? []) if (Math.hypot(p.x - x, p.z - z) <= r + p.radius) out.push(p);
+      }
+    }
+    return out;
+  }
+
+  /** Whether a vehicle has room here, with `room` metres to spare towards houses and posts. */
+  fits(box: Box, room = 0.15): boolean {
+    const [w, l] = [box.halfW + room, box.halfL + room];
+    const [sin, cos] = [Math.sin(box.headingRad), Math.cos(box.headingRad)];
+    const nl = Math.ceil((2 * l) / 0.9);
+    const nw = Math.ceil((2 * w) / 0.9);
+    for (let i = 0; i <= nl; i++) {
+      for (let j = 0; j <= nw; j++) {
+        const [a, b] = [-w + (2 * w * j) / nw, -l + (2 * l * i) / nl];
+        if (this.isSolid(box.x + cos * a + sin * b, box.z - sin * a + cos * b)) return false;
+      }
+    }
+    for (const p of this.postsNear(box.x, box.z, Math.hypot(w, l))) if (toBox(box, p.x, p.z) < p.radius + room) return false;
+    return true;
+  }
+
+  /** The part of a vehicle that stands beside the carriageway, from 0 to 1. */
+  offRoad(box: Box): number {
+    const [sin, cos] = [Math.sin(box.headingRad), Math.cos(box.headingRad)];
+    let off = 0;
+    let all = 0;
+    for (const k of [-1, -0.5, 0, 0.5, 1]) {
+      for (const s of [-1, 0, 1]) {
+        all++;
+        if (!this.isRoad(box.x + cos * box.halfW * s + sin * box.halfL * k, box.z - sin * box.halfW * s + cos * box.halfL * k)) off++;
+      }
+    }
+    return off / all;
+  }
+}
+
+/** Distance from a point to a box; 0 inside. */
+export function toBox(box: Box, x: number, z: number): number {
+  const [dx, dz, sin, cos] = [x - box.x, z - box.z, Math.sin(box.headingRad), Math.cos(box.headingRad)];
+  return Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - box.halfW), Math.max(0, Math.abs(dx * sin + dz * cos) - box.halfL));
+}
+
+function corners(b: Box): [number, number][] {
+  const [sin, cos] = [Math.sin(b.headingRad), Math.cos(b.headingRad)];
+  return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([s, k]) => [b.x + cos * b.halfW * s + sin * b.halfL * k, b.z - sin * b.halfW * s + cos * b.halfL * k]);
+}
+
+/** Free space between two boxes; 0 when they touch or overlap. */
+export function gapBetween(a: Box, b: Box): number {
+  const [ca, cb] = [corners(a), corners(b)];
+  let apart = false;
+  for (const box of [a, b]) {
+    for (const h of [box.headingRad, box.headingRad + Math.PI / 2]) {
+      const [ux, uz] = [Math.sin(h), Math.cos(h)];
+      const span = (c: [number, number][]) => c.reduce(([lo, hi], [x, z]) => [Math.min(lo, x * ux + z * uz), Math.max(hi, x * ux + z * uz)], [Infinity, -Infinity]);
+      const [[a0, a1], [b0, b1]] = [span(ca), span(cb)];
+      if (a1 < b0 || b1 < a0) apart = true;
+    }
+  }
+  if (!apart) return 0;
+  return Math.min(...ca.map(([x, z]) => toBox(b, x, z)), ...cb.map(([x, z]) => toBox(a, x, z)));
+}
+
+/** Whether `box` keeps `gap` metres from another, or a little from ground that people need. */
+export const keeps = (box: Box, other: Box, gap: number): boolean =>
+  Math.hypot(other.x - box.x, other.z - box.z) > box.halfL + other.halfL + box.halfW + other.halfW + gap || gapBetween(box, other) >= (other.soft ? Math.min(gap, 0.2) : gap);
+
+/** The nearest place where something of this size fits, turned as it is. */
+export function nearestRoom(ground: Ground, box: Box, others: readonly Box[], gap: number, reach = 6, also: (at: Box) => boolean = () => true): { x: number; z: number } | null {
+  const ok = (x: number, z: number) => {
+    const at = { ...box, x, z };
+    return ground.fits(at) && others.every((o) => keeps(at, o, gap)) && also(at);
+  };
+  if (ok(box.x, box.z)) return { x: box.x, z: box.z };
+  for (let r = 0.3; r <= reach; r += 0.3) {
+    const n = Math.max(8, Math.round(r * 10));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const [x, z] = [box.x + Math.sin(a) * r, box.z + Math.cos(a) * r];
+      if (ok(x, z)) return { x, z };
+    }
+  }
+  return null;
+}
+
+/** A way on foot round everything, or null. `room` is what a person, or two with a stretcher, need to each side. */
+export function footpath(ground: Ground, from: { x: number; z: number }, to: { x: number; z: number }, others: readonly Box[], room = 0.45, longest = 18): { x: number; z: number }[] | null {
+  const STEP = 0.5;
+  const margin = 7;
+  const [x0, z0] = [Math.min(from.x, to.x) - margin, Math.min(from.z, to.z) - margin];
+  const [nx, nz] = [Math.ceil((Math.abs(from.x - to.x) + 2 * margin) / STEP) + 1, Math.ceil((Math.abs(from.z - to.z) + 2 * margin) / STEP) + 1];
+  if (nx * nz > 14000) return null;
+  const state = new Int8Array(nx * nz);
+  const free = (x: number, z: number) => ground.clear(x, z, room) && others.every((o) => toBox(o, x, z) >= room);
+  const open = (i: number, j: number) => {
+    const k = j * nx + i;
+    if (state[k] === 0) state[k] = free(x0 + i * STEP, z0 + j * STEP) ? 1 : -1;
+    return state[k] === 1;
+  };
+  const cell = (p: { x: number; z: number }) => [Math.round((p.x - x0) / STEP), Math.round((p.z - z0) / STEP)] as const;
+  const [[ai, aj], [bi, bj]] = [cell(from), cell(to)];
+  const cost = new Float32Array(nx * nz).fill(Infinity);
+  const back = new Int32Array(nx * nz).fill(-1);
+  const heap: [number, number][] = [];
+  const push = (f: number, k: number) => {
+    heap.push([f, k]);
+    for (let c = heap.length - 1; c > 0; ) {
+      const p = (c - 1) >> 1;
+      if (heap[p][0] <= heap[c][0]) break;
+      [heap[p], heap[c]] = [heap[c], heap[p]];
+      c = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let p = 0; ; ) {
+        let c = p * 2 + 1;
+        if (c >= heap.length) break;
+        if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
+        if (heap[p][0] <= heap[c][0]) break;
+        [heap[p], heap[c]] = [heap[c], heap[p]];
+        p = c;
+      }
+    }
+    return top;
+  };
+  const start = aj * nx + ai;
+  const goal = bj * nx + bi;
+  // Both ends were tested by whoever asks; the grid may round them into something
+  state[start] = state[goal] = 1;
+  cost[start] = 0;
+  push(0, start);
+  while (heap.length) {
+    const [, k] = pop();
+    if (k === goal) break;
+    const [i, j] = [k % nx, Math.floor(k / nx)];
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        const [u, v] = [i + di, j + dj];
+        if ((!di && !dj) || u < 0 || v < 0 || u >= nx || v >= nz || !open(u, v)) continue;
+        const c = cost[k] + Math.hypot(di, dj) * STEP;
+        const q = v * nx + u;
+        if (c >= cost[q] - 1e-6 || c > longest) continue;
+        cost[q] = c;
+        back[q] = k;
+        push(c + Math.hypot(u - bi, v - bj) * STEP, q);
+      }
+    }
+  }
+  if (!Number.isFinite(cost[goal])) return null;
+  const raw: { x: number; z: number }[] = [{ ...to }];
+  for (let k = back[goal]; k !== -1 && k !== start; k = back[k]) raw.unshift({ x: x0 + (k % nx) * STEP, z: z0 + Math.floor(k / nx) * STEP });
+  raw.unshift({ ...from });
+  // Pull the string tight
+  const straight = (a: { x: number; z: number }, b: { x: number; z: number }) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
+    for (let i = 1; i < n; i++) if (!free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+    return true;
+  };
+  const out = [raw[0]];
+  for (let i = 0; i < raw.length - 1; ) {
+    let j = raw.length - 1;
+    while (j > i + 1 && !straight(raw[i], raw[j])) j--;
+    out.push(raw[j]);
+    i = j;
+  }
+  return out;
+}
+
+export const pathLength = (p: readonly { x: number; z: number }[]): number => p.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - p[i].x, q.z - p[i].z), 0);
