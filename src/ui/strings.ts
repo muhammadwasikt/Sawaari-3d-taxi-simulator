@@ -136,6 +136,7 @@ const TEXT = {
   sensitivity: ['Steering sensitivity', 'Sensibilidad', 'Sensibilité', 'حساسية التوجيه', '操舵の感度'],
   tryIt: ['Try it', 'Pruébalo', 'Essayer', 'جرّبه', 'ためす'],
   centre: ['Centre', 'Centrar', 'Centrer', 'توسيط', '中央'],
+  holdUp: ['Hold the phone upright, then press Centre', 'Sujeta el teléfono más vertical y pulsa Centrar', 'Tenez le téléphone plus droit, puis touchez Centrer', 'أمسك الهاتف بوضع أكثر استقامة ثم اضغط توسيط', 'スマホを立てて持ち、「中央」を押してください'],
   centred: ['Steering centred', 'Dirección centrada', 'Direction centrée', 'تم توسيط التوجيه', '中央に合わせました'],
   tiltRefused: ['No access to the motion sensor. Steering with arrows.', 'Sin acceso al sensor de movimiento. Se usan las flechas.', 'Pas d’accès au capteur de mouvement. Direction par flèches.', 'لا إذن لمستشعر الحركة. التوجيه بالأسهم.', 'モーションセンサーを使えません。矢印で操作します。'],
   tiltMissing: ['This device sends no motion data. Steering with arrows.', 'Este dispositivo no envía datos de movimiento. Se usan las flechas.', 'Cet appareil n’envoie aucune donnée de mouvement. Direction par flèches.', 'هذا الجهاز لا يرسل بيانات حركة. التوجيه بالأسهم.', 'モーションデータが届きません。矢印で操作します。'],

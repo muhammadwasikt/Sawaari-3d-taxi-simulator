@@ -99,6 +99,7 @@ export class TouchControls {
     else if (starts) {
       // A new start is a new way of holding the phone
       this.tilt.centre();
+      this.toldToRaise = false;
       void this.startTilt();
     }
     if (steeringMode !== 'wheel' || !visible) this.host.engine.setHandWheel(null);
@@ -175,7 +176,7 @@ export class TouchControls {
     const fingers = this.held.get(kind) ?? new Set();
     fingers.add(e.pointerId);
     this.held.set(kind, fingers);
-    if (kind === 'park') this.parkSince = performance.now();
+    if (kind === 'park') this.parkSince = e.timeStamp;
     if (kind === 'throttle' && this.parked) this.setParked(false);
     button.classList.add('on');
     this.apply(kind);
@@ -259,7 +260,7 @@ export class TouchControls {
     for (const [kind, fingers] of this.held) {
       if (!fingers.delete(e.pointerId) || fingers.size > 0) continue;
       this.el.querySelector(`[data-hold=${kind}]`)?.classList.remove('on');
-      if (kind === 'park') this.setParked(performance.now() - this.parkSince < 320 && !this.parked);
+      if (kind === 'park') this.setParked(e.timeStamp - this.parkSince < 320 && !this.parked);
       else this.apply(kind);
     }
   };
@@ -350,6 +351,8 @@ export class TouchControls {
   }
 
   private trial = 0;
+  /** Said once with every start. */
+  private toldToRaise = false;
 
   private tick = (now: number): void => {
     this.frame = requestAnimationFrame(this.tick);
@@ -374,7 +377,13 @@ export class TouchControls {
       const small = this.trying?.querySelector<HTMLElement>('[data-wheel=try] > *');
       if (small) small.style.transform = degrees;
       this.flat?.setAttribute('aria-valuenow', String(Math.round(value * 100)));
-    } else if (steeringMode === 'tilt') value = this.tilt.tick(dt);
+    } else if (steeringMode === 'tilt') {
+      value = this.tilt.tick(dt);
+      if (this.visible && !this.inScene && !this.toldToRaise && this.tilt.lying) {
+        this.toldToRaise = true;
+        this.host.toast(text(this.host.settings().language, 'holdUp'));
+      }
+    }
     if (this.visible && steeringMode !== 'buttons') engine.setAnalogSteer(this.inScene ? 0 : value);
     if (this.needle) this.needle.style.left = `${50 + value * 50}%`;
     if (this.trying) {

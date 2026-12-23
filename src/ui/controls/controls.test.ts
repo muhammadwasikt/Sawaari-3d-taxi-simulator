@@ -95,6 +95,14 @@ test('a crooked start is straight ahead, and small tremors do nothing', () => {
   assert.equal(settle(tilt, pose(50, 30, 90), 90), 0);
 });
 
+test('a phone that lies flat is noticed, one that is held is not', () => {
+  for (const [stand, lying] of [[8, true], [35, false], [90, false]] as const) {
+    const tilt = new TiltSteering();
+    settle(tilt, pose(stand, 0, 90), 90);
+    assert.equal(tilt.lying, lying, `${stand} degrees`);
+  }
+});
+
 test('missing readings are ignored', () => {
   const tilt = new TiltSteering();
   tilt.sample(null, null, 90);

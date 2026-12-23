@@ -57,6 +57,11 @@ export class TiltSteering {
   private settling = SETTLE_S;
   private fresh = true;
 
+  /** The phone lies almost level, where turning it like a wheel does little. */
+  get lying(): boolean {
+    return this.settling <= 0 && this.flat > 0.6;
+  }
+
   get hasData(): boolean {
     return this.up !== null;
   }

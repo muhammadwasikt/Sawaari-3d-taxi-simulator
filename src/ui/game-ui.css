@@ -391,7 +391,7 @@ body[data-view='inside'] [data-mode='wheel'] .touch-steer, body[data-view='insid
 .touch-pedals .small-tools { grid-column: 1 / 3; display: flex; justify-content: flex-end; gap: 10px; }
 .touch-pedals .tool, .touch-pedals .pedal { touch-action: none; }
 .park { font: 700 26px/1 var(--display) !important; color: var(--rose) !important; }
-.park.on { background: var(--rose); color: #17130a !important; }
+.touch-layer .park.on { background: #e5483d; color: #fff !important; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.85); }
 .horn.on { background: rgb(255 178 26 / 0.85); color: #17130a; }
 .pedal { border: 0; border-radius: 10px; display: grid; align-content: space-evenly; justify-items: center; padding: 12px 0; background: linear-gradient(#59616c, #2b3038); box-shadow: 0 4px 0 #14171c; opacity: 0.94; }
 .pedal i { width: 60%; height: 6px; border-radius: 3px; background: rgb(0 0 0 / 0.42); }

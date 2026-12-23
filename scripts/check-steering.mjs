@@ -202,6 +202,7 @@ async function arrows(camera) {
   await g.down(1, await g.middle('.park'));
   await g.up(1);
   check(`arrows ${camera}: a tap on P parks`, (await g.state()).park);
+  await g.shot(`${camera}_parked`);
   await g.down(1, await g.middle('.gas'));
   check(`arrows ${camera}: the gas lets the car go again`, !(await g.state()).park);
   // A second finger on a button of the display, which makes no click of its own
