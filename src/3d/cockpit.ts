@@ -171,7 +171,7 @@ export class Cockpit {
       rubber: mat(0x0c0c0d, 0.9),
     };
     // After dark the dials light up what is around them
-    for (const m of [M.soft, M.lower, M.leather, M.trim]) m.emissive.copy(m.color).lerp(new THREE.Color(0xff9a40), 0.35);
+    for (const m of [M.soft, M.lower, M.leather, M.trim]) m.emissive.copy(m.color).lerp(new THREE.Color(0x8fa3b8), 0.12);
     this.night = [M.soft, M.lower, M.leather, M.trim];
     const still = new THREE.Group();
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = still) => {
@@ -203,7 +203,7 @@ export class Cockpit {
       tube([-1, -0.5, 0, 0.5, 1].map((u) => this.screenPoint(u, 0)), 0.016, M.trim);
     } else {
       for (const u of [-1, 1]) {
-        const pillar = tube(line(u, -0.12), 0.029, M.roof);
+        const pillar = tube(line(u, -0.12), 0.023, M.lower);
         pillar.scale.x = 1;
         tube(line(u * 0.965, -0.02), 0.012, M.rubber);
       }
@@ -307,7 +307,7 @@ export class Cockpit {
       this.buildGauges(M, box, add, at(dx, top, lip), wheelAt);
       this.buildDoors(M, box, tube, at);
     }
-    this.buildMeter(M, box, this.isTuk ? at(-side * 0.0 - 0.2, c.base + 0.09, c.cowl - 0.2) : at(-side * (style.screen.w / 2 + 0.17), c.base + 0.085, lip + 0.05));
+    this.buildMeter(M, box, this.isTuk ? at(-side * 0.0 - 0.2, c.base + 0.09, c.cowl - 0.2) : at(-side * 0.02, c.base + 0.035 + style.screen.y + style.screen.h * 0.64 + 0.05, lip + 0.07));
     this.buildSeats(M, box);
     if (!this.isTuk) this.buildWheel(M, box, wheelAt);
     this.buildArms(arms, wheelAt);
@@ -568,7 +568,12 @@ export class Cockpit {
       const hand = scene.getObjectByName('hand')!;
       scene.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m) m.color.setScalar(m.name === 'skin' ? 0.72 : 0.9);
+        if (!m) return;
+        // The outfit's stripes would stretch along a bent arm, so the sleeve is plain
+        if (m.name === 'sleeve') {
+          m.map = null;
+          m.color.set(0x26364a);
+        } else m.color.setScalar(0.72);
       });
       const wrist = new THREE.Vector3(...(hand.userData.wrist as [number, number, number]));
       const grip = new THREE.Group();
@@ -676,7 +681,7 @@ export class Cockpit {
     const turn = -s.steerRad * (this.isTuk ? 0.9 : 5.2);
     this.wheel.rotation.z = this.isTuk ? 0 : turn;
     if (this.isTuk) this.wheel.rotation.y = s.steerRad * 0.75;
-    const follow = this.isTuk ? 0 : 0.95 * Math.tanh(turn / 1.15);
+    const follow = this.isTuk ? 0 : 0.62 * Math.tanh(turn / 0.9);
     const holder = this.wheel.parent!;
     holder.updateMatrix();
     for (const h of this.hands) {
@@ -711,7 +716,7 @@ export class Cockpit {
     this.drawMeter(s);
     if (this.screen && (this.screen.age += dt) > 0.16) this.drawScreen(s);
     const glow = s.lamps ? 0.95 : 1;
-    for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.14 : s.lamps ? 0.05 : 0;
+    for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0;
     for (const m of this.lit) if (m.map) m.color.setScalar(glow);
 
     // Rain and wipers

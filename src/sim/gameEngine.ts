@@ -511,6 +511,7 @@ export class SawariGameEngine {
     this.lastEmergencyStatus = undefined;
     this.sound.updateSiren(false, 0, 0);
     await this.spawnPlayerAtStart(true);
+    if (this.settings.cameraMode === 'inside') await this.loadCockpit();
     this.jobs.resetShift();
     this.pedestrians.clearPassengerRig();
     this.pedestrians.hideRouteGuide();
