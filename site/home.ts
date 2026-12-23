@@ -77,7 +77,7 @@ const plain = (): string => `<template id="plain">
   </template>`;
 
 /** Fills index.html: title, data for search engines, introduction, Tag Manager, and the page for browsers without 3D. */
-export function renderHome(html: string, s: SiteSettings): string {
+export function renderHome(html: string, s: SiteSettings, portal = false): string {
   const put = (name: string, text: string) => {
     if (!html.includes(`<!-- ${name} -->`)) throw new Error(`index.html: no place for ${name}`);
     html = html.replace(`<!-- ${name} -->`, () => text);
@@ -95,5 +95,17 @@ export function renderHome(html: string, s: SiteSettings): string {
       <p>${SUMMARY}</p>
       <p class="ld-more">${DETAILS}</p>`);
   put('plain page', plain());
+  if (portal) {
+    // One folder that runs anywhere: files beside index.html, guides on the site, nothing that counts or advertises
+    html = html
+      .replace(/<!-- tag manager: \w+ -->/g, '')
+      .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+      .replace(/<meta name="google-adsense-account"[^>]*>/, '')
+      .replace(/ href="(\/[\w-]+\.html)"/g, (_, path: string) => ` href="${s.base}${path}"`)
+      .replace(/ href="\/"/g, ' href="./index.html"')
+      .replace(/ srcset="([^"]*)"/g, (_, set: string) => ` srcset="${set.replace(/(^|, )\//g, '$1./')}"`)
+      .replace(/ (src|href)="\/(?!\/)/g, ' $1="./')
+      .replace("css.href = '/site.css'", "css.href = './site.css'");
+  }
   return withTagManager(html).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
 }

@@ -1,3 +1,5 @@
+import { asset } from '../config/paths';
+
 const NAMES = [
   'asphalt',
   'asphalt_normal',
@@ -18,7 +20,7 @@ export function loadSurfacePhotos(): Promise<SurfacePhotos | null> {
   request ??= Promise.all(
     NAMES.map(async (name) => {
       const image = new Image();
-      image.src = `/assets/surfaces/${name}.webp`;
+      image.src = asset(`assets/surfaces/${name}.webp`);
       await image.decode();
       return [name, image] as const;
     })

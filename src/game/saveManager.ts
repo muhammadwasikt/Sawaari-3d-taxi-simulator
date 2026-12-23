@@ -290,12 +290,21 @@ class IndexedDBPersistence {
     }
   }
 
+  /** Where a page may not store anything, as in some frames, downloaded cities last until it is closed. */
+  private citiesHere = new Map<string, CityGeographyData>();
+
   async saveCityGeography(geo: CityGeographyData): Promise<void> {
-    const db = await this.openDB();
-    await this.putRecord(db, STORE_CITIES, geo);
+    try {
+      const db = await this.openDB();
+      await this.putRecord(db, STORE_CITIES, geo);
+    } catch {
+      this.citiesHere.set(geo.cityId, geo);
+    }
   }
 
   async loadCityGeography(cityId: string): Promise<CityGeographyData | null> {
+    const here = this.citiesHere.get(cityId);
+    if (here) return here;
     try {
       const db = await this.openDB();
       const rec = await this.getRecord<CityGeographyData>(db, STORE_CITIES, cityId);
@@ -309,6 +318,7 @@ class IndexedDBPersistence {
   }
 
   async deleteCityGeography(cityId: string): Promise<void> {
+    this.citiesHere.delete(cityId);
     try {
       const db = await this.openDB();
       await new Promise<void>((resolve, reject) => {

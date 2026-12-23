@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+/**
+ * Builds the game for portals such as itch.io: one folder and one ZIP with index.html at the top
+ * and relative paths. No service worker, no Tag Manager, no ads, no install button, no guides;
+ * links to them open the site in a new tab.
+ *
+ * Usage: npm run build:portal        Result: dist-portal/ and sawari-portal.zip
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const out = 'dist-portal';
+const zip = 'sawari-portal.zip';
+execFileSync('npx', ['vite', 'build', '--mode', 'portal', '--base', './', '--outDir', out, '--emptyOutDir'], {
+  stdio: 'inherit',
+  env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online' },
+});
+// What only the site needs
+for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
+for (const name of fs.readdirSync(out)) if (/^[0-9a-f]{32}\.txt$/.test(name)) fs.rmSync(path.join(out, name));
+
+// Of the site's pictures only those of the page for browsers without 3D
+const start = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+for (const name of fs.readdirSync(path.join(out, 'assets/site'))) if (!start.includes(`assets/site/${name}"`)) fs.rmSync(path.join(out, 'assets/site', name), { recursive: true });
+
+const files = fs.readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+const size = files.reduce((s, f) => s + fs.statSync(f).size, 0);
+const faults = [];
+if (!fs.existsSync(path.join(out, 'index.html'))) faults.push('index.html is not at the top');
+if (files.length >= 1000) faults.push(`${files.length} files; itch.io takes 1,000`);
+const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+for (const [, url] of html.matchAll(/(?:src|srcset|href)="(\/[^"]*)"/g)) faults.push(`index.html asks for ${url} at the root`);
+if (/googletagmanager|adsense|manifest\.webmanifest/.test(html)) faults.push('index.html holds something of the site');
+if (files.some((f) => /(^|\/)(sw|workbox[^/]*)\.js$/.test(f))) faults.push('there is a service worker');
+if (faults.length) {
+  console.error(faults.join('\n'));
+  process.exit(1);
+}
+fs.rmSync(zip, { force: true });
+execFileSync('zip', ['-q', '-9', '-r', path.resolve(zip), '.'], { cwd: out });
+console.log(`${files.length} files, ${(size / 1e6).toFixed(1)} MB; ${zip} ${(fs.statSync(zip).size / 1e6).toFixed(1)} MB`);

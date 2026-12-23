@@ -1,3 +1,4 @@
+import { asset } from '../config/paths';
 import type { CityGeographyData, CityMapFile, RoadClass, RoadNode, RoadSegment } from '../types';
 import { computeGeographyChecksum } from './cities';
 
@@ -5,7 +6,7 @@ export const CITY_MAP_VERSION = 3;
 const CROSSING_DEPTH_M = 5;
 
 export function cityMapUrl(cityId: string): string {
-  return `/assets/cities/${cityId}.json`;
+  return asset(`assets/cities/${cityId}.json`);
 }
 
 function roadClassFor(rank: number, oneWay: boolean): RoadClass {

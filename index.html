@@ -272,7 +272,8 @@
 
       document.addEventListener('click', (e) => {
         if (document.body.dataset.state === 'plain') return;
-        while (depth < DEPTH) history.pushState({ sawari: ++depth }, '');
+        // Inside another page the back gesture belongs to that page
+        while (self === top && depth < DEPTH) history.pushState({ sawari: ++depth }, '');
         const a = e.target.closest?.('a[href]');
         if (!a || a.hasAttribute('download') || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const to = new URL(a.href);

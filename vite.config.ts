@@ -25,7 +25,7 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
-function sitePagesPlugin(settings: SiteSettings): Plugin {
+function sitePagesPlugin(settings: SiteSettings, portal: boolean): Plugin {
   let outDir = path.resolve(process.cwd(), 'dist');
   const { base, email } = settings;
   const mime: Record<string, string> = { '.html': 'text/html', '.xml': 'application/xml', '.txt': 'text/plain' };
@@ -39,9 +39,13 @@ function sitePagesPlugin(settings: SiteSettings): Plugin {
       order: 'post',
       handler(html, { bundle }) {
         const game = Object.values(bundle ?? {}).find((f) => f.type === 'chunk' && f.name === 'gameEngine');
-        // The game's code starts to arrive while the menu is being drawn
-        const early = game ? `<link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n</head>` : '</head>';
-        return renderHome(html, settings).replace('</head>', () => early);
+        const physics = Object.values(bundle ?? {}).find((f) => f.fileName.endsWith('.wasm'));
+        // Both start to arrive while the menu is being drawn
+        const early = [
+          game && `  <link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n`,
+          physics && `  <link rel="preload" as="fetch" crossorigin href="/${physics.fileName}" fetchpriority="low" />\n`,
+        ].filter(Boolean).join('');
+        return renderHome(html.replace('</head>', () => `${early}</head>`), settings, portal);
       },
     },
     configureServer(server) {
@@ -55,15 +59,35 @@ function sitePagesPlugin(settings: SiteSettings): Plugin {
       });
     },
     generateBundle() {
+      if (portal) return;
       for (const [fileName, source] of renderSite(settings)) this.emitFile({ type: 'asset', fileName, source });
     },
     writeBundle() {
+      if (portal) return;
       for (const name of STATIC_TOKEN_FILES) {
         const target = path.join(outDir, name);
         fs.writeFileSync(target, applySitePlaceholders(fs.readFileSync(target, 'utf8'), base, email));
       }
       const ads = path.join(outDir, 'ads.txt');
       fs.writeFileSync(ads, adsTxt(settings.adsense, fs.readFileSync(ads, 'utf8')));
+    },
+  };
+}
+
+/**
+ * The physics engine carries its program as text inside its code, 2.1 MB that the browser has to
+ * read twice. In the build it is a file of its own, which arrives beside the code.
+ */
+function physicsFilePlugin(): Plugin {
+  return {
+    name: 'sawari-physics-file',
+    apply: 'build',
+    transform(code, id) {
+      if (!/rapier3d-simd-compat\/rapier\.mjs$/.test(id.split('?')[0])) return null;
+      const inside = /\w+\.toByteArray\("([A-Za-z0-9+/=]{100000,})"\)\.buffer/.exec(code);
+      if (!inside) throw new Error('The physics engine is packed differently now: see physicsFilePlugin');
+      const ref = this.emitFile({ type: 'asset', name: 'physics.wasm', source: Buffer.from(inside[1], 'base64') });
+      return { code: code.replace(inside[0], () => `(yield fetch(import.meta.ROLLUP_FILE_URL_${ref}).then((r)=>{if(!r.ok)throw Error("physics "+r.status);return r.arrayBuffer()}))`), map: null };
     },
   };
 }
@@ -79,11 +103,15 @@ export default defineConfig(({ mode }) => {
   const setting = (name: string) => (env[name] || process.env[name] || '').trim();
   const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
 
+  const portal = mode === 'portal';
+
   return {
+    resolve: portal ? { alias: { 'virtual:pwa-register': path.resolve('src/pwa/noServiceWorker.ts') } } : undefined,
     plugins: [
-      sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }),
+      physicsFilePlugin(),
+      sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }, portal),
       tailwindcss(),
-      VitePWA({
+      !portal && VitePWA({
         registerType: 'prompt',
         includeAssets: [
           'ads.txt',

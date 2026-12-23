@@ -1,3 +1,4 @@
+import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1008,7 +1009,7 @@ export async function buildMappedCity(
     async loadDetail() {
       const { brickMap, plasterMap } = textures;
       if (!rules || !brickMap || !plasterMap || kit) return;
-      const gltf = await assetLoader.loadGLTF(`/assets/kits/${rules.file}.glb`);
+      const gltf = await assetLoader.loadGLTF(asset(`assets/kits/${rules.file}.glb`));
       if (disposed || kit) return;
       kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map }, rules, kitWalls, kitSpots);
       kit.setDetail(streetDetail);

@@ -1,3 +1,4 @@
+import { PORTAL } from '../config/paths';
 import { registerSW } from 'virtual:pwa-register';
 import { buildCityGeography, getCityDefinition, GLOBAL_CITIES, MAPPED_CITY_IDS } from '../data/cities';
 import { CITY_MAP_VERSION, fetchCityMap } from '../data/cityMap';
@@ -286,7 +287,7 @@ export class PWAManager {
 
   /** The install entry is useful only where the browser can install, or on iOS with its manual steps. */
   shouldShowInstallButton(): boolean {
-    return !this.installed && (this.canPromptInstall() || this.isIOS());
+    return !PORTAL && !this.installed && (this.canPromptInstall() || this.isIOS());
   }
 
   async triggerInstallPrompt(): Promise<{
@@ -423,22 +424,26 @@ export class PWAManager {
         : buildCityGeography(cityId);
 
       // Verify manifest/icon cache readiness in Cache Storage if available
-      if (typeof caches !== 'undefined') {
-        const cache = await caches.open('sawari-city-assets-v1');
-        await cache.put(
-          `/city-packages/${cityId}.json`,
-          new Response(JSON.stringify(geo), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-        );
-      }
+      try {
+        if (typeof caches !== 'undefined') {
+          const cache = await caches.open('sawari-city-assets-v1');
+          await cache.put(
+            `/city-packages/${cityId}.json`,
+            new Response(JSON.stringify(geo), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          );
+        }
 
-      this.cityStates.set(cityId, { status: 'downloading', progress: 55 });
-      this.emit();
-      await delayTick(90, controller.signal);
+        this.cityStates.set(cityId, { status: 'downloading', progress: 55 });
+        this.emit();
+        await delayTick(90, controller.signal);
 
-      if (!verifyCityGeography(geo)) {
-        throw new Error('City package integrity checksum failed.');
+        if (!verifyCityGeography(geo)) {
+          throw new Error('City package integrity checksum failed.');
+        }
+      } catch {
+        // Some frames may not keep anything; the city then lasts until the page is closed
       }
 
       await saveManager.saveCityGeography(geo);

@@ -434,7 +434,13 @@ What was in the way:
 - For every post and every painted line the whole city was searched. The streets are built in little more than half the time. Shapes and colliders of all four cities are the same as before, number for number.
 - Long pieces of work are cut into short ones, so that the menu answers.
 
-Not done: preparing the city's shapes when the site is built, and splitting the game's code further; 3.4 MB of it still arrive in one file behind the menu, two thirds of that the physics.
+- The physics program was carried as text inside the code. It is a file of its own now, 1.6 MB, and the game's code went from 3.4 to 1.2 MB. The table was measured before this step.
+
+Not done: preparing the city's shapes when the site is built.
+
+## Portal build
+
+`npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.
 
 ## Last full run
 

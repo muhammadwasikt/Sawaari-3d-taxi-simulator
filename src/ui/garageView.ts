@@ -1,3 +1,4 @@
+import { asset } from '../config/paths';
 import { PAINT_SWATCHES, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { calculateRepairCost, calculateUpgradeCost, repairVehicleInSave, upgradeVehicleInSave } from '../game/economy';
 import { buyVehicle, driveVehicle, paintVehicle, TOP_SPEED_MAX, vehicleStats, vehicleStatus, type VehicleStats } from '../game/garage';
@@ -275,7 +276,7 @@ export class GarageView {
           const s = vehicleStatus(save, v).kind;
           const mine = s === 'active' || s === 'owned';
           return `<button type="button" data-g="view" data-value="${v.id}" class="${s === 'locked' ? 'locked' : mine ? 'mine' : ''}" aria-current="${v === spec}" aria-label="${esc(v.name)}">
-            <img src="/assets/ui/cars/${v.id}.webp" alt="" width="264" height="168" draggable="false">
+            <img src="${asset(`assets/ui/cars/${v.id}.webp`)}" alt="" width="264" height="168" draggable="false">
             <span>${mine ? icon('check', 16) : s === 'locked' ? `${icon('lock', 15)}${v.unlockLevel}` : money(v.price)}</span></button>`;
         }).join('')}</div>
         <div class="gar-act">${action}</div>

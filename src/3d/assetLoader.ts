@@ -1,3 +1,4 @@
+import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -20,7 +21,7 @@ export const PEOPLE = [
   'man_d',
 ] as const;
 const FIRST_PEOPLE = 1;
-const personUrl = (seed: number, count: number) => `/assets/people/${PEOPLE[seed % count]}.glb`;
+const personUrl = (seed: number, count: number) => asset(`assets/people/${PEOPLE[seed % count]}.glb`);
 
 /** Quarters the memory of large pictures. */
 function halveTextures(scene: THREE.Object3D): void {
@@ -102,7 +103,7 @@ class SawariAssetLoader {
   /** `body` is a vehicle class, or the name of another body for one. */
   getVehicleUrl(body: string): string {
     const external = EXTERNAL_VEHICLES[body as VehicleClass];
-    return external ? `/assets/vehicles/${external.url}` : `/assets/models/${body}.glb`;
+    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${body}.glb`);
   }
 
   loadVehicleGLB(body: string): Promise<GLTF> {
@@ -115,11 +116,11 @@ class SawariAssetLoader {
 
   /** Hands and sleeves of the driver, seen only from the driver's seat. */
   loadDriverArms(): Promise<GLTF> {
-    return this.loadGLTF('/assets/people/driver_arms.glb');
+    return this.loadGLTF(asset('assets/people/driver_arms.glb'));
   }
 
   loadStaffGLB(who: 'officer' | 'medic'): Promise<GLTF> {
-    return this.loadGLTF(`/assets/people/${who}.glb`);
+    return this.loadGLTF(asset(`assets/people/${who}.glb`));
   }
 
   loadHumanGLB(seed: number): Promise<GLTF> {

@@ -28,16 +28,39 @@ Yeh kaam aap khud apne naam se karein. Maine kahin kuch post ya register nahi ki
 
 **Tags:** `driving`, `taxi`, `simulator`, `3d`, `browser`, `singleplayer`, `city`, `tokyo`, `three-js`
 
-**Tasveerein:** `public/social/` (1200×630) aur `public/assets/site/` (1280×720). Pehli tasveer Tokyo ya tuk-tuk wali rakhein. **Video:** `public/promo/sawari-promo.mp4`.
+**Tasveerein:** `docs/launch/`: cover 630×500 aur paanch screenshots 1280×720. **Video:** `public/promo/sawari-promo.mp4`.
 
 ## Game portals
 
-**Zaroori baat:** portals zyada tar ZIP maangte hain jis mein file ke raaste *relative* hon. Hamari game ke raaste `/assets/...` se shuru hote hain, is liye maujooda build wahan **nahi chalegi**. Alag "portal build" banana hoga. Jab aap ko chahiye ho to bata dein.
+Portals ZIP maangte hain. Us ke liye alag build tayyar hai:
+
+```
+npm install
+npm run build:portal
+```
+
+Is se `sawari-portal.zip` banti hai: **9.4 MB, 92 files**, `index.html` sab se upar. Is mein service worker, Tag Manager, AdSense aur install button nahi. Guide ke links aap ki site naye tab mein kholte hain. Map credits aur licence andar hain. Yeh ek doosri site ke frame mein, subfolder mein, aur storage band kar ke test hui hai (`node scripts/check-portal.mjs`). Kisi asli portal par nahi.
+
+### itch.io, qadam ba qadam
+
+Buttons ke naam yahan se dekhe nahi ja sake, thore mukhtalif ho sakte hain **(?)**.
+
+1. itch.io par account banayein, phir **Upload new project**.
+2. **Title:** `Sawari - 3D Taxi Simulator`. **Short description:** upar wali ek line.
+3. **Kind of project:** HTML. **Pricing:** No payments.
+4. `sawari-portal.zip` upload karein aur "This file will be played in the browser" chunein.
+5. **Embed:** 1280 x 720. "Fullscreen button" aur "Mobile friendly" on karein. Mobile ke liye **Landscape**.
+6. **Description:** upar wala lamba matan, aakhir mein `https://www.playsawari.online`.
+7. **Genre:** Simulation. **Tags:** upar wale. Sirf woh jo waqai theek hon.
+8. **Cover image:** `docs/launch/cover-630x500.png`. **Screenshots:** usi folder ki paanch tasveerein.
+9. Pehle **Draft** mein apne phone aur computer par khelein. Phir **Public** karein.
+
+Naya version aaye to dobara `npm run build:portal` chala kar purani ZIP badal dein. Portal par progress site wale progress se alag rehta hai.
 
 | Portal | Kya maangta hai | Mera mashwara |
 | --- | --- | --- |
-| [itch.io](https://itch.io/docs/creators/html5) | ZIP, andar `index.html`. Zyada se zyada 1,000 files, 500 MB, ek file 200 MB. Cover image ke baghair search mein nahi aata. Ghalat tags mana hain | **Pehle yahan.** Sirf bahar ka link wala page [shayad list na ho](https://itch.io/t/708156/on-itchio-is-it-okay-to-post-a-game-that-is-primarily-a-link-to-an-external-site), is liye portal build ke sath jayein |
-| [CrazyGames](https://docs.crazygames.com/requirements/technical/) | Pehla download 50 MB tak, mobile home page ke liye 20 MB tak; 1,500 files; relative raaste; 4 GB RAM wale Chromebook par theek chale; SDK | Hamara size (taqreeban 15 MB) theek hai. SDK lagana hoga |
+| [itch.io](https://itch.io/docs/creators/html5) | ZIP, andar `index.html`. Zyada se zyada 1,000 files, 500 MB, ek file 200 MB. Cover image ke baghair search mein nahi aata. Ghalat tags mana hain | **Pehle yahan.** Sirf bahar ka link wala page [shayad list na ho](https://itch.io/t/708156/on-itchio-is-it-okay-to-post-a-game-that-is-primarily-a-link-to-an-external-site), is liye ZIP ke sath jayein |
+| [CrazyGames](https://docs.crazygames.com/requirements/technical/) | Pehla download 50 MB tak, mobile home page ke liye 20 MB tak; 1,500 files; relative raaste; 4 GB RAM wale Chromebook par theek chale; SDK | ZIP 9.4 MB hai, size theek. SDK lagana hoga, woh abhi nahi laga |
 | [Newgrounds](https://www.newgrounds.com/wiki/help-information/content-submission/games-and-movies) | ZIP, `index.html` sab se upar. Size ki hadd (?) | itch.io ke baad aasan |
 | Game Jolt | ZIP, `index.html` sab se upar. Baqi (?) | itch.io ke baad aasan |
 | [Playgama](https://playgama.com/blog/business-faqs/how-do-i-publish-a-game-on/) | Apna SDK "Playgama Bridge", phir developer console | Baad mein. Kai portals par bhejta hai; contract parhein |
@@ -113,7 +136,7 @@ Har video ke neeche: `Free in the browser: playsawari.online`. Aisa music lein j
 | Hafta | Kaam |
 | --- | --- |
 | 1 | Apne aur doston ke 5 phones par test. Search Console aur Bing. 2 Shorts. Jo toota ho pehle woh theek |
-| 2 | r/playmygame par feedback post. itch.io (portal build ke baad). 3 Shorts |
+| 2 | r/playmygame par feedback post. itch.io (ZIP ke sath). 3 Shorts |
 | 3 | r/WebGames. Three.js forum. OSM Talk page par sawal. 3 Shorts |
 | 4 | Show HN (mangal se jumerat). Analytics dekhein: kahan se log aaye aur ruke? Wahi jagah dobara |
 

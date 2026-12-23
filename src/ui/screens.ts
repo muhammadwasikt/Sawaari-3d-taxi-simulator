@@ -1,3 +1,4 @@
+import { asset, page } from '../config/paths';
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../config/about';
 import { earnedToday, fuelOffer } from '../game/economy';
 import { ACHIEVEMENTS, VEHICLE_CATALOG } from '../constants';
@@ -30,7 +31,7 @@ const say = (ctx: ScreenContext) => (key: TextKey, values?: Record<string, strin
 export const MAP_CREDIT =
   'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener noreferrer">Overture Maps Foundation</a>';
 
-const picture = (cityId: string) => `/assets/ui/cities/${cityId}.webp`;
+const picture = (cityId: string) => asset(`assets/ui/cities/${cityId}.webp`);
 
 export const LOGO = '<div class="logo" role="img" aria-label="Sawari"><span aria-hidden="true">SAWARI</span><i class="g-checker"></i></div>';
 
@@ -66,8 +67,8 @@ export function titleScreen(ctx: ScreenContext): string {
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
     <footer class="title-foot"><details class="title-about"><summary><span class="long">${HEADING}</span><span class="short">${t('aboutGame')}</span></summary>
-        <div dir="ltr"><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</nav></div></details>
-      <p>${MAP_CREDIT} · <a href="/guide.html">${t('guide')}</a> · <a href="/privacy.html">${t('privacy')}</a> · <a href="/terms.html">${t('terms')}</a></p></footer>
+        <div dir="ltr"><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details>
+      <p>${MAP_CREDIT} · <a href="${page('/guide.html')}">${t('guide')}</a> · <a href="${page('/privacy.html')}">${t('privacy')}</a> · <a href="${page('/terms.html')}">${t('terms')}</a></p></footer>
   </section>`;
 }
 
@@ -215,7 +216,7 @@ export function moreScreen(ctx: ScreenContext): string {
   const t = say(ctx);
   const row = (attr: string, name: IconName, label: string, sub = '') =>
     `<button type="button" class="menu-item" ${attr}>${icon(name, 24)}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-  const link = (href: string, name: IconName, label: string) => `<a class="menu-item" href="${href}">${icon(name, 24)}<span>${label}</span></a>`;
+  const link = (href: string, name: IconName, label: string) => `<a class="menu-item" href="${page(href)}">${icon(name, 24)}<span>${label}</span></a>`;
   return sheet(ctx, t('more'), `<div class="more">
       ${ctx.pwa.shouldShowInstallButton() ? row('data-action="install-pwa"', 'download', t('install'), t('installSub')) : ''}
       ${row('data-open-modal="feedback"', 'chat', t('feedback'))}${link('/guide.html', 'book', t('guide'))}${row('data-open-modal="credits"', 'info', t('credits'))}
@@ -231,7 +232,7 @@ export function creditsScreen(ctx: ScreenContext): string {
       <p>${line(t('creditMap'), `<bdi>${MAP_CREDIT.replace(/^Map data /, '')}</bdi>.`)} ${t('creditMapRest', { names: '[1]', licence: '[2]', files: '[3]' })
         .replace('[1]', `<bdi>${names}</bdi>`)
         .replace('[2]', out('https://opendatacommons.org/licenses/odbl/1-0/', '<bdi>Open Database License</bdi>'))
-        .replace('[3]', out('/assets/cities/README.txt', '<bdi>README</bdi>'))}</p>
+        .replace('[3]', out(asset('assets/cities/README.txt'), '<bdi>README</bdi>'))}</p>
       <p>${t('creditInvented')}</p>
       <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), '<bdi>MakeHuman (CC0)</bdi>.')} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier</bdi>.')} ${t('creditSound')}</p></div>`);
 }
