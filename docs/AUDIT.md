@@ -339,7 +339,23 @@ The player hears a word first and then pays 15 credits: for a red light, more th
 
 `node scripts/check-rules.mjs <url>` tests the traffic, every rule with a case that must stay silent, and a driver who keeps the rules: 8 rides, no remark without a reason.
 
+The bonus also needs a ride without a knock. The autopilot lost it that way: 10 knocks with a passenger on board in 3 rides in Tokyo, 1 in 3 rides in London, where 2 rides earned it. How often real players earn it is not known.
+
+The police stop after the third fine was played from start to end in all four cities, with a passenger waiting at the kerb and with one on board: 22.8 seconds, the officer's own words for this case, no ambulance, 80 credits, the driver back in the seat. It could begin while somebody was getting in, and somebody could get in during it; neither is possible now.
+
+Cars that stood long without a red light were looked at again. In that test the player's taxi stands in the lane for three minutes, and four of the six long waits were behind it or close to it, among them the 54 seconds in New York. One car in London stood 20 seconds at a junction, and one 23 seconds in a turn 11 m from the taxi; their cause was not followed further.
+
 Traffic also brakes for somebody at the kerb who is about to step onto the road. How often that happens was not measured.
+
+## Loading screen
+
+There were two before the menu, with different pictures and texts. Now there is one. It is in the first HTML, and the running game only moves its bar and changes its words. One daylight picture for everybody, the heading and the links to the information pages stay as real text, and a change of city uses the same screen. The film is in [audit/start.jpg](audit/start.jpg).
+
+`node scripts/check-start.mjs <url> [folder] [slowdown]` records a first visit, a second visit, a visit offline and a phone held upright, and looks for a second picture, a logo that moves and a bar that goes back. It also checks that the words fit in five languages at nine sizes.
+
+The menu now appears when its first picture has been drawn; before, up to three seconds of work came after the loading screen had gone. Measured with the processor slowed down and a software renderer, from the first request to the first moving menu: 11.3 to 9.9 seconds at 4 times slower, 14.8 to 13.9 at 6 times slower (one run each). Most of it is building the streets, 5 to 6 seconds at 4 times slower. On a slow connection (600 KB/s) a first visit takes about 16 seconds, half of it the download.
+
+The page can still be busy for one to three seconds at a time while the streets are joined and the first picture is drawn. The bar is animated apart from that work, but whether it looks smooth on a real phone was not seen.
 
 ## Returning players
 

@@ -49,9 +49,10 @@
     #loader .ld-logo { display: block; width: clamp(150px, 24cqw, 340px); height: auto; margin-bottom: clamp(10px, 2.4cqh, 22px); }
     #loader .ld-bar { width: min(560px, 48cqw); height: 9px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / 0.24); }
     /* Moved by the compositor, so it goes on while the game is being built */
-    #loader .ld-bar i { display: block; height: 100%; background: #ffb21a; transform-origin: 0 0; transform: scaleX(0.02); animation: ld-start 9s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
+    #loader .ld-bar i { display: block; height: 100%; background: #ffb21a; transform-origin: 0 0; transform: scaleX(0.02); animation: ld-start 45s ease-out forwards; }
     #loader[dir='rtl'] .ld-bar i { transform-origin: 100% 0; }
-    @keyframes ld-start { to { transform: scaleX(0.24); } }
+    /* Quick at first, then on and on for a slow connection */
+    @keyframes ld-start { 18% { transform: scaleX(0.22); } to { transform: scaleX(0.4); } }
     #loader p, #loader h1 { margin: 0; text-shadow: 0 1px 3px rgb(8 10 13 / 0.9); }
     #loader .ld-step { margin-top: 9px; font-weight: 700; }
     #loader .ld-tip { min-height: 1.4em; max-width: min(64ch, 60cqw); color: #dcd8cf; transition: opacity 0.3s; }

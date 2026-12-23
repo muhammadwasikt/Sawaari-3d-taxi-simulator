@@ -19,6 +19,7 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 - **Sirf landscape:** phone khara ho to game khud ghoom jata hai.
 - **Install:** Chrome ka apna install message aata hai. iPhone par Share, phir Add to Home Screen.
 - **Slow phone:** game khud quality kam ya zyada karta hai.
+- **Loading:** ab sirf ek loading screen hai, din ki roshan tasveer ke saath. Bar shuru se aakhir tak aage hi barhti hai, phir seedha menu.
 - **Website ke safhe:** about, FAQ, how to play waghera ab naye game ke mutabiq hain.
 
 ## Aap ke bataye hue masle
@@ -26,7 +27,8 @@ Branch: `claude/realistic-3d-upgrade`. Yeh abhi live nahi hai. `main` ko kisi ne
 1. **"Drop-off par sawaari utarti nazar nahi aati."** Theek hai. Pehle screen par koi bhi touch scene kaat deta tha. Ab sirf Skip button se katega.
 2. **"Poora shehar safed ho jata hai, baar baar."** Hum ne is ki kai mumkin wajahen theek ki hain. Raat ko lamp ki safed dhund bhi khatam hai. Lekin aap ka phone hamare paas nahi, is liye pakka nahi keh sakte. **Aap dekh kar batayein.**
 3. **"Gaari ke aar paar sarak nazar aati hai."** Theek hai. Ab bonnet aur dashboard ke beech gaari band hai.
-4. **Sheeshay par safed ghere:** khatam. Ab sirf bari takkar ke baad baareek daraar aati hai.
+4. **"Do alag loading screens."** Theek hai. Ab ek hi hai, roshan aur saaf.
+5. **Sheeshay par safed ghere:** khatam. Ab sirf bari takkar ke baad baareek daraar aati hai.
 
 ### Agar shehar phir safed ho
 Address ke aakhir mein `?debug=1` lagayein. Neeche chhoti si likhai aayegi. Jab safed ho, foran screenshot le kar bhejein.
