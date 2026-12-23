@@ -55,6 +55,9 @@ export interface CockpitState {
   fare: string;
   hired: boolean;
   headMotion: boolean;
+  /** The player turns the wheel by hand: its angle, clockwise in radians. */
+  wheel: { angle: number; held: boolean } | null;
+  horn: boolean;
 }
 
 export type MirrorLevel = 'live' | 'slow' | 'still';
@@ -65,6 +68,10 @@ const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _up = new THREE.Vector3(0, 1, 0);
+const _plane = new THREE.Plane();
+/** Half the rickshaw's handlebar, and the horn button on it. */
+const BAR = 0.26;
+const BAR_HORN = { x: 0.165, z: 0.012 };
 
 const canvasOf = (w: number, h: number) => {
   const canvas = document.createElement('canvas');
@@ -98,6 +105,12 @@ export class Cockpit {
   private isTuk: boolean;
   private disposables: { dispose(): void }[] = [];
   private wheel = new THREE.Group();
+  /** Middle of the wheel, or the button beside the grip; it gives way when pressed. */
+  private hub = new THREE.Group();
+  private hubRest = 0;
+  private byHand = false;
+  private turned = 0;
+  private press = 0;
   private hands: { hand: THREE.Object3D; grip: THREE.Group; arm: THREE.Group; elbow: THREE.Vector3; angle: number; wrist: THREE.Vector3 }[] = [];
   private needles: { mesh: THREE.Object3D; from: number; to: number; value: (s: CockpitState) => number; shown: number }[] = [];
   private panel!: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; key: string };
@@ -489,9 +502,9 @@ export class Cockpit {
     };
     add(new THREE.TorusGeometry(RIM, 0.0155, 14, 56), M.leather);
     // Airbag cover, a little fuller at the bottom, and three spokes that run into it
-    box(0.15, 0.105, 0.045, 0.022, M.leather, [0, -0.004, -0.008], [0, 0, 0], this.wheel);
-    const badge = add(new THREE.CylinderGeometry(0.019, 0.019, 0.004, 24).rotateX(Math.PI / 2), M.gloss);
-    badge.position.set(0, 0.006, -0.032);
+    box(0.13, 0.085, 0.03, 0.015, M.leather, [0, -0.004, 0], [0, 0, 0], this.wheel);
+    box(0.15, 0.105, 0.03, 0.015, M.leather, [0, -0.004, -0.016], [0, 0, 0], this.hub);
+    this.hub.add(this.hornMark(0.05, 0, 0.0, -0.0325));
     for (const s of [-1, 1]) {
       box(0.12, 0.036, 0.022, 0.01, M.leather, [s * 0.115, 0.008, 0], [0, 0, 0], this.wheel);
       box(0.05, 0.024, 0.01, 0.005, M.gloss, [s * 0.1, 0.01, -0.012], [0, 0, 0], this.wheel);
@@ -499,11 +512,116 @@ export class Cockpit {
       box(0.03, 0.09, 0.018, 0.008, M.trim, [s * 0.036, -0.1, 0.002], [0, 0, s * 0.18], this.wheel);
     }
     for (const g of mergeStaticMeshes(this.wheel)) this.keep(g);
+    this.wheel.add(this.hub);
     holder.add(this.wheel);
     // Column with the indicator and wiper stalks
     box(0.1, 0.1, 0.22, 0.03, M.lower, [0, -0.012, 0.13], [0, 0, 0], holder);
     for (const s of [-1, 1]) box(0.13, 0.013, 0.013, 0.006, M.lower, [s * 0.125, 0.022, 0.065], [0, 0, s * 0.18], holder);
     this.group.add(holder);
+  }
+
+  /** A small white horn, printed on what sounds it. */
+  private hornMark(size: number, x: number, y: number, z: number): THREE.Mesh {
+    const ctx = canvasOf(96, 96);
+    ctx.strokeStyle = ctx.fillStyle = '#dfe3e6';
+    ctx.lineWidth = 7;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(18, 40);
+    ctx.lineTo(18, 56);
+    ctx.lineTo(34, 56);
+    ctx.lineTo(56, 72);
+    ctx.lineTo(56, 24);
+    ctx.lineTo(34, 40);
+    ctx.closePath();
+    ctx.fill();
+    for (const r of [15, 28]) {
+      ctx.beginPath();
+      ctx.arc(56, 48, r, -0.7, 0.7);
+      ctx.stroke();
+    }
+    const material = this.keep(new THREE.MeshBasicMaterial({ map: this.keep(pictureOf(ctx)), transparent: true, opacity: 0.8, depthWrite: false }));
+    // Seen from the driver's side
+    const mesh = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(size, size).rotateY(Math.PI)), material);
+    mesh.position.set(x, y, z);
+    return mesh;
+  }
+
+  /**
+   * Where a line of sight meets the wheel, in radii of the rim; x points right for the
+   * driver and y down.
+   */
+  wheelPoint(ray: THREE.Ray): { x: number; y: number } | null {
+    const holder = this.wheel.parent!;
+    holder.updateWorldMatrix(true, false);
+    const normal = _v.set(0, 0, 1).transformDirection(holder.matrixWorld);
+    _plane.setFromNormalAndCoplanarPoint(normal, _w.setFromMatrixPosition(holder.matrixWorld));
+    const hit = ray.intersectPlane(_plane, _w);
+    if (!hit) return null;
+    holder.worldToLocal(hit);
+    return { x: -hit.x / RIM, y: -hit.y / RIM };
+  }
+
+  /**
+   * The rickshaw's bar lies almost along the line of sight, so a finger on it is measured
+   * on the picture itself: middle, half length and horn button, from 0 to 1 of its width
+   * and height.
+   */
+  barOnScreen(camera: THREE.Camera): { x: number; y: number; half: number; horn: { x: number; y: number } } | null {
+    if (!this.isTuk || !this.shown) return null;
+    const holder = this.wheel.parent!;
+    holder.updateWorldMatrix(true, true);
+    const spot = (v: THREE.Vector3) => ({ x: 0.5 + v.project(camera).x / 2, y: 0.5 - v.y / 2 });
+    const middle = spot(holder.localToWorld(_v.set(0, 0, 0)));
+    const end = spot(holder.localToWorld(_v.set(-BAR, 0, 0)));
+    return { ...middle, half: end.x - middle.x, horn: spot(this.hub.getWorldPosition(_v)) };
+  }
+
+  /** What is there to touch: the horn, or the rim to steer with. */
+  partAt(p: { x: number; y: number }): 'horn' | 'rim' {
+    return Math.hypot(p.x, p.y * 1.25) < 0.47 ? 'horn' : 'rim';
+  }
+
+  /** Full lock of the bar; the wheel's own depends on the sensitivity. */
+  get barLock(): number | null {
+    return this.isTuk ? 0.62 : null;
+  }
+
+  /** The part of the picture that the wheel fills, from 0 to 1, or null when it is out of sight. */
+  wheelOnScreen(camera: THREE.Camera): { left: number; top: number; right: number; bottom: number } | null {
+    if (!this.shown) return null;
+    const holder = this.wheel.parent!;
+    holder.updateWorldMatrix(true, false);
+    const bar = this.barOnScreen(camera);
+    if (bar) {
+      const tall = bar.half * (camera as THREE.PerspectiveCamera).aspect;
+      return bar.half < 0.05 ? null : { left: bar.x - bar.half * 1.35, right: bar.x + bar.half * 1.35, top: bar.y - tall * 0.6, bottom: bar.y + tall * 0.6 };
+    }
+    const box = { left: 2, top: 2, right: -2, bottom: -2 };
+    const reach = RIM * 1.17;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      _v.set(Math.cos(a) * reach, Math.sin(a) * reach, 0).applyMatrix4(holder.matrixWorld);
+      if (_w.copy(_v).applyMatrix4(camera.matrixWorldInverse).z > -0.05) return null;
+      _v.project(camera);
+      box.left = Math.min(box.left, 0.5 + _v.x / 2);
+      box.right = Math.max(box.right, 0.5 + _v.x / 2);
+      box.top = Math.min(box.top, 0.5 - _v.y / 2);
+      box.bottom = Math.max(box.bottom, 0.5 - _v.y / 2);
+    }
+    return box.right < 0.02 || box.left > 0.98 || box.top > 0.98 ? null : box;
+  }
+
+  /** The player's own hands do the steering, so the driver's leave the wheel. */
+  setByHand(byHand: boolean): void {
+    if (this.byHand === byHand) return;
+    this.byHand = byHand;
+    for (const h of this.hands) h.grip.visible = h.arm.visible = !byHand;
+    // A little nearer and higher, where a thumb can reach it
+    const holder = this.wheel.parent!;
+    holder.userData.rest ??= holder.position.clone();
+    holder.position.copy(holder.userData.rest as THREE.Vector3);
+    if (byHand) holder.position.add(_v.set(0, this.isTuk ? 0.05 : 0.085, this.isTuk ? -0.05 : -0.055));
   }
 
   /** The rickshaw steers with a bar; its one dial sits in the middle. */
@@ -521,6 +639,20 @@ export class Cockpit {
       this.wheel.add(grip);
     }
     box(0.09, 0.06, 0.1, 0.02, M.lower, [0, -0.01, 0.05], [0, 0, 0], this.wheel);
+    // Horn button on a clamp beside the left grip
+    box(0.05, 0.034, 0.045, 0.01, M.lower, [BAR_HORN.x, 0.016, BAR_HORN.z], [0, 0, 0], this.wheel);
+    const button = new THREE.Mesh(this.keep(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 20)), M.trim);
+    this.hub.add(button);
+    const mark = this.hornMark(0.026, 0, 0, 0);
+    mark.rotation.set(Math.PI / 2, 0, 0);
+    mark.position.y = 0.0066;
+    this.hub.add(mark);
+    this.hub.position.set(BAR_HORN.x, 0.05, BAR_HORN.z);
+    // Turned towards the driver's eyes
+    this.hub.rotation.x = -0.75;
+    this.hub.scale.setScalar(1.35);
+    this.hubRest = 0.05;
+    this.wheel.add(this.hub);
     holder.add(this.wheel);
     this.group.add(holder);
     // Painted scuttle under the windscreen
@@ -678,9 +810,16 @@ export class Cockpit {
     const { dt } = s;
     this.frame++;
     // Wheel and hands. The hands follow the first part of the turn, then the rim slips through them.
-    const turn = -s.steerRad * (this.isTuk ? 0.9 : 5.2);
+    this.setByHand(s.wheel !== null);
+    const own = -s.steerRad * (this.isTuk ? 0.75 : 5.2);
+    const wanted = s.wheel && (s.wheel.held || s.wheel.angle !== 0) ? s.wheel.angle : own;
+    this.turned += (wanted - this.turned) * (s.wheel?.held ? 1 : 1 - Math.exp(-28 * dt));
+    const turn = this.turned;
     this.wheel.rotation.z = this.isTuk ? 0 : turn;
-    if (this.isTuk) this.wheel.rotation.y = s.steerRad * 0.75;
+    if (this.isTuk) this.wheel.rotation.y = -turn;
+    this.press += ((s.horn ? 1 : 0) - this.press) * Math.min(1, dt * 30);
+    if (this.isTuk) this.hub.position.y = this.hubRest - this.press * 0.005;
+    else this.hub.position.z = this.press * 0.007;
     const follow = this.isTuk ? 0 : 0.62 * Math.tanh(turn / 0.9);
     const holder = this.wheel.parent!;
     holder.updateMatrix();
@@ -960,7 +1099,7 @@ export class Cockpit {
     if (!m.inside) {
       this.group.visible = true;
       for (const o of this.outside) o.mesh.visible = false;
-    } else for (const h of this.hands) h.grip.visible = h.arm.visible = true;
+    } else for (const h of this.hands) h.grip.visible = h.arm.visible = !this.byHand;
     this.mirrorGroup.visible = true;
   }
 

@@ -56,6 +56,8 @@ import type {
   VehicleSpec,
 } from '../types';
 
+const _raycaster = new THREE.Raycaster();
+
 type SceneKind = 'kerb' | 'police' | 'rescue';
 
 export interface EngineCallbacks {
@@ -122,7 +124,12 @@ export class SawariGameEngine {
   // Input state
   private keysHeld = new Set<string>();
   private touchInput: VehicleControlInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-  private tiltSteerValue = 0;
+  /** From the wheel or the tilted phone, -1 (right) to 1 (left). */
+  private analogSteer = 0;
+  /** Arrows and keys reach full lock after a moment. */
+  private digitalSteer = 0;
+  private handWheel: { angle: number; held: boolean } | null = null;
+  private hornHeld = false;
 
   // Camera & Juice state
   private camPos = new THREE.Vector3(0, 5, -10);
@@ -705,8 +712,50 @@ export class SawariGameEngine {
     this.touchInput = { ...this.touchInput, ...partial };
   }
 
-  setTiltSteer(steerValue: number): void {
-    this.tiltSteerValue = THREE.MathUtils.clamp(steerValue, -1, 1);
+  /** `right` runs from -1, full left, to 1, full right. */
+  setAnalogSteer(right: number): void {
+    this.analogSteer = THREE.MathUtils.clamp(-right, -1, 1);
+  }
+
+  /** The wheel that the player holds, or null when the driver steers. */
+  setHandWheel(wheel: { angle: number; held: boolean } | null): void {
+    this.handWheel = wheel;
+  }
+
+  setHorn(on: boolean): void {
+    if (this.hornHeld === on) return;
+    this.hornHeld = on;
+    this.sound.holdHorn(on);
+  }
+
+  /** Where the steering wheel of the inside view lies on the stage, from 0 to 1. */
+  cabinWheel(): { left: number; top: number; right: number; bottom: number } | null {
+    return this.cockpit?.wheelOnScreen(this.camera) ?? null;
+  }
+
+  /** The point of that wheel under a finger, in radii of its rim, and what is there. */
+  cabinWheelAt(clientX: number, clientY: number): { x: number; y: number; part: 'horn' | 'rim' } | null {
+    if (!this.cockpit?.shown) return null;
+    const at = toStage(clientX, clientY);
+    const { width, height } = stageSize();
+    const bar = this.cockpit.barOnScreen(this.camera);
+    if (bar) {
+      const half = bar.half * width;
+      const near = Math.hypot(at.x - bar.horn.x * width, at.y - bar.horn.y * height) < half * 0.17;
+      return { x: (at.x - bar.x * width) / half, y: (at.y - bar.y * height) / half, part: near ? 'horn' : 'rim' };
+    }
+    _raycaster.setFromCamera(new THREE.Vector2((at.x / width) * 2 - 1, 1 - (at.y / height) * 2), this.camera);
+    const p = this.cockpit.wheelPoint(_raycaster.ray);
+    return p && { ...p, part: this.cockpit.partAt(p) };
+  }
+
+  /** Full lock of a handlebar, or null for a wheel. */
+  get barLock(): number | null {
+    return this.cockpit?.shown ? this.cockpit.barLock : null;
+  }
+
+  get speedKmh(): number {
+    return Math.abs(this.lastForwardMs) * 3.6;
   }
 
   cycleCameraMode(): void {
@@ -918,7 +967,7 @@ export class SawariGameEngine {
     return VEHICLE_CATALOG.find((v) => v.id === id) ?? VEHICLE_CATALOG[0];
   }
 
-  private gatherControlInput(): VehicleControlInput {
+  private gatherControlInput(dt: number): VehicleControlInput {
     const kb = this.settings.keyBindings;
     const throttleKey = this.keysHeld.has(kb.accelerate) || this.keysHeld.has('ArrowUp');
     const brakeKey = this.keysHeld.has(kb.brake) || this.keysHeld.has('ArrowDown');
@@ -928,11 +977,11 @@ export class SawariGameEngine {
 
     const keySteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
     const sens = THREE.MathUtils.clamp(this.settings.steeringSensitivity, 0.55, 1.75);
-    const rawSteer =
-      keySteer * sens +
-      this.touchInput.steer * sens +
-      (this.settings.steeringMode === 'tilt' ? this.tiltSteerValue : 0);
-    const steerCombined = THREE.MathUtils.clamp(rawSteer, -1, 1);
+    // Full lock is the same in every mode; the sensitivity says how soon an arrow gets there
+    const wanted = THREE.MathUtils.clamp(keySteer + this.touchInput.steer, -1, 1);
+    const step = dt / Math.max(0.001, 0.12 * (1 / sens - 1 / 1.75));
+    this.digitalSteer = wanted === 0 ? 0 : THREE.MathUtils.clamp(wanted, this.digitalSteer - step, this.digitalSteer + step);
+    const steerCombined = THREE.MathUtils.clamp(this.digitalSteer + this.analogSteer, -1, 1);
 
     return {
       throttle: Math.max(throttleKey ? 1 : 0, this.touchInput.throttle),
@@ -1095,7 +1144,7 @@ export class SawariGameEngine {
 
     const input = this.emergency.isStopSequenceActive() || this.sceneBusy || this.farewell
       ? { throttle: 0, brake: Math.abs(this.lastForwardMs) > 0.6 ? 1 : 0, steer: 0, handbrake: true }
-      : this.gatherControlInput();
+      : this.gatherControlInput(dt);
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
     this.lastPlayerX = phys.position.x;
     this.lastPlayerZ = phys.position.z;
@@ -1140,6 +1189,8 @@ export class SawariGameEngine {
         damage: owned?.damage ?? PRISTINE_DAMAGE,
         fare: fare ?? '0',
         hired: fare !== null,
+        wheel: this.handWheel,
+        horn: this.hornHeld,
         headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
       };
 
@@ -1591,6 +1642,12 @@ export class SawariGameEngine {
     const bar = this.getVehicleSpec(this.saveData.selectedVehicleId).vehicleClass === 'tuk_tuk';
     const turn = pivot.rotation.z - ((pivot.userData.baseRotZ as number | undefined) ?? 0);
     const follow = 0.95 * Math.tanh(turn / 1.15) - turn;
+    // The player has the wheel, so the driver's hands rest on the knees
+    if (this.handWheel && this.carFrame && !this.sceneBusy) {
+      const { x, y, z } = this.carFrame.driverSeat;
+      for (const side of ['l', 'r'] as const) driver.reach(side, this.carFrame.world(x + (side === 'l' ? 0.13 : -0.13), y + 0.17, z + 0.3, this._v2));
+      return;
+    }
     for (const side of ['l', 'r'] as const) {
       const a = (side === 'l' ? 0.35 : Math.PI - 0.35) + follow;
       if (bar) this._v2.set(side === 'l' ? 0.25 : -0.25, 0.02, -0.05);
@@ -1719,6 +1776,7 @@ export class SawariGameEngine {
       this.camera.near = active ? 0.1 : 0.25;
       this.camera.updateProjectionMatrix();
       this.look.yaw = this.look.pitch = 0;
+      if (!active && this.camera.view && this.gameState !== 'title') this.camera.clearViewOffset();
     }
     if (!active || !cockpit || !model) return false;
     model.root.updateWorldMatrix(true, true);
@@ -1728,7 +1786,8 @@ export class SawariGameEngine {
     const { look } = this;
     this.reverseSec = this.cockpitState!.gear === 'R' ? this.reverseSec + dt : 0;
     const side = Math.sign(cockpit.eye.x) || 1;
-    const restYaw = this.reverseSec > 0.7 ? -side * 2.5 : 0;
+    // With the wheel in the player's hand it has to stay in sight; the mirrors show the way back
+    const restYaw = this.reverseSec > 0.7 && !this.handWheel ? -side * 2.5 : 0;
     if (look.held < 0) {
       const ease = 1 - Math.exp(-(restYaw ? 3 : 5) * dt);
       look.yaw += (restYaw - look.yaw) * ease;
@@ -1740,6 +1799,12 @@ export class SawariGameEngine {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    // The wheel moves towards the thumb on the left, away from the pedals
+    const { width, height } = stageSize();
+    if (this.handWheel) {
+      const shift = Math.round(width * 0.1);
+      if (this.camera.view?.offsetX !== shift || this.camera.view.fullWidth !== width) this.camera.setViewOffset(width, height, shift, 0, width, height);
+    } else if (this.camera.view) this.camera.clearViewOffset();
     // The car leans and dives; the driver's eyes take up half of it
     const back = Math.min(1, Math.abs(look.yaw) / 1.6);
     this._v1.copy(cockpit.eye).add(cockpit.head);
@@ -1751,7 +1816,7 @@ export class SawariGameEngine {
     const heading = tilt.y;
     const lean = (tilt.z + model.chassisGroup.rotation.z) * 0.5;
     const dive = (tilt.x + model.chassisGroup.rotation.x) * 0.5;
-    this.camera.rotation.set(look.pitch - 0.09 - dive, heading + Math.PI + look.yaw, -lean, 'YXZ');
+    this.camera.rotation.set(look.pitch - (this.handWheel ? 0.17 : 0.09) - dive, heading + Math.PI + look.yaw, -lean, 'YXZ');
     return true;
   }
 
@@ -2156,14 +2221,14 @@ export class SawariGameEngine {
   private onBlur = () => {
     this.keysHeld.clear();
     this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-    this.tiltSteerValue = 0;
+    this.analogSteer = 0;
   };
 
   private onVisibilityChange = () => {
     if (document.hidden) {
       this.keysHeld.clear();
       this.touchInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-      this.tiltSteerValue = 0;
+      this.analogSteer = 0;
     }
   };
 

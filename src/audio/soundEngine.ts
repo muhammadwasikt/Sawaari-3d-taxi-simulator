@@ -247,6 +247,36 @@ export class SoundEngine {
     noise.start(t);
   }
 
+  private horn: { gain: GainNode; oscs: OscillatorNode[]; since: number } | null = null;
+
+  /** Sounds for as long as it is held, but never shorter than a tap needs. */
+  holdHorn(on: boolean): void {
+    const { horn, ctx } = this;
+    if (!on) {
+      if (!horn || !ctx) return;
+      const end = Math.max(ctx.currentTime, horn.since + 0.16);
+      horn.gain.gain.setValueAtTime(0.09 * this.settings.sfxVolume, end);
+      horn.gain.gain.exponentialRampToValueAtTime(0.001, end + 0.09);
+      for (const osc of horn.oscs) osc.stop(end + 0.1);
+      this.horn = null;
+      return;
+    }
+    if (horn || !ctx || !this.masterGain || this.muted) return;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0012, 0.09 * this.settings.sfxVolume), ctx.currentTime + 0.02);
+    gain.connect(this.masterGain);
+    const oscs = [392, 494].map((freq) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      osc.start();
+      return osc;
+    });
+    this.horn = { gain, oscs, since: ctx.currentTime };
+  }
+
   playHorn(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;

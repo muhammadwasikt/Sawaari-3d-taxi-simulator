@@ -28,11 +28,12 @@ function show([name, lang]) {
   const street = 'Boulevard de la Constitución Norte / Rue Saint-Germain-des-Prés';
   const far = 'Inokashira-dori Street';
   ui.settings.language = lang;
-  ui.settings.steeringMode = name === 'wheel' ? 'wheel' : name === 'tilt' ? 'tilt' : 'buttons';
+  ui.settings.steeringMode = /wheel$/.test(name) ? 'wheel' : /tilt$/.test(name) ? 'tilt' : 'buttons';
   document.querySelector('.hint')?.remove();
   ui.firstRide.el = null;
   ui.offers = null;
-  const [screen, tab] = name.split(':');
+  const [screen, page] = name.split(':');
+  const tab = page?.replace(/-(wheel|tilt)$/, '');
   const save = ui.saveData;
   save.wallet = 98650;
   save.totalRidesCompleted = 128;
@@ -43,8 +44,8 @@ function show([name, lang]) {
     passengerName: 'Maximiliano', pickupLabel: street, dropoffLabel: far, distanceM: 2400, durationSec: 184, id: 'x', completedAt: Date.now(),
   };
   save.rideHistory = Array.from({ length: 8 }, () => fare);
-  const driving = ['drive', 'offer', 'trip', 'police', 'wheel', 'tilt', 'toast', 'hint', 'inside'].includes(screen);
-  document.body.dataset.view = screen === 'inside' ? 'inside' : 'outside';
+  const driving = ['drive', 'offer', 'trip', 'police', 'wheel', 'tilt', 'toast', 'hint', 'inside', 'insidewheel'].includes(screen);
+  document.body.dataset.view = screen.startsWith('inside') ? 'inside' : 'outside';
   const state = driving ? 'playing' : screen === 'pause' ? 'paused' : screen === 'result' ? 'ride_summary' : screen === 'loading' ? 'loading' : 'title';
   document.body.classList.remove('stage-busy');
   ui.activeModal = 'none';
@@ -75,7 +76,7 @@ function show([name, lang]) {
   }
   if (driving) {
     const job = { id: 'j' + Math.random(), passengerName: 'Maximiliano', baseFare: 96, vipMultiplier: 1.5, pickupLabel: street, dropoffLabel: far, satisfaction: 88, pickedUpAtMs: 1, estimatedDistanceM: 1840, state: 'EN_ROUTE_DROPOFF', routeNodeIds: [], pickupX: 0, pickupZ: 0, dropoffX: 200, dropoffZ: 0 };
-    const active = ['trip', 'police', 'wheel', 'tilt', 'hint', 'inside'].includes(screen);
+    const active = ['trip', 'police', 'wheel', 'tilt', 'hint', 'inside', 'insidewheel'].includes(screen);
     if (screen === 'hint' || screen === 'offer') {
       ui.firstRide.start = ui.firstRide.start.bind(ui.firstRide);
       localStorage.removeItem('sawari_first_ride_done_v1');
@@ -115,7 +116,7 @@ function inspect({ driving, turned }) {
   const asking = document.querySelector('.gar-ask');
   const all = [...fit.querySelectorAll('*')].filter((el) => seen(el) && !(asking && !asking.contains(el)));
 
-  const items = all.filter((el) => el.matches('button, a, input, select, textarea, h1, h2, h3, h4, p, .trip, .offer, .hint, .dash, .gauges, #hud-minimap, .purse, .caption, .toast, .gar-side, .gar-name, .g-chip, .lvl, .logo, .set > span, .facts > div, .surface, .gar-stat, .gar-facts > div, .status, .sum, .stars, .steer, .touch-wheel, .city, .missions li, .rides li, .earned, .xp, .news, .keys > div') && !inStrip(el));
+  const items = all.filter((el) => el.matches('button, a, input, select, textarea, h1, h2, h3, h4, p, .trip, .offer, .hint, .dash, .gauges, #hud-minimap, .purse, .caption, .toast, .gar-side, .gar-name, .g-chip, .lvl, .logo, .set > span, .facts > div, .surface, .gar-stat, .gar-facts > div, .status, .sum, .stars, .steer, .touch-wheel, .steer-gauge, .try-wheel, .set-note, .city, .missions li, .rides li, .earned, .xp, .news, .keys > div') && !inStrip(el));
   for (let i = 0; i < items.length; i++) {
     const a = rect(items[i]);
     if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) out.push(`OUTSIDE ${label(items[i])} ${[a.l, a.t, a.r, a.b].map(Math.round)}`);
@@ -156,9 +157,9 @@ function inspect({ driving, turned }) {
 }
 
 const SCREENS = [
-  'title', 'loading', 'cities', 'career:progress', 'career:missions', 'career:rides', 'settings:game', 'settings:controls', 'settings:sound', 'settings:graphics',
+  'title', 'loading', 'cities', 'career:progress', 'career:missions', 'career:rides', 'settings:game', 'settings:controls', 'settings:controls-wheel', 'settings:controls-tilt', 'settings:camera', 'settings:sound', 'settings:graphics',
   'more', 'credits', 'feedback', 'install', 'pause', 'garage:own-stats', 'garage:own-upgrades', 'garage:own-paint', 'garage:own-repair', 'garage:buy-stats', 'garage:buy-ask',
-  'garage:locked-stats', 'drive', 'offer', 'trip', 'hint', 'police', 'wheel', 'tilt', 'toast', 'inside', 'result',
+  'garage:locked-stats', 'drive', 'offer', 'trip', 'hint', 'police', 'wheel', 'tilt', 'toast', 'inside', 'insidewheel', 'result',
 ];
 let bad = 0;
 let checked = 0;
@@ -168,6 +169,11 @@ for (const touch of [true, false]) {
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   const page = await context.newPage();
+  // A motion sensor that answers, so that the tilt screens stay as they are
+  await page.addInitScript(() => {
+    DeviceOrientationEvent.requestPermission = () => Promise.resolve('granted');
+    setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: -50 })), 100);
+  });
   const cdp = await context.newCDPSession(page);
   await page.goto(`${url}?debug=1`);
   await page.waitForFunction(() => window.__sawariUi && document.body.dataset.state === 'title', null, { timeout: 60000 });
@@ -188,7 +194,7 @@ for (const touch of [true, false]) {
       for (const screen of SCREENS) {
         await page.evaluate(show, [screen, lang]);
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
-        const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast', 'inside'].includes(screen), turned: Boolean(v.turned) });
+        const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast', 'inside', 'insidewheel'].includes(screen), turned: Boolean(v.turned) });
         checked++;
         for (const f of found) console.log(`${name} ${lang} ${screen}: ${f}`);
         bad += found.length;

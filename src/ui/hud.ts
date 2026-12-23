@@ -1,6 +1,6 @@
 import { sampleRouteGuidancePoints } from '../game/navigation';
 import type { SawariGameEngine } from '../sim/gameEngine';
-import type { DispatchOfferView, TelemetrySnapshot, TurnManeuver } from '../types';
+import type { DispatchOfferView, SteeringMode, TelemetrySnapshot, TurnManeuver } from '../types';
 import { icon, type IconName } from './icons';
 import { esc, mainStreet, type ScreenContext } from './screens';
 import { text, type TextKey } from './strings';
@@ -32,13 +32,14 @@ export class Hud {
   private t = (key: TextKey, values?: Record<string, string | number>): string =>
     esc(text(this.ctx().settings.language, key, values));
 
-  html(touch: string, wheel = false): string {
+  /** `touch` is the way of steering when there are controls under the fingers. */
+  html(touch: SteeringMode | null): string {
     const { t } = this;
     const ctx = this.ctx();
     const muted = this.engine.sound.isMuted();
     const tool = (action: string, name: IconName, label: string, extra = false) =>
       `<button type="button" class="tool ${extra ? 'extra' : ''}" data-action="${action}" aria-label="${label}" title="${label}" tabindex="-1">${icon(name, 24)}</button>`;
-    return `<div class="g hud ${touch ? 'with-touch' : ''} ${wheel ? 'with-wheel' : ''}" dir="ltr">
+    return `<div class="g hud ${touch ? `with-touch with-${touch}` : ''}" dir="ltr">
       <div class="hud-left">
         <div id="hud-trip" class="trip" hidden></div>
         <div id="hud-dispatch-offer" data-testid="dispatch-offer-panel" class="offer" hidden></div>
@@ -60,7 +61,6 @@ export class Hud {
         <div class="gauges"><span title="Fuel">${icon('fuel', 16)}<i><i id="hud-fuel"></i></i></span><span title="${t('condition')}">${icon('car', 16)}<i><i id="hud-cond"></i></i></span></div>
         <span id="hud-surface" class="surface" hidden></span>
       </div>
-      ${touch}
     </div>`;
   }
 

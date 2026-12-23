@@ -3,8 +3,9 @@ import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbac
 import { persistSettings } from '../game/saveManager';
 import type { PWAManager } from '../pwa/pwaManager';
 import type { SawariGameEngine } from '../sim/gameEngine';
-import type { GameSettings, GameState, PlayerSaveData, TelemetrySnapshot } from '../types';
+import type { GameSettings, GameState, PlayerSaveData, SteeringMode, TelemetrySnapshot } from '../types';
 import { activateAdSlotsIn, renderAdSlotHtml } from './adManager';
+import { TouchControls } from './controls/touchControls';
 import { FirstRide } from './firstRide';
 import { GarageView } from './garageView';
 import { Hud } from './hud';
@@ -29,7 +30,6 @@ import {
 } from './screens';
 import { Landscape } from './landscape';
 import { text, type TextKey } from './strings';
-import { isTurned, toStage } from './viewport';
 
 type ActiveModal =
   | 'none'
@@ -78,22 +78,12 @@ export class SawariUI {
   private feedbackError = '';
   private feedbackSuccess = false;
 
-  // Tilt gyroscope listener ref
-  private tiltActive = false;
-  private tiltHandler: ((e: DeviceOrientationEvent) => void) | null = null;
-  private needsTiltCalibration = false;
-  private smoothedTiltSteer = 0;
-
-  // Steering wheel interactive drag state
-  private wheelDragging = false;
-  private wheelVisualDeg = 0;
+  private controls: TouchControls;
 
   // High-frequency HUD refs (updated without rebuilding DOM!)
   private loadingBarEl: HTMLElement | null = null;
   private loadingTextEl: HTMLElement | null = null;
   private toastEl: HTMLElement | null = null;
-  private steeringWheelEl: HTMLElement | null = null;
-  private renderAbort: AbortController | null = null;
 
   constructor(
     root: HTMLElement,
@@ -111,6 +101,13 @@ export class SawariUI {
     this.onSaveUpdated = onSaveUpdated;
     this.hud = new Hud(engine, this.context);
     this.firstRide = new FirstRide(() => this.settings.language);
+    this.controls = new TouchControls({
+      engine,
+      settings: () => this.settings,
+      toast: (message) => this.notifyToast(message),
+      useMode: (mode) => this.setSteeringMode(mode),
+    });
+    root.after(this.controls.el);
     new Landscape(() => {
       if (this.gameState === 'playing') this.engine.setGameState('paused');
     });
@@ -243,10 +240,7 @@ export class SawariUI {
     if (this.gameState !== 'playing') return;
     this.hud.update(t);
     this.firstRide.update(t, this.showTouchControls);
-    if (this.steeringWheelEl && !this.wheelDragging) {
-      this.wheelVisualDeg = Math.round((-t.steeringAngleRad / 0.56) * 120);
-      this.steeringWheelEl.style.transform = `rotate(${this.wheelVisualDeg}deg)`;
-    }
+    this.controls.setScene(t.scene);
   }
 
   /** What the menu screens draw from. */
@@ -292,7 +286,7 @@ export class SawariUI {
     if (this.gameState === 'title') return titleScreen(ctx, renderAdSlotHtml('menu'));
     if (this.gameState === 'paused') return pauseScreen(ctx);
     if (this.gameState === 'ride_summary') return this.result ? resultScreen(ctx, this.result, renderAdSlotHtml('summary')) : '';
-    return this.hud.html(this.showTouchControls ? this.renderMobileControls() : '', this.showTouchControls && this.settings.steeringMode === 'wheel');
+    return this.hud.html(this.showTouchControls ? this.settings.steeringMode : null);
   }
 
   render(): void {
@@ -312,6 +306,8 @@ export class SawariUI {
       <div id="hud-toast" class="g toast" role="status" ${this.toastMessage ? '' : 'hidden'}>${escapeHtml(this.toastMessage)}</div></div>`;
 
     this.bindRenderedReferences();
+    this.controls.sync(this.gameState === 'playing' && this.activeModal === 'none' && this.showTouchControls);
+    this.controls.setTrial(this.root.querySelector('.try-steer'));
     this.firstRide.setVisible(this.gameState === 'playing');
     if (focusPath) this.root.querySelector<HTMLElement>(focusPath)?.focus({ preventScroll: true });
     else if (!same && this.gameState !== 'playing') this.root.querySelector<HTMLElement>('.title-play, .sheet .g-icon-btn')?.focus({ preventScroll: true });
@@ -337,72 +333,20 @@ export class SawariUI {
     step(begin);
   }
 
-  private renderMobileControls(): string {
-    const t = (key: TextKey) => escapeHtml(text(this.settings.language, key));
-    const mode = this.settings.steeringMode;
-    const arrows = `<button type="button" class="steer" data-hold="left" aria-label="${t('steerLeft')}" tabindex="-1">${icon('left', 40)}</button>
-      <button type="button" class="steer" data-hold="right" aria-label="${t('steerRight')}" tabindex="-1">${icon('right', 40)}</button>`;
-    const steering =
-      mode === 'wheel'
-        ? `
-          <div id="touch-wheel" class="touch-wheel" style="transform: rotate(${Math.round(this.wheelVisualDeg)}deg)" aria-label="${t('steering')}">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <defs>
-                <radialGradient id="swRimGrad" cx="35%" cy="30%" r="70%">
-                  <stop offset="0%" stop-color="#334155"/>
-                  <stop offset="55%" stop-color="#1e293b"/>
-                  <stop offset="100%" stop-color="#090d14"/>
-                </radialGradient>
-                <linearGradient id="swSpokeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#94a3b8"/>
-                  <stop offset="50%" stop-color="#475569"/>
-                  <stop offset="100%" stop-color="#1e293b"/>
-                </linearGradient>
-                <radialGradient id="swHubGrad" cx="40%" cy="32%" r="65%">
-                  <stop offset="0%" stop-color="#334155"/>
-                  <stop offset="100%" stop-color="#0f172a"/>
-                </radialGradient>
-              </defs>
-              <!-- Outer leather rim -->
-              <circle cx="60" cy="60" r="50" fill="none" stroke="#020617" stroke-width="15"/>
-              <circle cx="60" cy="60" r="50" fill="none" stroke="url(#swRimGrad)" stroke-width="12"/>
-              <circle cx="60" cy="60" r="50" fill="none" stroke="#64748b" stroke-opacity="0.35" stroke-width="1.5"/>
-              <!-- Grip bolster stitching accents (9 & 3 o'clock) -->
-              <path d="M 11 49 A 50 50 0 0 0 11 71" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round"/>
-              <path d="M 109 49 A 50 50 0 0 1 109 71" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round"/>
-              <!-- 12 o'clock amber centering marker -->
-              <rect x="57" y="4" width="6" height="12" rx="2" fill="#f59e0b" stroke="#0f172a" stroke-width="1"/>
-              <!-- Three sculpted metallic spokes -->
-              <path d="M 16 55 L 48 52 L 48 66 L 16 65 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
-              <path d="M 104 55 L 72 52 L 72 66 L 104 65 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
-              <path d="M 52 72 L 68 72 L 64 106 L 56 106 Z" fill="url(#swSpokeGrad)" stroke="#0f172a" stroke-width="1.5"/>
-              <!-- Inner recessed ring shadow -->
-              <circle cx="60" cy="60" r="44" fill="none" stroke="#020617" stroke-opacity="0.5" stroke-width="2"/>
-              <!-- Center airbag hub pad -->
-              <circle cx="60" cy="60" r="19" fill="url(#swHubGrad)" stroke="#475569" stroke-width="2"/>
-              <circle cx="60" cy="60" r="14" fill="none" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="1.2"/>
-              <!-- Sawari emblem inside hub -->
-              <path d="M 53 63 L 60 51 L 67 63 M 56 59 L 64 59" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>`
-        : mode === 'tilt'
-          ? `<button type="button" class="g-btn g-btn-main g-icon-btn" data-action="calibrate-tilt" aria-label="${t('tilt')}" title="${t('tilt')}" tabindex="-1">${icon('wheel', 26)}</button>${arrows}`
-          : arrows;
-    return `<div class="touch-steer">${steering}</div>
-      <div class="touch-pedals">
-        <div class="small-tools"><button type="button" class="tool" data-action="return-to-road" aria-label="${t('unstick')}" title="${t('unstick')}" tabindex="-1">${icon('tow', 26)}</button>
-          <button type="button" class="tool" data-action="horn" aria-label="${t('hornKey')}" title="${t('hornKey')}" tabindex="-1">${icon('horn', 26)}</button>
-          <button type="button" class="tool park" data-hold="handbrake" aria-label="${t('handbrake')}" title="${t('handbrake')}" tabindex="-1">P</button></div>
-        <button type="button" class="pedal brake" data-hold="brake" aria-label="${t('brake')}" tabindex="-1"><i></i><i></i><i></i></button>
-        <button type="button" class="pedal gas" data-hold="throttle" aria-label="${t('gas')}" tabindex="-1"><i></i><i></i><i></i><i></i></button>
-      </div>`;
+  private setSteeringMode(mode: SteeringMode): void {
+    this.settings.steeringMode = mode;
+    persistSettings(this.settings);
+    this.engine.updateSettings(this.settings);
+    this.controls.releaseAll();
+    // Asked for at once, because some phones allow the question only during a tap
+    if (mode === 'tilt') void this.controls.startTilt();
+    this.render();
   }
 
   private bindRenderedReferences(): void {
     this.loadingBarEl = this.root.querySelector('#loading-progress-bar');
     this.loadingTextEl = this.root.querySelector('#loading-progress-text');
     this.toastEl = this.root.querySelector('#hud-toast');
-    this.steeringWheelEl = this.root.querySelector('#touch-wheel');
     this.hud.bind(this.root);
     activateAdSlotsIn(this.root);
 
@@ -521,13 +465,8 @@ export class SawariUI {
         (this.settings as unknown as Record<string, unknown>)[key] = value;
         persistSettings(this.settings);
         this.engine.updateSettings(this.settings);
-        if (key === 'steeringMode' && value !== 'tilt') this.disableTiltListener();
-        if (key === 'steeringMode' && value !== 'wheel') {
-          this.wheelDragging = false;
-          this.wheelVisualDeg = 0;
-          this.engine.setTouchInput({ steer: 0 });
-        }
-        this.render();
+        if (key === 'steeringMode') this.setSteeringMode(value as SteeringMode);
+        else this.render();
       });
     });
 
@@ -537,6 +476,7 @@ export class SawariUI {
         (this.settings as unknown as Record<string, unknown>)[key] = parseFloat(inp.value);
         persistSettings(this.settings);
         this.engine.updateSettings(this.settings);
+        this.controls.sync(false);
       });
     });
 
@@ -548,152 +488,28 @@ export class SawariUI {
         this.engine.updateSettings(this.settings);
       });
     });
-
-    // Abort any stale listeners from previous render before binding fresh control listeners
-    this.renderAbort?.abort();
-    this.renderAbort = new AbortController();
-    const signal = this.renderAbort.signal;
-    // Reset held touch controls whenever the HUD tears down so pedals can never get stuck on
-    this.engine.setTouchInput({ throttle: 0, brake: 0, steer: 0, handbrake: false });
-    this.wheelDragging = false;
-
-    // Touch hold buttons (pedals, steer buttons, handbrake) with pointer capture & multi-touch safety
-    let leftHeld = false;
-    let rightHeld = false;
-    const syncSteerTouch = () => {
-      this.engine.setTouchInput({ steer: (leftHeld ? 1 : 0) - (rightHeld ? 1 : 0) });
-    };
-
-    this.root.querySelectorAll<HTMLElement>('[data-hold]').forEach((btn) => {
-      const kind = btn.dataset.hold;
-      const activePointers = new Set<number>();
-      const setActive = (pressed: boolean) => {
-        if (pressed) this.engine.sound.unlock();
-        if (kind === 'throttle') this.engine.setTouchInput({ throttle: pressed ? 1 : 0 });
-        else if (kind === 'brake') this.engine.setTouchInput({ brake: pressed ? 1 : 0 });
-        else if (kind === 'handbrake') this.engine.setTouchInput({ handbrake: pressed });
-        else if (kind === 'left') {
-          leftHeld = pressed;
-          syncSteerTouch();
-        } else if (kind === 'right') {
-          rightHeld = pressed;
-          syncSteerTouch();
-        }
-      };
-      btn.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.preventDefault();
-          activePointers.add(e.pointerId);
-          try {
-            btn.setPointerCapture(e.pointerId);
-          } catch {
-            // Ignore synthetic test pointers without active capture support
-          }
-          setActive(true);
-        },
-        { signal }
-      );
-      const release = (e: PointerEvent) => {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.delete(e.pointerId);
-        if (activePointers.size === 0) {
-          setActive(false);
-        }
-      };
-      btn.addEventListener('pointerup', release, { signal });
-      btn.addEventListener('pointercancel', release, { signal });
-      btn.addEventListener('lostpointercapture', release, { signal });
-      // Window-level fallback in case pointer capture drops on mobile browsers
-      window.addEventListener('pointerup', release, { signal });
-      window.addEventListener('pointercancel', release, { signal });
-    });
-
-    // Interactive real circular steering wheel using angular delta around wheel center
-    if (this.steeringWheelEl) {
-      let dragPointerId: number | null = null;
-      let lastAngleRad = 0;
-      let wheelAngleDeg = this.wheelVisualDeg;
-      let centerX = 0;
-      let centerY = 0;
-      let useLinearFallback = false;
-      let startX = 0;
-      const MAX_VISUAL_DEG = 125;
-      const wheelEl = this.steeringWheelEl;
-
-      const applyWheelDeg = (deg: number) => {
-        wheelAngleDeg = Math.max(-MAX_VISUAL_DEG, Math.min(MAX_VISUAL_DEG, deg));
-        this.wheelVisualDeg = wheelAngleDeg;
-        wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
-        // Positive clockwise wheel rotation => RIGHT turn => negative physics steer
-        const normalizedSteer = -(wheelAngleDeg / MAX_VISUAL_DEG);
-        this.engine.setTouchInput({ steer: Math.abs(normalizedSteer) < 0.03 ? 0 : normalizedSteer });
-      };
-
-      const normalizeDeltaRad = (delta: number): number => {
-        let d = delta;
-        while (d > Math.PI) d -= Math.PI * 2;
-        while (d < -Math.PI) d += Math.PI * 2;
-        return d;
-      };
-
-      const updateFromPointer = (e: PointerEvent) => {
-        if (useLinearFallback) {
-          const dx = toStage(e.clientX, e.clientY).x - startX;
-          applyWheelDeg(dx * 2.1);
-          return;
-        }
-        const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
-        const deltaDeg = (normalizeDeltaRad(angle - lastAngleRad) * 180) / Math.PI;
-        lastAngleRad = angle;
-        applyWheelDeg(wheelAngleDeg + deltaDeg);
-      };
-
-      wheelEl.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.preventDefault();
-          dragPointerId = e.pointerId;
-          this.wheelDragging = true;
-          const rect = wheelEl.getBoundingClientRect();
-          centerX = rect.left + rect.width * 0.5;
-          centerY = rect.top + rect.height * 0.5;
-          startX = toStage(e.clientX, e.clientY).x;
-          const radius = Math.hypot(e.clientX - centerX, e.clientY - centerY);
-          useLinearFallback = radius < 14;
-          lastAngleRad = Math.atan2(e.clientY - centerY, e.clientX - centerX);
-          this.engine.sound.unlock();
-          try {
-            wheelEl.setPointerCapture(e.pointerId);
-          } catch {
-            // Fallback for synthetic events
-          }
-        },
-        { signal }
-      );
-      window.addEventListener(
-        'pointermove',
-        (e) => {
-          if (dragPointerId === e.pointerId) updateFromPointer(e);
-        },
-        { signal }
-      );
-      const endDrag = (e: PointerEvent) => {
-        if (dragPointerId === e.pointerId) {
-          dragPointerId = null;
-          this.wheelDragging = false;
-          wheelAngleDeg = 0;
-          this.wheelVisualDeg = 0;
-          wheelEl.style.transform = 'rotate(0deg)';
-          this.engine.setTouchInput({ steer: 0 });
-        }
-      };
-      window.addEventListener('pointerup', endDrag, { signal });
-      window.addEventListener('pointercancel', endDrag, { signal });
-    }
   }
 
   private bindRootDelegation(): void {
+    // Browsers make no click from a second finger, so a button tapped while a pedal is held gets one here
+    let second: { id: number; on: Element } | null = null;
+    let swallowUntil = 0;
+    this.root.addEventListener('click', (e) => {
+      if (e.isTrusted && performance.now() < swallowUntil) e.stopImmediatePropagation();
+    }, true);
+    this.root.addEventListener('pointerdown', (e) => {
+      const on = this.gameState === 'playing' && !e.isPrimary ? (e.target as Element).closest('button') : null;
+      if (on) second = { id: e.pointerId, on };
+    });
+    this.root.addEventListener('pointerup', (e) => {
+      if (second?.id !== e.pointerId) return;
+      const { on } = second;
+      second = null;
+      if ((e.target as Element).closest('button') !== on) return;
+      (on as HTMLElement).click();
+      // Should this browser send a click after all, the tap still counts once
+      swallowUntil = performance.now() + 500;
+    });
     this.root.addEventListener('click', (e) => {
       const pressed = (e.target as HTMLElement).closest('button, a');
       if (pressed && this.gameState !== 'playing' && !pressed.matches('[data-start]')) {
@@ -779,13 +595,6 @@ export class SawariUI {
         this.engine.cancelJob();
       } else if (action === 'refresh-jobs') {
         this.engine.refreshJobOffers();
-      } else if (action === 'return-to-road') {
-        this.engine.returnToRoad();
-      } else if (action === 'horn') {
-        this.engine.sound.unlock();
-        this.engine.sound.playHorn();
-      } else if (action === 'calibrate-tilt') {
-        void this.enableAndCalibrateTilt();
       }
     });
   }
@@ -810,106 +619,6 @@ export class SawariUI {
     this.activeModal = 'none';
     this.notifyToast(text(this.settings.language, 'cityNow', { name: getCityDefinition(cityId).name }));
     this.render();
-  }
-
-  private readTiltAxisDeg(e: DeviceOrientationEvent): number | null {
-    // On a turned stage the phone is held on its side while the browser still reports upright
-    const orientAngle = isTurned()
-      ? 90
-      : typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number'
-        ? screen.orientation.angle
-        : typeof (window as unknown as { orientation?: number }).orientation === 'number'
-          ? (window as unknown as { orientation?: number }).orientation!
-          : 0;
-
-    // Normalize screen angle to 0, 90, 180, 270
-    const norm = ((Math.round(orientAngle / 90) * 90) % 360 + 360) % 360;
-    if (norm === 90) {
-      return typeof e.beta === 'number' ? e.beta : null; // tilting right => +beta
-    }
-    if (norm === 270) {
-      return typeof e.beta === 'number' ? -e.beta : null; // inverted landscape => flip beta
-    }
-    if (norm === 180) {
-      return typeof e.gamma === 'number' ? -e.gamma : null; // upside-down portrait
-    }
-    // Standard portrait: tilting right => +gamma
-    return typeof e.gamma === 'number' ? e.gamma : null;
-  }
-
-  private disableTiltListener(): void {
-    if (this.tiltHandler) {
-      window.removeEventListener('deviceorientation', this.tiltHandler);
-      this.tiltHandler = null;
-    }
-    this.tiltActive = false;
-    this.needsTiltCalibration = false;
-    this.smoothedTiltSteer = 0;
-    this.engine.setTiltSteer(0);
-  }
-
-  private async enableAndCalibrateTilt(): Promise<void> {
-    try {
-      const DOE = window.DeviceOrientationEvent as unknown as {
-        requestPermission?: () => Promise<'granted' | 'denied'>;
-      };
-      if (DOE && typeof DOE.requestPermission === 'function') {
-        const perm = await DOE.requestPermission();
-        if (perm !== 'granted') {
-          this.notifyToast('Orientation sensor permission denied. Using touch fallback.');
-          return;
-        }
-      }
-
-      this.needsTiltCalibration = true;
-      this.smoothedTiltSteer = 0;
-      this.engine.setTiltSteer(0);
-
-      if (!this.tiltHandler) {
-        this.tiltHandler = (e: DeviceOrientationEvent) => {
-          if (this.settings.steeringMode !== 'tilt') {
-            this.disableTiltListener();
-            return;
-          }
-          const rawDeg = this.readTiltAxisDeg(e);
-          if (rawDeg === null || !Number.isFinite(rawDeg)) return;
-
-          if (this.needsTiltCalibration) {
-            this.settings.tiltCalibrationOffset = rawDeg;
-            this.needsTiltCalibration = false;
-            this.smoothedTiltSteer = 0;
-            this.engine.setTiltSteer(0);
-            return;
-          }
-
-          let deltaDeg = rawDeg - this.settings.tiltCalibrationOffset;
-          if (deltaDeg > 180) deltaDeg -= 360;
-          if (deltaDeg < -180) deltaDeg += 360;
-
-          // Deadzone prevents micro-shake drift on straight roads
-          const DEADZONE_DEG = 3.2;
-          const MAX_TILT_DEG = 26.0;
-          let targetSteer = 0;
-          if (Math.abs(deltaDeg) > DEADZONE_DEG) {
-            const eff = Math.sign(deltaDeg) * (Math.abs(deltaDeg) - DEADZONE_DEG);
-            const norm = Math.max(-1, Math.min(1, eff / (MAX_TILT_DEG - DEADZONE_DEG)));
-            // Right tilt (+deltaDeg) => negative physics steer (turn RIGHT)
-            targetSteer = Math.max(-1, Math.min(1, -norm * this.settings.steeringSensitivity));
-          }
-
-          this.smoothedTiltSteer += (targetSteer - this.smoothedTiltSteer) * 0.25;
-          if (Math.abs(this.smoothedTiltSteer) < 0.015) this.smoothedTiltSteer = 0;
-          this.engine.setTiltSteer(this.smoothedTiltSteer);
-        };
-        window.addEventListener('deviceorientation', this.tiltHandler);
-        this.tiltActive = true;
-      } else {
-        this.notifyToast('Tilt steering centered!');
-      }
-      this.render();
-    } catch {
-      this.notifyToast('Gyroscope unavailable on this device. Touch steering remains active.');
-    }
   }
 }
 
