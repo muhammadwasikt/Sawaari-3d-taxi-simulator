@@ -140,6 +140,7 @@ async function bootstrap(): Promise<void> {
 
 /** Small lines over the game, so that a screenshot from a phone tells what it was doing. */
 function showStatus(engine: SawariGameEngine): void {
+  engine.watch.thorough = true;
   const line = document.createElement('pre');
   line.style.cssText = 'position:fixed;left:50%;bottom:2px;translate:-50% 0;z-index:99999;margin:0;padding:3px 7px;pointer-events:none;background:rgb(0 0 0 / 0.72);color:#7dffb0;font:10px/1.25 monospace;white-space:pre';
   (document.getElementById('stage') ?? document.body).append(line);

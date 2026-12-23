@@ -9,7 +9,7 @@ const REACH = 26;
  * Lines [x, z, x, z] around everything that can be driven to, seen from outside: gaps between
  * streets, such as parks, stay open.
  */
-export function fenceRuns(paths: readonly Pick<RoadPath, 'length' | 'poseAt'>[], half: number): [number, number, number, number][] {
+export function cityEdge(paths: readonly Pick<RoadPath, 'length' | 'poseAt'>[], half: number): { runs: [number, number, number, number][]; beyond: (x: number, z: number) => boolean } {
   const n = Math.ceil((half * 2) / CELL);
   const open = new Uint8Array(n * n);
   const reach = Math.ceil(REACH / CELL);
@@ -54,5 +54,9 @@ export function fenceRuns(paths: readonly Pick<RoadPath, 'length' | 'poseAt'>[],
       }
     }
   }
-  return runs;
+  const beyond = (x: number, z: number) => {
+    const [cx, cz] = [Math.floor((x + half) / CELL), Math.floor((z + half) / CELL)];
+    return cx < 0 || cz < 0 || cx >= n || cz >= n || outside[cz * n + cx] === 1;
+  };
+  return { runs, beyond };
 }

@@ -1,3 +1,4 @@
+import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
 import { assetLoader } from '../3d/assetLoader';
 import { Atmosphere } from '../3d/atmosphere';
@@ -198,6 +199,8 @@ export class SawariGameEngine {
   private smallTextures = false;
   private contextLost = false;
   private contextsLost = 0;
+  readonly watch = new FrameWatch();
+  private goodView = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private shaderFaults: string[] = [];
   private frameMsShown = 16;
   /** While a city is being built its roads and its traffic do not belong together. */
@@ -422,6 +425,8 @@ export class SawariGameEngine {
       `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets} light ${this.lightTier} ${this.atmosphere.reflects ? 'env on' : 'env off'}${this.atmosphere.reflectionsBroken ? ' BROKEN' : ''} shadows ${this.atmosphere.shadows ? 'on' : 'off'}`,
       `${this.frameMsShown.toFixed(0)} ms, ${calls} calls, ${Math.round(triangles / 1000)}k, ratio ${this.renderer.getPixelRatio().toFixed(2)}, lost ${this.contextsLost}, shader faults ${this.shaderFaults.length}`,
       String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      `${this.renderer.domElement.width}x${this.renderer.domElement.height} of ${Math.round(stageSize().width * devicePixelRatio)}x${Math.round(stageSize().height * devicePixelRatio)}`,
+      ...this.watch.lines,
       ...this.adaptive.history,
       ...this.shaderFaults.slice(-2),
     ];
@@ -443,8 +448,28 @@ export class SawariGameEngine {
     // The mirrors borrow the shadows of the last picture; without any yet they would come out white
     const { sun } = this.atmosphere;
     if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
+    this.mendCamera();
     if (this.post && !this.xrActive) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
+    const { tier, scale, streets } = this.quality;
+    if (this.gameState === 'playing' && !this.xrActive && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
+    else this.watch.forget();
+  }
+
+  /** With one bad number in its place the camera would see nothing at all; the last good place serves for that picture. */
+  private mendCamera(): void {
+    const { position, quaternion } = this.camera;
+    const good = (...v: number[]) => v.every(Number.isFinite);
+    if (good(...position.toArray(), ...quaternion.toArray(), this.camera.fov)) {
+      this.goodView.position.copy(position);
+      this.goodView.quaternion.copy(quaternion);
+      return;
+    }
+    this.watch.note('camera', performance.now(), this.quality.tier);
+    position.copy(this.goodView.position);
+    quaternion.copy(this.goodView.quaternion);
+    this.camPos.copy(position);
+    this.camTarget.copy(position).add(this._v1.set(0, 0, 1).applyQuaternion(quaternion).multiplyScalar(-8));
   }
 
   private setupSceneLightsAndPools(): void {
@@ -1222,10 +1247,10 @@ export class SawariGameEngine {
         [...this.pedestrians.getWalkers(), ...this.emergency.staff()]
       );
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
-      this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera, this.getActiveChunkRadius());
-
       this.updateInsideCamera(dt, false);
       if (!this.xrActive) this.updateTitleCamera(dt, playerPos, spec);
+      this.camera.updateMatrixWorld(true);
+      this.cityWorld?.updateStreaming(playerPos.x, playerPos.z, this.camera, this.getActiveChunkRadius());
       return;
     }
 
@@ -1251,6 +1276,8 @@ export class SawariGameEngine {
     const input = this.emergency.isStopSequenceActive() || this.sceneBusy || this.farewell
       ? { throttle: 0, brake: Math.abs(this.lastForwardMs) > 0.6 ? 1 : 0, steer: 0, handbrake: true }
       : this.gatherControlInput(dt);
+    // A broken sensor must not reach the physics
+    for (const k of ['throttle', 'brake', 'steer'] as const) if (!Number.isFinite(input[k])) input[k] = 0;
     // Nearly empty the car only limps, but it never stands still for good
     if (this.fuelPercent < 3 && this.speedKmh > 28) input.throttle = 0;
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
@@ -1393,12 +1420,6 @@ export class SawariGameEngine {
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
     this.cityWorld?.setAllRound?.(this.xrActive || Boolean(this.cockpit?.shown));
-    this.cityWorld?.updateStreaming(
-      phys.position.x,
-      phys.position.z,
-      this.camera,
-      this.getActiveChunkRadius()
-    );
     this.atmosphere.follow(phys.position.x, 0, phys.position.z);
     this.shadeAhead(dt);
     if (this.rainMesh.visible) {
@@ -1599,6 +1620,14 @@ export class SawariGameEngine {
       const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : null;
       if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     }
+    // After the camera has its place: what is left out must fit this picture, not the last one
+    this.camera.updateMatrixWorld(true);
+    this.cityWorld?.updateStreaming(
+      phys.position.x,
+      phys.position.z,
+      this.camera,
+      this.getActiveChunkRadius()
+    );
 
     // 7. Throttled Telemetry Dispatch (~15Hz)
     if (nowMs - this.lastTelemetryMs >= 65) {

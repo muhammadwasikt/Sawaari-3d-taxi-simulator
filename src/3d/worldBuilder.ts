@@ -52,6 +52,8 @@ export interface CityWorldResult {
   /** Exact ground checks; only mapped cities provide them. */
   isRoad?: (x: number, z: number) => boolean;
   isInsideBuilding?: (x: number, z: number) => boolean;
+  /** Water, and everything behind the fence at the end of the map. */
+  isOutOfBounds?: (x: number, z: number) => boolean;
   /** Height in metres of the building at a place, 0 for open ground. */
   roofAt?: (x: number, z: number) => number;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;

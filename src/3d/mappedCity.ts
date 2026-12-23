@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fenceRuns } from './cityEdge';
+import { cityEdge } from './cityEdge';
 import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
 import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '../types';
@@ -199,6 +199,11 @@ export function buildMappedCity(
     if (!m.has(g)) m.set(g, new MeshBuffer());
     return m.get(g)!;
   };
+  /** Fences and banks are thin to look at, but blocks for the physics: a sheet lets a fast car through. */
+  const solidWall = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    staticColliders.push({ kind: 'box', x: (ax + bx) / 2, y: 2, z: (az + bz) / 2, hx: len / 2 + 0.3, hy: 2, hz: 0.4, rotY: -Math.atan2(bz - az, bx - ax), friction: 0.25, restitution: 0.15 });
+  };
   const roadPolygons: THREE.Vector2[][][] = [];
   const maskHalf = Math.ceil(geo.boundsRadius + 130);
   const water = new Mask(maskHalf, map.tiles.flatMap((t) => (t.w ?? []).map(toRings)));
@@ -242,7 +247,9 @@ export function buildMappedCity(
         // Embankment with a parapet on both faces
         buffer(g, concreteMat).wall(a.x, a.y, b.x, b.y, WATER_Y, 1.05, 0, 1, 0, 1);
         buffer(g, concreteMat).wall(b.x, b.y, a.x, a.y, 0, 1.05, 0, 1, 0, 1);
-        colliderFor(solidCollider, g).wall(a.x, a.y, b.x, b.y, 0, 3, 0, 1, 0, 1);
+        // On the side of the water, so that the block does not stand in the road of a bridge
+        const s = water.has(mx + ox, mz + oz) ? 0.27 : water.has(mx - ox, mz - oz) ? -0.27 : 0;
+        solidWall(a.x + ox * s, a.y + oz * s, b.x + ox * s, b.y + oz * s);
       }
     }
   }
@@ -276,7 +283,8 @@ export function buildMappedCity(
   const hoarding = plain(0x3f5a55, 0.7, 0.1);
   const band = plain(0xd8d4c8, 0.6);
   const red = plain(0xb3261e, 0.55);
-  for (const run of fenceRuns([...graph.paths.values()], maskHalf - 6)) {
+  const edge = cityEdge([...graph.paths.values()], maskHalf - 6);
+  for (const run of edge.runs) {
     const [ax, az, bx, bz] = run;
     const steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3));
     for (let i = 0; i < steps; i++) {
@@ -295,7 +303,7 @@ export function buildMappedCity(
         buffer(g, band).wall(x0, z0, x1, z1, tall, tall + 0.12, 0, 1, 0, 1);
         buffer(g, band).wall(x1, z1, x0, z0, tall, tall + 0.12, 0, 1, 0, 1);
       }
-      colliderFor(solidCollider, g).wall(x0, z0, x1, z1, 0, 4, 0, 1, 0, 1);
+      solidWall(x0, z0, x1, z1);
     }
   }
   const acUnits: THREE.Matrix4[] = [];
@@ -880,6 +888,7 @@ export function buildMappedCity(
     isRoad: (x, z) => roads.has(x, z),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
     roofAt: (x, z) => skyline.at(x, z),
+    isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),
     setConditions(conditions) {
       surfaces.setConditions(conditions);
       const { darkness } = conditions;
