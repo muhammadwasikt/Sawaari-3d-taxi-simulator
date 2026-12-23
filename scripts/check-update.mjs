@@ -1,75 +1,154 @@
 #!/usr/bin/env node
 /**
- * A player who has the last version stored opens the game after a release. Serves two builds
- * at one address, one after the other, and checks that every stored file is the new one and
- * that the game starts.
+ * Somebody who has an earlier version stored comes back after a release. Serves the old and the
+ * new build at one address, one after the other, and looks at what appears: on every kind of
+ * address, with one tab and with three, quickly and slowly connected, and offline afterwards.
  *
- * Usage: node scripts/check-update.mjs <folder of the old build> <folder of the new build>. Needs playwright.
+ * Usage: node scripts/check-update.mjs <folder of the new build> <folder of an old build> [more old builds]
  */
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [, , oldDir, newDir] = process.argv.map((v) => path.resolve(v));
+const [newDir, ...oldDirs] = process.argv.slice(2).map((v) => path.resolve(v));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
-let dir = oldDir;
-const server = http.createServer((req, res) => {
-  const name = decodeURIComponent(req.url.split('?')[0]);
-  const file = path.join(dir, name === '/' ? 'index.html' : name);
-  if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
-  fs.createReadStream(file).pipe(res);
-}).listen(0);
-const url = `http://localhost:${server.address().port}/`;
+const PAGES = { '/': null, '/city-london.html': 'London taxi game', '/guide.html': 'Taxi game guide', '/privacy.html': 'Privacy policy', '/nothing-here.html': 'does not exist' };
+const newCode = /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(newDir, 'index.html'), 'utf8'))[1];
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
-await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-const errors = [];
-const open = async () => {
-  const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${url}?debug=1`);
-  await page.waitForSelector('[data-start=true]', { timeout: 90000 });
-  return page;
-};
-const worker = (page, state) => page.waitForFunction(async (state) => Boolean((await navigator.serviceWorker.getRegistration())?.[state]), state, { timeout: 90000 });
-
-let page = await open();
-await worker(page, 'active');
-await page.close();
-dir = newDir;
-page = await open();
-await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-await worker(page, 'waiting');
-await page.close();
-errors.length = 0;
-// With the last tab gone the new version takes over
-await new Promise((r) => setTimeout(r, 1500));
-page = await open();
-const stored = await page.evaluate(async () => {
-  const out = [];
-  for (const name of await caches.keys()) {
-    if (!name.includes('precache')) continue;
-    const cache = await caches.open(name);
-    for (const request of await cache.keys()) {
-      const { pathname } = new URL(request.url);
-      const digest = await crypto.subtle.digest('SHA-1', await (await fetch(pathname)).arrayBuffer());
-      out.push([pathname, [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')]);
+/** A site whose build can be changed, with the headers that matter here. */
+async function site(first) {
+  const s = { dir: first };
+  const server = http.createServer((req, res) => {
+    const name = decodeURIComponent(req.url.split('?')[0]);
+    let file = path.join(s.dir, name === '/' ? 'index.html' : name);
+    let status = 200;
+    if (!file.startsWith(s.dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      status = 404;
+      file = path.join(s.dir, '404.html');
+      if (!fs.existsSync(file)) return res.writeHead(404).end();
     }
+    const body = fs.readFileSync(file);
+    const etag = `"${createHash('md5').update(body).digest('hex')}"`;
+    const head = { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', etag, 'cache-control': /^\/assets\/[^/]+$/.test(name) ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate' };
+    if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, head).end();
+    res.writeHead(status, head).end(body);
+  }).listen(0);
+  await new Promise((done) => server.on('listening', done));
+  s.url = `http://localhost:${server.address().port}`;
+  s.close = () => server.close();
+  return s;
+}
+
+/** A driver with 4,321 credits, written as the game writes it. */
+const save = (page) => page.evaluate(() => new Promise((done, fail) => {
+  const open = indexedDB.open('sawari_offline_db');
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const move = open.result.transaction('saves', 'readwrite');
+    move.objectStore('saves').put({ slot: 'primary', data: { wallet: 4321, xp: 900, level: 3, totalRidesCompleted: 12, selectedCityId: 'metro_central' } });
+    move.oncomplete = () => { open.result.close(); done(); };
+  };
+}));
+/** What the menu shows: New York counts in dollars, one for each credit. */
+const hasMoney = (page) => page.waitForFunction(() => /\$4,321/.test(document.querySelector('.title-hud')?.textContent ?? ''), null, { timeout: 15000 }).then(() => true, () => false);
+
+/** Is this the new version of what belongs at the address? */
+const isNew = (page, address, timeout) => page.waitForFunction(([word, code]) => (word
+  ? document.querySelector('h1')?.textContent.includes(word) && !document.querySelector('#canvas-mount')
+  : document.querySelector(`script[src="${code}"]`) && document.querySelector('[data-start=true]')), [PAGES[address], newCode], { timeout, polling: 100 }).then(() => true, () => false);
+
+/** Asks again until the answer is yes. The browser driver's own waiting takes any promise for a yes. */
+async function until(page, question, ms) {
+  for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(700)) {
+    if (await page.evaluate(question).catch(() => false)) return true;
   }
-  return out;
-});
-const { createHash } = await import('node:crypto');
-const stale = stored.filter(([name, sum]) => {
-  const file = path.join(newDir, name);
-  return !fs.existsSync(file) || createHash('sha1').update(fs.readFileSync(file)).digest('hex') !== sum;
-});
-const running = await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'title', null, { timeout: 60000 }).then(() => true, () => false);
-console.log(`${stored.length} stored files, ${stale.length} not from the new build${stale.length ? `: ${stale.map(([n]) => n).slice(0, 8).join(' ')}` : ''}`);
-console.log(`game starts: ${running}; errors: ${errors.length ? errors.join(' | ') : 'none'}`);
+  return false;
+}
+/** The old version is in charge and has everything stored. */
+const settled = async () => Boolean((await navigator.serviceWorker.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller);
+
+let bad = 0;
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+async function visit(oldDir, address, tabs, slow) {
+  const s = await site(oldDir);
+  const context = await browser.newContext({ viewport: { width: 640, height: 320 } });
+  await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
+  const out = [];
+  try {
+    const first = await context.newPage();
+    await first.goto(`${s.url}/`);
+    await first.waitForSelector('[data-start=true]', { timeout: 100000 });
+    if (!(await until(first, settled, 100000))) throw new Error('the old version never settled');
+    await save(first);
+    const others = [];
+    for (let i = 1; i < tabs; i++) {
+      const other = await context.newPage();
+      await other.goto(`${s.url}/`);
+      others.push(other);
+    }
+    if (tabs === 1) await first.close();
+    s.dir = newDir;
+    const page = await context.newPage();
+    if (slow) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 200000, uploadThroughput: 94000 });
+    }
+    const began = Date.now();
+    await page.goto(s.url + address, { waitUntil: 'commit' });
+    const patience = 45000;
+    // With other windows of the game open it is left alone, because one of them could hold a ride
+    const alone = address !== '/' || tabs === 1;
+    let ok = alone && (await isNew(page, address, patience));
+    let how = `on the first visit, after ${((Date.now() - began) / 1000).toFixed(1)} s`;
+    if (!ok && address === '/') {
+      const took = await until(page, async () => (await caches.keys()).includes('sawari-worker-notes'), 60000);
+      const waited = ((Date.now() - began) / 1000).toFixed(1);
+      await page.reload({ waitUntil: 'commit' });
+      ok = took && (await isNew(page, address, 45000));
+      how = `at the next reload; the new worker was there after ${waited} s`;
+    }
+    out.push([ok, ok ? how : 'STILL THE OLD ONE']);
+    if (address === '/') {
+      const money = await hasMoney(page);
+      out.push([money, money ? 'money there' : 'MONEY GONE']);
+    }
+    if (address === '/' && tabs === 1 && !slow) {
+      // Offline, once everything is stored
+      const all = await until(page, async () => (await (await caches.open('sawari-files-v3')).keys()).length > 60 && !(await caches.keys()).some((k) => k.startsWith('workbox-precache')), 100000);
+      if (!all) out.push([false, 'not everything stored, or old files left']);
+      s.close();
+      await context.setOffline(true);
+      await page.goto(`${s.url}/city-london.html`, { waitUntil: 'commit' });
+      const guide = await isNew(page, '/city-london.html', 8000);
+      await page.goto(`${s.url}/nothing-here.html`, { waitUntil: 'commit' });
+      const none = await page.evaluate(() => document.querySelector('h1')?.textContent);
+      await page.goto(`${s.url}/`, { waitUntil: 'commit' });
+      const starts = await page.waitForFunction(() => document.body.dataset.state === 'title' && document.getElementById('loader').hidden, null, { timeout: 90000 }).then(() => true, () => false);
+      out.push([guide && starts && none === 'No connection', `offline: guide ${guide}, game ${starts}, unknown "${none}"`]);
+    }
+  } catch (err) {
+    out.push([false, err.message.split('\n')[0]]);
+  }
+  await context.close();
+  s.close();
+  const ok = out.every(([k]) => k);
+  if (!ok) bad++;
+  console.log(ok ? 'ok  ' : 'FAIL', `${path.basename(oldDir)} ${address} ${tabs} tab${tabs > 1 ? 's' : ''}${slow ? ' slow' : ''}: ${out.map(([, words]) => words).join('; ')}`);
+}
+
+const only = process.env.ONLY;
+const jobs = oldDirs.flatMap((dir) => [
+  ...Object.keys(PAGES).map((address) => [dir, address, 1, false]),
+  [dir, '/', 3, false], [dir, '/city-london.html', 3, false],
+  [dir, '/', 1, true], [dir, '/city-london.html', 1, true],
+]).filter((job) => !only || job.slice(1).join() === only);
+await Promise.all(Array.from({ length: Number(process.env.JOBS ?? 3) }, async () => {
+  for (let job = jobs.shift(); job; job = jobs.shift()) await visit(...job);
+}));
 await browser.close();
-server.close();
-process.exit(stale.length || errors.length || !running ? 1 : 0);
+console.log(bad ? `${bad} FAILED` : 'Everybody gets the new version.');
+process.exit(bad ? 1 : 0);

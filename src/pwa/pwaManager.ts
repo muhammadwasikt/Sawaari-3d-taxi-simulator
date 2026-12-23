@@ -1,5 +1,4 @@
 import { PORTAL } from '../config/paths';
-import { registerSW } from 'virtual:pwa-register';
 import { buildCityGeography, getCityDefinition, GLOBAL_CITIES, MAPPED_CITY_IDS } from '../data/cities';
 import { CITY_MAP_VERSION, fetchCityMap } from '../data/cityMap';
 import { saveManager, verifyCityGeography } from '../game/saveManager';
@@ -72,7 +71,6 @@ export class PWAManager {
   private activeDownloads = new Map<string, AbortController>();
   private listeners = new Set<() => void>();
   private updateAvailable = false;
-  private updateSwFn: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
   constructor() {
     for (const city of GLOBAL_CITIES) {
@@ -112,21 +110,32 @@ export class PWAManager {
   }
 
   /**
-   * Stores everything for playing offline. On a first visit that is some 15 MB, so it waits until
-   * the city stands. Never reloads in the middle of a game when a new version arrives.
+   * Has everything stored for playing offline. On a first visit that is some 15 MB, so it waits
+   * until the city stands. A newer version takes effect at the next start; in the menu a button
+   * offers it, and nothing reloads by itself.
    */
   startServiceWorker(): void {
-    try {
-      this.updateSwFn = registerSW({
-        immediate: true,
-        onNeedRefresh: () => {
+    const { serviceWorker } = navigator;
+    if (PORTAL || !serviceWorker || !import.meta.env.PROD) return;
+    const code = new URL(document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? location.href).pathname;
+    let tries = 0;
+    const store = async (): Promise<void> => {
+      const { active } = await serviceWorker.ready;
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = ({ data }: MessageEvent<{ done: boolean; current: boolean }>) => {
+        if (!data.current && !this.updateAvailable) {
           this.updateAvailable = true;
           this.emit();
-        },
-      });
-    } catch {
-      // Ignore in unsupported contexts
-    }
+        }
+        // The browser may stop a worker that is busy for minutes, or the connection breaks off
+        if (!data.done && ++tries < 6) window.setTimeout(() => void store(), 20000);
+      };
+      active?.postMessage({ type: 'store', code }, [port2]);
+    };
+    serviceWorker.addEventListener('controllerchange', () => void store());
+    serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(store).catch(() => {
+      // Not allowed here; the game runs without
+    });
   }
 
   async init(): Promise<void> {
@@ -266,9 +275,8 @@ export class PWAManager {
   }
 
   applyAvailableUpdate(): void {
-    if (this.updateSwFn) {
-      void this.updateSwFn(true);
-    }
+    // Pages come from the network, so the next one is the new version
+    window.location.reload();
   }
 
   isIOS(): boolean {

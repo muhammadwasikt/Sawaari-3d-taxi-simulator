@@ -396,10 +396,13 @@ await stored.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r
 const game = await stored.newPage();
 await game.goto(url);
 await game.evaluate(() => navigator.serviceWorker.ready);
-await game.waitForFunction(async () => {
-  for (const name of await caches.keys()) if ((await (await caches.open(name)).keys()).some((r) => r.url.includes('/terms.html'))) return true;
-  return false;
-}, null, { timeout: 60000, polling: 500 });
+for (let i = 0; i < 90; i++) {
+  await game.waitForTimeout(700);
+  // Everything is there when nothing more is added
+  const files = await game.evaluate(async () => (await (await caches.open('sawari-files-v3')).keys()).length);
+  if (files > 60 && files === (game.files ?? 0)) break;
+  game.files = files;
+}
 await stored.setOffline(true);
 await game.reload();
 await game.waitForFunction(() => document.body.dataset.state === 'title' && document.getElementById('loader').hidden, null, { timeout: 60000 });

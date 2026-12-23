@@ -442,6 +442,16 @@ At 9 Mbit/s and a processor four times slower the time from Drive to the first p
 
 Not done: preparing the city's shapes when the site is built.
 
+## Updates
+
+People who had an earlier version stored kept getting it, on the live site too: the first version's service worker answered every new address with the old game, and a new worker waited until all windows were closed. The earlier check opened only the start page after the last window was gone, and so did not see it.
+
+The worker is written by hand now (`src/pwa/sw.js`). It takes over at once and installs nothing beforehand. Pages come from the network, for at most four seconds, then from the store. A window of an old version that stands on the address of a guide is loaded again. A window on the start page is loaded again only if it is the only one and has just been opened, because another could hold a ride.
+
+`scripts/check-update.mjs` tries the first version, 5481266, ecad37e and 0cb6e36 against the new build: five addresses, one and three windows, a slow connection, the saved money, and offline afterwards. All 36 cases end well: with one window on the first visit, on the start page with three windows at the next reload. How soon depends on the old version, which asks for the update only when it has started itself; here, without a graphics card, that took 3 to 26 seconds, the new worker itself about one. A ride in the new version goes on when a newer one arrives, and the menu offers it.
+
+If an old window already had a newer version waiting, its own code may reload it when the new worker takes over, even during a ride. That is in the old code and cannot be changed; money and cars are saved.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

@@ -106,13 +106,11 @@ export default defineConfig(({ mode }) => {
   const portal = mode === 'portal';
 
   return {
-    resolve: portal ? { alias: { 'virtual:pwa-register': path.resolve('src/pwa/noServiceWorker.ts') } } : undefined,
     plugins: [
       physicsFilePlugin(),
       sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }, portal),
       tailwindcss(),
       !portal && VitePWA({
-        registerType: 'prompt',
         includeAssets: [
           'ads.txt',
           'robots.txt',
@@ -174,8 +172,12 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
-        workbox: {
-          clientsClaim: true,
+        // Written by hand (src/pwa/sw.js); the plugin only fills in the list of files
+        strategies: 'injectManifest',
+        srcDir: 'src/pwa',
+        filename: 'sw.js',
+        injectRegister: false,
+        injectManifest: {
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           // Only names with a hash in them never change. By default everything under assets/ counts as such,
           // and a returning player would keep the models of the last version with the code of the new one.
@@ -183,22 +185,6 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
           globIgnores: ['assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/cities/{london,tokyo,cairo}*.json'],
-          runtimeCaching: [
-            {
-              // Pictures of the guides, once they have been looked at
-              urlPattern: /\/assets\/site\//,
-              handler: 'CacheFirst',
-              options: { cacheName: 'sawari-guide-pictures', expiration: { maxEntries: 30 } },
-            },
-            {
-              urlPattern: /\/assets\/feedback\//,
-              handler: 'CacheFirst',
-              options: { cacheName: 'sawari-on-demand-code', expiration: { maxEntries: 60 } },
-            },
-          ],
-          navigateFallback: '/index.html',
-          // Only the game itself may fall back to the app shell; unknown URLs must reach the server's 404.
-          navigateFallbackAllowlist: [/^\/(index\.html)?(\?.*)?$/],
         },
         devOptions: {
           enabled: true,
