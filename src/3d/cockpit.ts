@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DamageState, VehicleClass } from '../types';
 import { mergeStaticMeshes } from './mergeStatic';
-import type { VehicleModelInstance } from './vehicleBuilder';
+import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
 import cabins from './vehicles/cabins.json';
 
 type Cabin = (typeof cabins)['hatchback'];
@@ -946,7 +946,8 @@ export class Cockpit {
       bent = k;
       const pos = sheet.getAttribute('position');
       for (let i = 0; i < pos.count; i++) {
-        const lift = ofBonnet[i] ? k * 0.085 + Math.sin(k * 0.18) * (flat[i * 3 + 2] - pivot) - k * 0.012 : 0;
+        const { lift: up, tilt } = bonnetAt(k);
+        const lift = ofBonnet[i] ? up + Math.sin(tilt) * (flat[i * 3 + 2] - pivot) - k * 0.008 : 0;
         pos.setY(i, flat[i * 3 + 1] + Math.max(0, lift));
       }
       pos.needsUpdate = true;

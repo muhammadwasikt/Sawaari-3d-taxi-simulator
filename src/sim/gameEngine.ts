@@ -2258,8 +2258,10 @@ export class SawariGameEngine {
     const distScale = this.settings.cameraDistance;
 
     if (mode === 'hood') {
-      this._v1.copy(pos).addScaledVector(this._fwd, spec.chassisLength * 0.25);
-      this._v1.y = pos.y + spec.chassisHeight * 0.85;
+      // Above the foot of the windscreen; a van's is far in front
+      const cabin = this.carFrame?.cabin;
+      this._v1.copy(pos).addScaledVector(this._fwd, Math.max(spec.chassisLength * 0.25, (cabin?.cowl ?? 0) + 0.02));
+      this._v1.y = pos.y + Math.min(spec.chassisHeight * 0.85, (cabin?.base ?? 9) + 0.45);
       this.camera.position.copy(this._v1);
       this._v2.copy(pos).addScaledVector(this._fwd, 18);
       this._v2.y = pos.y + 1.0;

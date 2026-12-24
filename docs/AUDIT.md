@@ -523,6 +523,12 @@ The aim was 4 to 7 in sight. London and Tokyo stay below it on average: their st
 - With 1.6 times the traffic, more than the game offers, an overlap of a few decimetres still happens now and then.
 - No parked cars: the kerb is needed for stopping, for giving way to an ambulance and for the start.
 
+## Bonnet without gaps
+
+With a damaged front the bonnet was lifted by up to 28 cm and the street showed under it, most of all in the bonnet camera. It now stays on the car: a fold, small waves and an edge that is a few centimetres up. Below it is a dark engine room with walls, and behind the bumper a dark copy of it. The front is pushed back as one piece. The van's bonnet camera sat inside the cabin and is now in front of the windscreen.
+
+`node scripts/check-holes.mjs <url>` paints the world in a marker colour and looks at all nine vehicles with a front damage of 0, 30, 60 and 100 %, from the bonnet camera, ahead, the side and above: no hole in 144 pictures. It counts holes of more than 60 to 90 pixels in a picture of 640 by 320; the old model failed it.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

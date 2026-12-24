@@ -35,6 +35,8 @@ export interface VehicleModelInstance {
   frontBumper: THREE.Group;
   rearBumper: THREE.Group;
   hoodMesh: THREE.Mesh | null;
+  /** The dark room under the bonnet of the player's car. */
+  engineBay?: THREE.Mesh;
   leftSideGroup: THREE.Group;
   rightSideGroup: THREE.Group;
   passengerDoorPivot: THREE.Group;
@@ -462,6 +464,8 @@ export function buildVehicleModelFromGLTF(
   const hoodObj = chassisGroup.getObjectByName('hood');
   const hoodMesh = hoodObj instanceof THREE.Mesh ? hoodObj : null;
 
+  const behind: THREE.Mesh[] = [];
+  let room: THREE.Mesh | undefined;
   // Preserve baseline transforms for damage offsets
   frontBumper.userData.basePos = frontBumper.position.clone();
   rearBumper.userData.basePos = rearBumper.position.clone();
@@ -469,6 +473,24 @@ export function buildVehicleModelFromGLTF(
   rightSideGroup.userData.basePos = rightSideGroup.position.clone();
   if (hoodMesh) {
     hoodMesh.userData.basePos = hoodMesh.position.clone();
+    if (!options.ambient) {
+      const bay = engineBay(hoodMesh, track);
+      hoodMesh.parent!.add(bay);
+      room = bay;
+      // A dark copy of the bumper stays where the bumper was, a finger's breadth further in
+      frontBumper.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || (mesh.material as THREE.Material).name !== 'paint_body') return;
+        const back = new THREE.Mesh(mesh.geometry, bay.material);
+        back.name = 'engine_bay';
+        mesh.updateWorldMatrix(true, false);
+        back.applyMatrix4(frontBumper.parent!.matrixWorld.clone().invert().multiply(mesh.matrixWorld));
+        back.scale.multiplyScalar(0.965);
+        back.position.z -= 0.035;
+        behind.push(back);
+      });
+      frontBumper.parent!.add(...behind);
+    }
   }
 
   // Materials lookups with safe fallbacks for two-wheelers or custom classes
@@ -651,6 +673,7 @@ export function buildVehicleModelFromGLTF(
     frontBumper,
     rearBumper,
     hoodMesh,
+    engineBay: room,
     leftSideGroup,
     rightSideGroup,
     passengerDoorPivot,
@@ -677,6 +700,46 @@ export function buildVehicleModelFromGLTF(
       disposables.forEach((d) => d.dispose());
     },
   };
+}
+
+/** How a damaged bonnet lies: still on the car, its front edge a little up. */
+export const bonnetAt = (front: number): { lift: number; tilt: number; length: number } => ({ lift: front * 0.006, tilt: front * 0.04, length: 1 - front * 0.015 });
+
+/** The dark engine room: a lid just under the bonnet, with walls down from its edge, so that no gap shows the street. */
+function engineBay(hood: THREE.Mesh, track: <T extends { dispose: () => void }>(item: T) => T): THREE.Mesh {
+  const source = hood.geometry.getAttribute('position');
+  const index = hood.geometry.index;
+  const point = (i: number) => [source.getX(i), source.getY(i), source.getZ(i)] as const;
+  const key = (i: number) => point(i).map((v) => Math.round(v * 2000)).join();
+  const corners = index ? Array.from(index.array) : Array.from({ length: source.count }, (_, i) => i);
+  const edges = new Map<string, [number, number] | null>();
+  const out: number[] = [];
+  const add = (i: number, down: number) => {
+    const [x, y, z] = point(i);
+    out.push(x, y - down, z);
+  };
+  for (let t = 0; t < corners.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [corners[t + k], corners[t + ((k + 1) % 3)]];
+      add(a, 0.022);
+      const id = [key(a), key(b)].sort().join('/');
+      edges.set(id, edges.has(id) ? null : [a, b]);
+    }
+  }
+  for (const edge of edges.values()) {
+    if (!edge) continue;
+    const [a, b] = edge;
+    for (const [i, down] of [[a, 0.022], [b, 0.022], [b, 0.34], [a, 0.022], [b, 0.34], [a, 0.34]]) add(i, down);
+  }
+  const shape = track(new THREE.BufferGeometry());
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  const bay = new THREE.Mesh(shape, track(new THREE.MeshBasicMaterial({ name: 'engine_bay', color: 0x060708, side: THREE.DoubleSide })));
+  bay.name = 'engine_bay';
+  bay.scale.x = 1.03;
+  bay.userData.long = Math.max(...out.filter((_, i) => i % 3 === 2));
+  bay.position.copy(hood.position);
+  bay.quaternion.copy(hood.quaternion);
+  return bay;
 }
 
 /** New normals only where a vertex moved, so untouched panels stay smooth. */
@@ -718,16 +781,17 @@ export function applyVehicleDamageVisuals(
   const fBase = (model.frontBumper.userData.basePos as THREE.Vector3) ?? model.frontBumper.position;
   model.frontBumper.position.set(
     fBase.x + (leftRatio - rightRatio) * 0.06,
-    fBase.y - frontRatio * 0.11,
-    fBase.z - frontRatio * 0.14
+    fBase.y - frontRatio * 0.045,
+    fBase.z - frontRatio * 0.15
   );
-  model.frontBumper.rotation.set(frontRatio * 0.22, 0, (leftRatio - rightRatio) * 0.18);
+  model.frontBumper.rotation.set(frontRatio * 0.09, 0, (leftRatio - rightRatio) * 0.12);
 
   if (model.hoodMesh) {
     const hBase = (model.hoodMesh.userData.basePos as THREE.Vector3) ?? model.hoodMesh.position;
-    model.hoodMesh.position.y = hBase.y + frontRatio * 0.085;
-    model.hoodMesh.rotation.x = -frontRatio * 0.18;
-    model.hoodMesh.scale.z = 1 - frontRatio * 0.09;
+    const bent = bonnetAt(frontRatio);
+    model.hoodMesh.position.y = hBase.y + bent.lift;
+    model.hoodMesh.rotation.x = -bent.tilt;
+    model.hoodMesh.scale.z = bent.length;
   }
 
   const rBase = (model.rearBumper.userData.basePos as THREE.Vector3) ?? model.rearBumper.position;
@@ -748,6 +812,9 @@ export function applyVehicleDamageVisuals(
   // Vertex dent deformation on body hull vertices near damaged front/rear/left/right zones
   const hl = spec.chassisLength * 0.45;
   const hw = spec.chassisWidth * 0.42;
+  const bonnetZ = (model.hoodMesh?.userData.basePos as THREE.Vector3 | undefined)?.z ?? 0;
+  const { engineBay: bay } = model;
+  if (bay) bay.scale.z = 1 - (frontRatio * 0.17) / Math.max(0.3, bay.userData.long as number);
   const dented = Math.max(frontRatio, rearRatio, leftRatio, rightRatio) > 0.05;
   for (const rec of model.deformableMeshes) {
     // An undamaged panel keeps the smoother normals it was built with
@@ -756,12 +823,29 @@ export function applyVehicleDamageVisuals(
     const posAttr = rec.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
     const base = rec.basePositions;
+    const bonnet = [Infinity, -Infinity, 0.1];
+    if (rec.mesh === model.hoodMesh) for (let i = 0; i < base.length; i += 3) {
+      bonnet[0] = Math.min(bonnet[0], base[i + 2]);
+      bonnet[1] = Math.max(bonnet[1], base[i + 2]);
+      bonnet[2] = Math.max(bonnet[2], Math.abs(base[i]));
+    }
 
     for (let i = 0; i < arr.length; i += 3) {
       let x = base[i];
       let y = base[i + 1];
       let z = base[i + 2];
 
+      if (rec.mesh === model.hoodMesh) {
+        // A fold across the middle and small waves; the rim stays where the car holds it
+        const along = THREE.MathUtils.clamp((z - bonnet[0]) / (bonnet[1] - bonnet[0]), 0, 1);
+        const free = Math.sin(along * Math.PI) * Math.max(0, 1 - Math.abs(x / bonnet[2]) ** 4);
+        // Pushed back together with the front of the car
+        const pushed = Math.max(0, Math.min(1, (z + bonnetZ - hl * 0.45) / (hl * 0.55)));
+        arr[i] = x;
+        arr[i + 1] = y + frontRatio * free * (0.045 * Math.exp(-(((along - 0.62) / 0.16) ** 2)) + 0.012 * Math.sin(x * 9 + along * 13));
+        arr[i + 2] = z - frontRatio * 0.16 * pushed;
+        continue;
+      }
       if (frontRatio > 0.05 && z > hl * 0.45) {
         const w = Math.min(1, (z - hl * 0.45) / (hl * 0.55));
         const ripple = Math.sin(x * 7.5 + y * 5.0) * 0.025 * frontRatio;
