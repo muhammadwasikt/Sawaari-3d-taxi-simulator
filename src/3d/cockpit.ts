@@ -144,6 +144,8 @@ export class Cockpit {
   private mirrors: { plane: THREE.Mesh; target: THREE.WebGLRenderTarget; camera: THREE.PerspectiveCamera; inside: boolean; at: THREE.Vector3; yaw: number; pitch: number }[] = [];
   private mirrorGroup = new THREE.Group();
   private mirrorTurn = 0;
+  /** Parts of a low car that would stand before everything the inside mirror should show. */
+  private overMirror = new THREE.Group();
   private mirrorMs = 0;
   /** Place of the screen in the dashboard; the rickshaw's is on its handlebar. */
   private screenAt = { at: new THREE.Vector3(), tilt: -0.3, width: 0.13 };
@@ -242,7 +244,7 @@ export class Cockpit {
         pillar.scale.x = 1;
         tube(line(u * 0.965, -0.02), 0.012, M.rubber);
       }
-      tube([-1, -0.5, 0, 0.5, 1].map((u) => this.screenPoint(u, 1).add(at(0, 0.012, -0.02))), 0.034, M.roof);
+      tube([-1, -0.5, 0, 0.5, 1].map((u) => this.screenPoint(u, 1).add(at(0, 0.012, -0.02))), 0.034, M.roof, c.roof < 1.425 ? this.overMirror : undefined);
     }
     const pane = this.keep(new THREE.PlaneGeometry(1, 1, 14, 6));
     const p = pane.getAttribute('position');
@@ -351,7 +353,7 @@ export class Cockpit {
     this.buildRear();
 
     for (const geometry of mergeStaticMeshes(still)) this.keep(geometry);
-    this.group.add(still, this.mirrorGroup);
+    this.group.add(still, this.mirrorGroup, this.overMirror);
     this.group.traverse((o) => {
       o.castShadow = false;
     });
@@ -462,6 +464,8 @@ export class Cockpit {
 
   private buildDoors(M: Materials, box: BoxMaker, tube: TubeMaker, at: PointMaker): void {
     const { c } = this;
+    // A low roof and its visors would fill the inside mirror; there they are left out
+    const over = c.roof < 1.425 ? this.overMirror : undefined;
     const rear = c.rearHeader;
     const foot = this.screenPoint(1, 0).z;
     const head = this.screenPoint(1, 1);
@@ -484,13 +488,13 @@ export class Cockpit {
       // Grab handle above the door
       tube([at(rx * 0.95, c.roof - 0.085, c.header - 0.35), at(rx * 0.9, c.roof - 0.12, c.header - 0.39), at(rx * 0.9, c.roof - 0.12, c.header - 0.53), at(rx * 0.95, c.roof - 0.085, c.header - 0.57)], 0.009, M.lower);
       // Sun visor
-      box(c.roofHalf * 0.72, 0.014, 0.15, 0.006, M.roof, [s * c.roofHalf * 0.44, c.roofFront - 0.052, c.header - 0.1], [0.12, 0, 0]);
+      box(c.roofHalf * 0.72, 0.014, 0.15, 0.006, M.roof, [s * c.roofHalf * 0.44, c.roofFront - 0.052, c.header - 0.1], [0.12, 0, 0], over);
     }
     const span = c.header - rear;
-    box(c.roofHalf * 1.96, 0.03, span + 0.04, 0.012, M.roof, [0, c.roof - 0.018, (c.header + rear) / 2], [Math.atan2(c.roof - c.roofFront, span) * 0.5, 0, 0]);
-    box(0.13, 0.02, 0.09, 0.008, M.lower, [0, c.roof - 0.04, c.header - 0.2]);
+    box(c.roofHalf * 1.96, 0.03, span + 0.04, 0.012, M.roof, [0, c.roof - 0.018, (c.header + rear) / 2], [Math.atan2(c.roof - c.roofFront, span) * 0.5, 0, 0], over);
+    box(0.13, 0.02, 0.09, 0.008, M.lower, [0, c.roof - 0.04, c.header - 0.2], [0, 0, 0], over);
     // Rear window frame and shelf
-    tube([at(-c.roofHalf * 0.95, c.roof - 0.07, rear), at(0, c.roof - 0.045, rear - 0.02), at(c.roofHalf * 0.95, c.roof - 0.07, rear)], 0.035, M.roof);
+    tube([at(-c.roofHalf * 0.95, c.roof - 0.07, rear), at(0, c.roof - 0.045, rear - 0.02), at(c.roofHalf * 0.95, c.roof - 0.07, rear)], 0.035, M.roof, over);
     box(c.baseHalf * 1.86, 0.05, 0.32, 0.02, M.soft, [0, c.base - 0.02, c.rearBase + 0.12]);
   }
 
@@ -501,7 +505,7 @@ export class Cockpit {
       box(w, 0.15, 0.52, 0.06, M.seat, [x, c.seatY, z + 0.04], [-0.12, 0, 0]);
       box(w, 0.62, 0.14, 0.06, M.seat, [x, c.seatY + 0.33, z - 0.26], [-0.24, 0, 0]);
     };
-    const rest0 = (x: number, z: number) => box(0.25, 0.16, 0.1, 0.045, M.seat, [x, c.seatY + 0.73, z - 0.38], [-0.2, 0, 0]);
+    const rest0 = (x: number, z: number, parent?: THREE.Object3D) => box(0.25, 0.16, 0.1, 0.045, M.seat, [x, c.seatY + 0.73, z - 0.38], [-0.2, 0, 0], parent);
     if (this.isTuk) {
       box(0.46, 0.12, 0.38, 0.05, M.seat, [0, c.seatY + 0.08, front + 0.02]);
       box(1.13, 0.12, 0.44, 0.05, M.seat, [0, c.seatY + 0.08, rest[0] + 0.02]);
@@ -514,7 +518,7 @@ export class Cockpit {
     }
     for (const z of rest) {
       seat(0, z, c.baseHalf * 1.55);
-      for (const s of [-1, 1]) rest0(s * c.seatX, z);
+      for (const s of [-1, 1]) rest0(s * c.seatX, z, c.roof < 1.425 ? this.overMirror : undefined);
     }
   }
 
@@ -1393,7 +1397,9 @@ export class Cockpit {
     if (!m.inside) this.fromOutside(draw);
     else {
       for (const h of this.hands) h.grip.visible = h.arm.visible = false;
+      this.overMirror.visible = false;
       draw();
+      this.overMirror.visible = true;
       for (const h of this.hands) h.grip.visible = h.arm.visible = !this.byHand;
     }
     renderer.shadowMap.autoUpdate = autoUpdate;

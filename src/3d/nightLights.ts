@@ -5,7 +5,9 @@ import type { GraphicsQuality } from '../types';
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
 const LAMP_INTENSITY = 95;
-const HEADLIGHT_INTENSITY = 320;
+const HEADLIGHT_INTENSITY = 280;
+/** Nearer than this a vehicle ahead would be bleached by the full beam. */
+const REACH_M = 46;
 const TRAFFIC_BEAM_MAX = 64;
 
 function glowTexture(stretch: boolean): THREE.CanvasTexture {
@@ -150,14 +152,14 @@ export class NightLights {
     const cos = Math.cos(taxi.headingRad);
     const pair = this.headlights[1].visible;
     // Close behind a bus the eye gets used to its bright back; here the light gives way instead
-    let near = 20;
+    let near = REACH_M;
     for (const car of traffic) {
       const [dx, dz] = [car.x - taxi.x, car.z - taxi.z];
       if (Math.abs(dx * cos - dz * sin) > 1.8) continue;
       const free = dx * sin + dz * cos - taxi.halfLength - car.halfLength;
       if (free > -1 && free < near) near = Math.max(1.5, free);
     }
-    this.close += ((near / 20) ** 1.35 - this.close) * (1 - Math.exp(-4 * dt));
+    this.close += ((near / REACH_M) ** 1.6 - this.close) * (1 - Math.exp(-4 * dt));
     this.headlights.forEach((spot, i) => {
       const side = pair ? (i === 0 ? 1 : -1) * taxi.halfWidth * 0.7 : 0;
       const nose = taxi.halfLength + 0.1;

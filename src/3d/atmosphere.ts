@@ -99,6 +99,8 @@ const SKY_MAX = 12;
 function safeSky(): Sky {
   const sky = new Sky();
   const { material } = sky;
+  // Its own clouds are pink ellipses; ours lie on a dome of their own
+  if (trial.next && material.uniforms.cloudCoverage) material.uniforms.cloudCoverage.value = 0;
   material.fragmentShader = material.fragmentShader
     // The cosine of the zenith can come out a hair above 1, and its angle is then not a number
     .replaceAll('acos( max( 0.0, direction.y ) )', 'acos( clamp( direction.y, 0.0, 1.0 ) )')
@@ -127,7 +129,7 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
   }
   const day: SkyLook = {
     ...base, sunElevation: 37, sunColor: 0xffdba6, sunIntensity: 7.8, hemiSky: 0xd3dff4, hemiGround: 0xbfa98c, hemiIntensity: 2.1, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
-    plain: [1.05, 3.6], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
+    plain: [0.86, 2.85], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
   };
   if (air === 'soft') return { ...day, sunElevation: 33, sunColor: 0xfff0dc, sunIntensity: 6, hemiSky: 0xdde5ee, hemiGround: 0xaea69a, hemiIntensity: 2.7, fog: '#c2cbd2', fogNear: 25, fogFar: 600, sky: { turbidity: 6, rayleigh: 0.9, mie: 0.006, mieG: 0.8 } };
   if (air === 'dusty') return { ...day, sunElevation: 44, sunColor: 0xffd08e, sunIntensity: 8.2, hemiSky: 0xefe0c6, hemiGround: 0xd2ac78, hemiIntensity: 2.3, fog: '#dcc8a2', fogNear: 20, fogFar: 520, sky: { turbidity: 9, rayleigh: 1.1, mie: 0.008, mieG: 0.8 } };
@@ -348,8 +350,9 @@ export class Atmosphere {
       this.clouds ??= cloudDome(this.small ? 512 : 2048);
       if (!this.clouds.parent) this.scene.add(this.clouds);
       this.clouds.visible = physical;
-      this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : 0xf4f2ee);
-      this.clouds.material.opacity = time === 'sunset' ? 0.75 : 0.9;
+      this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : palette.air === 'dusty' ? 0xf6efe0 : 0xf6f6f4);
+      // Dust veils the sky more than it lets clouds stand out
+      this.clouds.material.opacity = (time === 'sunset' ? 0.7 : 0.85) * (palette.air === 'dusty' ? 0.6 : 1);
     }
     this.scene.background = null;
     const far = Math.min(look.fogFar, this.viewRangeM);
@@ -390,7 +393,10 @@ export class Atmosphere {
       const dusk = time === 'sunset';
       this.hemi.color.setHex(dusk ? 0xe8c3ae : 0xf3eee6);
       this.hemi.groundColor.setHex(dusk ? 0x9a6a4c : 0xc9b79c);
-      this.standShade = dusk ? 0.6 : 0.66;
+      this.standShade = dusk ? 0.7 : 0.75;
+      // With so much light in the shade, less of it: bright signs and plaster must keep their colours
+      if (dusk && !this.plain) this.sun.intensity *= 0.48;
+      else if (!dusk && palette.air === 'dusty') this.sun.intensity *= 0.86;
       if (this.standing) this.sun.shadow.intensity = this.standShade;
     }
     this.evening = time === 'sunset' && weather !== 'rain';
