@@ -5,7 +5,7 @@ import type { GraphicsQuality } from '../types';
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
 const LAMP_INTENSITY = 95;
-const HEADLIGHT_INTENSITY = 420;
+const HEADLIGHT_INTENSITY = 270;
 const TRAFFIC_BEAM_MAX = 64;
 
 function glowTexture(stretch: boolean): THREE.CanvasTexture {
@@ -67,7 +67,7 @@ export class NightLights {
 
   constructor(private scene: THREE.Scene) {
     for (let i = 0; i < 2; i++) {
-      const spot = new THREE.SpotLight(0xfff2dc, 0, 75, 0.42, 0.75, 1.7);
+      const spot = new THREE.SpotLight(0xfff2dc, 0, 75, 0.4, 0.9, 1.6);
       this.headlights.push(spot);
       this.group.add(spot, spot.target);
     }
@@ -150,21 +150,22 @@ export class NightLights {
     const cos = Math.cos(taxi.headingRad);
     const pair = this.headlights[1].visible;
     // Close behind a bus the eye gets used to its bright back; here the light gives way instead
-    let near = 14;
+    let near = 20;
     for (const car of traffic) {
       const [dx, dz] = [car.x - taxi.x, car.z - taxi.z];
       if (Math.abs(dx * cos - dz * sin) > 1.8) continue;
       const free = dx * sin + dz * cos - taxi.halfLength - car.halfLength;
       if (free > -1 && free < near) near = Math.max(1.5, free);
     }
-    this.close += (near / 14 - this.close) * (1 - Math.exp(-4 * dt));
+    this.close += ((near / 20) ** 1.35 - this.close) * (1 - Math.exp(-4 * dt));
     this.headlights.forEach((spot, i) => {
       const side = pair ? (i === 0 ? 1 : -1) * taxi.halfWidth * 0.7 : 0;
       const nose = taxi.halfLength + 0.1;
       const x = taxi.x + sin * nose + cos * side;
       const z = taxi.z + cos * nose - sin * side;
       spot.position.set(x, taxi.y + 0.68, z);
-      spot.target.position.set(x + sin * 20, taxi.y - 0.2, z + cos * 20);
+      // Dipped: most of it falls on the road, little on the backs of those ahead
+      spot.target.position.set(x + sin * 20, taxi.y - 2.4, z + cos * 20);
       spot.intensity = HEADLIGHT_INTENSITY * this.darkness * (pair ? 0.55 : 1) * this.close;
     });
 

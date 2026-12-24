@@ -27,14 +27,14 @@ interface DashStyle {
 }
 
 const STYLES: Record<string, DashStyle> = {
-  hatchback: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.1, vents: 'round', trim: 0x9aa3a8, soft: 0x23262a, seat: 0x33373d, roof: 0xa9a7a0 },
-  sedan: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.12, upright: 0.08, vents: 'tall', trim: 0x5a3b22, soft: 0x2b2723, seat: 0x7a6a54, roof: 0xb9b3a4 },
-  taxi_modern: { gauges: 'digital', screen: { w: 0.34, h: 0.2, y: 0.05 }, hood: 0.02, upright: 0.05, vents: 'slim', trim: 0xc9ccce, soft: 0x1d1f22, seat: 0x26282c, roof: 0x3a3c40 },
-  suv: { gauges: 'digital', screen: { w: 0.3, h: 0.156, y: 0.08 }, hood: 0.07, upright: 0.12, vents: 'slim', trim: 0x7d8388, soft: 0x202226, seat: 0x4b3527, roof: 0x9c9a94 },
-  van: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.08, upright: 0.2, vents: 'tall', trim: 0x55595e, soft: 0x303337, seat: 0x3a4048, roof: 0xb4b3ae },
-  pickup: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x8b8f92, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
-  jeep_4x4: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x6d5f45, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
-  sport_coupe: { gauges: 'triple', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x8e1d1f, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
+  hatchback: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.1, vents: 'round', trim: 0x2d3135, soft: 0x23262a, seat: 0x33373d, roof: 0xa9a7a0 },
+  sedan: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.12, upright: 0.08, vents: 'tall', trim: 0x3f2a1a, soft: 0x2b2723, seat: 0x7a6a54, roof: 0xb9b3a4 },
+  taxi_modern: { gauges: 'digital', screen: { w: 0.34, h: 0.2, y: 0.05 }, hood: 0.02, upright: 0.05, vents: 'slim', trim: 0x2f3236, soft: 0x1d1f22, seat: 0x26282c, roof: 0x3a3c40 },
+  suv: { gauges: 'digital', screen: { w: 0.3, h: 0.156, y: 0.08 }, hood: 0.07, upright: 0.12, vents: 'slim', trim: 0x2c3034, soft: 0x202226, seat: 0x4b3527, roof: 0x9c9a94 },
+  van: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.08, upright: 0.2, vents: 'tall', trim: 0x34373b, soft: 0x303337, seat: 0x3a4048, roof: 0xb4b3ae },
+  pickup: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x2f3235, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
+  jeep_4x4: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x3b3529, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
+  sport_coupe: { gauges: 'triple', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x4b1416, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
   tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0x2b2d31, soft: 0x24262a, seat: 0x23262b, roof: 0x3a3f49 },
 };
 
@@ -198,17 +198,18 @@ export class Cockpit {
     const M = {
       soft: mat(style.soft, 0.82),
       lower: mat(new THREE.Color(style.soft).multiplyScalar(0.72).getHex(), 0.88),
-      trim: mat(style.trim, 0.38, 0.35),
-      gloss: mat(0x08090a, 0.16),
-      chrome: mat(0xb9bdc0, 0.22, 0.95),
+      // Dark and satin: a light strip across the dashboard shines like a lamp, by day as by night
+      trim: mat(style.trim, 0.62),
+      gloss: mat(0x08090a, 0.5),
+      chrome: mat(0x54585c, 0.5, 0.35),
       seat: mat(style.seat, 0.75),
-      roof: mat(style.roof, 0.95),
+      roof: mat(new THREE.Color(style.roof).multiplyScalar(0.55).getHex(), 0.95),
       leather: mat(0x141517, 0.55),
       rubber: mat(0x0c0c0d, 0.9),
     };
     // After dark the dials light up what is around them
-    for (const m of [M.soft, M.lower, M.leather, M.trim]) m.emissive.copy(m.color).lerp(new THREE.Color(0x8fa3b8), 0.12);
-    this.night = [M.soft, M.lower, M.leather, M.trim];
+    for (const m of [M.soft, M.lower, M.leather]) m.emissive.copy(m.color).lerp(new THREE.Color(0x8fa3b8), 0.12);
+    this.night = [M.soft, M.lower, M.leather];
     const still = new THREE.Group();
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = still) => {
       const mesh = new THREE.Mesh(this.keep(geometry), material);
@@ -570,6 +571,7 @@ export class Cockpit {
     // Seen from the driver's side
     const mesh = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(size, size).rotateY(Math.PI)), material);
     mesh.position.set(x, y, z);
+    mesh.name = 'horn_mark';
     return mesh;
   }
 
@@ -847,7 +849,7 @@ export class Cockpit {
     // Right of the ride's card, which reaches almost to the middle of a small phone
     // Under the edge of the roof, which in a low car comes far down before the eye
     const roofEdge = Math.atan2(c.roofFront - 0.085 - this.eye.y, Math.max(0.05, c.header - 0.12 - this.eye.z)) + 0.09;
-    const top = inView(0.18, Math.min(0.31, roofEdge - 0.085), far);
+    const top = inView(0.18, this.isTuk ? 0.31 : Math.min(0.31, roofEdge - 0.085), far);
     make(top, 0.345 * far, 0.104 * far, true);
     tube([top.clone().add(at(0, 0.03, 0.03)), top.clone().add(at(0, 0.16, 0.05))], 0.009, M.gloss, this.mirrorGroup);
     for (const s of [side, -side]) {
@@ -1001,6 +1003,8 @@ export class Cockpit {
 
   // ---- Showing ---------------------------------------------------------------------
 
+  private lacquer: [number, number, number] | null = null;
+
   /** Hides the car's outside except for the bonnet, and shows the cabin. */
   setShown(shown: boolean): void {
     if (this.group.visible === shown) return;
@@ -1015,6 +1019,10 @@ export class Cockpit {
         if (material === this.model.paintMaterial) {
           material.clippingPlanes = [this.clip];
           this.bonnet = [material];
+          // Seen flat along it, fresh lacquer throws sun and lamps straight into the driver's eyes
+          const paint = this.model.paintMaterial;
+          this.lacquer ??= [paint.clearcoat, paint.roughness, paint.envMapIntensity];
+          [paint.clearcoat, paint.roughness, paint.envMapIntensity] = [Math.min(0.12, paint.clearcoat), 0.68, 0.35];
         } else {
           this.outside.push({ mesh, shown: mesh.visible });
           mesh.visible = false;
@@ -1024,6 +1032,11 @@ export class Cockpit {
       for (const o of this.outside) o.mesh.visible = o.shown;
       this.outside = [];
       for (const m of this.bonnet) m.clippingPlanes = null;
+      if (this.lacquer) {
+        const paint = this.model.paintMaterial;
+        [paint.clearcoat, paint.roughness, paint.envMapIntensity] = this.lacquer;
+        this.lacquer = null;
+      }
     }
   }
 
