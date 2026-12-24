@@ -58,7 +58,7 @@ Buttons ke naam yahan se dekhe nahi ja sake, thore mukhtalif ho sakte hain **(?)
 ### itch.io ke log Analytics mein kahan dikhte hain
 
 - **Page title:** `Sawari 3D Taxi Simulator (itch.io)`. Analytics mein Reports, Engagement, Pages and screens **(?)**.
-- **Hostname:** site ke log `www.playsawari.online` par, itch.io ke log itch.io ke apne hostname par, jo aam tor par `itch.zone` par khatam hota hai **(?)**.
+- **Hostname:** site ke log `www.playsawari.online` par, itch.io ke log `html-classic.itch.zone` par, agar game ka frame wahi pata istemal kare **(?)**.
 - **itch.io se site par aane wale:** Source `itch.io`, campaign `game_page`.
 - Tag Manager mein `platform` naam ka data layer variable bhi milta hai, us ki value `itch.io` hai. Chahein to us se alag dimension bana sakte hain.
 - Ginti sirf tab hoti hai jab container mein Google Analytics ka tag chalu ho. Europe, UK aur Switzerland mein storage shuru se band hai, is liye wahan ke number kam honge. Ad blocker wale log nahi gine jate.

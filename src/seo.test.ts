@@ -182,11 +182,13 @@ test('the build for a portal carries the container, the name of the portal, and 
   const html = renderHome(rawHome, SETTINGS, 'itch.io');
   assert.deepEqual([...new Set(html.match(/GTM-[A-Z0-9]+/g))], [GTM_ID]);
   assert.equal(html.split('googletagmanager.com/gtm.js').length, 2);
-  assert.ok(html.indexOf("'consent', 'default'") < html.indexOf('{"platform":"itch.io"}'));
+  const flags = html.indexOf("gtag('set', { cookie_flags: 'SameSite=None;Secure;Partitioned' });");
+  assert.ok(html.indexOf("'consent', 'default'") < flags && flags < html.indexOf('{"platform":"itch.io"}'));
   assert.ok(html.indexOf('{"platform":"itch.io"}') < html.indexOf('googletagmanager.com/gtm.js'));
   assert.match(html, /<title>Sawari 3D Taxi Simulator \(itch\.io\)<\/title>/);
   assert.doesNotMatch(html, /adsense/);
   assert.match(html, /guide\.html\?utm_source=itch\.io&amp;utm_medium=referral&amp;utm_campaign=game_page"/);
   assert.doesNotMatch(html, /canonical"[^>]*utm_/);
-  assert.doesNotMatch(home, /utm_|"platform"/);
+  for (const own of [home, ...[...renderSite(SETTINGS)].filter(([name]) => name.endsWith('.html')).map(([, text]) => text)]) assert.doesNotMatch(own, /"platform"|cookie_flags/);
+  assert.doesNotMatch(home, /utm_/);
 });

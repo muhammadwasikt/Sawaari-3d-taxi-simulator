@@ -39,7 +39,13 @@ const tag = () => {
   }
   addEventListener('popstate', () => window.__tag.pages++);
   try { localStorage.setItem('_tag', '1'); } catch { /* refused */ }
-  document.cookie = '_tag=1; SameSite=None; Secure';
+  // As Analytics does it, once plainly and once with the flags the page asks for
+  const { cookie_flags: flags } = [...window.dataLayer].find((d) => d[0] === 'set')?.[1] ?? {};
+  try {
+    document.cookie = '_plain=1; path=/';
+    document.cookie = `_flags=1; path=/; ${flags}`;
+    window.__tag.cookies = ['_plain', '_flags'].filter((name) => document.cookie.includes(`${name}=1`));
+  } catch { /* refused */ }
 };
 
 let bad = 0;
@@ -98,8 +104,9 @@ await Promise.all([['everything allowed', '/', null], ['no storage, no full scre
   }
   const asked = outside.filter((u) => /googletagmanager/.test(u));
   check(`${name}: Tag Manager is asked for once`, asked.length === 1 && asked[0].endsWith('/gtm.js?id=GTM-K4N7TS9S'), asked.join(' '));
-  const said = await frame.evaluate(() => ({ title: document.title, tag: window.__tag, layer: window.dataLayer.map((d) => d.platform ?? d.event ?? [...d].slice(0, 2).join(' ')) }));
-  check(`${name}: consent first, then the portal's name, then the container; one page`, said.title === 'Sawari 3D Taxi Simulator (itch.io)' && said.layer.slice(0, 3).join() === 'consent default,itch.io,gtm.js' && (without === 'tag' ? !said.tag : said.tag.runs === 1 && said.tag.pages === 0), JSON.stringify(said));
+  const said = await frame.evaluate(() => ({ title: document.title, tag: window.__tag, layer: window.dataLayer.map((d) => d.platform ?? d.event ?? [...d].filter((v) => typeof v === 'string').join(' ')) }));
+  check(`${name}: consent first, then the portal's name, then the container; one page`, said.title === 'Sawari 3D Taxi Simulator (itch.io)' && said.layer.slice(0, 4).join() === 'consent default,set,itch.io,gtm.js' && (without === 'tag' ? !said.tag : said.tag.runs === 1 && said.tag.pages === 0), JSON.stringify(said));
+  if (said.tag) check(`${name}: a cookie stays in the frame only with the flags`, said.tag.cookies?.join() === '_flags', JSON.stringify(said.tag.cookies));
   check(`${name}: nothing advertises`, !outside.some((u) => /adsbygoogle|doubleclick|googlesyndication/.test(u)), outside.filter((u) => !/playsawari|googletagmanager/.test(u)).join(' '));
   check(`${name}: no errors`, errors.length === 0, errors.join('; '));
   await context.close();

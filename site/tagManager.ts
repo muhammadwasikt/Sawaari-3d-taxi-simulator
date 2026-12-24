@@ -6,7 +6,9 @@ const ASK_FIRST = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', '
 
 /**
  * For the end of the head: first the consent default, then the container, and that only with a
- * connection. A game portal is named before the container, to be told apart from the site.
+ * connection. A game portal is named before the container, to be told apart from the site. There the
+ * game runs in a frame on another site, where the browser keeps a cookie only with these flags, and
+ * without its cookie Analytics sends nothing.
  */
 export const tagHead = (portal = ''): string => `<!-- Google Tag Manager -->
   <script>
@@ -16,7 +18,7 @@ export const tagHead = (portal = ''): string => `<!-- Google Tag Manager -->
       ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500,
       region: ${JSON.stringify(ASK_FIRST)},
     });
-${portal && `    dataLayer.push(${JSON.stringify({ platform: portal }).replaceAll('<', '\\u003c')});\n`}    if (navigator.onLine) (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+${portal && `    gtag('set', { cookie_flags: 'SameSite=None;Secure;Partitioned' });\n    dataLayer.push(${JSON.stringify({ platform: portal }).replaceAll('<', '\\u003c')});\n`}    if (navigator.onLine) (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
     new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
     j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
