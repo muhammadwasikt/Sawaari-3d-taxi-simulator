@@ -709,7 +709,7 @@ export class SawariGameEngine {
     }
 
     // Pooled rain mesh
-    const rGeo = new THREE.BoxGeometry(0.03, 0.75, 0.03);
+    const rGeo = new THREE.BoxGeometry(look.next ? 0.011 : 0.03, look.next ? 0.6 : 0.75, look.next ? 0.011 : 0.03);
     const rMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.45 });
     this.rainMesh = new THREE.InstancedMesh(rGeo, rMat, RAIN_COUNT);
     this.rainMesh.frustumCulled = false;
@@ -807,6 +807,7 @@ export class SawariGameEngine {
     // In the evening, and on the title, it shines into the taxi's face
     this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.75 : -0.75);
     this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
+    this.atmosphere.trialTurn = this.currentCity.drivingSide === 'right' ? -0.09 : 0.09;
     this.applyAtmosphere();
     const dress = (): void => {
       if (this.disposed || this.cityWorld !== cityWorld) return;

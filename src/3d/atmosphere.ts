@@ -117,12 +117,12 @@ function trialLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLoo
   if (time === 'night') return { ...base, exposure: 1.15, fogFar: 420 };
   if (time === 'sunset') {
     return {
-      ...base, sunElevation: 9, sunColor: 0xff9d55, sunIntensity: 5.4, hemiSky: 0xb9adc6, hemiGround: 0x3d3230, hemiIntensity: 1.35, envIntensity: 0.6, exposure: 1.02,
+      ...base, sunElevation: 9, sunColor: 0xff9d55, sunIntensity: 5.4, hemiSky: 0xd9b9a6, hemiGround: 0x4a3a30, hemiIntensity: 1.7, envIntensity: 0.34, exposure: 1.06, plain: [1.05, 2.8],
       fog: '#bd937c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
     };
   }
   return {
-    ...base, sunElevation: 31, sunColor: 0xffe2b8, sunIntensity: 7.4, hemiSky: 0xf0ece6, hemiGround: 0xbfa98c, hemiIntensity: 2.9, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
+    ...base, sunElevation: 31, sunColor: 0xffe2b8, sunIntensity: 5.9, hemiSky: 0xf0ece6, hemiGround: 0xbfa98c, hemiIntensity: 2.7, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
     plain: [1.05, 3.6], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
   };
 }
@@ -257,6 +257,8 @@ export class Atmosphere {
   readonly sunDirection = new THREE.Vector3(0.45, 0.48, 0.75).normalize();
   /** Compass direction of the sun; every city has its own, so that it shines into the street where the game starts. */
   sunAzimuth = THREE.MathUtils.degToRad(148);
+  /** The low sun has to look into the street between the houses. */
+  trialTurn = 0;
   eveningAzimuth = THREE.MathUtils.degToRad(148);
   darkness = 0;
   /** Haze closes in at this distance on weak devices. */
@@ -306,7 +308,7 @@ export class Atmosphere {
     this.sunDirection.setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - look.sunElevation),
-      time === 'sunset' ? this.eveningAzimuth : this.sunAzimuth + (trial.next ? 0.33 : 0)
+      time === 'sunset' ? this.eveningAzimuth : this.sunAzimuth + (trial.next ? this.trialTurn : 0)
     );
 
     const physical = 'turbidity' in look.sky;
