@@ -9,6 +9,8 @@ export interface Surroundings {
   toWorld(x: number, z: number): { x: number; z: number };
   inBuilding(x: number, z: number): boolean;
   /** Trees, lamps and signs. */
+  /** Leaves of a tree at this height. */
+  inLeaves?(x: number, y: number, z: number): boolean;
   posts: readonly { x: number; z: number }[];
   /** The car in the middle of the scene, half its width and length, and its height. */
   car: { halfW: number; halfL: number; height: number } | null;
@@ -25,6 +27,7 @@ export function hiddenFrom(spot: Spot, targets: readonly Spot[], around: Surroun
   const eye = around.toWorld(spot.x, spot.z);
   let score = 0;
   for (const [dx, dz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (around.inBuilding(eye.x + dx, eye.z + dz)) score += WALL;
+  if (around.inLeaves?.(eye.x, spot.y, eye.z)) score += WALL;
   for (const t of targets) {
     const far = Math.hypot(t.x - spot.x, t.z - spot.z);
     const steps = Math.ceil(far / 0.25);

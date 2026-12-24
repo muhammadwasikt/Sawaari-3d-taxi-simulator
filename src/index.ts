@@ -1,3 +1,4 @@
+import { weightOf } from './ui/notices';
 import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
@@ -121,7 +122,7 @@ async function bootstrap(): Promise<void> {
   graphics.catch(() => {});
   patientWasm((waits) => loader.preparing(waits));
   let ui!: SawariUI;
-  const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values));
+  const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values), weightOf(key));
 
   const callbacks: EngineCallbacks = {
     onStateChange: (state) => {
@@ -171,9 +172,10 @@ async function bootstrap(): Promise<void> {
       ui.showRideResult({ fare, xpBefore, missions: newlyUnlocked });
     },
     onFuelLow: () => say('fuelLow'),
-    onRule: (kind, offence, fine) => {
+    onRule: (kind, offence, fine, fineNext) => {
       if (kind !== 'fine') {
-        say(kind === 'warn' ? `rule_${offence}` : 'policeAlerted');
+        if (kind === 'warn' && fineNext) say('ruleNext', { why: text(`rule_${offence}`) });
+        else say(kind === 'warn' ? `rule_${offence}` : 'policeAlerted');
         return;
       }
       const now = Date.now();

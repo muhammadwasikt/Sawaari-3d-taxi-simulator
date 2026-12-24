@@ -133,6 +133,8 @@ async function look(city) {
       let hit = false;
       const answer = e.handlePedestrianAccidentResponse;
       e.handlePedestrianAccidentResponse = () => { hit = true; };
+      // Straight ahead, without the help along the lane
+      e.handSteering.step = () => 0;
       const idx = e.pedestrians.walkers.indexOf(w);
       for (let i = 0; i < 400 && !hit; i++) {
         e.physics.syncPedestrianBody(idx, w.worldX, 0.16, w.worldZ, true);
@@ -141,6 +143,7 @@ async function look(city) {
         if (gone > at + 8) break;
       }
       e.handlePedestrianAccidentResponse = answer;
+      delete e.handSteering.step;
       e.pedestrians.updateSidewalkWalkers = update;
       w.fallTimer = 0;
       w.hitCooldown = 0;
@@ -167,9 +170,9 @@ async function look(city) {
     };
     for (let n = 0; n < many; n++) {
       if (document.body.dataset.state !== 'playing') e.setGameState('playing');
-      window.__run(20, 0, () => e.jobs.pendingDispatchOffer);
       // The taxi is set down here and there, and must not have hurt anybody by that
       e.emergency.clear();
+      window.__run(60, 0, () => e.jobs.pendingDispatchOffer);
       e.acceptDispatchOffer();
       window.__run(0.3);
       const watched = (seconds, done) => { for (let i = 0; i < seconds * 30; i++) { window.__step(false, 0); window.__look(); if (done()) return true; } return false; };

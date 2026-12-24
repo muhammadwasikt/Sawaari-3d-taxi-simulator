@@ -302,18 +302,20 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
   const row = (label: string, credits: number, sign = '') =>
     `<div><span>${label}</span><b class="g-num">${sign}<span data-count="${credits}">${esc(ctx.money(credits))}</span></b></div>`;
   const cars = up ? VEHICLE_CATALOG.filter((v) => v.unlockLevel > before.level && v.unlockLevel <= after.level) : [];
+  const bonus = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)?.rewardCredits ?? 0;
+  const total = f.driverShare + missions.reduce((sum, id) => sum + bonus(id), 0);
   const news = [
     ...(up ? [`${icon('up')}${t('levelUp', { n: after.level })}`] : []),
     ...(cars.length ? [`${icon('car')}${t('unlockedCar', { name: cars.map((v) => v.name).join(', ') })}`] : []),
-    ...(missions.length ? [`${icon('trophy')}${t('missionDone', { name: missions.map((id) => missionName(ctx, id)[0]).join(', ') })}`] : []),
+    ...missions.map((id) => `${icon('trophy')}${t('missionDone', { name: missionName(ctx, id)[0] })}${bonus(id) ? ` <b class="g-num">+${esc(ctx.money(bonus(id)))}</b>` : ''}`),
   ];
   return `<section class="g result" data-modal-open="true" role="dialog" aria-modal="true" aria-label="${t('rideDone')}"><div class="result-card"><div class="g-checker"></div>
       <div class="result-in"><div><h2>${t('rideDone')}</h2><p class="note">${esc(f.passengerName)} · ${esc(mainStreet(f.pickupLabel))} → ${esc(mainStreet(f.dropoffLabel))}</p>
       <div class="stars big" role="img" aria-label="${stars}/5">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= stars ? 'on' : ''}" style="--i:${n}">${icon('star', 40)}</span>`).join('')}</div>
-      <p class="earned"><span>${t('youEarned')}</span><b class="g-num" data-count="${f.driverShare}">${esc(ctx.money(f.driverShare))}</b></p>
+      <p class="earned"><span>${t('youEarned')}</span><b class="g-num" data-count="${total}">${esc(ctx.money(total))}</b></p>
       <div class="xp"><span>${t('level', { n: after.level })}</span><b>+${f.xpEarned} XP</b><div class="load-bar"><i data-from="${up ? 0 : ((before.into / before.need) * 100).toFixed(1)}" data-to="${((after.into / after.need) * 100).toFixed(1)}" style="width:${((after.into / after.need) * 100).toFixed(1)}%"></i></div></div>
       </div><div>
-      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.cleanBonus ? row(t('cleanDrive'), f.cleanBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
+      <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.cleanBonus ? row(t('cleanDrive'), f.cleanBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}${total > f.driverShare ? row(t('missions'), total - f.driverShare, '+') : ''}</div>
       ${news.length ? `<ul class="news">${news.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
       <button type="button" class="g-btn g-btn-main title-play" data-action="continue-after-fare">${icon('play', 24)}${t('keepDriving')}</button></div></div></div></section>`;
 }

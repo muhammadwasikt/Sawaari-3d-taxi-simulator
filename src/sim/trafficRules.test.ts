@@ -57,6 +57,18 @@ test('nobody is blamed in the pause of the rules, after a crash or while somethi
   assert.deepEqual(drive(r, 4.9, () => bad), []);
 });
 
+test('a red light counts after a bump, with a car waiting ahead, and every time', () => {
+  const r = ready();
+  const run = () => {
+    r.knocked(4);
+    let last: string | undefined;
+    for (const toLine of [2, 1, 0.4, -0.3, -2]) last = r.update({ dt: 0.1, speedKmh: 20, onPavement: false, personAhead: false, excused: false, hindered: true, place: { ...road, toLine, signal: 'red', redFor: 5 } })?.kind ?? last;
+    for (let i = 0; i < 30; i++) r.update({ dt: 0.1, speedKmh: 20, onPavement: false, personAhead: false, excused: false, place: road });
+    return last;
+  };
+  assert.deepEqual([run(), run(), run()], ['warn', 'fine', 'fine']);
+});
+
 test('the police come for the third fine and for racing, and a new ride starts clean', () => {
   const r = ready();
   const events = drive(r, 80, () => ({ speedKmh: 62 }));

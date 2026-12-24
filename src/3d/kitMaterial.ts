@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { look } from './look';
+import { veil } from './veil';
 
 /** Kinds of surface, as in scripts/city/shapes.py. */
 const GLSL_KINDS = `
@@ -19,6 +21,7 @@ varying vec3 vKitNormal;
 varying vec2 vKitUv;
 varying float vKitKind;
 varying vec4 vKitInst;
+varying float vKitWorldY;
 `;
 
 const FRAGMENT_HEAD = `
@@ -29,6 +32,7 @@ varying vec3 vKitNormal;
 varying vec2 vKitUv;
 varying float vKitKind;
 varying vec4 vKitInst;
+varying float vKitWorldY;
 uniform sampler2D kitBrick;
 uniform sampler2D kitPlaster;
 uniform sampler2D kitSigns;
@@ -121,12 +125,22 @@ const VERTEX_BODY = `
 #endif
   vec3 kitScale = vec3(length(kitMatrix[0].xyz), length(kitMatrix[1].xyz), length(kitMatrix[2].xyz));
   vKitPos = position * kitScale;
+  vKitWorldY = (kitMatrix * vec4(position, 1.0)).y;
   vec3 kitView = (kitMatrix * vec4(position, 1.0)).xyz - cameraPosition;
   kitScale = max(kitScale, vec3(1e-4));
   vKitDir = vec3(dot(kitMatrix[0].xyz, kitView) / kitScale.x, dot(kitMatrix[1].xyz, kitView) / kitScale.y, dot(kitMatrix[2].xyz, kitView) / kitScale.z);
   vKitNormal = normal;
   vKitUv = uv;
   vKitKind = floor(color.a * 255.0 / 8.0 + 0.001);
+`;
+
+/** Rain and soot: darker towards the street, with runs below ledges, and no two houses quite alike. */
+const KIT_DIRT = `
+    float kitGrey = dot(kitBase, vec3(0.3, 0.59, 0.11));
+    kitBase = mix(vec3(kitGrey), kitBase, 0.82) * (0.86 + 0.24 * kitHash(vec2(kitSeed, 21.0)));
+    float kitRun = kitHash(vec2(floor(vKitPos.x * 9.0), kitSeed)) * 0.6 + kitHash(vec2(floor(vKitPos.x * 23.0), kitSeed + 2.0)) * 0.4;
+    kitBase *= 1.0 - 0.24 * smoothstep(0.45, 0.95, kitRun) * smoothstep(0.0, 1.4, vKitPos.y);
+    kitBase *= mix(0.68, 1.0, smoothstep(0.0, 2.6, vKitWorldY));
 `;
 
 const FRAGMENT_BODY = `
@@ -146,11 +160,13 @@ const FRAGMENT_BODY = `
     vec3 photo = kitIsBrick ? texture2D(kitBrick, kitFlat / 3.2).rgb / kitBrickMean : texture2D(kitPlaster, kitFlat / 3.2).rgb / kitPlasterMean;
     kitBase *= vKitInst.rgb * min(photo, vec3(1.7));
     kitRough = 0.9;
+    ${look.next ? KIT_DIRT : ''}
   } else if (kitKind == KIT_STONE) {
 #if KIT_LEVEL > 0
     kitBase *= mix(vec3(1.0), texture2D(kitPlaster, kitFlat / 1.7).rgb / kitPlasterMean, 1.4);
 #endif
     kitRough = 0.82;
+    ${look.next ? KIT_DIRT : ''}
   } else if (kitKind == KIT_PAINT) {
     kitRough = 0.5;
     kitMetal = 0.15;
@@ -255,6 +271,8 @@ export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE
     material.defines!.KIT_LEVEL = level;
     material.needsUpdate = true;
   };
+  // Houses beside the lens stay whole
+  veil(material, false);
   material.setNight = (darkness) => {
     night.value = darkness;
   };

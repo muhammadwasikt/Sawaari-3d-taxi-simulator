@@ -1,3 +1,4 @@
+import { Stance } from '../3d/vehicles/stance';
 import * as THREE from 'three';
 import { Actor } from '../3d/actor';
 import { loadAndBuildStaff } from '../3d/humanBuilder';
@@ -72,6 +73,7 @@ interface EmergencyUnit {
   spec: VehicleSpec;
   way: Responder;
   wheelSpin: number;
+  stance: Stance;
   timer: number;
 }
 
@@ -131,6 +133,7 @@ export class EmergencyManager {
   private plan: RescuePlan | null = null;
   private taxiAt = { x: 0, z: 0 };
   private taxi: Box | null = null;
+  private floor: EmergencyStage['floor'] = () => 0;
   private taxiKmh = 0;
   /** Until the next look for a way or a place. */
   private policeWait = 0;
@@ -258,12 +261,23 @@ export class EmergencyManager {
         { ...rear, head: 1.6, body: 1, weight: 0.8 },
       ];
     }
-    const s = car.driverSide * (car.halfW + TALK_M);
     const v = new THREE.Vector3();
+    if (this.stop?.apart && this.officer && this.patrol) {
+      // At the police car: he and his door, and where he goes
+      const { x, z } = this.officer.actor.position;
+      this.patrol.model.root.localToWorld(v.set(this.patrol.driverSide * (this.patrol.halfW + 0.5), 0, this.patrol.driverSeat.z + 0.9));
+      return [{ x, z, head: 1.5, body: 1 }, { x: v.x, z: v.z, head: 1.5, body: 0.9, weight: 0.7 }];
+    }
+    const s = car.driverSide * (car.halfW + TALK_M);
     return [car.driverSeat.z - 0.26, car.driverSeat.z - 1.28].map((z) => {
       car.model.root.localToWorld(v.set(s, 0, z));
       return { x: v.x, z: v.z, head: 1.6, body: 1.05 };
     });
+  }
+
+  /** Changes when the picture has to move from the police car to the taxi or back. */
+  get scenePlace(): string {
+    return this.stop?.apart ? 'police car' : 'taxi';
   }
 
   /** Who is out of a car now, where they are. */
@@ -276,7 +290,7 @@ export class EmergencyManager {
     }
     if (!this.stop || !this.officer) return [];
     const out = [standing(this.officer.actor)];
-    if (driver && !this.stop.timeline.is('come', 'greet', 'ask', 'open', 'swing', 'sit', 'legs', 'shut', 'go')) out.push(standing(driver));
+    if (driver && !this.stop.timeline.is('halt', 'exitOpen', 'exitLegs', 'exitRise', 'come', 'look', 'greet', 'ask', 'open', 'swing', 'sit', 'legs', 'shut', 'go', 'backRise', 'backLegs', 'backShut')) out.push(standing(driver));
     return out;
   }
 
@@ -370,7 +384,7 @@ export class EmergencyManager {
   private makeUnit(kind: 'police' | 'ambulance'): EmergencyUnit {
     const { city, textures, isSoftwareGl } = this.call!;
     const spec = kind === 'police' ? getSpec('police_sedan') : citySpec(getSpec('ambulance'), city.id);
-    const unit: EmergencyUnit = { kind, model: null, beacons: null, spec, way: new Responder(sizeOf(spec)), wheelSpin: 0, timer: 0 };
+    const unit: EmergencyUnit = { kind, model: null, beacons: null, spec, way: new Responder(sizeOf(spec)), wheelSpin: 0, stance: new Stance(), timer: 0 };
     if (kind === 'police') this.police = unit;
     else this.ambulance = unit;
     this.attachUnitModel(unit, city, textures, isSoftwareGl, kind === 'police' ? 'PD-911' : 'EMS-112');
@@ -388,6 +402,8 @@ export class EmergencyManager {
     const opts = {
       paintHex: unit.spec.defaultPaintHex,
       isTaxi: false,
+      // The officer at the wheel is the one who gets out
+      noDriver: unit.kind === 'police',
       plateText: `${city.taxiPlatePrefix}-${plateText}`,
       textures,
       isSoftwareGl,
@@ -457,7 +473,7 @@ export class EmergencyManager {
   /** Everything that stands in the way of one of the two. */
   private around(unit: 'police' | 'ambulance', stage: EmergencyStage, parked = false, patient = true): Box[] {
     // Room to the taxi: it is neither pushed nor shut in. For the talk at the window the police come closer
-    const wide = unit === 'ambulance' ? (this.ambulanceTries < 3 ? 5 : 0) : this.policeState === 'chasing' ? 3.5 : 0;
+    const wide = unit === 'ambulance' ? (this.ambulanceTries < 3 ? 5 : 0) : this.policeState === 'chasing' && (this.police?.way.waitedS ?? 0) < 2 ? 3.5 : 0;
     const out: Box[] = [{ ...stage.taxi, halfL: stage.taxi.halfL + wide, halfW: stage.taxi.halfW + Math.min(0.5, wide) }];
     const other = unit === 'police' ? this.ambulance : this.police;
     // The other one needs room to open its doors and to get away again
@@ -697,6 +713,8 @@ export class EmergencyManager {
     this.strobeTime += dt;
     this.taxiAt = { x: playerX, z: playerZ };
     this.taxi = stage.taxi;
+    this.floor = stage.floor;
+    this.drivingSide = stage.streets.graph.drivingSide;
     this.taxiKmh = playerSpeedKmh;
     const blinkLeft = Math.floor(this.strobeTime * 8) % 2 === 0;
     let policeDist = 999;
@@ -726,7 +744,7 @@ export class EmergencyManager {
         }
         // Out of sight and without a way: another car takes over nearer by
         this.unblock(p, stage);
-        const late = p.timer > 28 && policeDist > 45;
+        const late = p.timer > (playerSpeedKmh < 5 ? 8 : 28) && policeDist > 45;
         if ((this.lostS > 5 || late) && policeDist > 34 && !stage.seen(p.way.x, p.way.z) && this.respawns < 6) {
           this.respawns++;
           this.removeUnit(this.police);
@@ -736,7 +754,7 @@ export class EmergencyManager {
         }
 
         // Whoever slows down with the police behind him is let stop
-        const waits = (playerSpeedKmh < 15 && (p.way.arrived || lets) && policeDist < 22) || (playerSpeedKmh < 5 && (((p.way.arrived || lets) && policeDist < 40) || p.timer > 14));
+        const waits = (playerSpeedKmh < 15 && (p.way.arrived || lets) && policeDist < 22) || (playerSpeedKmh < 5 && (((p.way.arrived || lets) && policeDist < 40) || (p.timer > 14 && policeDist < 26) || p.timer > 34));
         if ((policeDist < 10.5 && playerSpeedKmh < 26) || waits) {
           this.policeCloseTimer += dt * 1.6;
         } else if (policeDist < 12.8) {
@@ -1002,7 +1020,7 @@ export class EmergencyManager {
         const local = car.local(new THREE.Vector3(door.x, 0, door.z), new THREE.Vector3());
         this.officerFrom = [local.x, local.z];
         this.officer.actor.rig.root.visible = true;
-        this.stop = new PoliceStop(car, driver, this.officer.actor, this.officerFrom, floor, pay, this.about);
+        this.stop = new PoliceStop(car, driver, this.officer.actor, this.officerFrom, this.patrolOf(unit), floor, pay, this.about);
         this.stop.holdWheel = stage.holdWheel;
         this.group.add(this.stop.props);
       } else if (this.aloneS > 28) {
@@ -1035,6 +1053,34 @@ export class EmergencyManager {
     }
   }
 
+  /** The police car as people move around it. */
+  private patrolOf(unit: EmergencyUnit): CarFrame | null {
+    if (!unit.model) return null;
+    if (this.patrol?.model !== unit.model) this.patrol = new CarFrame(unit.model, unit.spec, this.drivingSide);
+    return this.patrol;
+  }
+  private patrol: CarFrame | null = null;
+  private drivingSide: 'left' | 'right' = 'right';
+
+  /** The officer sits in his car until he gets out, and again when he drives off. */
+  private seatOfficer(unit: EmergencyUnit, dt: number): void {
+    const who = this.officer?.actor;
+    if (!who || unit !== this.police || this.stop) return;
+    const patrol = this.patrolOf(unit);
+    const near = Math.hypot(unit.way.x - this.taxiAt.x, unit.way.z - this.taxiAt.z) < 70;
+    who.rig.root.visible = near && patrol !== null;
+    if (!near || !patrol) return;
+    patrol.seat(who, patrol.driverSeat);
+    who.play({ sit: 1 }).lookAt(null).bend(0).speak(false).palm('l', 0).palm('r', 0);
+    const pivot = unit.model!.steeringWheelPivot;
+    if (pivot) {
+      pivot.updateWorldMatrix(true, false);
+      for (const s of ['l', 'r'] as const) who.reach(s, pivot.localToWorld(new THREE.Vector3(s === 'l' ? 0.17 : -0.17, 0.03, -0.02)));
+    }
+    who.rig.shadowDisc.visible = false;
+    who.update(dt);
+  }
+
   private syncUnitVisuals(
     unit: EmergencyUnit,
     dt: number,
@@ -1044,8 +1090,8 @@ export class EmergencyManager {
   ): void {
     if (!unit.model) return;
     const { way } = unit;
-    unit.model.root.position.set(way.x, 0, way.z);
-    unit.model.root.rotation.set(0, way.headingRad, 0);
+    unit.stance.settle(unit.model, way.x, way.z, way.headingRad, this.floor, dt, way.speedMs);
+    if (unit.kind === 'police') this.seatOfficer(unit, dt);
     unit.wheelSpin += ((way.reversing ? -1 : 1) * way.speedMs / unit.spec.wheelRadius) * dt;
     for (const w of unit.model.wheels) {
       w.spinMesh.rotation.x = unit.wheelSpin;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wearGround } from './look';
 import type { TextureBundle } from './textures';
 import { ASPHALT_TILE_M } from './worldUv';
 
@@ -34,6 +35,8 @@ export function createSurfaceMaterials(
       : { bumpMap: textures.sidewalkBump, bumpScale: 1.2 }),
     roughness: 0.9,
   });
+  wearGround(asphalt, 'asphalt');
+  wearGround(paving, 'paving');
   const facades = textures.buildingFacades.map(
     ({ map, lights }) =>
       new THREE.MeshStandardMaterial({

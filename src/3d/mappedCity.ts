@@ -1,3 +1,5 @@
+import { look } from './look';
+import { veil } from './veil';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -154,6 +156,9 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
   return texture;
 }
 
+/** What hides somebody who stands behind it. */
+const HEIGHT: Record<string, number> = { mailbox: 1.4, shelter: 2.6, utility: 1.5, cart: 2.2, vending: 1.9, kiosk: 2.6, sign: 2.6, news: 1.2 };
+
 /** What a car knocks over instead of stopping at it. */
 const LIGHT = new Set(['cone', 'board', 'sign', 'barrier', 'bin', 'news', 'crates', 'cafe', 'rack', 'bollard']);
 
@@ -217,6 +222,9 @@ export async function buildMappedCity(
   const kerbMat = plain(0x9b9a95);
   const concreteMat = plain(0x9c9a94, 0.9);
   const steelMat = plain(0x6d7479, 0.5, 0.6);
+  const poleMat = plain(0x9c9a94, 0.9);
+  veil(steelMat);
+  veil(poleMat);
   const grassMat = track(new THREE.MeshStandardMaterial({ map: textures.grassMap ?? textures.asphaltMap, roughness: 1 }));
   // Without the photo, the asphalt grain tinted green passes for mown grass
   if (textures.grassMap) grassMat.color.setRGB(0.62, 0.78, 0.5);
@@ -702,7 +710,7 @@ export async function buildMappedCity(
         const [x0, x1, z0, z1] = (part === 'rack' && city.id !== 'tokyo_shibuya' ? [-0.43, 0.43, -0.06, 0.06] : FOOTPRINT[part]) ?? [-0.25, 0.25, -0.25, 0.25];
         const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
         const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-        const thing = { x: x + cos * mx + sin * mz, z: z - sin * mx + cos * mz, headingRad: turn, halfW: (x1 - x0) / 2, halfL: (z1 - z0) / 2 };
+        const thing = { x: x + cos * mx + sin * mz, z: z - sin * mx + cos * mz, headingRad: turn, halfW: (x1 - x0) / 2, halfL: (z1 - z0) / 2, height: HEIGHT[part] ?? 1 };
         furniture.push(thing);
         spotOf.set(thing, kitSpots[kitSpots.length - 1]);
         staticColliders.push({ kind: 'box', x: thing.x, y: 0.7, z: thing.z, hx: thing.halfW, hy: 0.7, hz: thing.halfL, rotY: turn, friction: 0.35, restitution: 0.2, small: true });
@@ -973,7 +981,7 @@ export async function buildMappedCity(
       new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0),
       new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10).translate(0.42, 7.2, 0),
     ]),
-    concreteMat, poles.map((p) => place(p.x, LAND_Y, p.z)), true
+    poleMat, poles.map((p) => place(p.x, LAND_Y, p.z)), true
   );
   for (const p of poles) staticColliders.push({ kind: 'cylinder', x: p.x, y: 3, z: p.z, radius: 0.2, halfHeight: 3, friction: 0.25, restitution: 0.2 });
 
@@ -985,9 +993,12 @@ export async function buildMappedCity(
   );
   const palms = city.id === 'cairo_nile';
   leafMat.vertexColors = !palms;
+  veil(barkMat);
+  veil(leafMat);
   await rest();
   await instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
-  const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(1.7);
+  const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.02 : 1.7);
+  if (look.next) foliage.offsetHSL(-0.015, -0.1, 0);
   await rest();
   await instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
     foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012),

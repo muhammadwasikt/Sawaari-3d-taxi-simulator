@@ -23,6 +23,7 @@ import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../type
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
 import { runsAlong, SignalClock } from './signals';
 import type { TrafficColliderBox } from './pedestrianManager';
+import { Stance } from '../3d/vehicles/stance';
 import { crash, spinOf, type Rolling } from './knock';
 import { gapBetween, type Box, type Ground } from './scenes/ground';
 import { approachSpeed } from './speedControl';
@@ -283,7 +284,7 @@ export class TrafficManager {
     this.fleet = new FarFleet(!isSoftwareGl);
     this.group.add(this.fleet.group);
 
-    const colliderSpecs: { width: number; height: number; length: number }[] = [];
+    const colliderSpecs: VehicleSpec[] = [];
 
     const mix = MIX[city.id] ?? MIX.metro_central;
     let rickshaws = 0;
@@ -318,11 +319,7 @@ export class TrafficManager {
       const headingRad = Math.atan2(pose.dirX, pose.dirZ);
 
       const behavior = getCategoryBehavior(spec);
-      colliderSpecs.push({
-        width: spec.chassisWidth,
-        height: spec.chassisHeight,
-        length: spec.chassisLength,
-      });
+      colliderSpecs.push(spec);
 
       const agent: TrafficAgent = {
         index: i,
@@ -777,6 +774,8 @@ export class TrafficManager {
 
   /** Houses, trees and posts, for whatever slides about after a crash. */
   ground: Ground | null = null;
+  floor: (x: number, z: number) => number = () => 0;
+  private stance = new Stance();
 
   /**
    * The taxi has run into a vehicle: both go on as their weights decide. Returns the taxi's speed
@@ -839,7 +838,7 @@ export class TrafficManager {
     const { slide } = a;
     if (slide) {
       const v = Math.hypot(slide.vx, slide.vz);
-      const keep = v > 0 ? Math.max(0, v - (a.fallen ? 5.5 : 6.5) * dt) / v : 0;
+      const keep = v > 0 ? Math.max(0, v - (a.fallen ? 7 : 6.5) * dt) / v : 0;
       slide.vx *= keep;
       slide.vz *= keep;
       slide.spin *= Math.exp(-2.6 * dt);
@@ -855,8 +854,10 @@ export class TrafficManager {
     if (a.model) {
       a.model.root.visible = far < DRAW_RANGE_M;
       a.near = far < this.detailRangeM + 5 || a.model.farModel === null;
-      a.model.root.position.set(a.x, a.fallen ? 0.12 * Math.min(1, Math.abs(a.leanRad)) : 0, a.z);
-      a.model.root.rotation.set(0, a.headingRad, a.leanRad);
+      if (a.fallen) {
+        a.model.root.position.set(a.x, this.floor(a.x, a.z) + 0.12 * Math.min(1, Math.abs(a.leanRad)), a.z);
+        a.model.root.rotation.set(0, a.headingRad, a.leanRad);
+      } else this.stance.settle(a.model, a.x, a.z, a.headingRad, this.floor, 0);
       if (a.model.farModel) setVehicleDetail(a.model, a.near);
       a.model.contactShadow.visible = !a.fallen;
       updateVehicleLights(a.model, { braking: true, reversing: false, headlightsOn, leftSignal: true, rightSignal: true, blinkPhase, damage: a.damage });
@@ -872,6 +873,7 @@ export class TrafficManager {
       if (this.hides(a) && far > 30) this.settle(a, graph);
       return;
     }
+    for (const w of a.model?.wheels ?? []) w.steerPivot.position.y = w.restLocalY;
     // Drives on from where it stands
     [a.offX, a.offZ] = [a.x - pose.x, a.z - pose.z];
     if (Math.hypot(a.offX, a.offZ) > 9 && this.hides(a)) this.settle(a, graph);

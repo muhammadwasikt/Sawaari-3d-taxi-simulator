@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { look } from '../look';
 import palette from './trimPalette.json';
 
 /** Weather and light shared by every vehicle; updating it costs nothing per car. */
@@ -113,6 +114,12 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
       .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>');
   };
   paint.customProgramCacheKey = () => 'vehicle-paint';
+  if (look.next) {
+    // The street mirrors itself in the lacquer
+    paint.metalness = 0.12;
+    paint.roughness = 0.3;
+    paint.envMapIntensity = 1;
+  }
   return paint;
 }
 

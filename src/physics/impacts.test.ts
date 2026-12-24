@@ -88,7 +88,7 @@ test('a jump back onto the road, a change of car and standing against a wall do 
 
 test('sliding along a wall is one light scratch', async () => {
   // Fences and houses are rows of pieces
-  const row: StaticColliderSpec[] = Array.from({ length: 60 }, (_, i) => ({ kind: 'box' as const, x: 3, y: 2, z: 10 + i * 3, hx: 0.4, hy: 2, hz: 1.8, friction: 0.25, restitution: 0.15 }));
+  const row: StaticColliderSpec[] = Array.from({ length: 60 }, (_, i) => ({ kind: 'box' as const, x: 3, y: 2, z: i * 3 - 6, hx: 0.4, hy: 2, hz: 1.8, friction: 0.25, restitution: 0.15 }));
   for (const [name, frame] of Object.entries(FRAMES)) {
     const p = await world(row, VEHICLE_CATALOG[0]);
     const hits: CollisionImpactEvent[] = [];
@@ -105,7 +105,7 @@ async function crash(what: 'wall' | 'post' | 'car' | 'coming' | 'person', kmh: n
     : what === 'post' ? [{ kind: 'cylinder', x: 0.1, y: 3, z: 14, radius: 0.16, halfHeight: 3, friction: 0.25, restitution: 0.2 }] : [];
   const p = await world(specs, VEHICLE_CATALOG[0]);
   const car = what === 'car' || what === 'coming';
-  if (car) p.registerTrafficColliders([{ width: 1.8, height: 1.5, length: 4.4 }]);
+  if (car) p.registerTrafficColliders([{ ...VEHICLE_CATALOG[2], chassisWidth: 1.8, chassisHeight: 1.5, chassisLength: 4.4 }]);
   if (what === 'person') p.registerPedestrianColliders(1);
   const hits: CollisionImpactEvent[] = [];
   let there = what === 'coming' ? 40 : 14;

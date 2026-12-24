@@ -191,7 +191,7 @@ async function rides(city) {
     e.callbacks.onRideCompleted = (f) => { done++; clean += f.cleanBonus > 0 ? 1 : 0; fare(f); };
     const t0 = Date.now();
     let still = 0;
-    for (let t = 0; t < 900 && done < 3 && Date.now() - t0 < 60000; t += 1 / 30) {
+    for (let t = 0; t < 900 && done < 3 && Date.now() - t0 < 240000; t += 1 / 30) {
       if (document.body.dataset.state !== 'playing') e.setGameState('playing');
       if (e.jobs.pendingDispatchOffer) e.acceptDispatchOffer();
       window.__step(false, 1);

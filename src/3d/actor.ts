@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { HumanRig } from './humanBuilder';
+import { giveJaw } from './speech';
 
 export type Clip = 'idle' | 'walk' | 'run' | 'hail' | 'sit' | 'lie' | 'kneel';
 export type Side = 'l' | 'r';
@@ -19,6 +20,8 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Quaternion();
 const _s = new THREE.Quaternion();
 const DOWN = new THREE.Vector3(0, -1, 0);
+/** A sheet lies along the fingers, its face towards the palm. */
+const FLAT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
 
 /**
  * A person who can act: blends the recorded clips by weight, and on top of them bends
@@ -37,6 +40,11 @@ export class Actor {
   };
   private look: { target: THREE.Vector3; weight: number; wanted: number } = { target: new THREE.Vector3(), weight: 0, wanted: 0 };
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
+  private twists: Record<Side, { now: number; wanted: number }> = { l: { now: 0, wanted: 0 }, r: { now: 0, wanted: 0 } };
+  private jaw: ReturnType<typeof giveJaw> = null;
+  private says = 0;
+  private saysWanted = 0;
+  private clock = Math.random() * 9;
   private bow = 0;
   private bowWanted = 0;
 
@@ -97,6 +105,27 @@ export class Actor {
     return this;
   }
 
+  /** Turns the palm of a reaching hand upwards (1), or back down (-1). */
+  palm(side: Side, up: number): this {
+    this.twists[side].wanted = up;
+    return this;
+  }
+
+  /** Lips and head move as in talk while this is on. */
+  speak(on: boolean): this {
+    if (on && !this.jaw) this.jaw = giveJaw(this.rig.root);
+    this.saysWanted = on ? 1 : 0;
+    return this;
+  }
+
+  /** Between thumb and fingers: where something flat is held, and how it lies there. */
+  grip(side: Side, out: THREE.Object3D, past = 0): void {
+    const hand = this.bones[`hand_${side}`];
+    const s = side === 'l' ? 1 : -1;
+    hand.localToWorld(out.position.set(s * 0.014, -0.125 - past, 0.022));
+    hand.getWorldQuaternion(out.quaternion).multiply(_s.setFromRotationMatrix(FLAT));
+  }
+
   /** Bends the upper body forward, in radians. */
   bend(angle: number): this {
     this.bowWanted = angle;
@@ -113,6 +142,12 @@ export class Actor {
   }
 
   update(dt: number, stride = 0): void {
+    this.clock += dt;
+    this.says += (this.saysWanted - this.says) * (1 - Math.exp(-12 * dt));
+    // Syllables of uneven length, with short stops between words
+    const t = this.clock;
+    const syllable = Math.max(0, Math.sin(t * 17 + Math.sin(t * 5.3) * 1.7)) * (Math.sin(t * 2.9 + Math.sin(t * 1.1)) > -0.55 ? 1 : 0.1);
+    this.jaw?.open(this.says * (0.12 + 0.88 * syllable));
     const ease = 1 - Math.exp(-9 * dt);
     let sum = 0;
     for (const m of this.mix.values()) sum += m.weight += (m.wanted - m.weight) * ease;
@@ -141,6 +176,8 @@ export class Actor {
     for (const side of ['l', 'r'] as const) {
       const r = this.reaches[side];
       r.weight += (r.wanted - r.weight) * (1 - Math.exp(-10 * dt));
+      const w = this.twists[side];
+      w.now += (w.wanted - w.now) * (1 - Math.exp(-8 * dt));
       if (r.weight > 0.01) this.bendArm(side, r.target, r.weight);
     }
   }
@@ -153,10 +190,10 @@ export class Actor {
     // Where the target lies as seen from the body
     _b.copy(this.look.target).sub(_a).applyQuaternion(_q.copy(root.quaternion).invert());
     const yaw = THREE.MathUtils.clamp(Math.atan2(_b.x, _b.z), -1.15, 1.15) * this.look.weight;
-    const pitch = THREE.MathUtils.clamp(-Math.atan2(_b.y, Math.hypot(_b.x, _b.z)), -0.5, 0.6) * this.look.weight;
+    const pitch = THREE.MathUtils.clamp(-Math.atan2(_b.y, Math.hypot(_b.x, _b.z)), -0.5, 0.6) * this.look.weight + this.says * (0.045 * Math.sin(this.clock * 4.1) + 0.03 * Math.sin(this.clock * 7.7));
     for (const [bone, share] of [[this.bones.neck, 0.35], [head, 0.65]] as const) {
       if (!bone) continue;
-      _q.setFromEuler(new THREE.Euler(pitch * share, yaw * share, 0, 'YXZ'));
+      _q.setFromEuler(new THREE.Euler(pitch * share, yaw * share, this.says * 0.035 * Math.sin(this.clock * 2.3) * share, 'YXZ'));
       bone.quaternion.premultiply(_q);
     }
     this.bones.neck?.updateWorldMatrix(false, true);
@@ -189,6 +226,17 @@ export class Actor {
     hand.getWorldPosition(_c);
     this.swing(lower, _c.sub(_b), newWrist.sub(_b), weight);
     lower.updateWorldMatrix(false, true);
+    // Forearm and hand share the turn about their own line, as two bones in an arm do
+    const twist = this.twists[side];
+    if (Math.abs(twist.now) < 0.01) return;
+    lower.getWorldPosition(_b);
+    const axis = hand.getWorldPosition(_c).sub(_b).normalize();
+    for (const [bone, share] of [[lower, 0.45], [hand, 0.55]] as const) {
+      const turn = _q.setFromAxisAngle(axis, (side === 'l' ? -1 : 1) * twist.now * share * 1.35 * weight);
+      bone.getWorldQuaternion(_p).premultiply(turn);
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(_s).invert().multiply(_p));
+      bone.updateWorldMatrix(false, true);
+    }
   }
 
   private swing(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, weight: number): void {
@@ -200,6 +248,7 @@ export class Actor {
   }
 
   dispose(): void {
+    this.jaw?.dispose();
     this.rig.root.removeFromParent();
     this.rig.dispose();
   }

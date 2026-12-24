@@ -1,3 +1,8 @@
+import { Stance } from '../3d/vehicles/stance';
+import { HandSteering } from './steering';
+import { look, WetGlints } from '../3d/look';
+import { chasePlace, keepOff } from './scenes/chase';
+import { setVeil } from '../3d/veil';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -9,7 +14,7 @@ import { roadPlace, TrafficRules, type Offence, type RoadPlace } from './traffic
 import { Ground, nearestRoom, toBox, type Box } from './scenes/ground';
 import { sirenGraph } from './scenes/drive';
 import type { Streets } from './scenes/responder';
-import { pickShot, shareSeen, type ShotWorld } from './scenes/shot';
+import { pickShot, sees, shareSeen, type ShotWorld } from './scenes/shot';
 import type { LoadStep } from '../ui/loader';
 import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
@@ -79,7 +84,8 @@ export interface EngineCallbacks {
   onTelemetry: (telemetry: TelemetrySnapshot) => void;
   onRideCompleted: (fare: FareBreakdown) => void;
   /** A rule was broken: a word, a small fine in credits, or the police. */
-  onRule: (kind: 'warn' | 'fine' | 'police', offence: Offence, fine: number) => void;
+  /** `fineNext`: the same again costs money. */
+  onRule: (kind: 'warn' | 'fine' | 'police', offence: Offence, fine: number, fineNext: boolean) => void;
   /** The fuel gauge has gone into the red. */
   onFuelLow: () => void;
   onDamageChanged: (damage: DamageState, impactIntensity: number) => void;
@@ -135,6 +141,8 @@ export class SawariGameEngine {
   private cityWorld: CityWorldResult | null = null;
   private playerModel: VehicleModelInstance | null = null;
   private playerSpawnEpoch = 0;
+  private stance = new Stance();
+  private glints: WetGlints | null = null;
   private bodyMotion = new BodyMotion();
   private baseFov = 62;
 
@@ -164,7 +172,7 @@ export class SawariGameEngine {
   /** From the wheel or the tilted phone, -1 (right) to 1 (left). */
   private analogSteer = 0;
   /** Arrows and keys reach full lock after a moment. */
-  private digitalSteer = 0;
+  private handSteering = new HandSteering();
   private handWheel: { angle: number; held: boolean } | null = null;
   private hornHeld = false;
 
@@ -489,6 +497,7 @@ export class SawariGameEngine {
       let flat = this.flatMaterials.get(rich);
       if (!flat) this.flatMaterials.set(rich, (flat = new THREE.MeshLambertMaterial({ name: rich.name })));
       const { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity } = rich;
+      if (rich.userData.veiled) Object.assign(flat, { onBeforeCompile: rich.onBeforeCompile, customProgramCacheKey: () => 'plain|veil', defines: { ...flat.defines, VEIL_LENS: 1 } });
       Object.assign(flat, { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity });
       flat.color.copy(rich.color);
       flat.emissive.copy(rich.emissive);
@@ -778,6 +787,7 @@ export class SawariGameEngine {
     const { ground } = this.streets;
     this.pedestrians.ground = cityWorld.furniture ? ground : null;
     this.traffic.ground = ground;
+    this.traffic.floor = this.floorAt;
     this.pedestrians.onProtest = () => {
       if (this.playMs - this.protestMs < 6000) return;
       this.protestMs = this.playMs;
@@ -933,6 +943,7 @@ export class SawariGameEngine {
     }
 
     this.bodyMotion.reset();
+    this.stance.reset();
     this.physics.spawnPlayerVehicle(
       spec,
       owned?.upgrades ?? { engine: 0, handling: 0, armor: 0 },
@@ -1369,11 +1380,16 @@ export class SawariGameEngine {
 
     const keySteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
     const sens = THREE.MathUtils.clamp(this.settings.steeringSensitivity, 0.55, 1.75);
-    // Full lock is the same in every mode; the sensitivity says how soon an arrow gets there
     const wanted = THREE.MathUtils.clamp(keySteer + this.touchInput.steer, -1, 1);
-    const step = dt / Math.max(0.001, 0.12 * (1 / sens - 1 / 1.75));
-    this.digitalSteer = wanted === 0 ? 0 : THREE.MathUtils.clamp(wanted, this.digitalSteer - step, this.digitalSteer + step);
-    const steerCombined = THREE.MathUtils.clamp(this.digitalSteer + this.analogSteer, -1, 1);
+    const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
+    const job = this.jobs.activeJob;
+    const [tx, tz] = !job ? [Infinity, Infinity] : job.state === 'EN_ROUTE_PICKUP' ? [job.pickupX, job.pickupZ] : [job.dropoffX, job.dropoffZ];
+    // Not where the taxi is to stop at the kerb, and never beside a wheel or a tilted phone
+    const helps = this.analogSteer === 0 && !this.handWheel && this.settings.steeringMode !== 'tilt' && !brakeKey && this.touchInput.brake < 0.1 && Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 28;
+    const steered = this.handSteering.step({
+      dt, wanted, speedMs: this.lastForwardMs, sensitivity: sens, maxAngleRad: spec.maxSteerAngleRad, wheelbase: spec.wheelbase, lane: helps ? this.place?.lane ?? null : null,
+    });
+    const steerCombined = THREE.MathUtils.clamp(steered + this.analogSteer, -1, 1);
 
     return {
       throttle: Math.max(throttleKey ? 1 : 0, this.touchInput.throttle),
@@ -1547,9 +1563,9 @@ export class SawariGameEngine {
     this.lastPlayerZ = phys.position.z;
 
     if (this.playerModel) {
-      this.playerModel.root.position.copy(phys.position);
-      this.playerModel.root.position.y = Math.max(0.015, phys.position.y);
-      this.playerModel.root.quaternion.copy(phys.quaternion);
+      const tilt = this._euler.setFromQuaternion(phys.quaternion, 'YXZ');
+      const [dive, yaw, lean] = [tilt.x, tilt.y, tilt.z];
+      this.stance.settle(this.playerModel, phys.position.x, phys.position.z, yaw, this.floorAt, dt, phys.forwardSpeedMs);
 
       for (let i = 0; i < this.playerModel.wheels.length; i++) {
         const w = this.playerModel.wheels[i];
@@ -1557,14 +1573,13 @@ export class SawariGameEngine {
           w.steerPivot.rotation.y = phys.steerAngleRad;
         }
         w.spinMesh.rotation.x = phys.wheelSpinRad;
-        w.steerPivot.position.y = w.restLocalY + (phys.wheelOffsetsY[i] ?? 0);
       }
 
       // Body moving on its springs; the wheels stay on the road
       this.bodyMotion.update(dt, phys.forwardSpeedMs, this.getPlayerHeadingRad(), surfaceType === 'shoulder' ? 1 : 0.12);
       const chassis = this.playerModel.chassisGroup;
-      chassis.rotation.x = this.bodyMotion.pitch;
-      chassis.rotation.z = this.bodyMotion.roll;
+      chassis.rotation.x = this.bodyMotion.pitch + dive;
+      chassis.rotation.z = this.bodyMotion.roll + lean;
       chassis.position.y = this.bodyMotion.heave;
 
       const fare = this.runningFare();
@@ -1635,7 +1650,7 @@ export class SawariGameEngine {
 
     // 2. Handle Collision Impacts & Visible Damage
     // A knock pushes the car about; what follows is not the driver's choice
-    if (phys.impacts.length > 0) this.rules.forgive(4);
+    if (phys.impacts.length > 0) this.rules.knocked(4);
     if (phys.impacts.length > 0 && owned) {
       for (const imp of phys.impacts) {
         let effectPoint = imp.worldPoint;
@@ -1912,6 +1927,14 @@ export class SawariGameEngine {
     if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     // After the camera has its place: what is left out must fit this picture, not the last one
     this.camera.updateMatrixWorld(true);
+    if (look.next) {
+      if (!this.glints) this.scene.add((this.glints = new WetGlints()).mesh);
+      const wet = this.settings.weather === 'rain' && this.tier !== 'lowest';
+      this.glints.update(this.camera.position, this.cityWorld?.lampHeads ?? [], wet ? this.atmosphere.darkness : 0);
+    }
+    const outside = !this.cockpit?.shown && this.settings.cameraMode !== 'hood';
+    if (this.shot) setVeil(this.camera, this.camTarget, 1.7);
+    else setVeil(this.camera, outside ? this._v2.set(phys.position.x, phys.position.y + 0.8, phys.position.z) : null, 1.5);
     this.cityWorld?.updateStreaming(
       phys.position.x,
       phys.position.z,
@@ -2208,7 +2231,7 @@ export class SawariGameEngine {
     driver.update(dt);
   }
 
-  private floorAt = (x: number, z: number): number => (this.cityWorld?.isRoad?.(x, z) ?? false ? 0.02 : 0.15);
+  private floorAt = (x: number, z: number): number => (this.cityWorld?.isRoad?.(x, z) ?? false ? 0.02 : 0.14);
 
   /** Ends the short scene that is playing; what it stands for still happens. */
   skipScene(): boolean {
@@ -2296,9 +2319,12 @@ export class SawariGameEngine {
     const [sin, cos] = [Math.sin(stage.headingRad), Math.cos(stage.headingRad)];
     // Cars that wait beside the taxi hide it as well as a wall does
     const others = [...this.carsNear(stage.x, stage.z, 12), ...this.emergency.boxes].filter((b) => Math.hypot(b.x - stage.x, b.z - stage.z) > 2.5);
+    const things = this.streets?.ground.thingsNear(stage.x, stage.z, 9).filter((b) => (b.height ?? 0) > 1.1) ?? [];
+    const crowns = (this.streets?.ground.source.crowns ?? []).filter((c) => Math.hypot(c.x - stage.x, c.z - stage.z) < 14);
     return pickSpot(stage.spots, stage.targets, {
       toWorld: (x, z) => ({ x: stage.x + cos * x + sin * z, z: stage.z - sin * x + cos * z }),
-      inBuilding: (x, z) => (this.cityWorld?.isInsideBuilding?.(x, z) ?? false) || others.some((b) => toBox(b, x, z) < 0.3),
+      inBuilding: (x, z) => (this.cityWorld?.isInsideBuilding?.(x, z) ?? false) || others.some((b) => toBox(b, x, z) < 0.3) || things.some((b) => toBox(b, x, z) < 0.1),
+      inLeaves: (x, y, z) => crowns.some((c) => y > c.from - 0.4 && Math.hypot(c.x - x, c.z - z) < c.radius + 0.3),
       posts: (this.cityWorld?.staticColliders ?? []).filter((c) => c.kind === 'cylinder' && Math.hypot(c.x - stage.x, c.z - stage.z) < 9),
       car: stage.car,
     });
@@ -2308,19 +2334,56 @@ export class SawariGameEngine {
   private updateSceneCamera(dt: number, kind: SceneKind | null): boolean {
     if (!kind || !this.settings.shortScenes) {
       this.shot = null;
+      this.shotCuts = 0;
       return false;
     }
     if (kind !== 'kerb') return this.updateAccidentCamera(dt, kind);
-    if (this.shot?.kind !== kind) {
+    const again = this.shot?.kind === kind;
+    if (!again || this.hiddenShot(dt)) {
       const stage = this.sceneStage();
       if (!stage) return this.shot !== null && this.holdShot(dt);
-      const { spot } = this.findSceneView(stage);
+      const { spot, hidden } = this.findSceneView(stage);
+      if (again || hidden > 0) {
+        // Something stands in the way of the usual places: any other side from which all of it is seen
+        const people = this.stagePeople(stage);
+        const shot = pickShot(people, this.camera.aspect, this.shotWorld());
+        if (shot.seen > 0.85 || hidden >= 300) {
+          this.cutTo(kind, new THREE.Vector3(shot.eye.x, shot.eye.y, shot.eye.z), new THREE.Vector3(shot.aim.x, shot.aim.y, shot.aim.z), shot.fov, again);
+          return this.holdShot(dt);
+        }
+      }
       const n = stage.targets.length;
       const aim = stage.targets.reduce<THREE.Vector3>((v, t) => v.add(new THREE.Vector3(t.x, t.y, t.z).divideScalar(n)), new THREE.Vector3());
       const place = new THREE.Matrix4().makeRotationY(stage.headingRad).setPosition(stage.x, 0, stage.z);
       this.cutTo(kind, new THREE.Vector3(spot.x, spot.y, spot.z).applyMatrix4(place), aim.setY(Math.min(aim.y, 1)).applyMatrix4(place));
     }
     return this.holdShot(dt);
+  }
+
+  /** The door, whoever stands at it and the driver's window, as people to be seen. */
+  private stagePeople(stage: { x: number; z: number; headingRad: number; targets: Spot[] }): { x: number; z: number; head: number; body: number }[] {
+    const [sin, cos] = [Math.sin(stage.headingRad), Math.cos(stage.headingRad)];
+    return stage.targets.slice(1).map((t) => ({ x: stage.x + cos * t.x + sin * t.z, z: stage.z - sin * t.x + cos * t.z, head: 1.55, body: 1.15 }));
+  }
+
+  private shotWorld(): ShotWorld {
+    const [x, z] = [this.lastPlayerX, this.lastPlayerZ];
+    const car = this.carFrame;
+    const taxi = car ? [{ x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL, height: car.cabin.roof }] : [];
+    return { ground: this.streets!.ground, boxes: [...taxi, ...this.emergency.boxes, ...this.carsNear(x, z)] };
+  }
+
+  /** Whether something has come between the camera and the scene for half a second. */
+  private hiddenShot(dt: number): boolean {
+    this.shotAge += dt;
+    const stage = this.shotAge > 1.2 && this.streets ? this.sceneStage() : null;
+    if (!stage || !this.shot) return false;
+    const world = this.shotWorld();
+    const eye = this.shot.from;
+    const free = this.stagePeople(stage).filter((p) => sees(eye, { x: p.x, y: p.head, z: p.z }, world)).length;
+    this.shotDark = free < 2 ? this.shotDark + dt : 0;
+    // Not to and fro where no place is any better
+    return this.shotDark > 0.5 && this.shotAge > 1.8 && this.shotCuts++ < 3;
   }
 
   private cutTo(kind: SceneKind, from: THREE.Vector3, to: THREE.Vector3, fov?: number, hard = false): void {
@@ -2350,13 +2413,13 @@ export class SawariGameEngine {
     const { aspect } = this.camera;
     this.shotAge += dt;
     // Somebody who still comes from further off is not worth a wider picture
-    const now = this.emergency.castNow(kind, this.driver).filter((p) => kind === 'rescue' || Math.hypot(p.x - x, p.z - z) < 14);
+    const now = this.emergency.castNow(kind, this.driver).filter((p) => kind === 'rescue' || Math.hypot(p.x - x, p.z - z) < 14 || this.emergency.scenePlace !== 'taxi');
     // A taxi that still rolls would leave the picture
     if (kind === 'police' && this.speedKmh > 4) {
       this.shot = null;
       return false;
     }
-    let pick = this.shot?.kind !== kind || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
+    let pick = this.shot?.kind !== kind || (kind === 'police' && this.shotPlace !== this.emergency.scenePlace) || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
     if (!pick && this.shot && now.length) {
       this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
       pick = this.shotDark > 0.5 && this.shotAge > 1.6;
@@ -2364,7 +2427,7 @@ export class SawariGameEngine {
     if (pick) {
       const planned = this.emergency.cast(kind, car);
       if (planned.length === 0 && now.length === 0) return this.shot !== null && this.holdShot(dt);
-      const again = this.shot?.kind === kind;
+      const again = this.shot?.kind === kind && this.shotPlace === this.emergency.scenePlace;
       // The second time what counts is where they are now
       const people = again ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
       if (kind === 'police') world.boxes = [...world.boxes, ...this.emergency.claims];
@@ -2375,6 +2438,7 @@ export class SawariGameEngine {
         return false;
       }
       this.shotTaxi = { x, z };
+      this.shotPlace = this.emergency.scenePlace;
       this.cutTo(kind, new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(aim.x, aim.y, aim.z), fov, true);
     }
     return this.holdShot(dt);
@@ -2397,6 +2461,9 @@ export class SawariGameEngine {
     return true;
   }
 
+  private shotCuts = 0;
+  private shotPlace = 'taxi';
+
   private dropCockpit(): void {
     this.cockpit?.dispose();
     this.cockpit = null;
@@ -2418,6 +2485,8 @@ export class SawariGameEngine {
       if (!active && this.camera.view && this.gameState !== 'title') this.camera.clearViewOffset();
     }
     if (!active || !cockpit || !model) return false;
+    // Also in the very first picture from inside
+    if (this.driver) this.driver.rig.root.visible = false;
     model.root.updateWorldMatrix(true, true);
     cockpit.update(this.cockpitState!);
 
@@ -2518,52 +2587,22 @@ export class SawariGameEngine {
     const baseHeight = mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95;
     const desiredBack = baseBack * distScale * aspectPullback + Math.min(1.6, speedKmh * 0.012);
 
-    this._v1.set(
-      pos.x - this._fwd.x * desiredBack,
-      pos.y + baseHeight,
-      pos.z - this._fwd.z * desiredBack
-    );
-
-    // Bring the camera in front of any wall between it and the taxi
     const inside = this.cityWorld?.isInsideBuilding;
-    if (inside) {
-      let clear = 1;
-      for (let t = 0.3; t <= 1.001; t += 0.07) {
-        if (inside(pos.x + (this._v1.x - pos.x) * t, pos.z + (this._v1.z - pos.z) * t)) {
-          clear = Math.max(0.24, t - 0.12);
-          break;
-        }
-      }
-      if (clear < 1) {
-        this._v1.x = pos.x + (this._v1.x - pos.x) * clear;
-        this._v1.z = pos.z + (this._v1.z - pos.z) * clear;
-        this._v1.y += (1 - clear) * 1.6;
-      }
-    }
+    const place = chasePlace({
+      car: pos, headingRad: Math.atan2(this._fwd.x, this._fwd.z), back: desiredBack, height: baseHeight, lastSide: this.chaseSide,
+      isWall: (x, z) => inside?.(x, z) ?? false,
+      tall: [...this.carsNear(pos.x, pos.z, 16), ...this.emergency.boxes].filter((b) => (b.height ?? 1.5) > 2.1),
+    });
+    this.chaseSide = place.side;
+    this._v1.set(place.x, pos.y + place.y, place.z);
+    this.camPos.lerp(this._v1, 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt));
+    // On the way from one place to the next it does not go through a corner either
+    for (let i = 0; inside && i < 6 && inside(this.camPos.x, this.camPos.z); i++) this.camPos.lerp(this._v1, i === 5 ? 1 : 0.35);
+    keepOff(this.camPos, pos);
 
-    // Wall pull-in against building AABBs so camera never clips inside buildings
-    for (const b of this.buildingColliders) {
-      if (
-        this._v1.x >= b.minX &&
-        this._v1.x <= b.maxX &&
-        this._v1.z >= b.minZ &&
-        this._v1.z <= b.maxZ &&
-        this._v1.y <= b.height
-      ) {
-        this._v1.lerp(pos, 0.55);
-        this._v1.y = Math.max(this._v1.y, pos.y + 3.2);
-      }
-    }
-
-    const followAlpha = 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt);
-    this.camPos.lerp(this._v1, followAlpha);
-    this.freeCamera(this.camPos, pos);
-
-    this._v2.set(
-      pos.x + this._fwd.x * 6.5,
-      pos.y + 1.25,
-      pos.z + this._fwd.z * 6.5
-    );
+    // From the side the taxi itself is in the middle, not the road ahead of it
+    const ahead = 6.5 * Math.max(0.1, 1 - Math.abs(place.side) * 1.1);
+    this._v2.set(pos.x + this._fwd.x * ahead, pos.y + 1.25, pos.z + this._fwd.z * ahead);
     this.camTarget.lerp(this._v2, 1 - Math.exp(-12 * dt));
 
     this.camera.position.copy(this.camPos);
@@ -2575,30 +2614,13 @@ export class SawariGameEngine {
     this.camera.lookAt(this.camTarget);
   }
 
-  /** Takes the camera out of walls, and out from under awnings and balconies beside them. */
-  private freeCamera(at: THREE.Vector3, car: THREE.Vector3): void {
-    const inside = this.cityWorld?.isInsideBuilding;
-    if (!inside) return;
-    const near = (x: number, z: number, r: number) => inside(x, z) || inside(x + r, z) || inside(x - r, z) || inside(x, z + r) || inside(x, z - r);
-    if (!near(at.x, at.z, 1.7)) return;
-    const [dx, dz] = [at.x - car.x, at.z - car.z];
-    let k = 1;
-    while (k > 0.3 && near(car.x + dx * k, car.z + dz * k, 0.45)) k -= 0.05;
-    if (k <= 0.3) {
-      // No room behind the car: from above it
-      at.set(car.x + dx * 0.3, car.y + 4.6, car.z + dz * 0.3);
-      if (near(at.x, at.z, 0.3)) at.set(car.x, car.y + 5, car.z);
-      return;
-    }
-    at.x = car.x + dx * k;
-    at.z = car.z + dz * k;
-    // Shades and balconies begin above a person's head
-    if (near(at.x, at.z, 1.7)) at.y = Math.min(at.y, car.y + 2.05);
-  }
+  /** How far the camera has slid round the car. */
+  private chaseSide = 0;
 
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {
     this.titleOrbitAngle += dt;
+    setVeil(this.camera, null);
     const { width, height } = stageSize();
     const upright = width < height;
     const sway = Math.sin(this.titleOrbitAngle * 0.13);
@@ -2803,10 +2825,9 @@ export class SawariGameEngine {
     };
   }
 
-  /** Puts a stuck or overturned taxi back on the nearest lane. */
   /** Compares the player's driving with the signs and signals of the street. */
   private watchRules(dt: number, x: number, z: number, heading: number, speedKmh: number, forwardMs: number): void {
-    const place = roadPlace(this.roadGraph, this.traffic.signals, x, z, heading);
+    const place = roadPlace(this.roadGraph, this.traffic.signals, x, z, heading, 3 + Math.max(0, forwardMs) * 0.55);
     const miles = usesMiles(this.currentCity.id);
     if (place) place.limitKmh = signLimitKmh(place.limitKmh, miles);
     this.place = place;
@@ -2828,8 +2849,9 @@ export class SawariGameEngine {
       place,
       onPavement: this.lastSurfaceType === 'shoulder',
       personAhead: this.personSeenSec > 1.4 && walking(6.5, 1.3),
-      excused:
-        this.sceneBusy || this.farewell !== null || this.emergency.sirens.length > 0 || this.trauma > 0.15 ||
+      excused: this.sceneBusy || this.farewell !== null || this.emergency.sirens.length > 0,
+      hindered:
+        this.trauma > 0.15 ||
         // Round something that stands in the lane, or drawing up to the kerb for a passenger
         this.traffic.getTrafficColliders().some((c) => c.speedMs < 1.5 && before(c.x, c.z, 24, 3.2)) ||
         Boolean(target && Math.hypot(target[0] - x, target[1] - z) < 16),
@@ -2838,7 +2860,7 @@ export class SawariGameEngine {
     const firstRide = this.saveData.totalRidesCompleted === 0;
     const kind = this.settings.trafficRules === 'warn' || firstRide ? 'warn' : event.kind;
     if (kind !== 'warn') this.jobs.recordOffence();
-    this.callbacks.onRule(kind, event.offence, kind === 'fine' ? RULE_FINE : 0);
+    this.callbacks.onRule(kind, event.offence, kind === 'fine' ? RULE_FINE : 0, this.settings.trafficRules !== 'warn' && !firstRide);
     if (kind === 'police' && this.textures) {
       this.emergency.triggerAccidentResponse(
         { accidentX: x, accidentZ: z, pedestrianIndex: -1, playerX: x, playerZ: z, playerHeadingRad: heading, city: this.currentCity, textures: this.textures, isSoftwareGl: this.isSoftwareGl },
@@ -2848,6 +2870,7 @@ export class SawariGameEngine {
     }
   }
 
+  /** Puts a stuck or overturned taxi back on the nearest lane. */
   returnToRoad(): void {
     this.rules.forgive();
     const pos = this.playerModel?.root.position;
@@ -2855,6 +2878,7 @@ export class SawariGameEngine {
     const heading = this.getPlayerHeadingRad();
     const lane = findNearestLanePose(this.roadGraph, pos.x, pos.z, heading, this.jobs.activeRouteNodeIds?.[0]);
     this.bodyMotion.reset();
+    this.stance.reset();
     this.physics.resetVehicleUpright(lane?.x ?? pos.x, lane?.z ?? pos.z, lane?.headingRad ?? heading);
   }
 

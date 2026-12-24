@@ -37,7 +37,7 @@ export function sees(from: Point3, to: Point3, { ground, boxes }: ShotWorld): bo
   const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
   const flat = Math.hypot(dx, dz);
   const n = Math.max(2, Math.ceil(flat / 0.35));
-  const near = boxes.filter((b) => Math.hypot(b.x - from.x, b.z - from.z) < flat + b.halfL + 1);
+  const near = [...boxes.filter((b) => Math.hypot(b.x - from.x, b.z - from.z) < flat + b.halfL + 1), ...ground.thingsNear((from.x + to.x) / 2, (from.z + to.z) / 2, flat / 2 + 1).filter((b) => (b.height ?? 0) > 1.1)];
   for (let i = 1; i < n; i++) {
     const k = i / n;
     const [x, y, z] = [from.x + dx * k, from.y + dy * k, from.z + dz * k];
@@ -122,7 +122,11 @@ export function pickShot(people: readonly Watched[], aspect: number, world: Shot
         }
         const shot = { eye, aim, fov: Math.min(WIDE, need) };
         const seen = shareSeen(shot, people, aspect, world);
-        const score = seen - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
+        // Two who face each other are seen from the side, so that neither back hides their hands
+        const [one, two] = people.length <= 4 ? people.slice(-2) : [];
+        const pair = one && two ? Math.hypot(two.x - one.x, two.z - one.z) : 0;
+        const along = pair > 0.4 && pair < 2 ? Math.abs(((two.x - one.x) * Math.sin(a) + (two.z - one.z) * Math.cos(a)) / pair) : 0;
+        const score = seen - along * 0.3 - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
         if (!best || score > best.score) best = { ...shot, seen, score };
       }
     }

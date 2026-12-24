@@ -205,20 +205,23 @@ async function arrows(camera) {
   await g.down(2, await g.middle('[data-hold=left]'));
   await g.page.waitForTimeout(700);
   let s = await g.state();
-  check(`arrows ${camera}: gas and left together`, s.gas === 1 && s.steer === 1);
+  check(`arrows ${camera}: gas and left together`, s.gas === 1 && s.steer > 0.2, `steer ${round(s.steer)} at ${round(s.speed)} km/h`);
   if (camera === 'inside') check('arrows inside: hands on the wheel', s.hands === true);
   await g.page.evaluate(() => window.__sawariUi.render());
   s = await g.state();
-  check(`arrows ${camera}: held through a redraw`, s.gas === 1 && s.steer === 1);
+  check(`arrows ${camera}: held through a redraw`, s.gas === 1 && s.steer > 0.15);
   await g.down(3, await g.middle('.brake'));
   s = await g.state();
-  check(`arrows ${camera}: three fingers`, s.gas === 1 && s.steer === 1 && s.brake === 1);
+  check(`arrows ${camera}: three fingers`, s.gas === 1 && s.steer > 0.1 && s.brake === 1);
   await g.shot(`${camera}_arrows`);
   for (const id of [1, 2, 3]) await g.up(id);
+  // Back to the middle within a moment, and then at most the gentle help along the road
+  await g.page.waitForTimeout(400);
   s = await g.state();
-  check(`arrows ${camera}: all let go`, s.gas === 0 && s.steer === 0 && s.brake === 0);
-  await g.down(1, await g.middle('.park'));
-  await g.up(1);
+  check(`arrows ${camera}: all let go`, s.gas === 0 && Math.abs(s.steer) < 0.12 && s.brake === 0, round(s.steer));
+  // Down and up in one go: on a slow machine each would wait for a picture, and a long tap is a handbrake
+  const p = await g.middle('.park');
+  await Promise.all([g.down(1, p), g.up(1)]);
   await new Promise((done) => setTimeout(done, 150));
   check(`arrows ${camera}: a tap on P parks`, (await g.state()).park);
   await g.shot(`${camera}_parked`);

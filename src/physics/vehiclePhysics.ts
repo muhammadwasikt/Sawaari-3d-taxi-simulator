@@ -1,3 +1,4 @@
+import { blockOf, outlineOf } from './outline';
 import { rest } from '../3d/pace';
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import * as THREE from 'three';
@@ -35,6 +36,8 @@ const PERSON_RANGE_M = 24;
 const LIGHT_MS = 1.4;
 /** From this on the tyres lose their hold for a moment, and the car turns off what it hit. */
 const STUN_MS = 5;
+/** Edges of the car, so that it does not catch on the joints between houses. */
+const ROUND_M = 0.05;
 /** While something is being touched, only a real blow counts again. */
 const AGAIN_MS = 3.5;
 const SAME_TOUCH_S = 1;
@@ -60,6 +63,7 @@ export class PhysicsSimulation {
   private eventQueue!: RAPIER.EventQueue;
   private playerBody!: RAPIER.RigidBody;
   private playerCollider!: RAPIER.Collider;
+  private playerMirrors: RAPIER.Collider | null = null;
   private staticColliders: RAPIER.Collider[] = [];
   private trafficBodies: RAPIER.RigidBody[] = [];
   private trafficColliderMap = new Map<number, number>(); // collider handle -> traffic index
@@ -71,7 +75,6 @@ export class PhysicsSimulation {
   private upgrades: VehicleUpgrades = { engine: 0, handling: 0, armor: 0 };
   private steerAngle = 0;
   private wheelSpinRad = 0;
-  private wheelSuspensionOffsets = [0, 0, 0, 0];
   private prevWheelCompressions = [0, 0, 0, 0];
   private prevForwardSpeed = 0;
   /** Seconds the physics has run; it stands still in a pause. */
@@ -226,12 +229,8 @@ export class PhysicsSimulation {
     // Lift chassis collider off the asphalt slightly so 4-corner wheel springs carry the car smoothly
     const groundClearance = Math.max(0.14, Math.min(0.24, spec.wheelRadius * 0.48));
     const halfBodyH = Math.max(0.28, (spec.chassisHeight - groundClearance) * 0.5);
-    const colliderDesc = RAPIER.ColliderDesc.cuboid(
-      spec.chassisWidth * 0.46,
-      halfBodyH,
-      spec.chassisLength * 0.47
-    )
-      .setTranslation(0, groundClearance + halfBodyH, 0)
+    const { body, mirrors } = outlineOf(spec);
+    const colliderDesc = RAPIER.ColliderDesc.roundConvexHull(blockOf(body, groundClearance, groundClearance + halfBodyH * 2, ROUND_M), ROUND_M)!
       .setFriction(0.0)
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setRestitution(0.12)
@@ -239,10 +238,13 @@ export class PhysicsSimulation {
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS);
 
     this.playerCollider = this.world.createCollider(colliderDesc, this.playerBody);
+    this.playerMirrors = mirrors && this.world.createCollider(
+      RAPIER.ColliderDesc.convexHull(blockOf(mirrors.outline, mirrors.from, mirrors.to))!.setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.05).setDensity(0),
+      this.playerBody
+    );
     this.steerAngle = 0;
     this.wheelSpinRad = 0;
     this.prevForwardSpeed = 0;
-    this.wheelSuspensionOffsets = [0, 0, 0, 0];
     this.prevWheelCompressions = [
       spec.suspensionRest * 0.4,
       spec.suspensionRest * 0.4,
@@ -259,7 +261,7 @@ export class PhysicsSimulation {
     this.upgrades = { ...upgrades };
   }
 
-  registerTrafficColliders(specs: { width: number; height: number; length: number }[]): void {
+  registerTrafficColliders(specs: VehicleSpec[]): void {
     for (const body of this.trafficBodies) {
       this.parked.delete(body);
       this.bound.delete(body);
@@ -271,14 +273,13 @@ export class PhysicsSimulation {
     specs.forEach((s, idx) => {
       const desc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -50, 0);
       const body = this.world.createRigidBody(desc);
-      const colDesc = RAPIER.ColliderDesc.cuboid(s.width * 0.46, s.height * 0.4, s.length * 0.47)
-        .setTranslation(0, s.height * 0.45, 0)
-        .setFriction(0.2)
-        .setRestitution(0.18)
-        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
-      const col = this.world.createCollider(colDesc, body);
+      const { body: shape, mirrors } = outlineOf(s);
+      const blocks = [blockOf(shape, 0.12, s.chassisHeight * 0.85), ...(mirrors ? [blockOf(mirrors.outline, mirrors.from, mirrors.to)] : [])];
+      for (const block of blocks) {
+        const colDesc = RAPIER.ColliderDesc.convexHull(block)!.setFriction(0.2).setRestitution(0.18).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+        this.trafficColliderMap.set(this.world.createCollider(colDesc, body).handle, idx);
+      }
       this.trafficBodies.push(body);
-      this.trafficColliderMap.set(col.handle, idx);
     });
   }
 
@@ -386,10 +387,10 @@ export class PhysicsSimulation {
     let hardest: { closing: number; key: number; x: number; y: number; z: number; dx: number; dz: number; along: number } | null = null;
     const now = new Map<number, number>();
     const middle = this.playerBody.translation();
-    this.world.contactPairsWith(this.playerCollider, (other) => {
+    for (const mine of this.playerMirrors ? [this.playerCollider, this.playerMirrors] : [this.playerCollider]) this.world.contactPairsWith(mine, (other) => {
       const key = this.trafficColliderMap.get(other.handle) ?? -1;
       const v = other.parent()?.linvel();
-      this.world.contactPair(this.playerCollider, other, (manifold, flipped) => {
+      this.world.contactPair(mine, other, (manifold, flipped) => {
         const n = manifold.normal();
         const flat = Math.hypot(n.x, n.z);
         // The road, and slopes that carry the car
@@ -419,7 +420,9 @@ export class PhysicsSimulation {
       const fresh = this.simS - (this.touched.get(hit.key) ?? -Infinity) > SAME_TOUCH_S;
       // Along a wall: one scratch at the first touch, then nothing until something is really hit
       const scratch = fresh && hit.closing > 0.3 && hit.along > 5;
-      if ((hit.closing > (fresh ? LIGHT_MS : AGAIN_MS) || scratch) && (this.simS - this.lastKnockS > 0.22 || hit.closing > this.lastKnockMs + 3)) {
+      // The joints between houses are no new knock for somebody who slides along them
+      const joint = !fresh && hit.closing < 0.35 * Math.hypot(goes.x, goes.z);
+      if (((hit.closing > (fresh ? LIGHT_MS : AGAIN_MS) && !joint) || scratch) && (this.simS - this.lastKnockS > 0.22 || hit.closing > this.lastKnockMs + 3)) {
         this.lastKnockS = this.simS;
         // A post right behind a bin is felt as well
         this.lastKnockMs = hit.closing;
@@ -428,7 +431,8 @@ export class PhysicsSimulation {
         event = {
           // The car springs back a little, which is part of what everybody inside feels
           intensity: Math.max(LIGHT_MS, hit.closing) * 1.12,
-          zone: Math.abs(ahead) >= Math.abs(right) ? (ahead >= 0 ? 'front' : 'rear') : right >= 0 ? 'left' : 'right',
+          // Along a wall it is the side that is scratched, however the car stands to it
+          zone: Math.abs(ahead) >= Math.abs(right) && !(hit.along > hit.closing && Math.abs(right) > 0.4) ? (ahead >= 0 ? 'front' : 'rear') : right >= 0 ? 'left' : 'right',
           worldPoint: new THREE.Vector3(hit.x, hit.y, hit.z),
           isTraffic: hit.key >= 0,
           trafficVehicleIndex: hit.key,
@@ -621,7 +625,6 @@ export class PhysicsSimulation {
     forwardSpeedMs: number;
     steerAngleRad: number;
     wheelSpinRad: number;
-    wheelOffsetsY: number[];
     gear: string;
     rpmNormalized: number;
     impacts: CollisionImpactEvent[];
@@ -730,7 +733,8 @@ export class PhysicsSimulation {
           true,
           RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
           undefined,
-          this.playerCollider
+          undefined,
+          this.playerBody
         );
         if (hit) {
           groundedWheels++;
@@ -748,29 +752,8 @@ export class PhysicsSimulation {
             bodyMass * 9.81 * 0.65
           );
           totalSpringForce += wheelForce;
-
-          const isFront = i < 2;
-          const isLeft = i % 2 === 0;
-          const weightShift =
-            (isFront ? -longAccel * 0.0025 : longAccel * 0.0025) +
-            (isLeft ? -latAccel * 0.0028 : latAccel * 0.0028);
-          const shoulderBump =
-            surfaceType === 'shoulder' && speedMs > 2
-              ? Math.sin(this.wheelSpinRad * 2.4 + i * 1.7) * 0.015
-              : 0;
-
-          this.wheelSuspensionOffsets[i] = THREE.MathUtils.clamp(
-            (compression - staticSag) * 0.55 + weightShift + shoulderBump,
-            -0.06,
-            0.09
-          );
         } else {
           this.prevWheelCompressions[i] = 0;
-          this.wheelSuspensionOffsets[i] = THREE.MathUtils.lerp(
-            this.wheelSuspensionOffsets[i],
-            -0.055,
-            1 - Math.exp(-10 * subDt)
-          );
         }
       }
 
@@ -1061,7 +1044,6 @@ export class PhysicsSimulation {
       forwardSpeedMs: lastVFwd,
       steerAngleRad: this.steerAngle,
       wheelSpinRad: this.wheelSpinRad,
-      wheelOffsetsY: this.wheelSuspensionOffsets,
       gear,
       rpmNormalized,
       impacts,

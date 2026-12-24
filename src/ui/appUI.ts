@@ -30,6 +30,7 @@ import {
 import { Landscape } from './landscape';
 import type { Loader } from './loader';
 import './shell';
+import { Notices } from './notices';
 import { text, type TextKey } from './strings';
 
 type ActiveModal =
@@ -71,7 +72,6 @@ export class SawariUI {
   private result: RideResult | null = null;
   private resultShown: RideResult | null = null;
   private toastMessage = '';
-  private toastTimer = 0;
   private showTouchControls: boolean;
   private touchManuallyToggled = false;
   private feedbackRating = 5;
@@ -231,26 +231,19 @@ export class SawariUI {
     this.notifyToast(text(`cam_${mode}` as TextKey));
   }
 
-  notifyToast(message: string, ms = 3200): void {
+  notifyToast(message: string, weight = 1, ms = 3200): void {
+    this.notices.add(message, weight, ms);
+  }
+
+  private notices = new Notices((message) => {
     this.toastMessage = message;
-    clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => {
-      this.toastMessage = '';
-      if (this.toastEl) {
-        this.toastEl.textContent = '';
-        this.toastEl.hidden = true;
-      } else {
-        this.render();
-      }
-    }, ms);
-    // Update toast in place without destroying held touch buttons or causing DOM rebuild stutter
+    document.body.classList.toggle('noticed', message !== '');
+    // In place, without destroying held touch buttons
     if (this.toastEl) {
       this.toastEl.textContent = message;
-      this.toastEl.hidden = false;
-    } else {
-      this.render();
-    }
-  }
+      this.toastEl.hidden = message === '';
+    } else this.render();
+  });
 
   togglePause(): void {
     if (this.activeModal !== 'none') this.closeModal();

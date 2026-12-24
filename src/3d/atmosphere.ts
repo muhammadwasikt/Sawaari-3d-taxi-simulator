@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { cloudDome, look as trial } from './look';
 import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
 
 interface SkyLook {
@@ -79,8 +80,11 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   `vec3 CustomToneMapping( vec3 color ) {
 	vec3 c = ACESFilmicToneMapping( color );
 	float grey = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-	c = mix( vec3( grey ), c, 1.22 );
-	return clamp( mix( c, c * c * ( 3.0 - 2.0 * c ), 0.18 ), 0.0, 1.0 );
+${trial.next ? `// Film: less colour, deeper darks, cool shade and warm light
+	c = mix( vec3( grey ), c, 0.98 );
+	c *= mix( vec3( 0.97, 1.0, 1.05 ), vec3( 1.03, 1.0, 0.95 ), smoothstep( 0.06, 0.6, grey ) );
+	return clamp( mix( c, c * c * ( 3.0 - 2.0 * c ), 0.34 ), 0.0, 1.0 );` : `c = mix( vec3( grey ), c, 1.22 );
+	return clamp( mix( c, c * c * ( 3.0 - 2.0 * c ), 0.18 ), 0.0, 1.0 );`}
 }`
 );
 
@@ -107,7 +111,28 @@ function safeSky(): Sky {
   return sky;
 }
 
+/** The lights of the trial: lower sun, bluer shade, more haze and more reflection. */
+function trialLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLook {
+  if (weather === 'rain') return time === 'night' ? { ...base, fogNear: 12, fogFar: 230, exposure: 1.18, envIntensity: 1.9 } : { ...base, fogNear: 18, fogFar: 300 };
+  if (time === 'night') return { ...base, exposure: 1.15, fogFar: 420 };
+  if (time === 'sunset') {
+    return {
+      ...base, sunElevation: 9, sunColor: 0xff9d55, sunIntensity: 5.4, hemiSky: 0xb9adc6, hemiGround: 0x3d3230, hemiIntensity: 1.35, envIntensity: 0.6, exposure: 1.02,
+      fog: '#bd937c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
+    };
+  }
+  return {
+    ...base, sunElevation: 31, sunColor: 0xffe2b8, sunIntensity: 7.4, hemiSky: 0xf0ece6, hemiGround: 0xbfa98c, hemiIntensity: 2.9, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
+    plain: [1.05, 3.6], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
+  };
+}
+
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
+  const base = usualLook(time, weather, palette);
+  return trial.next ? trialLook(time, weather, base) : base;
+}
+
+function usualLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const rain = weather === 'rain';
   if (time === 'night') {
     return {
@@ -249,6 +274,7 @@ export class Atmosphere {
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
   private sky = safeSky();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private clouds: ReturnType<typeof cloudDome> | null = null;
   private pmrem: THREE.PMREMGenerator | null = null;
   /** Reflections in half the size, with nothing kept for the next ones. */
   small = false;
@@ -280,7 +306,7 @@ export class Atmosphere {
     this.sunDirection.setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - look.sunElevation),
-      time === 'sunset' ? this.eveningAzimuth : this.sunAzimuth
+      time === 'sunset' ? this.eveningAzimuth : this.sunAzimuth + (trial.next ? 0.33 : 0)
     );
 
     const physical = 'turbidity' in look.sky;
@@ -307,6 +333,13 @@ export class Atmosphere {
       this.dome.material.needsUpdate = true;
     }
 
+    if (trial.next) {
+      this.clouds ??= cloudDome(this.small ? 1024 : 2048);
+      if (!this.clouds.parent) this.scene.add(this.clouds);
+      this.clouds.visible = physical;
+      this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : 0xf4f2ee);
+      this.clouds.material.opacity = time === 'sunset' ? 0.75 : 0.9;
+    }
     this.scene.background = null;
     const far = Math.min(look.fogFar, this.viewRangeM);
     this.scene.fog = new THREE.Fog(look.fog, Math.min(look.fogNear, far * 0.35), far);
@@ -425,6 +458,7 @@ export class Atmosphere {
   follow(x: number, y: number, z: number): void {
     this.sky.position.set(x, 0, z);
     this.dome.position.set(x, 0, z);
+    this.clouds?.position.set(x, 0, z);
     if (!this.standing) this.shadeAround(x, y, z);
   }
 

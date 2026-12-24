@@ -368,7 +368,8 @@ button.g-chip:hover { background: rgb(48 54 64 / 0.95); }
 .hint { position: fixed; z-index: 20; left: 50%; top: var(--st); translate: -50% 0; width: 420px; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 16px; background: #14181f; border-radius: 6px; border-top: 5px solid var(--amber); animation: g-in 0.2s; }
 .hint p { flex: 1; font-size: 17px; line-height: 1.2; }
 .hint .g-btn { background: none; }
-.stage-busy .hint { display: none !important; }
+.hint.read { display: none; }
+.stage-busy .hint, .noticed .hint { display: none !important; }
 
 /* Touch driving */
 .touch-layer { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

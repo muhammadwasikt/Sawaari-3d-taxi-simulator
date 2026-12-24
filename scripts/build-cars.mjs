@@ -526,9 +526,14 @@ function buildCar(id, c) {
     for (const sign of [1, -1]) {
       const [near] = cut(area, (p) => -p.s * sign);
       const uv = (v) => [(sign > 0 ? z1 - v[2] : v[2] - z0) / (z1 - z0), (v[1] - ya) / (yb - ya)];
-      const onDoor = sign < 0 && opening ? cut(near, (p) => opening(p)) : [null, near];
-      put('chassis', name, offset(onDoor[1], 0.0022), uv);
-      if (onDoor[0]) put('door_rr', name, offset(onDoor[0], 0.0022), uv);
+      // What lies on a door that opens moves with it
+      let rest = near;
+      for (const d of hinged) if (d.sign === sign) {
+        let piece;
+        [piece, rest] = cut(rest, (p) => d.shape(p));
+        put(d.name, name, offset(piece, 0.0022), uv);
+      }
+      put('chassis', name, offset(rest, 0.0022), uv);
     }
   };
   const crease = lerp(lowEdge, c.top[Math.floor(c.top.length / 2)][1], 0.56);

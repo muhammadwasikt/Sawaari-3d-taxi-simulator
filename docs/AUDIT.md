@@ -616,6 +616,39 @@ After a recording by the owner: the taxi stood at once when it hit a scooter tha
 
 `scripts/check-crashes.mjs` measures all of this in every city.
 
+## Cameras
+
+- Near a wall the camera behind the taxi came down to the roof. It now keeps at least 4.2 m from the middle of the car: it slides round the car along the wall, prefers places from which all four corners are seen, and goes above it only where nothing else is left (`src/sim/scenes/chase.ts`). Buses and lorries count as walls.
+- Trunks, posts, signs, stalls and leaves between the lens and the taxi or the people of a scene are dotted away (`src/3d/veil.ts`); their shadows stay. Leaves and posts right in front of the lens go as well.
+- The scene at the kerb takes its first place without a wall, stall, post, tree or vehicle in the line to the faces, and otherwise looks all round. If something drives in between for half a second, it cuts to another place, at most three times.
+
+`scripts/check-camera.mjs`: 100 stops and about 500 places at walls in each city. A house at the edge of the picture can still cover a part of the car.
+
+## The car on the ground, its outline and its steering
+
+- Every wheel stands on its own ground and the body leans with them (`src/3d/vehicles/stance.ts`); before, one wheel could hang in the air at a kerb. It is only for show: the physics still carry a level box.
+- The checker band and the pictures on doors were part of the body; with the driver's door open the band stayed in the air across the opening. Each piece now belongs to its door.
+- What touches walls was 8 % narrower and 6 % shorter than the car that is seen, and up to 34 cm too narrow for lorries. Now it follows the drawn outline to 2 cm for the nine taxis and 9 cm in traffic, mirrors included (`src/physics/outline.ts`).
+- Keys and arrow buttons: a tap is a small correction, holding builds up, the lock gets smaller with speed, letting go returns to the middle within a moment, and hands off the car follows its lane gently. Between junctions a held key first moves the car about eight degrees off the road and turns it further only when held on. Tilt and the wheel are as before.
+- Measured with a driver who sees everything 0.35 s late and knows only left and right, without traffic: kerbs touched per kilometre 14 before, 5 now (average of four cities); knocks per kilometre 11 before, 2 now. **No person has tried it.**
+
+`scripts/check-car.mjs` and `scripts/check-handling.mjs`.
+
+## Officer and driver
+
+The officer sits in the police car, opens his door, gets out, shuts it, walks to the window, bends down to the driver and looks at him, and gets back in at the end. Jaw and head move while somebody speaks; there is no lip shape for each sound. Money and receipt are held between the fingers, and the hands meet at the fingertips. Between the steps there are short pauses. The fingers themselves do not close. The camera stands beside the two, not behind one of them.
+
+## Rules and messages
+
+- Red lights often cost nothing for two reasons: every bump, even one at a kerb, wiped the memory of the stop line for four seconds, and a standing car within 24 m excused everything, which is just what stands at a red light. Neither excuses a red light any more. In a ride the first offence brings "Next time you pay a fine", each later red light the fine with its sum. The first ride of all, and "Warnings only", still cost nothing.
+- Messages take turns in one place, the most important first: people and money, then advice, then the rest. The hint of the first ride makes room for them.
+- "Stop inside the green circle" appears within 60 m of the first passenger and goes after six seconds.
+- The bill shows the sum of each finished mission and counts it in the total.
+
+## A trial of another light
+
+`?look=next` in the address shows a trial: lower sun, haze, clouds, worn ground, dirt on houses, darker trees, glints on wet streets, less colour. Without it nothing of this is active. It downloads nothing.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

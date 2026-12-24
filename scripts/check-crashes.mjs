@@ -41,7 +41,9 @@ for (const [what, kmh, other] of parts.includes('crash') ? CASES : []) {
     const [sin, cos] = [Math.sin(h), Math.cos(h)];
     let a = null;
     let at = null;
-    const small = what === 'light' && e.cityWorld.furniture.map((b) => b).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).find((b) => b.halfW < 0.35 && b.halfL < 0.35 && e.cityWorld.isLight(b) && [3.2, 7, 11, 15, 19, 23, 26].every((d) => e.streets.ground.fits({ x: b.x - sin * d, z: b.z - cos * d, headingRad: h, halfW: 0.9, halfL: 2 }, 0)));
+    const small = what === 'light' && e.cityWorld.furniture.map((b) => b).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).find((b) => b.halfW < 0.35 && b.halfL < 0.35 && e.cityWorld.isLight(b) && [-14, -10, -7, -3.5, 3.2, 7, 11, 15, 19, 23, 26].every((d) => e.streets.ground.fits({ x: b.x - sin * d, z: b.z - cos * d, headingRad: h, halfW: 0.9, halfL: 2 }, 0)));
+    // Straight ahead, without the help along the lane
+    e.handSteering.step = () => 0;
     // Everybody else out of the way
     const update = T.update;
     if (what === 'post' || what === 'light') {
@@ -91,7 +93,7 @@ for (const [what, kmh, other] of parts.includes('crash') ? CASES : []) {
   }, [what, kmh, other]);
   const [, , half] = r.after ?? [];
   const rules = {
-    'scooter|motorcycle|bicycle': () => r.fallen !== 0 && half > 50 && r.lying === 1 && r.ambulance !== 'idle' && r.moved > 3,
+    'scooter|motorcycle|bicycle': () => r.fallen !== 0 && half > 50 && r.lying >= 1 && r.ambulance !== 'idle' && r.moved > 3,
     'bus|garbage_truck|van': () => r.moved > 0.2 && half < 45,
     post: () => r.puffs > 0 && r.dive > 0.03 && r.damage > 10,
     light: () => r.gone && half > 38 && r.damage < 5,

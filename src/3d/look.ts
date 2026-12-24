@@ -1,0 +1,166 @@
+import * as THREE from 'three';
+
+/**
+ * A trial of a more natural picture, only with `?look=next` in the address, until it is agreed:
+ * lower sun, haze, worn ground, dirt on houses, darker trees, wet reflections. No new downloads.
+ */
+export const look = { next: typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'next' };
+
+const NOISE = /* glsl */ `
+varying vec2 vGround;
+float gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+
+const ASPHALT = /* glsl */ `
+{
+  float far = smoothstep(30.0, 90.0, vViewPosition.z);
+  // Broad lighter and darker fields, worn by years of traffic
+  float field = gNoise(vGround * 0.09) * 0.6 + gNoise(vGround * 0.31 + 7.0) * 0.4;
+  diffuseColor.rgb *= 0.74 + 0.5 * field;
+  // Mended places with a tarred edge
+  vec2 cell = floor(vGround / 9.0);
+  vec2 at = fract(vGround / 9.0) * 9.0;
+  float pick = gHash(cell);
+  if (pick > 0.8) {
+    vec2 size = vec2(1.0 + 2.2 * gHash(cell + 3.0), 0.7 + 1.6 * gHash(cell + 5.0));
+    vec2 off = abs(at - 4.5) - size;
+    float edge = max(off.x, off.y);
+    diffuseColor.rgb *= mix(1.0, edge < -0.05 ? 0.66 + 0.1 * pick : 0.42, step(edge, 0.0) * (1.0 - far * 0.6));
+  }
+  // Cracks filled with tar, and drops of oil
+  float crack = abs(gNoise(vGround * 0.55 + 31.0) - 0.5) + 0.25 * abs(gNoise(vGround * 2.3) - 0.5);
+  diffuseColor.rgb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.016, crack - 0.012)) * step(0.5, gNoise(vGround * 0.05 + 3.0)) * (1.0 - far);
+  diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.7, 0.82, gNoise(vGround * 0.8 + 11.0)) * (1.0 - far);
+}`;
+
+const PAVING = /* glsl */ `
+{
+  float near = 1.0 - smoothstep(14.0, 34.0, vViewPosition.z);
+  float field = gNoise(vGround * 0.16) * 0.55 + gNoise(vGround * 0.7 + 5.0) * 0.45;
+  diffuseColor.rgb *= mix(vec3(0.68, 0.67, 0.66), vec3(1.02, 1.0, 0.96), field);
+  // Single slabs that were laid later
+  diffuseColor.rgb *= 0.92 + 0.16 * gHash(floor(vGround / 0.9));
+  // Trodden gum and stains
+  vec2 c = floor(vGround * 2.2);
+  vec2 d = fract(vGround * 2.2) - 0.3 - 0.4 * vec2(gHash(c), gHash(c + 9.0));
+  diffuseColor.rgb *= 1.0 - 0.38 * near * step(0.72, gHash(c + 4.0)) * (1.0 - smoothstep(0.05, 0.085, length(d)));
+  diffuseColor.rgb *= 1.0 - 0.25 * smoothstep(0.66, 0.85, gNoise(vGround * 0.45 + 17.0));
+}`;
+
+/** Wear on streets and pavements, worked out from the place alone. */
+export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt' | 'paving'): void {
+  if (!look.next) return;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'asphalt' ? ASPHALT : PAVING}`);
+  };
+  material.customProgramCacheKey = () => `worn-${kind}`;
+}
+
+/** Soft clouds over the whole sky, worked out once. `size` is the width of the picture. */
+export function cloudDome(size: number): THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> {
+  const [w, h] = [size, size / 4];
+  const grid = (n: number, seed: number) => {
+    let s = seed;
+    return Float32Array.from({ length: n * n }, () => (s = (s * 16807) % 2147483647) / 2147483647);
+  };
+  const N = 64;
+  const layers = [grid(N, 11), grid(N, 47)];
+  const at = (g: Float32Array, x: number, y: number) => {
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    const [fx, fy] = [x - x0, y - y0].map((f) => f * f * (3 - 2 * f));
+    const v = (i: number, j: number) => g[((j % N) + N) % N * N + (((i % N) + N) % N)];
+    return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  for (let j = 0; j < h; j++) {
+    // Row by height over the horizon; far clouds lie flat and close together
+    const up = 1 - j / h;
+    const flat = 1 / (0.14 + up * 0.9);
+    for (let i = 0; i < w; i++) {
+      const a = (i / w) * Math.PI * 2;
+      const [x, y] = [Math.cos(a) * flat * 3.2, Math.sin(a) * flat * 3.2];
+      let n = 0;
+      let amp = 0.5;
+      for (let o = 0, f = 1; o < 5; o++, f *= 2.03, amp *= 0.52) n += amp * at(layers[o % 2], x * f + 40 + o * 9, y * f + 40);
+      const cover = Math.min(1, Math.max(0, (n - 0.5) * 5.2));
+      const thick = Math.min(1, Math.max(0, (n - 0.58) * 4.5));
+      const k = (j * w + i) * 4;
+      const light = 255 - thick * 62;
+      img.data[k] = light;
+      img.data[k + 1] = light + 2;
+      img.data[k + 2] = light + 6;
+      img.data[k + 3] = 255 * cover * Math.min(1, up * 6) * 0.85;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(880, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  dome.frustumCulled = false;
+  dome.renderOrder = 10;
+  return dome;
+}
+
+/** Long glints of lamps on a wet street: each lies where the street would mirror its lamp. */
+export class WetGlints {
+  readonly mesh: THREE.InstancedMesh;
+  private m = new THREE.Matrix4();
+
+  constructor(private count = 26) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const img = ctx.createImageData(32, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 32; x++) {
+      const [u, v] = [(x - 15.5) / 15.5, (y - 63.5) / 63.5];
+      // Broken up by the grain of the tarmac
+      const grain = 0.9 + 0.1 * Math.sin(y * 1.9 + Math.sin(x * 0.9 + y * 0.35) * 2.2);
+      const a = Math.max(0, 1 - Math.abs(u)) ** 2.2 * Math.max(0, 1 - Math.abs(v)) ** 1.3 * grain;
+      img.data.set([255, 255, 255, a * 255], (y * 32 + x) * 4);
+    }
+    ctx.putImageData(img, 0, 0);
+    const map = new THREE.CanvasTexture(canvas);
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map, color: 0xffd9a0, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+      count
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = false;
+  }
+
+  update(eye: THREE.Vector3, lamps: readonly THREE.Vector3[], strength: number): void {
+    this.mesh.visible = strength > 0.02 && eye.y > 0.3;
+    if (!this.mesh.visible) return;
+    (this.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * strength;
+    const near = lamps.map((l) => ({ l, d: Math.hypot(l.x - eye.x, l.z - eye.z) })).filter((q) => q.d < 95).sort((a, b) => a.d - b.d).slice(0, this.count);
+    this.mesh.count = near.length;
+    near.forEach(({ l, d }, i) => {
+      const k = eye.y / (eye.y + l.y);
+      const long = 1.6 + d * k * 0.55 + d * 0.09;
+      const wide = 0.42 + d * 0.012;
+      const [sx, sz] = [(l.x - eye.x) / d, (l.z - eye.z) / d];
+      this.m.set(sz * wide, 0, sx * long, eye.x + (l.x - eye.x) * k, 0, 1, 0, 0.055, -sx * wide, 0, sz * long, eye.z + (l.z - eye.z) * k, 0, 0, 0, 1);
+      this.mesh.setMatrixAt(i, this.m);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    (this.mesh.material as THREE.MeshBasicMaterial).map?.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
+  }
+}

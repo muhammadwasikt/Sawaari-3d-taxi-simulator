@@ -1,5 +1,6 @@
 import type { RoadGraph } from '../game/navigation';
 import { junctionRadius } from '../game/roadPath';
+import type { LanePlace } from './steering';
 import { runsAlong, type SignalClock, type SignalColour } from './signals';
 
 export type Offence = 'red' | 'speed' | 'side' | 'oneway' | 'pavement' | 'people';
@@ -17,6 +18,8 @@ export interface RoadPlace {
   toLine: number | null;
   signal: SignalColour | null;
   redFor: number;
+  /** For the help with steering; `turn` is taken `ahead` metres further on. */
+  lane?: LanePlace;
 }
 
 export interface RuleInput {
@@ -26,8 +29,10 @@ export interface RuleInput {
   onPavement: boolean;
   /** Somebody on foot is on the road close in front of the car. */
   personAhead: boolean;
-  /** Nobody can be blamed: a crash just now, something in the way, a place chosen by the game. */
+  /** Nobody can be blamed: a scene, a siren behind, a place chosen by the game. */
   excused: boolean;
+  /** A knock just now, or something stands in the lane. That explains a wrong lane, never a red light. */
+  hindered?: boolean;
 }
 
 export const TOLERANCE_KMH = 10;
@@ -50,6 +55,7 @@ export class TrafficRules {
   private warned = new Set<Offence>();
   private lastLine: { id: string; toLine: number } | null = null;
   private graceS = 4;
+  private knockS = 0;
   private racingS = 0;
 
   /** A new ride begins with a clean sheet. */
@@ -66,6 +72,11 @@ export class TrafficRules {
     this.racingS = 0;
   }
 
+  /** After a bump the car may stand anyhow; the lights still count. */
+  knocked(seconds: number): void {
+    this.knockS = Math.max(this.knockS, seconds);
+  }
+
   get clean(): boolean {
     return this.warnings === 0 && this.fines === 0;
   }
@@ -73,6 +84,7 @@ export class TrafficRules {
   update(i: RuleInput): RuleEvent | null {
     for (const k of Object.keys(this.quiet) as Offence[]) this.quiet[k] = Math.max(0, this.quiet[k]! - i.dt);
     this.graceS = Math.max(0, this.graceS - i.dt);
+    this.knockS = Math.max(0, this.knockS - i.dt);
     const p = i.place;
     const line = p && p.toLine !== null ? { id: p.segmentId, toLine: p.toLine } : null;
     const crossed = Boolean(line && this.lastLine && this.lastLine.id === line.id && this.lastLine.toLine > 0 && line.toLine <= 0);
@@ -84,7 +96,12 @@ export class TrafficRules {
     }
     const moving = i.speedKmh > 12;
     // Half a second of red is the amber that came too late to brake for
-    if (crossed && p!.signal === 'red' && p!.redFor > 0.5 && i.speedKmh > 6) return this.commit('red');
+    if (crossed && p!.signal === 'red' && p!.redFor > 0.5 && i.speedKmh > 3) return this.commit('red');
+    if (this.knockS > 0 || i.hindered) {
+      this.lasted = {};
+      this.racingS = 0;
+      return null;
+    }
     if (i.personAhead && i.speedKmh > 22) return this.commit('people');
     const over = p ? i.speedKmh - p.limitKmh : 0;
     this.racingS = over > RACING_KMH ? this.racingS + i.dt : 0;
@@ -123,14 +140,15 @@ export class TrafficRules {
       this.warnings++;
       return { kind: 'warn', offence };
     }
-    this.quiet[offence] = QUIET_S;
+    // Every red light is one by itself
+    this.quiet[offence] = offence === 'red' ? 2 : QUIET_S;
     this.fines++;
     return { kind: this.fines >= POLICE_AFTER ? 'police' : 'fine', offence };
   }
 }
 
 /** Finds the street under the car and what its signs and signals say to somebody who goes this way. */
-export function roadPlace(graph: RoadGraph, signals: SignalClock, x: number, z: number, headingRad: number): RoadPlace | null {
+export function roadPlace(graph: RoadGraph, signals: SignalClock, x: number, z: number, headingRad: number, ahead = 0): RoadPlace | null {
   const [hx, hz] = [Math.sin(headingRad), Math.cos(headingRad)];
   let best: RoadPlace | null = null;
   let bestScore = Infinity;
@@ -160,7 +178,11 @@ export function roadPlace(graph: RoadGraph, signals: SignalClock, x: number, z: 
     const end = path.poseAt(forward ? path.length : 0);
     const first = runsAlong(node.signalAxisRad, end.dirX, end.dirZ);
     const lit = Boolean(node.hasTrafficLight) && !wrongWay;
+    const on = path.poseAt(Math.max(0, Math.min(path.length, hit.along + (forward ? ahead : -ahead))));
+    const bend = Math.atan2(forward ? on.dirX : -on.dirX, forward ? on.dirZ : -on.dirZ) - headingRad;
+    const middle = segment.oneWay ? 0 : segment.width / 4;
     best = {
+      lane: { turn: Math.atan2(Math.sin(bend), Math.cos(bend)), off: open && !wrongWay ? right - (graph.drivingSide === 'right' ? middle : -middle) : null },
       limitKmh: segment.speedLimitKmh,
       segmentId: `${segment.id}${forward ? '+' : '-'}`,
       wrongWay: wrongWay && open,
