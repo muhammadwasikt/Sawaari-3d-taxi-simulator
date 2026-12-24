@@ -232,6 +232,26 @@ export class SoundEngine {
     });
   }
 
+  /** Splintering lamps and windows. */
+  playGlass(intensity: number): void {
+    if (!this.ctx || !this.outside || this.muted) return;
+    const t = this.ctx.currentTime;
+    const loud = Math.min(1, intensity / 20) * this.settings.sfxVolume;
+    for (let i = 0; i < 7; i++) {
+      const at = t + 0.03 + i * 0.035 * (0.6 + Math.random());
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 2400 + Math.random() * 4200;
+      gain.gain.setValueAtTime(0.06 * loud, at);
+      gain.gain.exponentialRampToValueAtTime(0.0004, at + 0.07 + Math.random() * 0.12);
+      osc.connect(gain);
+      gain.connect(this.outside);
+      osc.start(at);
+      osc.stop(at + 0.22);
+    }
+  }
+
   playCollision(intensity: number): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;
@@ -243,7 +263,7 @@ export class SoundEngine {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(110, t);
     osc.frequency.exponentialRampToValueAtTime(28, t + 0.22);
-    gain.gain.setValueAtTime(0.45 * scale * this.settings.sfxVolume, t);
+    gain.gain.setValueAtTime((0.45 + 0.35 * scale) * scale * this.settings.sfxVolume, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     osc.connect(gain);
     gain.connect(this.masterGain);

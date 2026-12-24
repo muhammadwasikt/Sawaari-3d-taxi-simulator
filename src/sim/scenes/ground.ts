@@ -73,6 +73,11 @@ export class Ground {
     return !this.postsNear(x, z, r + 1).some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + r);
   }
 
+  /** It no longer stands there. */
+  remove(thing: Box): void {
+    for (const [key, list] of this.things) if (list.includes(thing)) this.things.set(key, list.filter((b) => b !== thing));
+  }
+
   /** Furniture that may be within `r`. */
   thingsNear(x: number, z: number, r: number): Box[] {
     const out: Box[] = [];

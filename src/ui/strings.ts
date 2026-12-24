@@ -286,6 +286,7 @@ const TEXT = {
   freeRepair: 'Free repair: a fault counted damage without a crash.',
   fined: 'Fined {price} for the accident',
   hitPerson: 'You hit a pedestrian',
+  ambulanceToo: 'Another person is hurt. The ambulance comes to both',
   heyYou: 'Hey! Watch out!',
   doorBlocked: 'Something is in the way of the door. Move on a little',
   rideOffAccident: 'Your passenger saw the accident and left',

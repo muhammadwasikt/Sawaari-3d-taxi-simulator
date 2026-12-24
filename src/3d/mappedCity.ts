@@ -1,4 +1,4 @@
-import type { Box } from '../sim/scenes/ground';
+import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
@@ -154,6 +154,9 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
   return texture;
 }
 
+/** What a car knocks over instead of stopping at it. */
+const LIGHT = new Set(['cone', 'board', 'sign', 'barrier', 'bin', 'news', 'crates', 'cafe', 'rack', 'bollard']);
+
 /** Outlines of the parts of the kits on the ground, in their own axes: x from and to, z from and to. */
 const FOOTPRINT: Record<string, [number, number, number, number]> = {
   hydrant: [-0.2, 0.2, -0.16, 0.21], bin: [-0.32, 0.32, -0.33, 0.33], mailbox: [-0.29, 0.29, -0.28, 0.28], news: [-0.25, 0.25, -0.2, 0.21],
@@ -180,6 +183,7 @@ export async function buildMappedCity(
   const world = new THREE.Group();
   const staticColliders: StaticColliderSpec[] = [];
   const furniture: Box[] = [];
+  const spotOf = new Map<Box, KitSpot>();
   const lampHeads: THREE.Vector3[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
@@ -700,6 +704,7 @@ export async function buildMappedCity(
         const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
         const thing = { x: x + cos * mx + sin * mz, z: z - sin * mx + cos * mz, headingRad: turn, halfW: (x1 - x0) / 2, halfL: (z1 - z0) / 2 };
         furniture.push(thing);
+        spotOf.set(thing, kitSpots[kitSpots.length - 1]);
         staticColliders.push({ kind: 'box', x: thing.x, y: 0.7, z: thing.z, hx: thing.halfW, hy: 0.7, hz: thing.halfL, rotY: turn, friction: 0.35, restitution: 0.2, small: true });
       }
       if (n % 4 === 1) {
@@ -1045,6 +1050,16 @@ export async function buildMappedCity(
     buildingColliders: [],
     staticColliders,
     furniture,
+    isLight: (thing) => LIGHT.has(spotOf.get(thing)?.part ?? ''),
+    knockOver(x, z, yaw) {
+      const thing = furniture.find((b) => LIGHT.has(spotOf.get(b)!.part) && toBox(b, x, z) < 0.35);
+      if (!thing) return null;
+      const spot = spotOf.get(thing)!;
+      if (kit) kit.topple(spot, yaw);
+      else spot.fall = { yaw, k: 1 };
+      furniture.splice(furniture.indexOf(thing), 1);
+      return thing;
+    },
     trafficLights: [lampMats],
     lampHeads,
     treeCrowns: trees.map((m) => {

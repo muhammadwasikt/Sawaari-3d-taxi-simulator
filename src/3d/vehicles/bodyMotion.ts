@@ -22,6 +22,17 @@ export class BodyMotion {
     this.lastSpeed = null;
   }
 
+  /** A blow: the body dives and leans much further than from braking, and swings out. */
+  kick(ahead: number, side: number, strength: number): void {
+    const k = Math.min(1, strength / 16);
+    this.pitchSpeed += ahead * k * 1.5;
+    this.rollSpeed += side * k * 1.6;
+    this.heaveSpeed -= k * 0.5;
+    this.loose = Math.max(this.loose, k);
+  }
+  /** How far beyond the usual the springs may go just now. */
+  private loose = 0;
+
   /** `speed` is m/s forwards, `heading` radians, `rough` 0..1 for a bumpy surface. */
   update(dt: number, speed: number, heading: number, rough = 0): void {
     if (dt <= 0) return;
@@ -42,14 +53,16 @@ export class BodyMotion {
     const bump = rough * Math.min(1, Math.abs(speed) / 8) * (Math.random() - 0.5) * 9;
     const steps = Math.max(1, Math.ceil(dt / 0.012));
     const h = dt / steps;
+    this.loose *= Math.exp(-dt * 1.3);
+    const more = 1 + this.loose * 3.2;
     for (let i = 0; i < steps; i++) {
       // About 1.4 swings a second, settling after one
       this.pitchSpeed += ((-this.accel * 0.0026 - this.pitch) * 80 - this.pitchSpeed * 8) * h;
       this.rollSpeed += ((this.turn * 0.0036 - this.roll) * 80 - this.rollSpeed * 8) * h;
       this.heaveSpeed += (-this.heave * 110 - this.heaveSpeed * 9 + bump) * h;
-      this.pitch = clamp(this.pitch + this.pitchSpeed * h, 0.026);
-      this.roll = clamp(this.roll + this.rollSpeed * h, 0.032);
-      this.heave = clamp(this.heave + this.heaveSpeed * h, 0.03);
+      this.pitch = clamp(this.pitch + this.pitchSpeed * h, 0.026 * more);
+      this.roll = clamp(this.roll + this.rollSpeed * h, 0.032 * more);
+      this.heave = clamp(this.heave + this.heaveSpeed * h, 0.03 * more);
     }
   }
 }

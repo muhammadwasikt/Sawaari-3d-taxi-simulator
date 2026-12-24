@@ -46,6 +46,8 @@ export interface KitSpot {
   brick?: boolean;
   /** Seen from far away, like a water tank. */
   far?: boolean;
+  /** Knocked over: the way it fell, and how far it is down from 0 to 1. */
+  fall?: { yaw: number; k: number };
 }
 
 interface Placed {
@@ -54,6 +56,7 @@ interface Placed {
   colour: THREE.Vector4;
   /** Throws a shadow of its own. */
   solid: boolean;
+  spot?: KitSpot;
 }
 
 interface Cell {
@@ -61,7 +64,7 @@ interface Cell {
   spots: KitSpot[];
   x: number;
   z: number;
-  shown: { batch: Batch; id: number; part: string }[] | null;
+  shown: { batch: Batch; id: number; part: string; spot?: KitSpot }[] | null;
   /** In the picture, or close enough to throw a shadow into it. */
   inView: boolean;
   /** Close enough for the small pieces. */
@@ -129,6 +132,19 @@ class Batch {
   remove(id: number): void {
     this.mesh.deleteInstance(id);
   }
+}
+
+/** Where a part stands, or lies once it has been knocked over. */
+function standing(s: KitSpot): THREE.Matrix4 {
+  const matrix = new THREE.Matrix4().makeRotationY(s.turn);
+  if (s.fall) {
+    const down = s.fall.k * s.fall.k * 1.5;
+    const across = new THREE.Vector3(Math.cos(s.fall.yaw), 0, -Math.sin(s.fall.yaw));
+    matrix.premultiply(new THREE.Matrix4().makeRotationAxis(across, down));
+    matrix.setPosition(s.x + Math.sin(s.fall.yaw) * s.fall.k * 0.7, s.y + 0.16 * s.fall.k, s.z + Math.cos(s.fall.yaw) * s.fall.k * 0.7);
+  } else matrix.setPosition(s.x, s.y, s.z);
+  if (s.scale) matrix.scale(new THREE.Vector3(s.scale, s.scale, s.scale));
+  return matrix;
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
@@ -248,12 +264,30 @@ export class CityKit {
         if (batch.full) continue;
         const id = batch.add(p, job.cell.fine);
         if (!job.cell.inView) batch.mesh.setVisibleAt(id, false);
-        job.cell.shown!.push({ batch, id, part: p.part });
+        job.cell.shown!.push({ batch, id, part: p.part, spot: p.spot });
       }
       if (job.at >= job.parts.length) this.queue.shift();
     }
+    if (this.falling.length) this.fall(1 / 45);
     this.look(camera);
     if (this.range === 0) this.lastKey = 'off';
+  }
+
+  /** Somebody has driven into it. */
+  topple(spot: KitSpot, yaw: number): void {
+    if (!spot.fall) this.falling.push(spot);
+    spot.fall ??= { yaw, k: 0 };
+  }
+  private falling: KitSpot[] = [];
+
+  /** Moves what is falling on by one picture. */
+  private fall(dt: number): void {
+    for (const spot of this.falling) {
+      spot.fall!.k = Math.min(1, spot.fall!.k + dt * 3.2);
+      const item = this.cellAt(spot.x, spot.z).shown?.find((p) => p.spot === spot);
+      item?.batch.mesh.setMatrixAt(item.id, standing(spot));
+    }
+    this.falling = this.falling.filter((s) => s.fall!.k < 1);
   }
 
   get count(): number {
@@ -264,9 +298,7 @@ export class CityKit {
     const out: Placed[] = [];
     for (const w of cell.walls) this.dress(w, out);
     for (const s of cell.spots) {
-      const matrix = new THREE.Matrix4().makeRotationY(s.turn).setPosition(s.x, s.y, s.z);
-      if (s.scale) matrix.scale(new THREE.Vector3(s.scale, s.scale, s.scale));
-      out.push(this.placed(s.part, matrix, s.tone ?? WHITE, s.brick ?? false, 0, s.seed));
+      out.push({ ...this.placed(s.part, standing(s), s.tone ?? WHITE, s.brick ?? false, 0, s.seed), spot: s });
     }
     return out;
   }

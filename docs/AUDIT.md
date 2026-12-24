@@ -604,6 +604,18 @@ Seen from above, four minutes of walkers in New York, before and after: [people-
 
 `scripts/check-people.mjs` looks at everybody thirty times a second: three minutes of driving and 40 rides in each city.
 
+## Accidents and crashes
+
+After a recording by the owner: the taxi stood at once when it hit a scooter that did not move, a post cost "a few yellow dots", a second injured person got no ambulance, and the police followed for 100 seconds without a stop.
+
+- What the taxi hits gives way by its weight (`src/sim/knock.ts`). A car slides and turns, waits with its lights blinking and drives on; a two-wheeler falls over and its rider lies on the road and is helped like a walker. Bins, cones, boards, barriers, bollards and crates are knocked over; benches, stalls, trees and lamp posts are not, and none of them bends.
+- A hard crash takes the tyres' hold for a moment, so that the car turns off what it hit. The body dives and leans, glass and dust fly, and there is a sound of glass. **Nobody has listened to it.** Dents are still those of the damage steps, not at the exact place.
+- Everybody who is hurt is taken, one after the other, by the same ambulance, also when the taxi drives on.
+- A police car on patrol within 75 m takes over the case. Whoever slows down below 15 km/h with the police within 22 m is stopped. There is one police car; after half a minute without success it comes from another side. It does not box anybody in.
+- Emergency vehicles plan 5 m of room round the taxi (less in streets where that leaves no way) and never push a taxi that stands.
+
+`scripts/check-crashes.mjs` measures all of this in every city.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

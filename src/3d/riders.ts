@@ -167,6 +167,8 @@ export async function seatPeople(model: VehicleModelInstance, seed: number, text
     const person = new THREE.Mesh(bake(skin), skin.material);
     baked.push(person.geometry);
     person.castShadow = person.receiveShadow = true;
+    // Whoever sits on two wheels falls off when it is hit
+    if (figure.hands) person.name = 'rider';
     if (figure.crank) {
       const steps = Array.from({ length: PEDAL_STEPS }, (_, k) => {
         pose(rig, figure, (k / PEDAL_STEPS) * Math.PI * 2);

@@ -18,6 +18,8 @@ export interface CollisionImpactEvent {
   worldPoint: THREE.Vector3;
   isTraffic: boolean;
   trafficVehicleIndex: number;
+  /** Into the surface that was touched, and the taxi's speed just before. */
+  push?: { nx: number; nz: number; vx: number; vz: number };
   isPedestrian?: boolean;
   pedestrianIndex?: number;
 }
@@ -31,6 +33,8 @@ const CAR_RANGE_M = 36;
 const PERSON_RANGE_M = 24;
 /** Slower than this, about 5 km/h, a touch does no harm. */
 const LIGHT_MS = 1.4;
+/** From this on the tyres lose their hold for a moment, and the car turns off what it hit. */
+const STUN_MS = 5;
 /** While something is being touched, only a real blow counts again. */
 const AGAIN_MS = 3.5;
 const SAME_TOUCH_S = 1;
@@ -45,7 +49,7 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 
 export class PhysicsSimulation {
   private stepDebt = 0;
-  private posts: { collider: RAPIER.Collider; x: number; z: number }[] = [];
+  private posts: { collider: RAPIER.Collider; x: number; z: number; small?: boolean; gone?: boolean }[] = [];
   private parked = new Set<RAPIER.RigidBody>();
   private postsAt = new THREE.Vector3(Infinity, 0, 0);
   private lastSpeedMs = 0;
@@ -76,6 +80,8 @@ export class PhysicsSimulation {
     return this.simS;
   }
   private lastKnockS = -Infinity;
+  private lastKnockMs = 0;
+  private stunnedUntil = -Infinity;
   /** When something was last touched: one of the cars by its number, everything that stands as -1. */
   private touched = new Map<number, number>();
   private personHitAt = new Map<number, number>();
@@ -158,7 +164,7 @@ export class PhysicsSimulation {
         this.staticColliders.push(collider);
         if (s.kind === 'cylinder' || s.small) {
           collider.setEnabled(false);
-          this.posts.push({ collider, x: s.x, z: s.z });
+          this.posts.push({ collider, x: s.x, z: s.z, small: s.small });
         }
       }
     } else {
@@ -316,12 +322,31 @@ export class PhysicsSimulation {
     }
   }
 
+  /** After a crash with something that gives way: the speed that is left, and a turn from a blow beside the middle. */
+  carryOn(vx: number, vz: number, spin = 0): void {
+    if (!this.playerBody) return;
+    this.playerBody.setLinvel({ x: vx, y: 0, z: vz }, true);
+    if (spin) this.playerBody.setAngvel({ x: 0, y: this.playerBody.angvel().y + spin, z: 0 }, true);
+    this.lastSpeedMs = Math.hypot(vx, vz);
+  }
+
+  /** Whether the small things on the pavement are there; on the plainest step nobody would see them. */
+  hasFurniture = true;
+
+  /** Something small has been knocked over and no longer stands in the way. */
+  removeSmall(x: number, z: number): void {
+    for (const p of this.posts) if (p.small && Math.hypot(p.x - x, p.z - z) < 0.05) {
+      p.gone = true;
+      p.collider.setEnabled(false);
+    }
+  }
+
   /** A city has over a thousand posts and trees; only those around the taxi are worth checking. */
   private refreshPosts(): void {
     if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
     this.postsAt.copy(this._pos);
     for (const p of this.posts) {
-      const near = Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < ACTIVE_RANGE_M;
+      const near = !p.gone && (this.hasFurniture || !p.small) && Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < ACTIVE_RANGE_M;
       if (near !== p.collider.isEnabled()) p.collider.setEnabled(near);
     }
   }
@@ -394,8 +419,10 @@ export class PhysicsSimulation {
       const fresh = this.simS - (this.touched.get(hit.key) ?? -Infinity) > SAME_TOUCH_S;
       // Along a wall: one scratch at the first touch, then nothing until something is really hit
       const scratch = fresh && hit.closing > 0.3 && hit.along > 5;
-      if ((hit.closing > (fresh ? LIGHT_MS : AGAIN_MS) || scratch) && this.simS - this.lastKnockS > 0.22) {
+      if ((hit.closing > (fresh ? LIGHT_MS : AGAIN_MS) || scratch) && (this.simS - this.lastKnockS > 0.22 || hit.closing > this.lastKnockMs + 3)) {
         this.lastKnockS = this.simS;
+        // A post right behind a bin is felt as well
+        this.lastKnockMs = hit.closing;
         const right = hit.dx * this._right.x + hit.dz * this._right.z;
         const ahead = hit.dx * this._fwd.x + hit.dz * this._fwd.z;
         event = {
@@ -407,7 +434,9 @@ export class PhysicsSimulation {
           trafficVehicleIndex: hit.key,
           isPedestrian: false,
           pedestrianIndex: -1,
+          push: { nx: hit.dx, nz: hit.dz, vx: goes.x, vz: goes.z },
         };
+        if (hit.closing > STUN_MS) this.stunnedUntil = this.simS + Math.min(0.6, hit.closing * 0.035);
       }
     }
     for (const key of now.keys()) this.touched.set(key, this.simS);
@@ -843,7 +872,8 @@ export class PhysicsSimulation {
         }
 
         // Progressive lateral tire grip + mild cornering drive assist so turns hold momentum cleanly
-        const lateralGrip = (input.handbrake ? 3.8 : 12.2) * spec.handlingGrip * handlingMult;
+        const stunned = this.simS < this.stunnedUntil;
+        const lateralGrip = (stunned ? 2.2 : input.handbrake ? 3.8 : 12.2) * spec.handlingGrip * handlingMult;
         const lateralForce = -vLat * lateralGrip * bodyMass;
 
         body.applyImpulse(
@@ -857,7 +887,10 @@ export class PhysicsSimulation {
 
         // Bicycle-model Yaw Torque (vFwd naturally reverses sign when backing up -> NO reverse double-negative!)
         const absFwd = Math.abs(vFwd);
-        if (absFwd > 0.16 || Math.abs(input.steer) > 0.05) {
+        if (stunned) {
+          // It turns by the blow alone, slower and slower
+          body.setAngvel({ x: av.x, y: av.y * Math.exp(-2.2 * subDt), z: av.z }, true);
+        } else if (absFwd > 0.16 || Math.abs(input.steer) > 0.05) {
           const turnRollSpeed =
             absFwd > 0.28
               ? vFwd

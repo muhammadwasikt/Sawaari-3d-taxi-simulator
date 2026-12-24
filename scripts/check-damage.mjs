@@ -45,7 +45,7 @@ await Promise.all(cities.split(',').map(async (city) => {
         if (s.kind === 'cylinder' || s.small ? boxDistance(s.x, s.z, me) < (s.radius ?? Math.hypot(s.hx, s.hz)) + 0.5 : rim.some(([x, z]) => boxDistance(x, z, { x: s.x, z: s.z, h: s.rotY ?? 0, w: s.hx, l: s.hz }) < 0.6)) return s.kind;
       }
       // Cars move on within the frame
-      const cars = [...e.traffic.getTrafficColliders().map((c) => ({ x: c.x, z: c.z, h: c.headingRad, w: c.halfWidth, l: c.halfLength })), ...e.emergency.boxes.map((b) => ({ x: b.x, z: b.z, h: b.headingRad, w: b.halfW, l: b.halfL }))];
+      const cars = [...e.traffic.getTrafficColliders().map((c, i) => ({ x: c.x, z: c.z, h: c.headingRad, w: c.halfWidth + (e.traffic.agents[i].slide ? 2 : 0), l: c.halfLength + (e.traffic.agents[i].slide ? 2 : 0) })), ...e.emergency.boxes.map((b) => ({ x: b.x, z: b.z, h: b.headingRad, w: b.halfW, l: b.halfL }))];
       if (cars.some((c) => rim.some(([x, z]) => boxDistance(x, z, c) < 1.3))) return 'car';
       return rim.some(([x, z]) => out(x, z)) ? 'edge' : null;
     };

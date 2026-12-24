@@ -51,7 +51,8 @@ function witness() {
       if (g.isSolid(p.x, p.z)) fault(`${p.who} in a house`, p);
       if (g.postsNear(p.x, p.z, 1).some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.radius + 0.1)) fault(`${p.who} in a tree or post`, p);
       if (g.thingsNear(p.x, p.z, 0.3).some((b) => box(b, p.x, p.z) < 0.07)) fault(`${p.who} in furniture`, p);
-      const inside = cars.findIndex((b) => box(b, p.x, p.z) < 0.08);
+      // The officer and the paramedics get out of their own cars
+      const inside = cars.findIndex((b) => !(p.who === 'staff' && e.emergency.boxes.some((k) => k.x === b.x && k.z === b.z)) && box(b, p.x, p.z) < 0.08);
       if (inside >= 0) fault(`${p.who} in ${inside === cars.length - 1 ? 'the taxi' : 'a vehicle'}`, p);
       if (p.road) {
         window.__walkN++;
@@ -159,19 +160,25 @@ async function look(city) {
   t0 = Date.now();
   const ride = await again.evaluate(async (many) => {
     const e = window.__sawariEngine;
-    const seen = { rides: 0, blocked: 0, stuck: 0 };
+    const seen = { rides: 0, blocked: 0, stuck: 0, why: [] };
+    const stuck = (where) => {
+      seen.stuck++;
+      seen.why.push([where, e.jobs.activeJob?.state, e.pedestrians.boarding?.timeline.step, 'blocked ' + e.isDoorBlocked(), Math.round(e.speedKmh), e.emergency.policeState, 'down ' + e.pedestrians.passengerDown].join(' '));
+    };
     for (let n = 0; n < many; n++) {
       if (document.body.dataset.state !== 'playing') e.setGameState('playing');
       window.__run(20, 0, () => e.jobs.pendingDispatchOffer);
+      // The taxi is set down here and there, and must not have hurt anybody by that
+      e.emergency.clear();
       e.acceptDispatchOffer();
       window.__run(0.3);
       const watched = (seconds, done) => { for (let i = 0; i < seconds * 30; i++) { window.__step(false, 0); window.__look(); if (done()) return true; } return false; };
       window.__sawariTestWarp();
       if (e.isDoorBlocked()) seen.blocked++;
-      if (!watched(25, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF')) { seen.stuck++; e.jobs.cancelActiveJob(); continue; }
+      if (!watched(25, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF')) { stuck('getting in'); e.jobs.cancelActiveJob(); continue; }
       window.__sawariTestWarp();
       if (e.isDoorBlocked()) seen.blocked++;
-      if (!watched(25, () => document.body.dataset.state === 'ride_summary')) { seen.stuck++; e.jobs.cancelActiveJob(); continue; }
+      if (!watched(25, () => document.body.dataset.state === 'ride_summary')) { stuck('getting out'); e.jobs.cancelActiveJob(); continue; }
       seen.rides++;
       e.setGameState('playing');
       watched(6, () => false);

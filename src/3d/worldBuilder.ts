@@ -62,6 +62,9 @@ export interface CityWorldResult {
   /** Crowns of the trees: middle, radius, and the height they begin at. */
   /** Outlines of what stands on the pavements and is not round. */
   furniture?: Box[];
+  /** Knocks over what stands at a point, if it is light enough. Returns the thing that no longer stands there. */
+  isLight?(thing: Box): boolean;
+  knockOver?(x: number, z: number, yaw: number): Box | null;
   treeCrowns?: { x: number; z: number; radius: number; from: number }[];
   /** Water, and everything behind the fence at the end of the map. */
   isOutOfBounds?: (x: number, z: number) => boolean;

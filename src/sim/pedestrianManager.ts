@@ -928,6 +928,23 @@ export class PedestrianManager {
     return new THREE.Vector3(w.worldX + w.knockOffsetX, 0.7, w.worldZ + w.knockOffsetZ);
   }
 
+  /** Somebody who was riding on two wheels now lies on the road: a walker whom nobody sees takes the part. */
+  casualty(x: number, z: number, vx: number, vz: number): number {
+    let best = -1;
+    let bestBy = -1;
+    this.walkers.forEach((w, i) => {
+      if (w.fallTimer > 0 || w.carried || !w.rig) return;
+      const by = w.resting ? 1e4 : w.hidden ? Math.hypot(w.worldX - x, w.worldZ - z) : -1;
+      if (by > bestBy) [best, bestBy] = [i, by];
+    });
+    const w = this.walkers[best];
+    if (!w) return -1;
+    if (this.ground && !this.ground.clear(x, z, 0.3)) [vx, vz] = [0, 0];
+    this.setPath(w, [{ x, z }, { x: x + 1, z }]);
+    Object.assign(w, { resting: false, worldX: x, worldZ: z, toEnd: false, evade: 0, protest: 0, panicTimer: 0, knockVelX: vx, knockVelZ: vz, fallTimer: 50, hitCooldown: 50, placedSec: 0, headingRad: Math.atan2(vx, vz) });
+    return best;
+  }
+
   /** Where an injured person lies, or null once they are up again. */
   patientAt(index: number): Patient | null {
     if (index === this.walkers.length) {

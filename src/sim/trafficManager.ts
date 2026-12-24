@@ -23,7 +23,8 @@ import type { CityDefinition, DamageState, RoadNode, VehicleSpec } from '../type
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
 import { runsAlong, SignalClock } from './signals';
 import type { TrafficColliderBox } from './pedestrianManager';
-import { gapBetween, type Box } from './scenes/ground';
+import { crash, spinOf, type Rolling } from './knock';
+import { gapBetween, type Box, type Ground } from './scenes/ground';
 import { approachSpeed } from './speedControl';
 import { bearing, chooseSpot, Dice, type Spot, type View } from './nearby';
 import { FarFleet } from '../3d/farFleet';
@@ -87,6 +88,13 @@ interface TrafficAgent {
   sweptWay: number[];
   speedProfileFactor: number;
   followDistM: number;
+  /** Pushed by a crash: slides and turns by itself. */
+  slide: { vx: number; vz: number; spin: number } | null;
+  /** Two wheels, on its side; the sign tells on which. */
+  fallen: number;
+  /** Away from its lane, on the way back to it. */
+  offX: number;
+  offZ: number;
 }
 
 /** Mostly white, silver, grey and black, as on real streets, with a few muted colours. */
@@ -350,6 +358,10 @@ export class TrafficManager {
         placedSec: 99,
         hidden: false,
         owedSec: 0,
+        slide: null,
+        fallen: 0,
+        offX: 0,
+        offZ: 0,
         sweptAt: -1,
         sweptWay: [],
         motion: new BodyMotion(),
@@ -525,6 +537,10 @@ export class TrafficManager {
     a.x = spot.x;
     a.z = spot.z;
     a.aside = 0;
+    a.slide = null;
+    a.offX = a.offZ = 0;
+    a.damagedTimer = 0;
+    if (a.fallen) this.pickUp(a);
     a.stuckSec = 0;
     a.placedSec = 0;
     a.owedSec = 0;
@@ -759,24 +775,110 @@ export class TrafficManager {
     return false;
   }
 
-  handleTrafficCollision(index: number, impactSpeed: number): void {
-    const agent = this.agents[index];
-    if (!agent) return;
-    if (agent.shockCooldown <= 0) {
-      agent.damagedTimer = 4.5;
-      agent.shockCooldown = 14;
-      agent.speedMs = 0;
-    }
-    const dmg = Math.min(60, Math.round(impactSpeed * 4));
-    agent.damage = {
-      ...agent.damage,
-      front: Math.min(100, agent.damage.front + dmg),
-      rear: Math.min(100, agent.damage.rear + Math.round(dmg * 0.5)),
-      overallCondition: Math.max(10, agent.damage.overallCondition - Math.round(dmg * 0.6)),
+  /** Houses, trees and posts, for whatever slides about after a crash. */
+  ground: Ground | null = null;
+
+  /**
+   * The taxi has run into a vehicle: both go on as their weights decide. Returns the taxi's speed
+   * afterwards, and who has fallen off two wheels.
+   */
+  crash(index: number, taxi: Rolling & { x: number; z: number }, nx: number, nz: number, at: { x: number; z: number }): { vx: number; vz: number; closing: number; rider: { x: number; z: number; vx: number; vz: number } | null } | null {
+    const a = this.agents[index];
+    if (!a || a.resting) return null;
+    const [sin, cos] = [Math.sin(a.headingRad), Math.cos(a.headingRad)];
+    const before = a.slide ?? { vx: sin * a.speedMs, vz: cos * a.speedMs };
+    const mass = a.spec.massKg * (isHeavyVehicle(a.spec) ? 1.4 : 1) + (a.model?.isTwoWheeler ? 60 : 0);
+    const after = crash(taxi, { ...before, massKg: mass }, nx, nz);
+    const { closing } = after;
+    const dmg = Math.min(60, Math.round(closing * 4));
+    const ahead = -(nx * sin + nz * cos);
+    a.damage = {
+      ...a.damage,
+      front: Math.min(100, a.damage.front + (ahead > -0.4 ? dmg : 0)),
+      rear: Math.min(100, a.damage.rear + (ahead < 0.4 ? dmg : 0)),
+      overallCondition: Math.max(10, a.damage.overallCondition - Math.round(dmg * 0.6)),
     };
-    if (agent.model) {
-      applyVehicleDamageVisuals(agent.model, agent.damage, agent.spec);
+    if (a.model) applyVehicleDamageVisuals(a.model, a.damage, a.spec);
+    // A touch stops it for a moment, a blow pushes it away
+    if (closing < 1.5) {
+      if (a.shockCooldown <= 0) [a.damagedTimer, a.shockCooldown, a.speedMs] = [3, 14, 0];
+      return { vx: after.a.vx, vz: after.a.vz, closing, rider: null };
     }
+    const pushed = Math.hypot(after.b.vx - before.vx, after.b.vz - before.vz);
+    const off = (at.x - a.x) * nz - (at.z - a.z) * nx;
+    a.slide = { ...after.b, spin: spinOf(pushed, off, a.spec.chassisLength) };
+    a.speedMs = 0;
+    a.shockCooldown = 14;
+    a.damagedTimer = 9 + Math.min(9, closing);
+    let rider: { x: number; z: number; vx: number; vz: number } | null = null;
+    if (/motorcycle|scooter|bicycle/.test(a.spec.vehicleClass) && !a.fallen && closing > 2.2) {
+      a.fallen = nx * cos - nz * sin > 0 ? -1 : 1;
+      a.leanRad = 0;
+      const seat = a.model?.root.getObjectByName('rider');
+      if (seat) seat.visible = false;
+      const helmet = a.model?.chassisGroup.getObjectByName('helmet');
+      if (helmet) helmet.visible = false;
+      // Thrown to the side, not under the taxi's wheels
+      const side = Math.sign((a.x - taxi.x) * nz - (a.z - taxi.z) * nx) || 1;
+      rider = { x: a.x + nx * 0.4 + nz * side * 0.7, z: a.z + nz * 0.4 - nx * side * 0.7, vx: after.b.vx * 0.55 + nz * side * 3.2, vz: after.b.vz * 0.55 - nx * side * 3.2 };
+    }
+    return { vx: after.a.vx, vz: after.a.vz, closing, rider };
+  }
+
+  private pickUp(a: TrafficAgent): void {
+    a.fallen = 0;
+    a.leanRad = 0;
+    a.damage = { ...PRISTINE_DAMAGE };
+    a.model?.root.traverse((o) => {
+      if (o.name === 'rider' || o.name === 'helmet') o.visible = true;
+    });
+  }
+
+  /** After a crash: slides, turns, comes to rest, and waits with its lights blinking. */
+  private slideOn(a: TrafficAgent, dt: number, physics: PhysicsSimulation, playerPos: THREE.Vector3, headlightsOn: boolean, blinkPhase: boolean, graph: RoadGraph): void {
+    const { slide } = a;
+    if (slide) {
+      const v = Math.hypot(slide.vx, slide.vz);
+      const keep = v > 0 ? Math.max(0, v - (a.fallen ? 5.5 : 6.5) * dt) / v : 0;
+      slide.vx *= keep;
+      slide.vz *= keep;
+      slide.spin *= Math.exp(-2.6 * dt);
+      const next = { x: a.x + slide.vx * dt, z: a.z + slide.vz * dt, headingRad: a.headingRad + slide.spin * dt, halfW: a.spec.chassisWidth / 2, halfL: a.spec.chassisLength / 2 };
+      const barred = (this.ground && !this.ground.fits(next, 0.02)) || this.agents.some((o) => o !== a && !o.resting && Math.hypot(o.x - a.x, o.z - a.z) < 12 && gapBetween(next, this.boxOf(o)) < 0.05 && Math.hypot(o.x - next.x, o.z - next.z) < Math.hypot(o.x - a.x, o.z - a.z));
+      if (barred) slide.vx = slide.vz = slide.spin = 0;
+      else [a.x, a.z, a.headingRad] = [next.x, next.z, next.headingRad];
+      if (v * keep < 0.12) a.slide = null;
+    }
+    a.damagedTimer -= dt;
+    a.leanRad += (a.fallen * 1.42 - a.leanRad) * Math.min(1, dt * 7);
+    const far = Math.hypot(playerPos.x - a.x, playerPos.z - a.z);
+    if (a.model) {
+      a.model.root.visible = far < DRAW_RANGE_M;
+      a.near = far < this.detailRangeM + 5 || a.model.farModel === null;
+      a.model.root.position.set(a.x, a.fallen ? 0.12 * Math.min(1, Math.abs(a.leanRad)) : 0, a.z);
+      a.model.root.rotation.set(0, a.headingRad, a.leanRad);
+      if (a.model.farModel) setVehicleDetail(a.model, a.near);
+      a.model.contactShadow.visible = !a.fallen;
+      updateVehicleLights(a.model, { braking: true, reversing: false, headlightsOn, leftSignal: true, rightSignal: true, blinkPhase, damage: a.damage });
+    }
+    this.fleet?.place(a, far < DRAW_RANGE_M && !a.model, a.x, a.z, a.headingRad);
+    // On its side it is no wall any more
+    if (a.fallen) physics.syncTrafficBody(a.index, 1e5, 0, 1e5, 0);
+    else physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
+    if (a.slide || a.damagedTimer > 0) return;
+    const pose = (a.inTurn ? a.turn : a.lane).poseAt(a.along);
+    if (a.fallen) {
+      // Somebody fetches it when nobody looks
+      if (this.hides(a) && far > 30) this.settle(a, graph);
+      return;
+    }
+    // Drives on from where it stands
+    [a.offX, a.offZ] = [a.x - pose.x, a.z - pose.z];
+    if (Math.hypot(a.offX, a.offZ) > 9 && this.hides(a)) this.settle(a, graph);
+  }
+
+  private boxOf(a: TrafficAgent): Box {
+    return { x: a.x, z: a.z, headingRad: a.headingRad, halfW: a.spec.chassisWidth / 2, halfL: a.spec.chassisLength / 2 };
   }
 
   update(
@@ -816,6 +918,10 @@ export class TrafficManager {
       const dt = a.owedSec;
       a.owedSec = 0;
       a.shockCooldown = Math.max(0, a.shockCooldown - dt);
+      if (a.slide || a.fallen) {
+        this.slideOn(a, dt, physics, playerPos, headlightsOn, blinkPhase, graph);
+        continue;
+      }
       if (a.damagedTimer > 0) {
         a.damagedTimer -= dt;
         a.braking = true;
@@ -997,8 +1103,15 @@ export class TrafficManager {
       // Not back into the lane while an ambulance or police car stands beside it
       if (!held) a.aside += ((makeRoom ? 0.9 : 0) - a.aside) * Math.min(1, dt * 1.5);
       const kerbward = (graph.drivingSide === 'right' ? 1 : -1) * a.aside;
-      a.x = pose.x - pose.dirZ * kerbward;
-      a.z = pose.z + pose.dirX * kerbward;
+      const off = Math.hypot(a.offX, a.offZ);
+      if (off > 0) {
+        // Back into the lane as it drives on
+        const back = Math.max(0, off - (a.speedMs * 0.35 + 0.1) * dt) / off;
+        a.offX *= back;
+        a.offZ *= back;
+      }
+      a.x = pose.x - pose.dirZ * kerbward + a.offX;
+      a.z = pose.z + pose.dirX * kerbward + a.offZ;
       let angleDiff = Math.atan2(pose.dirX, pose.dirZ) - a.headingRad;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
@@ -1060,6 +1173,20 @@ export class TrafficManager {
     }
   }
 
+  /** A police car on patrol close by takes over the case: it leaves the traffic here. */
+  takePolice(x: number, z: number, reach: number, graph: RoadGraph): Box | null {
+    let best: TrafficAgent | null = null;
+    let far = reach;
+    for (const a of this.agents) {
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (a.resting || a.slide || a.spec.vehicleClass !== 'police_sedan' || d >= far) continue;
+      [best, far] = [a, d];
+    }
+    if (!best) return null;
+    const box = this.boxOf(best);
+    return this.settle(best, graph) ? box : null;
+  }
+
   /** Takes a car off the street that keeps an ambulance from getting through. */
   clearAway(box: { x: number; z: number }, graph: RoadGraph): void {
     for (const a of this.agents) if (!a.resting && Math.hypot(a.x - box.x, a.z - box.z) < 0.5) this.settle(a, graph);
@@ -1086,7 +1213,8 @@ export class TrafficManager {
       box.halfWidth = a.spec.chassisWidth * 0.5;
       box.halfLength = a.spec.chassisLength * 0.5;
       box.speedMs = a.speedMs;
-      box.going = !a.resting && a.damagedTimer <= 0 && (a.speedMs > 0.3 || a.entering || (!a.waitsAtLight && a.stuckSec > 0.8));
+      if (a.slide) box.speedMs = Math.hypot(a.slide.vx, a.slide.vz);
+      box.going = !a.resting && a.damagedTimer <= 0 && !a.fallen && (a.speedMs > 0.3 || a.entering || (!a.waitsAtLight && a.stuckSec > 0.8));
     });
     return out;
   }

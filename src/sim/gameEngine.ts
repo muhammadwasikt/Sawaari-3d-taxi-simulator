@@ -1,3 +1,5 @@
+import { Puffs } from '../3d/puffs';
+import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
 import { graphicsChip, isSoftware, letGo, openGraphics, type Graphics } from '../start/graphics';
 import { isLight } from '../start/light';
@@ -47,7 +49,7 @@ import {
   findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
-import { HIT_MS, personKnock, PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
+import { HIT_MS, personKnock, PhysicsSimulation, type CollisionImpactEvent, type VehicleControlInput } from '../physics/vehiclePhysics';
 import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
@@ -96,7 +98,8 @@ export interface EngineCallbacks {
   onCameraMode?: (mode: GameSettings['cameraMode']) => void;
 }
 
-const PARTICLE_COUNT = 48;
+const PARTICLE_COUNT = 72;
+const PARTICLE_COLOURS = [0xdfeef2, 0xb9d4dc, 0xf4f7f8, 0x2a2d31, 0xffb347, 0x9fc3cd, 0xe2e5e7].map((c) => new THREE.Color(c));
 /** Half the side of the shadow area, which lies ahead of the camera. */
 const SHADOW_HALF_M = 58;
 /** Credits for a broken rule. */
@@ -190,6 +193,7 @@ export class SawariGameEngine {
   private particleVelocities = new Float32Array(PARTICLE_COUNT * 3);
   private particleLife = new Float32Array(PARTICLE_COUNT);
   private particleNext = 0;
+  private puffs: Puffs | null = null;
 
   // Pooled rain particles
   private rainMesh!: THREE.InstancedMesh;
@@ -681,8 +685,10 @@ export class SawariGameEngine {
     this.setShadowKind(this.lightTier === 'low' || this.lightTier === 'lowest');
 
     // Pooled particle mesh (sparks/smoke)
-    const pGeo = new THREE.SphereGeometry(0.14, 6, 6);
-    const pMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    this.puffs = new Puffs();
+    this.scene.add(this.puffs.group);
+    const pGeo = new THREE.TetrahedronGeometry(0.1);
+    const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.particleMesh = new THREE.InstancedMesh(pGeo, pMat, PARTICLE_COUNT);
     this.particleMesh.frustumCulled = false;
     this.scene.add(this.particleMesh);
@@ -771,6 +777,7 @@ export class SawariGameEngine {
     };
     const { ground } = this.streets;
     this.pedestrians.ground = cityWorld.furniture ? ground : null;
+    this.traffic.ground = ground;
     this.pedestrians.onProtest = () => {
       if (this.playMs - this.protestMs < 6000) return;
       this.protestMs = this.playMs;
@@ -1279,6 +1286,7 @@ export class SawariGameEngine {
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
 
     const allowShadows = !this.isSoftwareGl;
+    this.physics.hasFurniture = this.quality.streets > 0;
     this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1) * (this.isBare ? 0.6 : 1);
     this.traffic.onlyFar = this.isBare;
     this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
@@ -1458,6 +1466,7 @@ export class SawariGameEngine {
 
     // Update pooled particles & camera shake even during hitstop
     this.updateParticles(dt);
+    this.puffs?.update(dt);
     this.trauma = Math.max(0, this.trauma - dt * 1.85);
 
     if (this.hitstopTimer > 0) {
@@ -1640,17 +1649,20 @@ export class SawariGameEngine {
           this.physics.applyPedestrianImpactDamping(0.74);
           this.callbacks.onAccident?.('Accident! Pedestrian hit.');
         }
+        if (imp.push) this.giveWay(imp, spec);
         const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, imp);
         owned.damage = updatedDamage;
         if (this.playerModel) {
           applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
         }
-        if (imp.isTraffic && imp.trafficVehicleIndex >= 0) {
-          this.traffic.handleTrafficCollision(imp.trafficVehicleIndex, imp.intensity);
-        }
         this.jobs.recordCollisionDuringRide(imp.intensity);
         this.sound.playCollision(imp.intensity);
-        this.spawnCollisionParticles(effectPoint, Math.min(22, Math.round(imp.intensity * 1.5)));
+        this.spawnCollisionParticles(effectPoint, Math.min(26, Math.round(imp.intensity * 1.6)), !imp.isPedestrian && imp.intensity > 7);
+        if (!imp.isPedestrian) {
+          const along = imp.zone === 'front' ? 1 : imp.zone === 'rear' ? -1 : 0;
+          this.bodyMotion.kick(along, imp.zone === 'left' ? 1 : imp.zone === 'right' ? -1 : 0, imp.intensity);
+          if (imp.intensity > 9) this.sound.playGlass(imp.intensity);
+        }
         this.trauma = Math.min(1, this.trauma + Math.min(0.85, imp.intensity / 18));
         if (imp.intensity > 6.5) {
           this.hitstopTimer = 0.045;
@@ -1763,7 +1775,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -1953,6 +1965,40 @@ export class SawariGameEngine {
         emergencyStatus: this.lastEmergencyStatus,
       });
     }
+  }
+
+  /**
+   * What the taxi has hit gives way as its weight allows: vehicles are pushed, two wheels fall, and
+   * light things on the pavement are knocked over.
+   */
+  private giveWay(imp: CollisionImpactEvent, spec: VehicleSpec): void {
+    const { nx, nz, vx, vz } = imp.push!;
+    const { x, z } = imp.worldPoint;
+    const taxi = { x: this.lastPlayerX, z: this.lastPlayerZ };
+    if (imp.isTraffic) {
+      const after = this.traffic.crash(imp.trafficVehicleIndex, { ...taxi, vx, vz, massKg: spec.massKg + 160 }, nx, nz, { x, z });
+      if (!after) return;
+      if (after.closing > 1.5) {
+        const off = (x - taxi.x) * nz - (z - taxi.z) * nx;
+        this.physics.carryOn(after.vx, after.vz, spinOf(Math.hypot(after.vx - vx, after.vz - vz), -off, spec.chassisLength) * 0.5);
+      }
+      // What the taxi itself felt: a scooter hardly slows it
+      imp.intensity = Math.max(1.6, Math.hypot(after.vx - vx, after.vz - vz) * 1.12);
+      if (after.rider) {
+        const index = this.pedestrians.casualty(after.rider.x, after.rider.z, after.rider.vx, after.rider.vz);
+        if (index >= 0) {
+          this.handlePedestrianAccidentResponse(index, after.rider.x, after.rider.z, taxi.x, taxi.z, this.getPlayerHeadingRad());
+          this.callbacks.onAccident?.('Accident! Rider hit.');
+        }
+      }
+      return;
+    }
+    const thing = Math.hypot(vx, vz) > 2.2 ? this.cityWorld?.knockOver?.(x, z, Math.atan2(vx, vz)) : null;
+    if (!thing) return;
+    this.streets?.ground.remove(thing);
+    this.physics.removeSmall(thing.x, thing.z);
+    this.physics.carryOn(vx * 0.9, vz * 0.9);
+    imp.intensity = Math.min(imp.intensity, 2.6);
   }
 
   private getEmergencyCallbacks(): EmergencyCallbacks {
@@ -2612,7 +2658,8 @@ export class SawariGameEngine {
     this.showroom?.update(dt, width, height);
   }
 
-  private spawnCollisionParticles(origin: THREE.Vector3, count: number): void {
+  private spawnCollisionParticles(origin: THREE.Vector3, count: number, hard = false): void {
+    if (hard) this.puffs?.burst(origin, Math.min(8, Math.round(count / 3)));
     for (let i = 0; i < count; i++) {
       const idx = this.particleNext;
       this.particleNext = (this.particleNext + 1) % PARTICLE_COUNT;
@@ -2622,7 +2669,10 @@ export class SawariGameEngine {
       this.particleVelocities[idx * 3] = (Math.random() - 0.5) * 9;
       this.particleVelocities[idx * 3 + 1] = 2 + Math.random() * 5;
       this.particleVelocities[idx * 3 + 2] = (Math.random() - 0.5) * 9;
-      this.particleLife[idx] = 0.55;
+      this.particleLife[idx] = 0.55 + Math.random() * 0.5;
+      // Splinters of glass and lamps, and a few sparks
+      this.particleMesh.setColorAt(idx, PARTICLE_COLOURS[idx % PARTICLE_COLOURS.length]);
+      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
   }
 
