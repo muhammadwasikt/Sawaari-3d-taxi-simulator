@@ -660,6 +660,8 @@ export class SawariGameEngine {
   /** Weak phones see only what is near in their mirrors. */
   private aroundMirror = (draw: () => void): void => {
     const { cityWorld } = this;
+    // The streaks on the wet road are laid out for the driver's eye, not for a mirror
+    if (this.glints) this.glints.mesh.visible = false;
     if (this.mirrorLevel !== 'lean' || !cityWorld?.whileThin) return draw();
     const far = this.pedestrians.hideBeyond(25, this.lastPlayerX, this.lastPlayerZ);
     cityWorld.whileThin(this.lastPlayerX, this.lastPlayerZ, draw);

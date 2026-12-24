@@ -708,3 +708,11 @@ One check of the phones failed in this run, because the test did not wait for th
 - Nothing solid is ever see-through. Instead the chase camera looks one second ahead and moves aside, at most 1.5 m and at most 2.4 m a second, when a trunk or a post is about to stand between it and the taxi.
 - Checked with `scripts/check-camera.mjs`: 100 trunks and posts of every city set right between camera and taxi, 0 of 400 stay there; on a bend past them at 30 km/h one stands in the line in 0.4 to 0.8 % of the pictures.
 - After the taxi is set down somewhere else the camera stands behind it at once instead of flying there.
+
+## Trial of another light, second round (December 2026)
+
+- Only with `?look=next`; the normal game is unchanged. Pictures with solid trunks: `docs/audit/trial-{new-york,tokyo}-{ultra,low}.jpg`.
+- Dusk: the sun stands at the end of the starting street, so that warm light lies on the road and the shade is cool. In streets that run across it the road stays in shade.
+- Day: deeper, calmer shade. Night: upright signs throw their colour on the wet road. Lit shop fronts do not yet.
+- Not done: depth of the facades, street life, shop windows. FPS was not measured.
+
