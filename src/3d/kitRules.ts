@@ -27,7 +27,7 @@ export const KIT_RULES: Record<string, KitRules> = {
     balcony: { every: 4, wholeHouse: false },
     crown: { drop: 0.32, ofFive: 4 },
     roof: { tank: 'tank', tankOfFive: 3, hut: 'hut', small: ['plant'] },
-    pavement: ['hydrant', null, 'bin', 'news', null, 'mailbox', 'sign', null, 'rack', 'planter', null, 'bin', 'bench', null, 'utility', 'sign', null, 'cart', null],
+    pavement: ['hydrant', null, 'bin', 'news', 'boxes', 'mailbox', 'sign', null, 'rack', 'planter', 'bench', 'bin', 'bench', null, 'utility', 'sign', null, 'cart', null],
     room: { shop1: [2, 'shop2'], shop3: [2, 'shop0'], entry: [1.9, 'gwin'] },
   },
   london_thames: {
@@ -38,7 +38,7 @@ export const KIT_RULES: Record<string, KitRules> = {
     balcony: { every: 3, wholeHouse: true },
     crown: { drop: 0.28, ofFive: 4 },
     roof: { tank: null, tankOfFive: 0, hut: 'chimney', small: ['chimney', 'plant', 'chimney'] },
-    pavement: ['bollard', null, 'bin', null, 'sign', 'bollard', null, 'mailbox', null, 'rack', 'planter', null, 'bench', 'bollard', null, 'beacon', null, 'utility', null],
+    pavement: ['bollard', null, 'bin', 'boxes', 'sign', 'bollard', null, 'mailbox', 'bench', 'rack', 'planter', null, 'bench', 'bollard', null, 'beacon', null, 'utility', null],
     room: { shop1: [2, 'shop2'], shop3: [2, 'shop0'], entry: [1.9, 'garage'], gwin: [1.8, 'garage'] },
   },
   tokyo_shibuya: {
@@ -49,7 +49,7 @@ export const KIT_RULES: Record<string, KitRules> = {
     balcony: { every: 3, wholeHouse: true },
     crown: { drop: 0, ofFive: 5 },
     roof: { tank: 'tank', tankOfFive: 3, hut: 'hut', small: ['plant', 'billboard', 'plant'] },
-    pavement: ['vending', null, 'planter', 'rack', null, 'board', 'cone', null, 'barrier', 'planter', null, 'vending', 'mailbox', null, 'utility', 'rack', null, 'sign', null],
+    pavement: ['vending', null, 'planter', 'rack', 'boxes', 'board', 'cone', null, 'barrier', 'planter', null, 'vending', 'mailbox', null, 'utility', 'rack', null, 'sign', null],
     room: { shop0: [1.3, 'shop2'], shop3: [1.3, 'shop2'], entry: [1.5, 'gwin'] },
   },
   cairo_nile: {
@@ -60,7 +60,7 @@ export const KIT_RULES: Record<string, KitRules> = {
     balcony: { every: 3, wholeHouse: true },
     crown: { drop: 0.1, ofFive: 4 },
     roof: { tank: 'tank', tankOfFive: 4, hut: 'hut', small: ['dish', 'tank', 'dish'] },
-    pavement: ['cafe', null, 'crates', 'planter', null, 'bin', null, 'cafe', 'sign', null, 'crates', null, 'bench', 'kiosk', null, 'utility', null],
+    pavement: ['cafe', null, 'crates', 'planter', null, 'bin', null, 'cafe', 'sign', null, 'crates', 'boxes', 'bench', 'kiosk', null, 'utility', null],
     room: { shop0: [2.6, 'shop1'], shop1: [1.8, 'shop3'], shop2: [2.6, 'shop3'] },
   },
 };

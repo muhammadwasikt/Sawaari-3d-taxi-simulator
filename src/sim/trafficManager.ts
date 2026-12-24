@@ -14,8 +14,8 @@ import {
   updateVehicleLights,
   type VehicleModelInstance,
 } from '../3d/vehicleBuilder';
-import type { TrafficLightVisual } from '../3d/worldBuilder';
-import { PRISTINE_DAMAGE, TRAFFIC_VEHICLE_SPECS } from '../constants';
+import type { ParkedCar, TrafficLightVisual } from '../3d/worldBuilder';
+import { PRISTINE_DAMAGE, TRAFFIC_VEHICLE_SPECS, VEHICLE_CATALOG } from '../constants';
 import type { DirectedEdge, RoadGraph } from '../game/navigation';
 import { lanePath, turnPath, type RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
@@ -138,7 +138,7 @@ export const MIX: Record<string, string[]> = {
   ],
 };
 const TAXI_PAINT: Record<string, string> = { cairo_nile: '#e8e6df', metro_central: '#f2ab0c', london_thames: '#101215', tokyo_shibuya: '#1c2a4a' };
-const BUS_PAINT: Record<string, string> = { cairo_nile: '#c8402b', metro_central: '#dfe4e8', london_thames: '#b3121b', tokyo_shibuya: '#2f7d5b' };
+const BUS_PAINT: Record<string, string> = { cairo_nile: '#c8402b', metro_central: '#8fa3b3', london_thames: '#b3121b', tokyo_shibuya: '#2f7d5b' };
 
 /** New York's ambulances carry a square box on a pickup cab; elsewhere they are vans. */
 export function citySpec(spec: VehicleSpec, cityId: string): VehicleSpec {
@@ -380,6 +380,29 @@ export class TrafficManager {
     }
   }
 
+  /** Cars at the kerb of this city; the nearest of them are shown. */
+  parked: readonly ParkedCar[] = [];
+  /** How many of them are shown at most. */
+  parkedMost = 26;
+  private parkedAt = { x: 1e9, z: 1e9 };
+
+  private async learnParked(epoch: number, textures: TextureBundle): Promise<void> {
+    for (const id of new Set(this.parked.map((c) => c.id))) {
+      const spec = VEHICLE_CATALOG.find((v) => v.id === id)!;
+      const far = await loadFarShape(spec).catch(() => null);
+      if (this.buildEpoch !== epoch) return;
+      if (far) this.fleet?.learn(id, far, [spec.chassisWidth * 1.38, spec.chassisLength * 1.24], textures.contactShadowMap);
+    }
+    this.parkedAt.x = 1e9;
+  }
+
+  private showParked(at: { x: number; z: number }): void {
+    if (this.parked.length === 0 || Math.hypot(at.x - this.parkedAt.x, at.z - this.parkedAt.z) < 7) return;
+    this.parkedAt = { x: at.x, z: at.z };
+    const near = this.parked.map((car) => ({ car, d: Math.hypot(car.x - at.x, car.z - at.z) })).filter((c) => c.d < DRAW_RANGE_M).sort((a, b) => a.d - b.d);
+    this.fleet?.park(near.slice(0, this.parkedMost).map((c) => c.car));
+  }
+
   private async attachModels(
     textures: TextureBundle,
     isSoftwareGl: boolean,
@@ -399,6 +422,7 @@ export class TrafficManager {
       }
     };
     await Promise.all([stand(), stand(), stand()]);
+    await this.learnParked(epoch, textures);
     const far = (a: TrafficAgent) => (this.view ? Math.hypot(a.x - this.view.x, a.z - this.view.z) : 0);
     while (waiting.length > 0) {
       while (this.onlyFar) {
@@ -916,6 +940,7 @@ export class TrafficManager {
 
     this.keepOut = keepOut;
     this.tick++;
+    this.showParked(playerPos);
     this.flow(step, graph);
     for (const a of this.agents) {
       if (this.isResting(a, graph, physics)) continue;

@@ -128,7 +128,7 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
     return evening;
   }
   const day: SkyLook = {
-    ...base, sunElevation: 37, sunColor: 0xffdba6, sunIntensity: 7.8, hemiSky: 0xd3dff4, hemiGround: 0xbfa98c, hemiIntensity: 2.1, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
+    ...base, sunElevation: 37, sunColor: 0xffdba6, sunIntensity: 7.8, hemiSky: 0xe3e7ee, hemiGround: 0xbfa98c, hemiIntensity: 2.5, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
     plain: [0.86, 2.85], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
   };
   if (air === 'soft') return { ...day, sunElevation: 33, sunColor: 0xfff0dc, sunIntensity: 6, hemiSky: 0xdde5ee, hemiGround: 0xaea69a, hemiIntensity: 2.7, fog: '#c2cbd2', fogNear: 25, fogFar: 600, sky: { turbidity: 6, rayleigh: 0.9, mie: 0.006, mieG: 0.8 } };

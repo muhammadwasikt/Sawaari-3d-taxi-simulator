@@ -792,7 +792,9 @@ export class SawariGameEngine {
     };
     const { ground } = this.streets;
     this.pedestrians.ground = cityWorld.furniture ? ground : null;
+    this.pedestrians.seats = cityWorld.seats ?? [];
     this.traffic.ground = ground;
+    this.traffic.parked = cityWorld.parked ?? [];
     this.traffic.floor = this.floorAt;
     this.pedestrians.onProtest = () => {
       if (this.playMs - this.protestMs < 6000) return;
@@ -1307,6 +1309,7 @@ export class SawariGameEngine {
 
     const allowShadows = !this.isSoftwareGl;
     this.physics.hasFurniture = this.quality.streets > 0;
+    this.pedestrians.seatsShown = this.quality.streets > 0;
     this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1) * (this.isBare ? 0.6 : 1);
     this.traffic.onlyFar = this.isBare;
     this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
@@ -1359,6 +1362,7 @@ export class SawariGameEngine {
     this.setPlainSurfaces(lowest);
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
+    this.traffic.parkedMost = lowest ? 16 : this.tier === 'low' ? 20 : 34;
     this.traffic.detailRangeM = lowest ? 11 : this.tier === 'low' ? 20 : 36;
     this.configureLamps();
     this.post?.setDarkness(darkness);

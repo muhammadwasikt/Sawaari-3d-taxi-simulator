@@ -17,7 +17,8 @@ import { MeshBuffer } from './meshBuffer';
 import { createSurfaceMaterials } from './surfaceMaterials';
 import { breathe, Nearby, rest } from './pace';
 import type { TextureBundle } from './textures';
-import type { CityWorldResult, StaticColliderSpec, TrafficLightVisual } from './worldBuilder';
+import type { CityWorldResult, ParkedCar, Seat, StaticColliderSpec, TrafficLightVisual } from './worldBuilder';
+import { VEHICLE_CATALOG } from '../constants';
 import { ASPHALT_TILE_M, FACADE_TILE_BAYS, FACADE_TILE_FLOORS, FLOOR_HEIGHT_M, PAVING_TILE_M } from './worldUv';
 
 const GROUP_M = 250;
@@ -159,15 +160,25 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
 const HEIGHT: Record<string, number> = { mailbox: 1.4, shelter: 2.6, utility: 1.5, cart: 2.2, vending: 1.9, kiosk: 2.6, sign: 2.6, news: 1.2 };
 
 /** What a car knocks over instead of stopping at it. */
-const LIGHT = new Set(['cone', 'board', 'sign', 'barrier', 'bin', 'news', 'crates', 'cafe', 'rack', 'bollard']);
+const LIGHT = new Set(['cone', 'board', 'sign', 'barrier', 'bin', 'news', 'crates', 'cafe', 'rack', 'bollard', 'boxes']);
 
 /** Outlines of the parts of the kits on the ground, in their own axes: x from and to, z from and to. */
 const FOOTPRINT: Record<string, [number, number, number, number]> = {
   hydrant: [-0.2, 0.2, -0.16, 0.21], bin: [-0.32, 0.32, -0.33, 0.33], mailbox: [-0.29, 0.29, -0.28, 0.28], news: [-0.25, 0.25, -0.2, 0.21],
   bench: [-1, 1, -0.35, 0.24], rack: [-1.15, 1.15, -0.85, 0.9], shelter: [-2.05, 2.05, -0.7, 0.64], utility: [-0.55, 0.55, -0.3, 0.3],
-  cart: [-1, 1.7, -1.25, 1.25], sign: [-0.1, 0.1, -0.06, 0.06], planter: [-0.62, 0.6, -0.32, 0.37], bollard: [-0.1, 0.1, -0.1, 0.1],
+  boxes: [-0.52, 0.58, -0.32, 0.32], cart: [-1, 1.7, -1.25, 1.25], sign: [-0.1, 0.1, -0.06, 0.06], planter: [-0.62, 0.6, -0.32, 0.37], bollard: [-0.1, 0.1, -0.1, 0.1],
   beacon: [-0.17, 0.17, -0.17, 0.17], vending: [-0.5, 0.5, -0.36, 0.33], cone: [-0.19, 0.19, -0.19, 0.19], board: [-0.3, 0.3, -0.24, 0.24],
   barrier: [-0.94, 0.94, -0.06, 0.06], cafe: [-1, 1, -0.36, 0.36], kiosk: [-1.35, 1.35, -0.95, 1.15], crates: [-0.28, 0.9, -0.2, 0.25],
+};
+
+/** From this width on a lane stays free beside parked cars, also for a bus. */
+const PARK_FROM_M = 9.4;
+/** What stands at the kerb, with its colour: only kinds that drive in the city anyway, so that nothing more is loaded. */
+const PARKED: Record<string, [id: string, paint: string][]> = {
+  metro_central: [['classic_sedan', '#3c4652'], ['urban_suv', '#1d2023'], ['compact_hatch', '#8f2f2a'], ['urban_suv', '#c9ccce'], ['classic_sedan', '#7a8188'], ['city_van', '#e4e5e3'], ['utility_pickup', '#39536b'], ['compact_hatch', '#dfe0dc']],
+  london_thames: [['compact_hatch', '#23364d'], ['classic_sedan', '#5b6166'], ['compact_hatch', '#7c2226'], ['urban_suv', '#2a2d30'], ['compact_hatch', '#d9dad6'], ['city_van', '#e9eaea'], ['classic_sedan', '#1f4234'], ['compact_hatch', '#8d9499']],
+  tokyo_shibuya: [['compact_hatch', '#eceae4'], ['city_van', '#d7dadb'], ['compact_hatch', '#6d8fa6'], ['urban_suv', '#25282b'], ['compact_hatch', '#b9b3a4'], ['classic_sedan', '#15181c'], ['compact_hatch', '#a33a34']],
+  cairo_nile: [['classic_sedan', '#c9bd9c'], ['compact_hatch', '#8c9aa0'], ['classic_sedan', '#6b2a26'], ['compact_hatch', '#e0ddd2'], ['city_van', '#e6e4dc'], ['classic_sedan', '#7f96a3'], ['utility_pickup', '#b9b4a6']],
 };
 
 /** Builds a city from real footprints, roads, water and parks. */
@@ -195,6 +206,8 @@ export async function buildMappedCity(
   const detail = track(await createCityDetailTextures(city.id, maxAnisotropy, look.lean));
   const shopGlow = detail.shopGlow.map((c) => new THREE.Color(c));
   /** Lit shops along the pavement. */
+  const shopWords: { x: number; z: number; word: number }[] = [];
+  const shopsNear = new Nearby(shopWords, (s) => s);
   const shopLights: { at: THREE.Vector3; color: THREE.Color }[] = [];
 
   // The page stays alive between the parts
@@ -448,14 +461,28 @@ export async function buildMappedCity(
         // A courtyard does not see the street behind the next house
         if (d > 2 && !facesRoad && solidMask.has(px, pz)) break;
       }
+      let firstCell = (seed * 5 + i * 3) % SHOP_BAYS;
       if (hasStreetFloor) {
         const shop = facesRoad && b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8));
         const units = Math.max(1, Math.round(len / SHOP_BAY_M));
-        const s0 = blank ? 0.002 : ((seed * 5 + i * 3) % SHOP_BAYS) / SHOP_BAYS;
+        // Never the same shop twice next to each other, not at the corner to the next house either
+        const spot = (u: number) => [from.x + ((a.x - from.x) * (u + 0.5)) / units, from.y + ((a.y - from.y) * (u + 0.5)) / units] as const;
+        if (shop && !blank) {
+          const clashes = (first: number) => [...new Set([0, units - 1])].some((u) => {
+            const [x, z] = spot(u);
+            return shopsNear.some(x, z, 7, (o) => o.word === (first + u) % SHOP_BAYS && Math.hypot(o.x - x, o.z - z) < 6.5);
+          });
+          for (let k = 0; k < SHOP_BAYS && clashes(firstCell); k++) firstCell = (firstCell + 3) % SHOP_BAYS;
+          for (let u = 0; u < units; u++) {
+            const [x, z] = spot(u);
+            shopWords.push({ x, z, word: (firstCell + u) % SHOP_BAYS });
+          }
+        }
+        const s0 = blank ? 0.002 : firstCell / SHOP_BAYS;
         const s1 = blank ? 0.004 : s0 + units / SHOP_BAYS;
         if (shop && !blank) for (let u = 0; u < units; u++) {
           const k = (u + 0.5) / units;
-          shopLights.push({ at: new THREE.Vector3(from.x + (a.x - from.x) * k + nx * 0.3, base + 2.4, from.y + (a.y - from.y) * k + nz * 0.3), color: shopGlow[((seed * 5 + i * 3) % SHOP_BAYS + u) % SHOP_BAYS] });
+          shopLights.push({ at: new THREE.Vector3(from.x + (a.x - from.x) * k + nx * 0.3, base + 2.4, from.y + (a.y - from.y) * k + nz * 0.3), color: shopGlow[(firstCell + u) % SHOP_BAYS] });
         }
         street.wall(from.x, from.y, a.x, a.y, base, upperFrom, s0, s1, shop ? 0.5 : 0, shop ? 1 : 0.5, shop ? 1 : tint);
       }
@@ -473,7 +500,7 @@ export async function buildMappedCity(
             return !solidMask.has(end.x + ux * 0.9 - nx * 0.7, end.y + uz * 0.9 - nz * 0.7);
           }) as [boolean, boolean],
           space,
-          units: Math.max(1, Math.round(len / SHOP_BAY_M)), firstCell: (seed * 5 + i * 3) % SHOP_BAYS,
+          units: Math.max(1, Math.round(len / SHOP_BAY_M)), firstCell,
           shop: b.kind !== 'home' && (b.kind === 'work' || seed % 10 < (city.id === 'london_thames' ? 6 : 8)),
         });
       }
@@ -688,6 +715,47 @@ export async function buildMappedCity(
     furnishEdge(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
   }
 
+  /**
+   * Cars parked at the kerb. Only in one-way streets that are wide enough to pass, and on the side where
+   * no passenger is picked up; never near a junction.
+   */
+  const parked: ParkedCar[] = [];
+  const kinds = PARKED[city.id] ?? PARKED.metro_central;
+  for (const segment of graph.segments) {
+    if (!segment.oneWay || segment.width < PARK_FROM_M) continue;
+    await rest();
+    const edge = graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!;
+    const { path } = edge;
+    const from = junctionRadius(graph.nodesById.get(edge.fromNodeId)!) + 13;
+    const to = path.length - junctionRadius(graph.nodesById.get(edge.toNodeId)!) - 15;
+    for (let d = from, n = 0; d < to; n++) {
+      const p = path.poseAt(d);
+      const dice = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1;
+      const [id, paint] = kinds[Math.floor(dice * 997) % kinds.length];
+      const spec = VEHICLE_CATALOG.find((v) => v.id === id)!;
+      // Rows of a few cars, then a gap
+      const gap = dice < 0.2 ? 11 : 0;
+      const long = spec.chassisLength + 0.9 + dice * 0.7;
+      if (gap === 0) {
+        const at = path.poseAt(d + spec.chassisLength / 2);
+        const off = -(segment.width / 2 - spec.chassisWidth / 2 - 0.22 - dice * 0.1) * side;
+        const box: Box = { x: at.x - at.dirZ * off, z: at.z + at.dirX * off, headingRad: Math.atan2(at.dirX, at.dirZ) + (dice - 0.5) * 0.02, halfW: spec.chassisWidth / 2, halfL: spec.chassisLength / 2, height: spec.chassisHeight };
+        // Wholly on the road: the kerb of a bend or a side street may cut the place short
+        const [sin, cos] = [Math.sin(box.headingRad), Math.cos(box.headingRad)];
+        const fits = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].every(([u, v]) => roads.has(box.x + cos * box.halfW * u + sin * box.halfL * v, box.z - sin * box.halfW * u + cos * box.halfL * v));
+        // Beside a pavement, not beside the other half of an avenue
+        const beyond = (segment.width / 2 + 1) * -side;
+        const kerb = [-1, 0, 1].every((k) => free(at.x - at.dirZ * beyond + at.dirX * k * box.halfL, at.z + at.dirX * beyond + at.dirZ * k * box.halfL));
+        if (fits && kerb) {
+          parked.push({ id, paint, x: box.x, z: box.z, headingRad: box.headingRad });
+          furniture.push(box);
+          staticColliders.push({ kind: 'box', x: box.x, y: 0.7, z: box.z, hx: box.halfW, hy: 0.7, hz: box.halfL, rotY: box.headingRad, friction: 0.3, restitution: 0.12, parked: true });
+        }
+      }
+      d += long + gap;
+    }
+  }
+
   /** Everything else that stands along a pavement, where lamps and trees leave room. */
   const furnishPavement = (edge: DirectedEdge) => {
     const { path, segment } = edge;
@@ -732,6 +800,13 @@ export async function buildMappedCity(
     await rest();
     furnishPavement(graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!);
   }
+
+  // Where people can sit: two on a bench, one on each chair of a small table
+  const seats: Seat[] = kitSpots.flatMap((spot) => {
+    const places = spot.part === 'bench' ? [[-0.48, 0.04, 0], [0.48, 0.04, 0]] : spot.part === 'cafe' ? [[0.7, 0, -Math.PI / 2], [-0.7, 0, Math.PI / 2]] : [];
+    const [sin, cos] = [Math.sin(spot.turn), Math.cos(spot.turn)];
+    return places.map(([a, b, yaw]) => ({ x: spot.x + cos * a + sin * b, z: spot.z - sin * a + cos * b, yaw: spot.turn + yaw, spot }));
+  });
 
   const crossings: { x: number; z: number; width: number }[] = [];
   const crossing = (node: RoadNode, edge: DirectedEdge) => {
@@ -1065,11 +1140,14 @@ export async function buildMappedCity(
     buildingColliders: [],
     staticColliders,
     furniture,
+    parked,
+    seats,
     isLight: (thing) => LIGHT.has(spotOf.get(thing)?.part ?? ''),
     knockOver(x, z, yaw) {
-      const thing = furniture.find((b) => LIGHT.has(spotOf.get(b)!.part) && toBox(b, x, z) < 0.35);
+      const thing = furniture.find((b) => LIGHT.has(spotOf.get(b)?.part ?? '') && toBox(b, x, z) < 0.35);
       if (!thing) return null;
       const spot = spotOf.get(thing)!;
+      for (const s of seats) if (s.spot === spot) s.gone = true;
       if (kit) kit.topple(spot, yaw);
       else spot.fall = { yaw, k: 1 };
       furniture.splice(furniture.indexOf(thing), 1);

@@ -3,7 +3,7 @@ import { trimMaterials } from './vehicles/vehicleMaterials';
 
 /** Distant cars share two draw calls: one for everything painted, one for tyres, glass and lamps. */
 const VERTICES = { paint: 24000, trim: 24000 };
-const MOST = { paint: 160, trim: 64, shade: 64 };
+const MOST = { paint: 200, trim: 100, shade: 100 };
 
 interface Part {
   batch: 'paint' | 'trim' | 'shade';
@@ -61,20 +61,75 @@ export class FarFleet {
       if (!batch) continue;
       const target = this[batch];
       if (target.instanceCount >= MOST[batch]) break;
-      let shape = this.known.get(mesh.geometry);
-      if (shape === undefined) {
-        const plain = asPlain(mesh.geometry, home.clone().multiply(mesh.matrixWorld));
-        const [v, n] = [plain.getAttribute('position').count, plain.index!.count];
-        if (target.unusedVertexCount < v || target.unusedIndexCount < n) target.setGeometrySize(target.geometry.getAttribute('position').count + v + 20000, target.geometry.index!.count + n + 60000);
-        shape = target.addGeometry(plain);
-        plain.dispose();
-        this.known.set(mesh.geometry, shape);
-      }
+      const shape = this.shapeOf(batch, mesh, home);
       const id = target.addInstance(shape);
       target.setVisibleAt(id, false);
       if (batch === 'paint') target.setColorAt(id, _colour.set(colourOf(name)));
       parts.push({ batch, id });
     }
+    const shade = this.patches(shadow);
+    if (shade.instanceCount < MOST.shade) {
+      const id = shade.addInstance(this.square);
+      shade.setVisibleAt(id, false);
+      parts.push({ batch: 'shade', id, size });
+    }
+    this.cars.set(owner, { parts, shown: false });
+  }
+
+  /** Cars that stand at the kerb: how each kind looks, as numbers of shapes in the batches. */
+  private kinds = new Map<string, { paint: number[]; trim: number[]; size: [number, number] }>();
+  private places: { paint: number[]; trim: number[]; shade: number; on: boolean }[] = [];
+
+  /** Makes a kind known from its distant model. Shapes that traffic uses already are not stored again. */
+  learn(kind: string, far: THREE.Object3D, size: [number, number], shadow: THREE.Texture): void {
+    this.patches(shadow);
+    if (this.kinds.has(kind)) return;
+    far.updateWorldMatrix(true, true);
+    const home = far.matrixWorld.clone().invert();
+    const found = { paint: [] as number[], trim: [] as number[], size };
+    far.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const batch = mesh.isMesh ? batchOf((mesh.material as THREE.Material).name) : null;
+      if (batch) found[batch].push(this.shapeOf(batch, mesh, home));
+    });
+    this.kinds.set(kind, found);
+  }
+
+  /** Shows these cars at the kerb, and no others. The nearest should come first. */
+  park(cars: readonly { id: string; paint: string; x: number; z: number; headingRad: number }[]): void {
+    if (!this.shade) return;
+    let i = 0;
+    for (const car of cars) {
+      const kind = this.kinds.get(car.id);
+      if (!kind || kind.paint.length !== 1 || kind.trim.length !== 1) continue;
+      let p = this.places[i];
+      if (!p) {
+        if (this.paint.instanceCount >= MOST.paint || this.trim.instanceCount >= MOST.trim || this.shade.instanceCount >= MOST.shade) break;
+        p = this.places[i] = { paint: [this.paint.addInstance(kind.paint[0])], trim: [this.trim.addInstance(kind.trim[0])], shade: this.shade.addInstance(this.square), on: false };
+      }
+      _spot.makeRotationFromEuler(_euler.set(0, car.headingRad, 0)).setPosition(car.x, 0.02, car.z);
+      for (const batch of ['paint', 'trim'] as const) {
+        this[batch].setGeometryIdAt(p[batch][0], kind[batch][0]);
+        this[batch].setMatrixAt(p[batch][0], _spot);
+        this[batch].setVisibleAt(p[batch][0], true);
+      }
+      this.paint.setColorAt(p.paint[0], _colour.set(car.paint));
+      this.shade.setMatrixAt(p.shade, _matrix.copy(_spot).scale(_scale.set(kind.size[0], 1, kind.size[1])).setPosition(car.x, 0.055, car.z));
+      this.shade.setVisibleAt(p.shade, true);
+      p.on = true;
+      i++;
+    }
+    for (; i < this.places.length; i++) {
+      const p = this.places[i];
+      if (!p.on) continue;
+      p.on = false;
+      this.paint.setVisibleAt(p.paint[0], false);
+      this.trim.setVisibleAt(p.trim[0], false);
+      this.shade.setVisibleAt(p.shade, false);
+    }
+  }
+
+  private patches(shadow: THREE.Texture): THREE.BatchedMesh {
     if (!this.shade) {
       this.shade = new THREE.BatchedMesh(MOST.shade, 4, 6, new THREE.MeshBasicMaterial({ map: shadow, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
       this.shade.sortObjects = false;
@@ -84,12 +139,21 @@ export class FarFleet {
       plane.dispose();
       this.group.add(this.shade);
     }
-    if (this.shade.instanceCount < MOST.shade) {
-      const id = this.shade.addInstance(this.square);
-      this.shade.setVisibleAt(id, false);
-      parts.push({ batch: 'shade', id, size });
+    return this.shade;
+  }
+
+  private shapeOf(batch: 'paint' | 'trim', mesh: THREE.Mesh, home: THREE.Matrix4): number {
+    const target = this[batch];
+    let shape = this.known.get(mesh.geometry);
+    if (shape === undefined) {
+      const plain = asPlain(mesh.geometry, home.clone().multiply(mesh.matrixWorld));
+      const [v, n] = [plain.getAttribute('position').count, plain.index!.count];
+      if (target.unusedVertexCount < v || target.unusedIndexCount < n) target.setGeometrySize(target.geometry.getAttribute('position').count + v + 20000, target.geometry.index!.count + n + 60000);
+      shape = target.addGeometry(plain);
+      plain.dispose();
+      this.known.set(mesh.geometry, shape);
     }
-    this.cars.set(owner, { parts, shown: false });
+    return shape;
   }
 
   has(owner: object): boolean {
@@ -126,6 +190,8 @@ export class FarFleet {
     (this.shade?.material as THREE.Material | undefined)?.dispose();
     this.paintMaterial.dispose();
     this.known.clear();
+    this.kinds.clear();
+    this.places = [];
     this.cars.clear();
   }
 }

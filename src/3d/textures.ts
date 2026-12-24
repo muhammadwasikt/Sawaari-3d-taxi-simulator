@@ -508,6 +508,40 @@ function buildFacadeTextures(
       ctx.fillStyle = 'rgba(0,0,0,0.07)';
       ctx.fillRect(x + rand() * winW * 0.7, y + winH + 5, 10 + rand() * 16, bay - winH - 24);
 
+      // What people hang and put there. Dice of its own, so that the lit windows stay where they were
+      const own = ((seed * 31 + row * 17 + col * 53 + row * col * 7) * 2654435761) % 100;
+      if (own < 14 && style !== 1) {
+        // An air unit under the window
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(x + winW * 0.52 + 3, y + winH - 4, 34, 24);
+        ctx.fillStyle = '#d4d6d3';
+        ctx.fillRect(x + winW * 0.52, y + winH - 8, 34, 24);
+        ctx.fillStyle = '#7d8284';
+        for (let k = 0; k < 5; k++) ctx.fillRect(x + winW * 0.52 + 3, y + winH - 5 + k * 4, 20, 1.6);
+      } else if (own < 30) {
+        // A box with plants
+        ctx.fillStyle = '#6b4a34';
+        ctx.fillRect(x + 4, y + winH - 6, winW - 8, 9);
+        for (let k = 0; k < winW / 5; k++) {
+          ctx.fillStyle = ['#3d6b35', '#55833f', '#2f5a30', '#c2504a', '#e0b54a'][(k * 7 + own) % 5];
+          ctx.beginPath();
+          ctx.arc(x + 7 + k * 5, y + winH - 8 - ((k * 5 + own) % 4) * 2, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (own < 38 && style === 0) {
+        // Washing on a line
+        ctx.fillStyle = '#3a3a38';
+        ctx.fillRect(x - 6, y + winH + 6, winW + 12, 1.5);
+        for (let k = 0; k < 5; k++) {
+          ctx.fillStyle = ['#e9e6dc', '#7c98b5', '#c2655a', '#d8c07a', '#5d7a62'][(k + own) % 5];
+          ctx.fillRect(x - 3 + k * 17, y + winH + 7, 13, 14 + ((k * 3 + own) % 3) * 4);
+        }
+      } else if (own < 50) {
+        // One half of the blind is down
+        ctx.fillStyle = 'rgba(196,188,170,0.85)';
+        ctx.fillRect(x + 3, y + 3, winW / 2 - 5, (winH - 6) * (0.4 + (own % 5) * 0.12));
+      }
+
       if (rand() < 0.42) {
         const warmth = rand();
         const level = 0.45 + rand() * 0.55;

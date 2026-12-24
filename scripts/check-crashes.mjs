@@ -36,9 +36,22 @@ for (const [what, kmh, other] of parts.includes('crash') ? CASES : []) {
     await e.spawnPlayerAtStart();
     e.setGameState('playing');
     for (let i = 0; i < 20; i++) window.__step(false, 0);
-    const { x, z } = e.playerModel.root.position;
-    const h = e.getPlayerHeadingRad();
+    // A street that is straight for as long as the crash takes: the starting one bends in Cairo, and the
+    // car left the road there before anything could happen
+    let line = null;
+    for (const n of e.roadGraph.nodesById.values()) for (const d of e.roadGraph.adjacency.get(n.id) ?? []) {
+      if (d.path.length < 110 || d.segment.width < 6.5) continue;
+      const [p, q, m] = [15, 100, 55].map((s) => d.path.poseAt(s));
+      const bend = Math.max(Math.abs(p.dirX * q.dirZ - p.dirZ * q.dirX), Math.abs(p.dirX * m.dirZ - p.dirZ * m.dirX));
+      const away = Math.hypot(q.x - p.x - p.dirX * 85, q.z - p.z - p.dirZ * 85);
+      if (!line || bend + away * 0.2 < line.off) line = { off: bend + away * 0.2, p, d };
+    }
+    const lane = line.d.segment.oneWay ? 0 : line.d.segment.width * 0.24 * (e.roadGraph.drivingSide === 'right' ? 1 : -1);
+    const h = Math.atan2(line.p.dirX, line.p.dirZ);
     const [sin, cos] = [Math.sin(h), Math.cos(h)];
+    const { x, z } = { x: line.p.x - cos * lane, z: line.p.z + sin * lane };
+    e.physics.resetVehicleUpright(x, z, h);
+    for (let i = 0; i < 20; i++) window.__step(false, 0);
     let a = null;
     let at = null;
     const small = what === 'light' && e.cityWorld.furniture.map((b) => b).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).find((b) => b.halfW < 0.35 && b.halfL < 0.35 && e.cityWorld.isLight(b) && [-14, -10, -7, -3.5, 3.2, 7, 11, 15, 19, 23, 26].every((d) => e.streets.ground.fits({ x: b.x - sin * d, z: b.z - cos * d, headingRad: h, halfW: 0.9, halfL: 2 }, 0)));

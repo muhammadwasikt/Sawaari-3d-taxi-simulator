@@ -178,7 +178,9 @@ const FRAGMENT_BODY = `
   } else if (kitKind == KIT_SIGN) {
     kitBase *= texture2D(kitSigns, vec2((kitCell + (8.0 + vKitUv.x * 240.0) / 256.0) / 8.0, 1.0 - (16.0 + (1.0 - vKitUv.y) * 52.0) / 512.0)).rgb;
     // A white board gives as much light as a coloured one, not three times as much
-    kitGlow = kitBase * (0.06 + 1.1 * kitNight) / (1.0 + 2.6 * kitNight * dot(kitBase, vec3(0.3, 0.59, 0.11)));
+    // Boards give part of their colour themselves, so that a low red sun does not repaint them
+    kitGlow = kitBase * (0.22 + 0.94 * kitNight) / (1.0 + 2.6 * kitNight * dot(kitBase, vec3(0.3, 0.59, 0.11)));
+    kitBase *= 0.62;
     kitRough = 0.45;
   } else {
     bool shop = kitKind == KIT_SHOP;

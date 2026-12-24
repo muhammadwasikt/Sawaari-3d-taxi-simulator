@@ -43,8 +43,28 @@ export interface StaticColliderSpec {
   indices?: Uint32Array;
   friction?: number;
   restitution?: number;
+  /** A parked car: heavy, and like the furniture only checked near the taxi. */
+  parked?: boolean;
   /** Street furniture: only what is near the taxi is worth checking. */
   small?: boolean;
+}
+
+export interface Seat {
+  x: number;
+  z: number;
+  /** Where somebody who sits there looks. */
+  yaw: number;
+  gone?: boolean;
+  spot: object;
+}
+
+/** A car that nobody drives: what it is, its colour and where it stands. */
+export interface ParkedCar {
+  id: string;
+  paint: string;
+  x: number;
+  z: number;
+  headingRad: number;
 }
 
 export interface CityWorldResult {
@@ -64,6 +84,10 @@ export interface CityWorldResult {
   /** Crowns of the trees: middle, radius, and the height they begin at. */
   /** Outlines of what stands on the pavements and is not round. */
   furniture?: Box[];
+  /** Places on benches and chairs; `gone` once the thing has been knocked over. */
+  seats?: Seat[];
+  /** Cars that stand at the kerb for good. */
+  parked?: ParkedCar[];
   /** Knocks over what stands at a point, if it is light enough. Returns the thing that no longer stands there. */
   isLight?(thing: Box): boolean;
   knockOver?(x: number, z: number, yaw: number): Box | null;

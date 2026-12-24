@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createKitMaterial, type KitMaterial } from './kitMaterial';
 import type { KitRules } from './kitRules';
+import { deliveryBoxes } from './streetParts';
 
 /** A wall that a street can see, in the order in which its pictures run: left to right from outside. */
 export interface KitWall {
@@ -178,6 +179,7 @@ export class CityKit {
       const name = mesh.name || mesh.parent!.name;
       parts.set(name, plain(mesh));
     });
+    parts.set('boxes', deliveryBoxes());
     const standing = new Set(['escape', 'shop0', 'shop1', 'shop3', 'entry', 'win2', 'win2b', ...spots.map((s) => s.part)]);
     const split = (solid: boolean) => new Map([...parts].filter(([name]) => standing.has(name.replace(/_lite$/, '')) === solid));
     this.solidParts = standing;

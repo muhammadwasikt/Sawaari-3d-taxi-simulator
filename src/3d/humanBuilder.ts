@@ -186,6 +186,6 @@ export function animateHumanRig(
     nextAction?.setEffectiveTimeScale(THREE.MathUtils.clamp(groundSpeed / natural, 0.6, 1.6));
   }
 
-  if (state === 'seated') rig.shadowDisc.visible = false;
+  rig.shadowDisc.visible = state !== 'seated';
   rig.mixer.update(Math.min(0.08, Math.max(0.001, dt)));
 }

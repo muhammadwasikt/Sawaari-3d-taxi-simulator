@@ -165,7 +165,7 @@ export class PhysicsSimulation {
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
         const collider = this.world.createCollider(desc);
         this.staticColliders.push(collider);
-        if (s.kind === 'cylinder' || s.small) {
+        if (s.kind === 'cylinder' || s.small || s.parked) {
           collider.setEnabled(false);
           this.posts.push({ collider, x: s.x, z: s.z, small: s.small });
         }
