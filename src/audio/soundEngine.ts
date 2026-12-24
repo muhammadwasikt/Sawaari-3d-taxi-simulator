@@ -301,6 +301,23 @@ export class SoundEngine {
     this.horn = { gain, oscs, since: ctx.currentTime };
   }
 
+  /** The short tone of the parking aid, higher when it is close. */
+  playParkingBeep(close: boolean): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(close ? 1320 : 1050, t);
+    gain.gain.setValueAtTime(0.035 * this.settings.sfxVolume, t);
+    gain.gain.setValueAtTime(0.035 * this.settings.sfxVolume, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.075);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+
   playHorn(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;

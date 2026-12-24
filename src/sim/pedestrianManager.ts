@@ -292,6 +292,13 @@ export class PedestrianManager {
     }
   }
 
+  /** Hides those further away than `metres` for a small picture, and returns them. */
+  hideBeyond(metres: number, x: number, z: number): THREE.Object3D[] {
+    const out = this.walkers.flatMap((w) => (w.rig?.root.visible && Math.hypot(w.worldX - x, w.worldZ - z) > metres ? [w.rig.root] : []));
+    for (const o of out) o.visible = false;
+    return out;
+  }
+
   getWalkers(): readonly SidewalkWalker[] {
     return this.walkers;
   }

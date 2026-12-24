@@ -198,7 +198,6 @@ export class SawariGameEngine {
   private cockpitLoading = false;
   private cockpitState: CockpitState | null = null;
   private look = { yaw: 0, pitch: 0, held: -1, x: 0, y: 0 };
-  private reverseSec = 0;
   /** The taxi as people move around it, and the person at its wheel. */
   private carFrame: CarFrame | null = null;
   private driver: Actor | null = null;
@@ -570,7 +569,7 @@ export class SawariGameEngine {
     }
     // The mirrors borrow the shadows of the last picture; without any yet they would come out white
     const { sun } = this.atmosphere;
-    if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.mirrorLevel);
+    if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
     this.mendCamera();
     this.drawStandingShade();
     if (this.post) this.post.render(0);
@@ -579,6 +578,15 @@ export class SawariGameEngine {
     if (this.gameState === 'playing' && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
     else this.watch.forget();
   }
+
+  /** Weak phones see only what is near in their mirrors. */
+  private aroundMirror = (draw: () => void): void => {
+    const { cityWorld } = this;
+    if (this.mirrorLevel !== 'lean' || !cityWorld?.whileThin) return draw();
+    const far = this.pedestrians.hideBeyond(25, this.lastPlayerX, this.lastPlayerZ);
+    cityWorld.whileThin(this.lastPlayerX, this.lastPlayerZ, draw);
+    for (const o of far) o.visible = true;
+  };
 
   /** With one bad number in its place the camera would see nothing at all; the last good place serves for that picture. */
   private mendCamera(): void {
@@ -1482,6 +1490,7 @@ export class SawariGameEngine {
         wheel: this.handWheel,
         horn: this.hornHeld,
         headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+        behindM: phys.gear === 'R' ? this.lookBehind(dt, spec, phys.steerAngleRad) : null,
       };
 
       if (this.playerModel.steeringWheelPivot) {
@@ -1891,8 +1900,9 @@ export class SawariGameEngine {
   }
 
   private get mirrorLevel(): MirrorLevel {
-    if (this.isSoftwareGl) return this.tier === 'low' || this.tier === 'lowest' ? 'still' : 'slow';
-    return this.tier === 'low' || this.tier === 'lowest' ? 'still' : this.tier === 'medium' ? 'slow' : 'live';
+    if (this.tier === 'low' || this.tier === 'lowest') return 'lean';
+    if (this.isSoftwareGl) return 'slow';
+    return this.tier === 'medium' ? 'slow' : 'live';
   }
 
   /** What the meter in the taxi shows during a ride; the final price also counts tips and fees. */
@@ -1903,6 +1913,46 @@ export class SawariGameEngine {
     const left = Math.min(total, Math.hypot(job.dropoffX - this.lastPlayerX, job.dropoffZ - this.lastPlayerZ));
     const { currencySymbol, currencyRate } = this.currentCity;
     return `${currencySymbol}${Math.round(job.baseFare * job.vipMultiplier * currencyRate * (1 - 0.65 * (left / total))).toLocaleString('en-US')}`;
+  }
+
+  private behindM: number | null = null;
+  private behindWait = 0;
+  private beepWait = 0;
+
+  /** How far the taxi can go backwards the way it is steered; from the driver's seat it beeps the quicker the less that is. */
+  private lookBehind(dt: number, spec: VehicleSpec, steerRad: number): number | null {
+    if ((this.behindWait -= dt) <= 0) {
+      this.behindWait = 0.1;
+      this.behindM = this.freeBehind(spec, steerRad);
+    }
+    this.beepWait -= dt;
+    if (this.behindM !== null && this.behindM < 2.6 && this.beepWait <= 0 && this.cockpit?.shown) {
+      this.beepWait = 0.1 + Math.max(0, this.behindM - 0.3) * 0.24;
+      this.sound.playParkingBeep(this.behindM < 0.7);
+    }
+    return this.behindM;
+  }
+
+  private freeBehind(spec: VehicleSpec, steerRad: number): number | null {
+    const { streets } = this;
+    if (!streets) return null;
+    const [x, z, h] = [this.lastPlayerX, this.lastPlayerZ, this.getPlayerHeadingRad()];
+    const [halfW, halfL, base] = [spec.chassisWidth / 2, spec.chassisLength / 2, spec.wheelbase];
+    const turn = Math.tan(steerRad) / base;
+    const boxes = [...this.carsNear(x, z, 12), ...this.emergency.boxes];
+    const people = this.pedestrians.getWalkers().filter((w) => Math.hypot(w.worldX - x, w.worldZ - z) < 9);
+    const posts = streets.ground.postsNear(x, z, 9);
+    const [sin, cos] = [Math.sin(h), Math.cos(h)];
+    for (let s = 0; s <= 3.6; s += 0.1) {
+      const a = -s * turn;
+      const [ax, az] = Math.abs(turn) < 1e-4 ? [0, -s] : [(1 - Math.cos(a)) / turn, Math.sin(a) / turn];
+      for (let k = -1; k <= 1; k += 0.25) {
+        const [lx, lz] = [ax + Math.cos(a) * k * halfW - Math.sin(a) * (halfL - base / 2), az - base / 2 - Math.sin(a) * k * halfW - Math.cos(a) * (halfL - base / 2)];
+        const [px, pz] = [x + cos * lx + sin * lz, z - sin * lx + cos * lz];
+        if (streets.ground.isSolid(px, pz) || boxes.some((b) => toBox(b, px, pz) < 0.08) || posts.some((p) => Math.hypot(p.x - px, p.z - pz) < p.radius + 0.12) || people.some((w) => Math.hypot(w.worldX - px, w.worldZ - pz) < 0.4)) return s;
+      }
+    }
+    return null;
   }
 
   /** Builds the inside of the current car the first time it is wanted. */
@@ -1916,6 +1966,7 @@ export class SawariGameEngine {
       const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
       const side = this.currentCity.drivingSide === 'left' ? -1 : 1;
       this.cockpit?.dispose();
+      model.root.userData.size = { halfW: spec.chassisWidth / 2, halfL: spec.chassisLength / 2, wheelbase: spec.wheelbase, height: spec.chassisHeight };
       this.cockpit = new Cockpit(spec.vehicleClass, model, side, arms, this.textures.windshieldCrackMap, () => this.mapSource(), usesMiles(this.currentCity.id));
     } catch (err) {
       console.warn('The inside view is unavailable:', err);
@@ -2176,13 +2227,10 @@ export class SawariGameEngine {
 
     // Look around with a drag; let go and the eyes return to the road
     const { look } = this;
-    this.reverseSec = this.cockpitState!.gear === 'R' ? this.reverseSec + dt : 0;
     const side = Math.sign(cockpit.eye.x) || 1;
-    // With the wheel in the player's hand it has to stay in sight; the mirrors show the way back
-    const restYaw = this.reverseSec > 0.7 && !this.handWheel ? -side * 2.5 : 0;
     if (look.held < 0) {
-      const ease = 1 - Math.exp(-(restYaw ? 3 : 5) * dt);
-      look.yaw += (restYaw - look.yaw) * ease;
+      const ease = 1 - Math.exp(-5 * dt);
+      look.yaw += (0 - look.yaw) * ease;
       look.pitch += (0 - look.pitch) * ease;
     }
     // Portrait windows need a taller view; very wide ones a flatter one

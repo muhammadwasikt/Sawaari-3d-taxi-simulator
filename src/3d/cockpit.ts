@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DamageState, VehicleClass } from '../types';
 import { mergeStaticMeshes } from './mergeStatic';
+import { RearCamera } from './rearCamera';
 import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
 import cabins from './vehicles/cabins.json';
 
@@ -26,14 +27,14 @@ interface DashStyle {
 }
 
 const STYLES: Record<string, DashStyle> = {
-  hatchback: { gauges: 'twin', screen: { w: 0.2, h: 0.12, y: 0.03 }, hood: 0.1, upright: 0.1, vents: 'round', trim: 0x9aa3a8, soft: 0x23262a, seat: 0x33373d, roof: 0xa9a7a0 },
-  sedan: { gauges: 'twin', screen: { w: 0.2, h: 0.12, y: 0.03 }, hood: 0.12, upright: 0.08, vents: 'tall', trim: 0x5a3b22, soft: 0x2b2723, seat: 0x7a6a54, roof: 0xb9b3a4 },
+  hatchback: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.1, vents: 'round', trim: 0x9aa3a8, soft: 0x23262a, seat: 0x33373d, roof: 0xa9a7a0 },
+  sedan: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.12, upright: 0.08, vents: 'tall', trim: 0x5a3b22, soft: 0x2b2723, seat: 0x7a6a54, roof: 0xb9b3a4 },
   taxi_modern: { gauges: 'digital', screen: { w: 0.34, h: 0.2, y: 0.05 }, hood: 0.02, upright: 0.05, vents: 'slim', trim: 0xc9ccce, soft: 0x1d1f22, seat: 0x26282c, roof: 0x3a3c40 },
-  suv: { gauges: 'digital', screen: { w: 0.3, h: 0.13, y: 0.08 }, hood: 0.07, upright: 0.12, vents: 'slim', trim: 0x7d8388, soft: 0x202226, seat: 0x4b3527, roof: 0x9c9a94 },
-  van: { gauges: 'twin', screen: { w: 0.2, h: 0.12, y: 0.02 }, hood: 0.08, upright: 0.2, vents: 'tall', trim: 0x55595e, soft: 0x303337, seat: 0x3a4048, roof: 0xb4b3ae },
-  pickup: { gauges: 'twin', screen: { w: 0.21, h: 0.13, y: 0.03 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x8b8f92, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
-  jeep_4x4: { gauges: 'twin', screen: { w: 0.19, h: 0.12, y: 0.03 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x6d5f45, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
-  sport_coupe: { gauges: 'triple', screen: { w: 0.24, h: 0.11, y: 0.03 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x8e1d1f, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
+  suv: { gauges: 'digital', screen: { w: 0.3, h: 0.156, y: 0.08 }, hood: 0.07, upright: 0.12, vents: 'slim', trim: 0x7d8388, soft: 0x202226, seat: 0x4b3527, roof: 0x9c9a94 },
+  van: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.08, upright: 0.2, vents: 'tall', trim: 0x55595e, soft: 0x303337, seat: 0x3a4048, roof: 0xb4b3ae },
+  pickup: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x8b8f92, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
+  jeep_4x4: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x6d5f45, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
+  sport_coupe: { gauges: 'triple', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x8e1d1f, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
   tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0x2b2d31, soft: 0x24262a, seat: 0x23262b, roof: 0x3a3f49 },
 };
 
@@ -57,12 +58,20 @@ export interface CockpitState {
   fare: string;
   hired: boolean;
   headMotion: boolean;
+  /** Metres to the nearest obstacle on the way backwards. */
+  behindM: number | null;
   /** The player turns the wheel by hand: its angle, clockwise in radians. */
   wheel: { angle: number; held: boolean } | null;
   horn: boolean;
 }
 
-export type MirrorLevel = 'live' | 'slow' | 'still';
+/** How much the mirrors may cost: `lean` is for weak phones, with small pictures of what is near. */
+export type MirrorLevel = 'live' | 'slow' | 'lean';
+const MIRRORS: Record<MirrorLevel, { everyMs: number; inside: [number, number]; outside: [number, number]; farM: number; samples: number }> = {
+  live: { everyMs: 0, inside: [512, 146], outside: [288, 192], farM: 220, samples: 4 },
+  slow: { everyMs: 48, inside: [320, 92], outside: [176, 118], farM: 160, samples: 4 },
+  lean: { everyMs: 98, inside: [224, 64], outside: [120, 80], farM: 70, samples: 0 },
+};
 
 const EYE_BACK = 0.17;
 const RIM = 0.185;
@@ -128,9 +137,14 @@ export class Cockpit {
   private clip = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private outside: { mesh: THREE.Object3D; shown: boolean }[] = [];
   private bonnet: THREE.Material[] = [];
-  private mirrors: { plane: THREE.Mesh; target: THREE.WebGLRenderTarget; camera: THREE.PerspectiveCamera; inside: boolean; at: THREE.Vector3; yaw: number }[] = [];
+  private mirrors: { plane: THREE.Mesh; target: THREE.WebGLRenderTarget; camera: THREE.PerspectiveCamera; inside: boolean; at: THREE.Vector3; yaw: number; pitch: number }[] = [];
   private mirrorGroup = new THREE.Group();
   private mirrorTurn = 0;
+  private mirrorMs = 0;
+  /** Place of the screen in the dashboard; the rickshaw's is on its handlebar. */
+  private screenAt = { at: new THREE.Vector3(), tilt: -0.3, width: 0.13 };
+  private rear: RearCamera | null = null;
+  private screenFace: THREE.Mesh | null = null;
   private bend: (front: number) => void = () => {};
   private frame = 0;
 
@@ -328,6 +342,8 @@ export class Cockpit {
     if (!this.isTuk) this.buildWheel(M, box, wheelAt);
     this.buildArms(arms, wheelAt);
     this.buildMirrors(M, box, tube, at);
+    if (this.isTuk) this.screenAt.at.set(0.0, wheelAt.y + 0.1, wheelAt.z + 0.02);
+    this.buildRear();
 
     for (const geometry of mergeStaticMeshes(still)) this.keep(geometry);
     this.group.add(still, this.mirrorGroup);
@@ -346,9 +362,11 @@ export class Cockpit {
     const tex = this.keep(pictureOf(ctx));
     const mesh = add(new THREE.PlaneGeometry(w, h).rotateY(Math.PI), this.keep(new THREE.MeshBasicMaterial({ map: tex })), this.group);
     mesh.position.set(0, cy, z - 0.0005);
+    this.screenFace = mesh;
     mesh.rotation.x = tilt;
     this.lit.push(mesh.material as THREE.MeshBasicMaterial);
     this.screen = { ctx, tex, age: 1 };
+    this.screenAt = { at: new THREE.Vector3(0, cy, z - 0.012), tilt, width: w };
   }
 
   private buildGauges(M: Materials, box: BoxMaker, add: Adder, base: THREE.Vector3, wheelAt: THREE.Vector3): void {
@@ -792,9 +810,14 @@ export class Cockpit {
       const toEye = _v.copy(this.eye).sub(pos).normalize();
       const normal = _w.copy(toEye).add(new THREE.Vector3(0, inside ? 0 : -0.04, -1).normalize()).normalize();
       g.lookAt(_v.copy(normal).multiplyScalar(-1).add(pos));
-      box(w + 0.02, h + 0.02, 0.03, inside ? 0.02 : 0.03, inside ? M.gloss : M.lower, [0, 0, 0.018], [0, 0, 0], g);
-      const target = this.keep(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      const geometry = this.keep(new THREE.PlaneGeometry(w, h).rotateY(Math.PI));
+      const round = this.isTuk && !inside;
+      if (round) {
+        const shell = new THREE.Mesh(this.keep(new THREE.CylinderGeometry(h * 0.6, h * 0.52, 0.03, 24).rotateX(Math.PI / 2)), M.lower);
+        shell.position.z = 0.018;
+        g.add(shell);
+      } else box(w + 0.02, h + 0.02, 0.03, inside ? 0.02 : 0.03, inside ? M.gloss : M.lower, [0, 0, 0.018], [0, 0, 0], g);
+      const target = this.keep(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
+      const geometry = this.keep((round ? new THREE.CircleGeometry(h * 0.55, 28) : new THREE.PlaneGeometry(w, h)).rotateY(Math.PI));
       const uv = geometry.getAttribute('uv');
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
       const plane = new THREE.Mesh(geometry, dark);
@@ -803,17 +826,30 @@ export class Cockpit {
       g.add(plane);
       this.mirrorGroup.add(g);
       const camera = new THREE.PerspectiveCamera(inside ? 17 : 24, w / h, inside ? 0.05 : 0.3, 220);
-      // The inside mirror is set so that the driver sees the passenger's seat
-      const yaw = inside ? -side * 0.13 : Math.sign(pos.x) * 0.2;
-      this.mirrors.push({ plane, target, camera, inside, at: pos.clone(), yaw });
+      // The inside mirror is set so that the driver sees the passenger's face
+      const back = pos.z - (c.seats[1] ?? c.seats[0] - 0.85) + 0.1;
+      const passenger = { x: -side * (this.isTuk ? 0.2 : c.seatX * 0.92), y: Math.min(c.seatY - 0.15, c.roof - 1.235) + 1.1 };
+      // Half way from the middle to the edge of the glass
+      const edge = Math.atan(0.5 * Math.tan(THREE.MathUtils.degToRad(17 / 2)) * (w / h));
+      const yaw = inside ? -side * Math.max(0, Math.atan2(Math.abs(passenger.x - pos.x), back) - edge) : Math.sign(pos.x) * 0.2;
+      const pitch = inside ? THREE.MathUtils.clamp(Math.atan2(passenger.y - pos.y, back) - 0.035, -0.14, 0.05) : -0.05;
+      this.mirrors.push({ plane, target, camera, inside, at: pos.clone(), yaw, pitch });
     };
-    const top = this.screenPoint(0, this.isTuk ? 0.9 : 0.86).add(at(this.isTuk ? 0.16 : side * 0.12, 0, -0.06));
-    make(top, this.isTuk ? 0.17 : 0.21, this.isTuk ? 0.06 : 0.06, true);
-    tube([top.clone().add(at(0, 0.02, 0.03)), top.clone().add(at(0, 0.12, 0.015))], 0.009, M.gloss, this.mirrorGroup);
+    // Where the player looks: straight ahead and a little down. Placed by angles from there, so that
+    // no mirror hides behind the cards and buttons of the game, on whichever side the driver sits
+    const inView = (right: number, up: number, deep: number) => this.eye.clone().add(new THREE.Vector3(-Math.tan(right) * deep, Math.tan(up - 0.09) * deep, deep));
+    const deep = this.screenPoint(0, 0.8).z - 0.07 - this.eye.z;
+    const far = Math.max(0.5, deep);
+    // Right of the ride's card, which reaches almost to the middle of a small phone
+    const top = inView(0.18, 0.31, far);
+    make(top, 0.345 * far, 0.104 * far, true);
+    tube([top.clone().add(at(0, 0.03, 0.03)), top.clone().add(at(0, 0.16, 0.05))], 0.009, M.gloss, this.mirrorGroup);
     for (const s of [side, -side]) {
-      const pos = at(s * (c.baseHalf + (this.isTuk ? 0.1 : 0.09)), c.base + (this.isTuk ? 0.2 : 0.09), this.screenPoint(1, 0).z + 0.04);
-      make(pos, 0.18, 0.12, false);
-      tube([pos.clone().add(at(-s * 0.02, -0.04, 0.02)), at(s * c.baseHalf * 0.96, c.base - 0.0, pos.z + 0.03)], 0.014, M.lower, this.mirrorGroup);
+      const beside = Math.abs(s * (c.baseHalf + 0.1) - this.eye.x);
+      const angle = s !== side ? 0.72 : side > 0 ? 0.53 : 0.4;
+      const pos = inView(-s * angle, s === side ? 0.0 : -0.02, beside / Math.tan(angle));
+      make(pos, 0.2, 0.14, false);
+      tube([pos.clone().add(at(-s * 0.02, -0.06, 0.02)), at(s * c.baseHalf * 0.97, c.base, Math.min(pos.z - 0.02, c.cowl))], 0.014, M.lower, this.mirrorGroup);
     }
   }
 
@@ -1039,6 +1075,9 @@ export class Cockpit {
     this.drawPanel(s);
     this.drawMeter(s);
     if (this.screen && (this.screen.age += dt) > 0.16) this.drawScreen(s);
+    this.rear?.update({ on: s.gear === 'R', dt, steerRad: s.steerRad, gapM: s.behindM });
+    // One screen, not two: the map is gone while the tablet shows the way back
+    if (this.screenFace) this.screenFace.visible = !this.rear?.shown;
     const glow = s.lamps ? 0.95 : 1;
     for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0.45;
     for (const m of this.lit) if (m.map) m.color.setScalar(glow);
@@ -1223,6 +1262,21 @@ export class Cockpit {
     tex.needsUpdate = true;
   }
 
+  /** The picture behind the car, on a tablet that comes forward while it reverses. */
+  private buildRear(): void {
+    const { c, side } = this;
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const spec = this.model.root.userData.size as { halfW: number; halfL: number; wheelbase: number; height: number };
+    this.rear = new RearCamera(this.screenAt, () => {
+      // Between the buttons for steering and the pedals; with the wheel in the player's hand above it
+      const [right, up, width] = this.byHand ? [0.16, 0.03, 0.27] : touch ? [0, -0.17, 0.3] : [side * 0.2, -0.16, 0.27];
+      const deep = 0.52;
+      return { at: this.eye.clone().add(new THREE.Vector3(-Math.tan(right) * deep, Math.tan(up - 0.09) * deep, deep)), eye: this.eye, width };
+    }, spec, FONT);
+    void c;
+    this.group.add(this.rear.group);
+  }
+
   /** The route map, taken from the game's own small map, and a clock when there is none. */
   private drawScreen(s: CockpitState): void {
     const { ctx, tex } = this.screen!;
@@ -1248,50 +1302,90 @@ export class Cockpit {
     tex.needsUpdate = true;
   }
 
-  /** Draws the mirrors. `slow` renders one mirror every third frame, `live` one each frame. */
-  renderMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene, level: MirrorLevel): void {
-    for (const m of this.mirrors) m.plane.material = level === 'still' || !m.plane.userData.drawn ? m.plane.userData.dark : m.plane.userData.live;
-    if (level === 'still' || (level === 'slow' && this.frame % 3 !== 0)) return;
-    const m = this.mirrors[this.mirrorTurn++ % this.mirrors.length];
-    const [w, h] = m.inside ? [512, 146] : [288, 192];
-    const k = level === 'live' ? 1 : 0.6;
-    m.target.setSize(Math.round(w * k), Math.round(h * k));
-    const { camera } = m;
+  /** What the car's own outside looks like is drawn for a picture from outside, and the cabin is not. */
+  private fromOutside(draw: () => void): void {
+    this.group.visible = false;
+    for (const o of this.outside) o.mesh.visible = o.shown;
+    const cut = this.clip.constant;
+    this.clip.constant = 1e6;
+    draw();
+    this.clip.constant = cut;
+    this.group.visible = true;
+    for (const o of this.outside) o.mesh.visible = false;
+  }
+
+  /**
+   * Draws the mirrors, one at a time and only those in sight, and the picture of the rear
+   * camera instead while the car reverses.
+   */
+  renderMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera, level: MirrorLevel, around: (draw: () => void) => void): void {
+    const quality = MIRRORS[level];
+    const now = performance.now();
     this.model.chassisGroup.updateWorldMatrix(true, false);
+    if (this.rear?.shown) {
+      // The tail belongs to the camera's own car and would fill the picture
+      const { root } = this.model;
+      root.visible = false;
+      around(() => this.rear!.render(renderer, scene, this.model.chassisGroup, level === 'lean' ? 256 : level === 'slow' ? 352 : 480, quality.everyMs * 0.7));
+      root.visible = true;
+      if (this.frame % 3) return;
+    }
+    if (now - this.mirrorMs < quality.everyMs) return;
+    const inSight = this.mirrors.filter((m) => {
+      _v.copy(m.at).applyMatrix4(this.model.chassisGroup.matrixWorld).project(eye);
+      return _v.z < 1 && Math.abs(_v.x) < 1.12 && Math.abs(_v.y) < 1.12;
+    });
+    if (inSight.length === 0) return;
+    this.mirrorMs = now;
+    const m = inSight[this.mirrorTurn++ % inSight.length];
+    const [w, h] = m.inside ? quality.inside : quality.outside;
+    if (m.target.samples !== quality.samples) {
+      m.target.samples = quality.samples;
+      m.target.dispose();
+    }
+    m.target.setSize(w, h);
+    const { camera } = m;
+    camera.far = quality.farM;
+    camera.updateProjectionMatrix();
     camera.position.copy(m.at).add(_v.set(0, m.inside ? 0 : 0.02, m.inside ? 0 : -0.1));
-    camera.rotation.set(m.inside ? -0.03 : -0.05, -m.yaw, 0);
+    camera.rotation.set(m.pitch, -m.yaw, 0, 'YXZ');
     camera.updateMatrix();
     camera.matrixAutoUpdate = false;
     camera.matrixWorld.multiplyMatrices(this.model.chassisGroup.matrixWorld, camera.matrix);
     camera.matrixWorldAutoUpdate = false;
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
 
-    // Outside mirrors see the car's own flank, the inside one sees the cabin
     this.mirrorGroup.visible = false;
-    const cut = this.clip.constant;
-    if (!m.inside) {
-      this.group.visible = false;
-      for (const o of this.outside) o.mesh.visible = o.shown;
-      this.clip.constant = 1e6;
-    } else for (const h of this.hands) h.grip.visible = h.arm.visible = false;
+    const tablet = this.rear?.group.visible;
+    if (this.rear) this.rear.group.visible = false;
     const { autoUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(m.target);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
+    const draw = () => {
+      renderer.setRenderTarget(m.target);
+      // Everything stands where it stood in the last picture; that is good enough here and saves half the work
+      const { matrixWorldAutoUpdate } = scene;
+      scene.matrixWorldAutoUpdate = level !== 'lean';
+      around(() => renderer.render(scene, camera));
+      scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
+      renderer.setRenderTarget(null);
+    };
+    // Outside mirrors see the car's own flank, the inside one sees the cabin
+    if (!m.inside) this.fromOutside(draw);
+    else {
+      for (const h of this.hands) h.grip.visible = h.arm.visible = false;
+      draw();
+      for (const h of this.hands) h.grip.visible = h.arm.visible = !this.byHand;
+    }
     renderer.shadowMap.autoUpdate = autoUpdate;
-    m.plane.userData.drawn = true;
-    this.clip.constant = cut;
-    if (!m.inside) {
-      this.group.visible = true;
-      for (const o of this.outside) o.mesh.visible = false;
-    } else for (const h of this.hands) h.grip.visible = h.arm.visible = !this.byHand;
+    m.plane.material = m.plane.userData.live as THREE.Material;
+    if (this.rear) this.rear.group.visible = Boolean(tablet);
     this.mirrorGroup.visible = true;
   }
 
   dispose(): void {
     this.setShown(false);
     this.group.removeFromParent();
+    this.rear?.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

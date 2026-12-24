@@ -1001,6 +1001,9 @@ export async function buildMappedCity(
     }
   }
 
+  /** Trees and other things that stand about in numbers. */
+  const plants: THREE.Object3D[] = [];
+  world.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && plants.push(o));
   freeze(world);
   let kit: CityKit | null = null;
   let streetDetail: 0 | 1 | 2 | 3 = 0;
@@ -1043,6 +1046,22 @@ export async function buildMappedCity(
       signMat.emissiveIntensity = 0.08 + darkness * 1.15;
       kit?.material.setNight(darkness);
       for (const p of [whitePaint, yellowPaint]) p.roughness = conditions.wet ? 0.3 : 0.7;
+    },
+    whileThin(x, z, draw) {
+      const hidden: THREE.Object3D[] = [];
+      const hide = (o: THREE.Object3D) => {
+        if (!o.visible) return;
+        o.visible = false;
+        hidden.push(o);
+      };
+      for (const g of groups.values()) {
+        const away = Math.max(Math.abs((g.gx + 0.5) * GROUP_M - x), Math.abs((g.gz + 0.5) * GROUP_M - z)) - GROUP_M / 2;
+        if (away > 42) hide(g.root);
+        else if (away > 6) hide(g.detail);
+      }
+      for (const o of plants) hide(o);
+      draw();
+      for (const o of hidden) o.visible = true;
     },
     updateStreaming(playerX, playerZ, camera, radius = DETAIL_RANGE.far) {
       const range = radius <= 1 ? DETAIL_RANGE.near : DETAIL_RANGE.far;

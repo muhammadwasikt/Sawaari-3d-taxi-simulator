@@ -219,6 +219,7 @@ async function arrows(camera) {
   check(`arrows ${camera}: all let go`, s.gas === 0 && s.steer === 0 && s.brake === 0);
   await g.down(1, await g.middle('.park'));
   await g.up(1);
+  await page.waitForTimeout(150);
   check(`arrows ${camera}: a tap on P parks`, (await g.state()).park);
   await g.shot(`${camera}_parked`);
   await g.down(1, await g.middle('.gas'));

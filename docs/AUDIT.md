@@ -529,6 +529,18 @@ With a damaged front the bonnet was lifted by up to 28 cm and the street showed 
 
 `node scripts/check-holes.mjs <url>` paints the world in a marker colour and looks at all nine vehicles with a front damage of 0, 30, 60 and 100 %, from the bonnet camera, ahead, the side and above: no hole in 144 pictures. It counts holes of more than 60 to 90 pixels in a picture of 640 by 320; the old model failed it.
 
+## Mirrors and rear camera
+
+On weak phones the mirrors were only dark glass, and the inside one hung behind the card of the ride. Now every quality step draws them.
+
+- The inside mirror shows the road behind, the rear window and the passenger's face; it is aimed at the seat in each vehicle. It hangs right of the card, the driver's own outside mirror between the card and the buttons. The other outside mirror can lie behind the buttons on a phone.
+- On the two lowest steps: 224 by 64 and 120 by 80 pixels, one mirror at a time, about ten pictures a second, only what is within about 70 m, without trees and without people beyond 25 m.
+- Reversing brings a tablet out of the dashboard with a live picture from the tail, not mirrored, lines on the ground that bend with the steering, bars in green, yellow and red, the distance, and a beep that quickens. It looks for cars, houses, posts, trees and people along the way the car is steered. The map comes back on going forward. The head no longer turns round by itself; dragging still looks round.
+- The rickshaw has round mirrors and the tablet over its handlebar.
+- Cost in the driver's view, on this computer and no measure of a phone, at 30 pictures a second: low +11 % draw calls, +8 % triangles, +21 % script time (4.1 to 5.0 ms); lowest +10 to 12 % draw calls, +4 to 6 % triangles, script between -1 and +21 %. The aim of 10 and 12 % is met for the drawing, not for the script. FPS was not measured.
+
+`node scripts/check-mirrors.mjs <url>` sits in all nine vehicles, in Tokyo on low and New York on lowest, at 640 by 360, 800 by 360, 915 by 412 and 1024 by 768: the inside mirror is free and shows the passenger in all 72 cases, the driver's own mirror is free but for up to 12 % at its edge, and the rear camera comes and goes in all nine. [Going forward and reversing](audit/mirrors.jpg).
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

@@ -53,6 +53,8 @@ export interface CityWorldResult {
   lampHeads: THREE.Vector3[];
   /** Exact ground checks; only mapped cities provide them. */
   isRoad?: (x: number, z: number) => boolean;
+  /** Draws something small, such as a mirror, with only the streets close by and without the trees. */
+  whileThin?: (x: number, z: number, draw: () => void) => void;
   isInsideBuilding?: (x: number, z: number) => boolean;
   /** Crowns of the trees: middle, radius, and the height they begin at. */
   treeCrowns?: { x: number; z: number; radius: number; from: number }[];
