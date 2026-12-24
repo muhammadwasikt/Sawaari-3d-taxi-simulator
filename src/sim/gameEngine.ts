@@ -738,6 +738,7 @@ export class SawariGameEngine {
     const photos = await loadSurfacePhotos();
     if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
+    this.jobs.cityId = cityId;
     this.currentGeo = geoOverride ?? buildCityGeography(cityId);
     this.roadGraph = buildRoadGraph(this.currentGeo);
     setDriverSide(this.currentCity.drivingSide === 'left' ? 'right' : 'left');

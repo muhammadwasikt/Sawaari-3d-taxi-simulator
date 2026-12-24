@@ -11,7 +11,7 @@ import type {
 export const GLOBAL_CITIES: CityDefinition[] = [
   {
     id: 'metro_central',
-    name: 'Metro Central',
+    name: 'New York',
     country: 'United States',
     regionLabel: 'North America · Drives on the right',
     coordinates: { lat: 40.7484, lon: -73.9857 },
@@ -41,7 +41,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
   },
   {
     id: 'london_thames',
-    name: 'London Thames',
+    name: 'London',
     country: 'United Kingdom',
     regionLabel: 'Europe · Drives on the left',
     coordinates: { lat: 51.5072, lon: -0.1276 },
@@ -101,7 +101,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
   },
   {
     id: 'cairo_nile',
-    name: 'Cairo Nile Quarter',
+    name: 'Cairo',
     country: 'Egypt',
     regionLabel: 'North Africa · Drives on the right',
     coordinates: { lat: 30.0444, lon: 31.2357 },

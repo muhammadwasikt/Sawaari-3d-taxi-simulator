@@ -654,7 +654,3 @@ export const DEFAULT_SETTINGS: GameSettings = {
   },
 };
 
-export const PASSENGER_FIRST_NAMES = [
-  'Elena', 'Mateo', 'Kenji', 'Amira', 'Liam', 'Sofia', 'Noah', 'Yuki',
-  'Marcus', 'Nadia', 'Lucas', 'Priya', 'Hannah', 'Omar', 'Chloe', 'Tariq',
-];

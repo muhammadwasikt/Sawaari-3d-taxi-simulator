@@ -1,7 +1,7 @@
+import { nameFor } from '../data/people';
 import {
   DISPATCH_OFFER_DELAY_MS,
   DISPATCH_OFFER_TIMEOUT_SEC,
-  PASSENGER_FIRST_NAMES,
   PRIORITY_ACCEPT_BONUS,
   PRIORITY_DECLINE_PENALTY,
 } from '../constants';
@@ -24,6 +24,8 @@ import type {
 } from '../types';
 
 export class JobManager {
+  /** Whose names the passengers have. */
+  cityId = 'metro_central';
   availableJobs: PassengerJob[] = [];
   activeJob: PassengerJob | null = null;
   pendingDispatchOffer: PassengerJob | null = null;
@@ -209,8 +211,7 @@ export class JobManager {
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
     const seed = this.jobCounter * 5 + indexOffset * 3;
-    const nameIdx = seed % PASSENGER_FIRST_NAMES.length;
-    const passengerName = PASSENGER_FIRST_NAMES[nameIdx];
+    const passengerName = nameFor(seed, this.cityId);
 
     return {
       id: `job_${this.jobCounter++}`,
@@ -252,11 +253,7 @@ export class JobManager {
     for (let i = 0; i < count; i++) {
       const offer = this.createSingleOffer(graph, playerX, playerZ, i);
       if (!offer) continue;
-      let idx = offer.passengerSeed % PASSENGER_FIRST_NAMES.length;
-      while (usedNames.has(PASSENGER_FIRST_NAMES[idx]) && usedNames.size < PASSENGER_FIRST_NAMES.length) {
-        idx = (idx + 1) % PASSENGER_FIRST_NAMES.length;
-      }
-      offer.passengerName = PASSENGER_FIRST_NAMES[idx];
+      offer.passengerName = nameFor(offer.passengerSeed, this.cityId, usedNames);
       usedNames.add(offer.passengerName);
       offers.push(offer);
     }

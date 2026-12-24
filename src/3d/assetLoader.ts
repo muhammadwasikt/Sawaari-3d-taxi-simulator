@@ -1,5 +1,6 @@
 import { DamagedFile, isMemory } from '../start/failure';
 import { asset } from '../config/paths';
+import { PEOPLE } from '../data/people';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -10,18 +11,6 @@ import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } fr
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
 
-/** The first few load before play starts; the rest join in the background. */
-export const PEOPLE = [
-  'man_a',
-  'woman_a',
-  'man_c',
-  'woman_c',
-  'man_b',
-  'woman_b',
-  'man_e',
-  'woman_d',
-  'man_d',
-] as const;
 const FIRST_PEOPLE = 1;
 const personUrl = (seed: number, count: number) => asset(`assets/people/${PEOPLE[seed % count]}.glb`);
 
