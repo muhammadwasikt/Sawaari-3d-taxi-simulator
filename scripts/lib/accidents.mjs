@@ -63,6 +63,8 @@ export async function prepareAccidents(page) {
       }
       return least;
     };
+    // What a car of the traffic is doing that a police car or an ambulance stands in
+    const who = (c) => { const a = e.traffic.agents.find((k) => k.x === c.x && k.z === c.z); return a && { v: +a.speedMs.toFixed(1), slides: Boolean(a.slide), hurt: +a.damagedTimer.toFixed(1), enters: Boolean(a.entering), stuck: +a.stuckSec.toFixed(1) }; };
     window.__accident = async (n, pause) => {
       const at = window.__spot(n);
       if (!at) return null;
@@ -115,8 +117,8 @@ export async function prepareAccidents(page) {
             else add(r.jumps, k);
           }
           last[k] = { u, x: b.x, z: b.z };
-          if (overlap(b, taxi)) add(r.overlaps, `${k}/taxi`);
-          for (const c of cars) if (Math.hypot(c.x - b.x, c.z - b.z) < 14 && overlap(b, c)) { add(r.overlaps, `${k}/traffic`); r.hits ??= []; if (r.hits.length < 3) r.hits.push([+(f / 30).toFixed(1), k, +u.way.speedMs.toFixed(1), +c.x.toFixed(1), +c.z.toFixed(1), +b.x.toFixed(1), +b.z.toFixed(1)]); }
+          if (overlap(b, taxi)) { add(r.overlaps, `${k}/taxi`); r.hits ??= []; if (r.hits.length < 3) r.hits.push([+(f / 30).toFixed(1), k, 'taxi', +u.way.speedMs.toFixed(1), Math.round(e.speedKmh), now, u.way.reversing ? 'back' : 'on', +apart(b, taxi).toFixed(2), [b.x, b.z, b.headingRad, taxi.x, taxi.z, taxi.headingRad].map((v) => +v.toFixed(2))]); }
+          for (const c of cars) if (Math.hypot(c.x - b.x, c.z - b.z) < 14 && overlap(b, c)) { add(r.overlaps, `${k}/traffic`); r.hits ??= []; if (r.hits.length < 3) r.hits.push([+(f / 30).toFixed(1), k, +u.way.speedMs.toFixed(1), +c.x.toFixed(1), +c.z.toFixed(1), +b.x.toFixed(1), +b.z.toFixed(1), who(c), u.way.reversing ? 'back' : 'on']); }
           if (u.way.speedMs < 0.05 && ((k === 'ambulance' && m.ambulanceState === 'rescuing') || (k === 'police' && m.stop))) {
             const g = Math.min(apart(b, taxi), ...units.filter(([o, v]) => o !== k && v.way.speedMs < 0.05).map(([, o]) => apart(b, o.way.box)));
             r.close[k] = Math.min(r.close[k] ?? 99, +g.toFixed(2));

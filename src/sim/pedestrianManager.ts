@@ -44,6 +44,11 @@ interface SidewalkWalker {
   resting: boolean;
   /** Sits on a bench or stands talking, and stays there as long as the player is about. */
   stay: { x: number; z: number; yaw: number; seat: Seat | null; with: SidewalkWalker | null } | null;
+  /** Seconds in which somebody who gets up steps clear of the seat, before walking on. */
+  rises: number;
+  /** Metres a second of that step. */
+  riseX: number;
+  riseZ: number;
   /** On a stretcher. */
   carried: Patient | null;
   rig: HumanRig | null;
@@ -105,6 +110,8 @@ const ROUTE_ARROW_MAX = 48;
 /** Middle of the pavement, measured from the edge of the carriageway. */
 const PAVEMENT_OFFSET_M = 2.3;
 const CROSS_ROAD_CHANCE = 0.1;
+/** Seconds from the seat to the feet. */
+const RISE_S = 0.6;
 /** How far a figure is lifted to sit on a bench. */
 const SEAT_M = 0.24;
 /** Radius of the corners of a car, seen from above. */
@@ -312,6 +319,9 @@ export class PedestrianManager {
         placedSec: 99,
         hidden: false,
         stay: null,
+        rises: 0,
+        riseX: 0,
+        riseZ: 0,
         waits: false,
         waitedSec: 0,
         goesSec: 0,
@@ -527,7 +537,10 @@ export class PedestrianManager {
   /** False on the plainest step, where benches are not drawn. */
   seatsShown = true;
 
-  /** One in three stays where they are for a while: on a free seat close by, or in a talk with somebody. */
+  /**
+   * Some stay where they are for a while: on a free seat beside their own way, or in a
+   * talk with somebody there.
+   */
   private settleDown(w: SidewalkWalker, anywhere: boolean): void {
     const { view } = this;
     const staying = this.walkers.filter((o) => o.stay && !o.resting);
@@ -541,16 +554,17 @@ export class PedestrianManager {
       [w.knockOffsetX, w.knockOffsetZ, w.aside] = [x - p.x, z - p.z, 0];
       [w.worldX, w.worldZ, w.headingRad] = [x, z, yaw];
     };
+    const lonely = (x: number, z: number) => !this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - x, o.worldZ - z) < 0.75);
     const seat = !this.seatsShown ? undefined : this.seats
-      .filter((s) => !s.gone && Math.hypot(s.x - w.worldX, s.z - w.worldZ) < 34 && unseen(s.x, s.z) && !staying.some((o) => o.stay!.seat === s))
+      .filter((s) => !s.gone && Math.hypot(s.x - w.worldX, s.z - w.worldZ) < 34 && unseen(s.x, s.z) && lonely(s.x, s.z) && w.path.project(s.x, s.z, 5) !== null && !staying.some((o) => o.stay!.seat === s))
       .sort((a, b) => Math.hypot(a.x - w.worldX, a.z - w.worldZ) - Math.hypot(b.x - w.worldX, b.z - w.worldZ))[0];
     if (seat && this.dice.next() < 0.6) return stand(seat.x, seat.z, seat.yaw, seat, null);
     // Somebody who stands there alone gets company, face to face
-    const alone = staying.find((o) => !o.stay!.seat && !o.stay!.with && unseen(o.worldX, o.worldZ));
+    const alone = staying.find((o) => !o.stay!.seat && !o.stay!.with && unseen(o.worldX, o.worldZ) && w.path.project(o.worldX, o.worldZ, 4) !== null);
     if (alone) {
       const { x, z, yaw } = alone.stay!;
       const [nx, nz] = [x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95];
-      if (!this.isFree(nx, nz)) return;
+      if (!this.isFree(nx, nz) || !lonely(nx, nz)) return;
       stand(nx, nz, yaw + Math.PI + 0.2, null, alone);
       alone.stay!.with = w;
       return;
@@ -560,13 +574,24 @@ export class PedestrianManager {
     for (const out of [1.5, 1.1]) {
       const [x, z] = [w.worldX - p.dirZ * out * w.sideSign, w.worldZ + p.dirX * out * w.sideSign];
       const yaw = Math.atan2(p.dirX, p.dirZ) + (this.dice.next() - 0.5) * 0.6;
-      if (this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
+      if (lonely(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
     }
   }
 
   /** Up and away: something comes, or the chair is gone. */
   private getUp(w: SidewalkWalker): void {
     if (w.stay?.with?.stay) w.stay.with.stay.with = null;
+    if (w.stay?.seat) {
+      // To the nearest place on their feet, in front of the seat if there is room
+      const { yaw } = w.stay;
+      [w.rises, w.riseX, w.riseZ] = [RISE_S, 0, 0];
+      search: for (let r = 0.45; r < 1.8; r += 0.15) for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
+        const [x, z] = [Math.sin(yaw + turn) * r, Math.cos(yaw + turn) * r];
+        if (!this.isFree(w.worldX + x, w.worldZ + z)) continue;
+        [w.riseX, w.riseZ] = [x / RISE_S, z / RISE_S];
+        break search;
+      }
+    }
     w.stay = null;
   }
 
@@ -1169,9 +1194,13 @@ export class PedestrianManager {
         w.knockVelZ *= drag;
       } else {
         if (w.stay && (w.evade > 0 || w.panicTimer > 0 || w.protest > 0 || (w.stay.seat && (w.stay.seat.gone || !this.seatsShown)))) this.getUp(w);
-        if (!w.stay && Math.hypot(w.knockOffsetX, w.knockOffsetZ) > 0.05 && w.evade <= 0) {
+        if (!w.stay && Math.hypot(w.knockOffsetX, w.knockOffsetZ) > 0.05 && (w.evade <= 0 || w.rises > 0)) {
           // On the feet again, or safe from a car: from here back to the way
-          if (!this.rejoin(w)) {
+          if (w.rises > 0) {
+            const step = Math.min(dt, w.rises);
+            w.knockOffsetX += w.riseX * step;
+            w.knockOffsetZ += w.riseZ * step;
+          } else if (!this.rejoin(w)) {
             const rec = 1 - Math.exp(-1.5 * dt);
             const [nx, nz] = [w.worldX - w.knockOffsetX * rec, w.worldZ - w.knockOffsetZ * rec];
             if (this.isFree(nx, nz)) {
@@ -1199,7 +1228,8 @@ export class PedestrianManager {
         w.waitedSec = w.waits ? w.waitedSec + dt : 0;
         // Two who wait for each other would stand there for ever: this one goes, on the road all the sooner
         if (!atKerb && w.waitedSec > (this.ground?.source.isRoad(w.worldX, w.worldZ) ? 1.6 : 6)) w.goesSec = 4;
-        const pace = stays || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
+        w.rises = Math.max(0, w.rises - dt);
+        const pace = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
         const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : 1) * dt;
         const next = w.path.poseAt(w.along + travel);
         const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];

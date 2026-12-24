@@ -159,7 +159,9 @@ export class NightLights {
       const free = dx * sin + dz * cos - taxi.halfLength - car.halfLength;
       if (free > -1 && free < near) near = Math.max(1.5, free);
     }
-    this.close += ((near / REACH_M) ** 1.6 - this.close) * (1 - Math.exp(-4 * dt));
+    // The beam meets the back of a car 20 to 40 m ahead head on, and white paint burnt out there
+    const back = near < REACH_M ? THREE.MathUtils.smoothstep(near, 8, 22) * (1 - THREE.MathUtils.smoothstep(near, 40, REACH_M)) : 0;
+    this.close += ((near / REACH_M) ** 1.6 * (1 - 0.66 * back) - this.close) * (1 - Math.exp(-4 * dt));
     this.headlights.forEach((spot, i) => {
       const side = pair ? (i === 0 ? 1 : -1) * taxi.halfWidth * 0.7 : 0;
       const nose = taxi.halfLength + 0.1;

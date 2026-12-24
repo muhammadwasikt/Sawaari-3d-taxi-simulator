@@ -47,14 +47,27 @@ for (const [what, kmh, other] of parts.includes('crash') ? CASES : []) {
       if (!line || bend + away * 0.2 < line.off) line = { off: bend + away * 0.2, p, d };
     }
     const lane = line.d.segment.oneWay ? 0 : line.d.segment.width * 0.24 * (e.roadGraph.drivingSide === 'right' ? 1 : -1);
-    const h = Math.atan2(line.p.dirX, line.p.dirZ);
-    const [sin, cos] = [Math.sin(h), Math.cos(h)];
+    let h = Math.atan2(line.p.dirX, line.p.dirZ);
+    let [sin, cos] = [Math.sin(h), Math.cos(h)];
     const { x, z } = { x: line.p.x - cos * lane, z: line.p.z + sin * lane };
     e.physics.resetVehicleUpright(x, z, h);
     for (let i = 0; i < 20; i++) window.__step(false, 0);
     let a = null;
     let at = null;
-    const small = what === 'light' && e.cityWorld.furniture.map((b) => b).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).find((b) => b.halfW < 0.35 && b.halfL < 0.35 && e.cityWorld.isLight(b) && [-14, -10, -7, -3.5, 3.2, 7, 11, 15, 19, 23, 26].every((d) => e.streets.ground.fits({ x: b.x - sin * d, z: b.z - cos * d, headingRad: h, halfW: 0.9, halfL: 2 }, 0)));
+    // Something light with a free line through it, in whatever direction that runs
+    let small = null;
+    if (what === 'light') {
+      const near = e.cityWorld.furniture.filter((b) => b.halfW < 0.35 && b.halfL < 0.35 && e.cityWorld.isLight(b)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+      search: for (const b of near) for (let k = 0; k < 24; k++) {
+        const t = (k * Math.PI) / 12;
+        const free = [-27, -24, -20, -16, -12, -8, -3.5, 3.2, 7, 11, 15, 19, 23, 27, 31, 35, 39].every((d) => e.streets.ground.fits({ x: b.x + Math.sin(t) * d, z: b.z + Math.cos(t) * d, headingRad: t, halfW: 1, halfL: 2.1 }, 0));
+        if (!free) continue;
+        small = b;
+        h = t;
+        [sin, cos] = [Math.sin(h), Math.cos(h)];
+        break search;
+      }
+    }
     // Straight ahead, without the help along the lane
     e.handSteering.step = () => 0;
     // Everybody else out of the way
@@ -98,18 +111,20 @@ for (const [what, kmh, other] of parts.includes('crash') ? CASES : []) {
         puffs = Math.max(puffs, e.puffs.group.children.filter((s) => s.visible).length);
         if ([0, 6, 30, 90].includes(i - hit.i)) log.push(Math.round(e.speedKmh));
       }
+      // What it cost to drive over it, not what comes after without a hand on the wheel
+      if (hit && i - hit.i === 40) hit.cost = e.saveData.ownedVehicles[e.saveData.selectedVehicleId].damage.front;
       if (hit && i - hit.i > 150) break;
     }
     T.update = update;
     const turn = hit && Math.abs(Math.atan2(Math.sin(e.getPlayerHeadingRad() - hit.heading), Math.cos(e.getPlayerHeadingRad() - hit.heading)));
-    return { before: hit && Math.round(hit.before), after: log, moved: a && hit && +Math.hypot(a.x - hit.at.x, a.z - hit.at.z).toFixed(1), kind: a?.spec.vehicleClass, fallen: a?.fallen, turnDeg: turn && Math.round((turn * 180) / Math.PI), dive: +dive.toFixed(3), puffs, gone: small ? !e.cityWorld.furniture.includes(small) : undefined, ambulance: e.emergency.ambulanceState, lying: e.pedestrians.walkers.filter((w) => w.fallTimer > 1).length, damage: e.saveData.ownedVehicles[e.saveData.selectedVehicleId].damage.front, from: Boolean(from) };
+    return { before: hit && Math.round(hit.before), after: log, cost: hit?.cost, moved: a && hit && +Math.hypot(a.x - hit.at.x, a.z - hit.at.z).toFixed(1), kind: a?.spec.vehicleClass, fallen: a?.fallen, turnDeg: turn && Math.round((turn * 180) / Math.PI), dive: +dive.toFixed(3), puffs, gone: small ? !e.cityWorld.furniture.includes(small) : undefined, ambulance: e.emergency.ambulanceState, lying: e.pedestrians.walkers.filter((w) => w.fallTimer > 1).length, damage: e.saveData.ownedVehicles[e.saveData.selectedVehicleId].damage.front, from: Boolean(from) };
   }, [what, kmh, other]);
   const [, , half] = r.after ?? [];
   const rules = {
     'scooter|motorcycle|bicycle': () => r.fallen !== 0 && half > 50 && r.lying >= 1 && r.ambulance !== 'idle' && r.moved > 3,
     'bus|garbage_truck|van': () => r.moved > 0.2 && half < 45,
     post: () => r.puffs > 0 && r.dive > 0.03 && r.damage > 10,
-    light: () => r.gone && half > 38 && r.damage < 5,
+    light: () => r.gone && half > 38 && r.cost < 5,
   };
   check(`${kmh} km/h into ${what}${other ? ` that drives ${Math.round(other * 3.6)}` : ''}`, !r.none && r.before && (rules[what] ?? (() => r.moved > 1 && r.puffs > 0 && r.dive > 0.03))(), r);
   await page.close();
