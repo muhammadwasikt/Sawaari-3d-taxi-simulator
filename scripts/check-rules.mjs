@@ -55,7 +55,8 @@ async function traffic(city) {
             // What counts is the colour when the nose came over the line
             const end = a.lane.poseAt(a.lane.length);
             const now = S.redFor(Math.abs(end.dirX * Math.sin(node.signalAxisRad ?? 0) + end.dirZ * Math.cos(node.signalAxisRad ?? 0)) >= Math.SQRT1_2);
-            if (w.redAtLine > 0.3 && now > 0.3) o.red++;
+            // Between the halves of a double crossing nobody stops a second time
+            if (w.redAtLine > 0.3 && now > 0.3 && a.lane.length >= 14) o.red++;
           }
           if (a.turnSignal) o.turns++;
         }

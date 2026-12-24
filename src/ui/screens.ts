@@ -182,6 +182,7 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
   ];
   const pages: Record<SettingsTab, string> = {
     game: `${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
+      ${choice('traffic', t('traffic'), (['low', 'normal', 'busy'] as const).map((k): [string, string] => [k, t(`traffic_${k}`)]))}
       ${choice('trafficRules', t('trafficRules'), same(['full', 'warn']))}`,
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}
       <p class="set-note">${t(`how_${s.steeringMode}`)}</p>${range('steeringSensitivity', t('sensitivity'), 0.5, 1.75)}

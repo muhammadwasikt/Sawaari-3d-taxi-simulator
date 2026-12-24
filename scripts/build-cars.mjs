@@ -638,7 +638,19 @@ function buildCar(id, c) {
       ...[-1, 1].map((s) => box(0.07, 0.03, f - r + 0.04, 0.012, { at: [s * (w + 0.035), t + 0.004, (f + r) / 2] }))
     ));
   }
-  if (c.bus) {
+  if (c.double) {
+    // An upper floor like that of many city buses, of no particular make
+    const [y0, y1, w, z0, z1] = [2.93, 4.36, 1.19, 4.28, -4.3];
+    const mid = (z0 + z1) / 2, len = z0 - z1;
+    put('chassis', 'paint_body', box(w * 2, y1 - y0, len, 0.16, { at: [0, (y0 + y1) / 2, mid] }));
+    for (const s of [1, -1]) {
+      trim('chassis', 'blackGloss', box(0.012, 0.66, len - 0.42, 0.005, { at: [s * (w + 0.001), 3.68, mid] }));
+      for (let i = 0; i < 7; i++) put('chassis', 'glass_tinted', box(0.008, 0.58, (len - 0.6) / 7 - 0.06, 0.003, { at: [s * (w + 0.009), 3.68, z1 + 0.3 + (i + 0.5) * ((len - 0.6) / 7)] }));
+      trim('chassis', 'white', box(0.01, 0.035, len - 0.4, 0.004, { at: [s * (w + 0.002), 3.2, mid] }));
+    }
+    trim('chassis', 'blackGloss', join(box(2.02, 0.74, 0.012, 0.005, { at: [0, 3.7, z0 + 0.001] }), box(1.3, 0.5, 0.012, 0.005, { at: [0, 3.72, z1 - 0.001] }), box(1.7, 0.25, 0.03, 0.012, { at: [0, 3.1, z0 + 0.01] })));
+    trim('chassis', 'yellow', box(0.9, 0.12, 0.006, 0.002, { at: [-0.2, 3.1, z0 + 0.027] }));
+  } else if (c.bus) {
     trim('chassis', 'white', box(1.7, 0.2, 2.2, 0.08, { at: [0, 3.08, -1.6] }));
     trim('chassis', 'blackGloss', box(1.5, 0.26, 0.05, 0.02, { at: [0, 2.74, 4.2] }));
   }

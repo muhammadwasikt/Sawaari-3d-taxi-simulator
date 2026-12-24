@@ -500,6 +500,29 @@ The first rickshaw was a round bubble that cost more than a car. It has been dra
 - Drawn by hand in `scripts/cars/rickshaw.mjs`, 20,200 triangles near and 2,500 far, 179 KB. Not a scan: cloth has no folds or seams, metal no dents or dirt.
 - Checked: steering by arrows, wheel and tilt, both ways up; boarding and paying in eight ways; no road shows through the cabin.
 
+## Busy streets, December 2026
+
+Before, the cars were spread over the whole city and most were never met. Now they stay round the player: whoever is left behind comes in again round a corner, behind him or beyond 195 m, and nobody comes or goes in the picture (`src/sim/nearby.ts`).
+
+`node scripts/check-density.mjs <url> [minutes] [qualities]` drives through each city and counts. Quality low, two minutes each:
+
+| Within 120 m / of these in sight ahead | Before | Now |
+| --- | --- | --- |
+| New York | 2.0 / 0.5 | 13.7 / 4.7 |
+| London | 1.9 / 0.7 | 9.4 / 1.7 |
+| Tokyo | 1.6 / 0.2 | 14.1 / 3.1 |
+| Cairo | 2.0 / 0.4 | 16.4 / 5.4 |
+
+The aim was 4 to 7 in sight. London and Tokyo stay below it on average: their streets are short and bent, and more cars there only made queues. In none of the runs did a car or a person come or go in the picture. The lowest quality has a tenth fewer cars and about half the people.
+
+- Each city has its own mix: rickshaws, motorcycles, white minibuses and faded saloons in Cairo; yellow cabs and vans in New York; black cabs and red double-deckers in London, of no real make; small cars, dark taxis and scooters in Tokyo.
+- Settings: Traffic low, normal, busy (×0.6, ×1, ×1.4). Automatic quality takes away a third of cars and people before the picture loses sharpness.
+- Distant cars share three draw calls (`src/3d/farFleet.ts`); only cars within 36 m and people within 24 m take part in the physics.
+- New rules: nobody steps in front of a car that is about to go; junctions that hang together are crossed one after the other; nobody drives into a junction without room behind it; only the first of a queue has a claim to go; the whole body of a long vehicle counts when it turns; near an accident the streets are kept emptier so that help gets through.
+- Cost of a frame on the lowest quality, script time on this computer and no measure of a phone: about +7 to +13 %, with 6 to 13 % more draw calls, measured shortly before the last changes to the junction rules. FPS was not measured. While an ambulance or the police are at work it is more.
+- With 1.6 times the traffic, more than the game offers, an overlap of a few decimetres still happens now and then.
+- No parked cars: the kerb is needed for stopping, for giving way to an ambulance and for the start.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

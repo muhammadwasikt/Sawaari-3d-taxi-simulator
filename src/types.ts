@@ -380,6 +380,8 @@ export interface GameSettings {
   steeringMode: SteeringMode;
   steeringSensitivity: number;
   tiltCalibrationOffset: number;
+  /** How full the streets are; the two numbers below are for tests. */
+  traffic: 'low' | 'normal' | 'busy';
   trafficDensity: number;
   pedestrianDensity: number;
   timeOfDay: TimeOfDay;

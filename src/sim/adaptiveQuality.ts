@@ -8,6 +8,8 @@ export interface QualityStep {
   scale: number;
   /** Modelled streets: 0 none, 1 plain panes and few parts, 2 simple rooms, 3 everything. */
   streets: StreetDetail;
+  /** Share of the usual cars and people. */
+  crowd?: number;
 }
 
 export type StreetDetail = 0 | 1 | 2 | 3;
@@ -15,11 +17,12 @@ export type StreetDetail = 0 | 1 | 2 | 3;
 /** What a quality that the player has chosen shows. */
 export const streetsOf = (tier: QualityTier): StreetDetail => ({ lowest: 0, low: 1, medium: 2, high: 3, ultra: 3 } as const)[tier];
 
-/** From the lightest to the richest picture. Parts of the streets, traffic and distance give way
+/** From the lightest to the richest picture. Parts of the streets, cars, people and distance give way
  * before resolution: a sharp plain picture looks better than a blurred rich one. */
 const LADDER: readonly QualityStep[] = [
-  { tier: 'lowest', scale: 0.67, streets: 0 },
-  { tier: 'lowest', scale: 0.84, streets: 0 },
+  { tier: 'lowest', scale: 0.67, streets: 0, crowd: 0.65 },
+  { tier: 'lowest', scale: 0.84, streets: 0, crowd: 0.65 },
+  { tier: 'lowest', scale: 1, streets: 0, crowd: 0.65 },
   { tier: 'lowest', scale: 1, streets: 0 },
   { tier: 'low', scale: 1, streets: 0 },
   { tier: 'low', scale: 1, streets: 1 },

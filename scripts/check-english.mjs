@@ -30,7 +30,7 @@ async function look([saved, locale, city]) {
         const words = n.nodeType === 3 ? (n.parentElement?.closest('script, style') ? '' : n.textContent) : ['aria-label', 'title', 'placeholder', 'alt', 'content'].map((a) => n.getAttribute?.(a) ?? '').join(' ');
         if (words.trim()) window.__words++;
         // The people and institutes behind the map data keep their names
-        if (/[^\p{ASCII}\P{L}]/u.test(words)) window.__odd.add(words.trim().slice(0, 80));
+        if (/(?!\p{ASCII})[\p{L}\p{Nd}]/u.test(words)) window.__odd.add(words.trim().slice(0, 80));
         if (n.nodeType === 1 && (getComputedStyle(n).direction === 'rtl' || n.dir === 'rtl')) window.__odd.add(`right to left: ${n.className}`);
       }
     };
@@ -63,7 +63,7 @@ async function look([saved, locale, city]) {
     ui.render();
   });
   if (await page.locator('[data-setting="language"], [name="language"]').count()) fail('a choice of language is left');
-  const streets = await page.evaluate(() => [...new Set(window.__sawariEngine.roadGraph.segments.map((s) => s.name))].filter((n) => /[^\p{ASCII}\P{L}]/u.test(n)));
+  const streets = await page.evaluate(() => [...new Set(window.__sawariEngine.roadGraph.segments.map((s) => s.name))].filter((n) => /(?!\p{ASCII})[\p{L}\p{Nd}]/u.test(n)));
   if (streets.length) fail(`street names ${streets.join(', ')}`);
   // Two rides with everything that is said on the way
   await page.locator('[data-start=true]').first().dispatchEvent('click');

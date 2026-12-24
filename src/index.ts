@@ -136,7 +136,7 @@ async function bootstrap(): Promise<void> {
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
       const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
-      say('ruleFined', { why: text(`rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString()}` });
+      say('ruleFined', { why: text(`rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString('en-US')}` });
     },
     onAccident: () => say('hitPerson'),
     onPoliceFine: (amount) => {
@@ -152,7 +152,7 @@ async function bootstrap(): Promise<void> {
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
       const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
-      say('fined', { price: `${currencySymbol}${Math.round(amount * currencyRate).toLocaleString()}` });
+      say('fined', { price: `${currencySymbol}${Math.round(amount * currencyRate).toLocaleString('en-US')}` });
     },
     onCameraMode: (mode) => ui?.showCameraMode(mode),
     onEmergencyNotice: (message) => say(message as TextKey),

@@ -23,7 +23,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
     estimatedSizeKb: 285,
     description:
       'Midtown Manhattan street grid with real building footprints, one-way avenues and high-rise blocks.',
-    trafficDensityFactor: 1.0,
+    trafficDensityFactor: 1.2,
     pedestrianDensityFactor: 1.0,
     palette: {
       skyTop: '#2b5876',
@@ -53,7 +53,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
     estimatedSizeKb: 306,
     description:
       'Streets around Trafalgar Square and the Thames, with left-side traffic and stone-toned blocks.',
-    trafficDensityFactor: 0.95,
+    trafficDensityFactor: 1.1,
     pedestrianDensityFactor: 1.1,
     palette: {
       skyTop: '#475569',
@@ -83,7 +83,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
     estimatedSizeKb: 381,
     description:
       'Real Shibuya streets and buildings: narrow lanes, an elevated expressway, towers and bright signs.',
-    trafficDensityFactor: 1.1,
+    trafficDensityFactor: 1.2,
     pedestrianDensityFactor: 1.25,
     palette: {
       skyTop: '#1e3a5f',
@@ -113,7 +113,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
     estimatedSizeKb: 203,
     description:
       'Downtown Cairo around Tahrir Square and the Nile bank, with palm-lined main roads.',
-    trafficDensityFactor: 1.05,
+    trafficDensityFactor: 1.2,
     pedestrianDensityFactor: 1.05,
     palette: {
       skyTop: '#1e6091',

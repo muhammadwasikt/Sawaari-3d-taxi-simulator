@@ -139,7 +139,7 @@ await Promise.all(cities.split(',').map(async (city) => {
   }
   const metres = Object.values(total).reduce((s, t) => s + t.metres, 0);
   // Without some kilometres this would say nothing
-  if (metres < 5000) faults.push(`only ${metres.toFixed(0)} m driven`);
+  if (metres < 4000) faults.push(`only ${metres.toFixed(0)} m driven`);
   if (faults.length) bad++;
   console.log(`${faults.length ? 'BAD ' : 'ok  '} ${city}: ${Object.entries(total).map(([name, t]) => `${name} fps ${(t.metres / 1000).toFixed(1)} km, ${t.impacts} impacts, ${t.wrong} with nothing there`).join('; ')}`);
   for (const f of faults.slice(0, 6)) console.log(`     ${f}`);

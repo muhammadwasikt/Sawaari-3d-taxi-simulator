@@ -13,6 +13,8 @@ let bad = 0;
 await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'].map(async (city) => {
   const page = await browser.newPage();
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
+  // The places are looked at, not the cars that happen to stand there
+  await page.addInitScript(() => localStorage.setItem('sawari_settings_v1', JSON.stringify({ trafficDensity: 0 })));
   await page.goto(`${process.argv[2]}?debug=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'title', null, { timeout: 90000 });
   const result = await page.evaluate(() => {

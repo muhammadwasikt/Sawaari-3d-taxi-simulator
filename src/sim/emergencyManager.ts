@@ -160,6 +160,11 @@ export class EmergencyManager {
     return out;
   }
 
+  /** Where help is needed or on its way: the streets there are kept a little emptier. */
+  get place(): { x: number; z: number } | null {
+    return this.call || this.ambulanceState !== 'idle' ? { x: this.accidentX, z: this.accidentZ } : null;
+  }
+
   /** What people nearby stop to look at. */
   get attention(): { x: number; z: number } | null {
     return this.ambulanceState === 'en_route' || this.ambulanceState === 'rescuing' ? { x: this.accidentX, z: this.accidentZ } : null;
@@ -495,14 +500,16 @@ export class EmergencyManager {
     const patient = this.layDown(callbacks, stage);
     if (!patient) return this.callOff(callbacks);
     const spec = citySpec(getSpec('ambulance'), this.call.city.id);
-    const others = this.around('ambulance', stage, true, false);
     // What failed a moment ago is not tried again at once
     if (this.ambulanceTries % 4 === 0) this.failed = [];
     const { failed } = this;
     const before = failed.length;
+    // On full streets: whoever stands in the way unseen can be sent elsewhere, and in the end whoever is not right there
+    const cars = this.ambulanceTries < 6 ? stage.cars : stage.cars.filter((c) => (this.ambulanceTries < 11 ? stage.seen(c.x, c.z) : Math.hypot(c.x - patient.x, c.z - patient.z) < 13));
+    const others = [...this.around('ambulance', stage, false, false), ...cars];
     for (const plan of rescuePlans(stage.streets, patient, sizeOf(spec), others, failed)) {
       const way = new Responder(sizeOf(spec));
-      if (way.comeFromAfar(stage.streets, plan.place, [...others, patient], stage.cars, stage.seen)) {
+      if (way.comeFromAfar(stage.streets, plan.place, [...others, patient], cars, stage.seen)) {
         this.plan = plan;
         this.makeUnit('ambulance').way = way;
         return;
@@ -510,7 +517,8 @@ export class EmergencyManager {
       failed.push(plan.place);
       if (failed.length > before + 7) break;
     }
-    if (++this.ambulanceTries > 14) {
+    // If only the police car leaves no room, the ambulance comes when that is gone
+    if (++this.ambulanceTries > 14 && (!this.police || this.ambulanceTries > 70)) {
       this.makeshift.noAmbulance++;
       this.callOff(callbacks);
     }

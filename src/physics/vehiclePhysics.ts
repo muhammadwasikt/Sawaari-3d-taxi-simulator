@@ -25,8 +25,10 @@ export interface CollisionImpactEvent {
 /** One physics step. Slow frames take several, up to the limit; below that rate the game itself slows. */
 const STEP_S = 1 / 60;
 const MAX_STEPS = 8;
-/** Cars and people further from the taxi than this cannot touch it and are left out. */
+/** Posts, cars and people further from the taxi than this cannot touch it and are left out. */
 const ACTIVE_RANGE_M = 60;
+const CAR_RANGE_M = 36;
+const PERSON_RANGE_M = 24;
 /** Slower than this, about 5 km/h, a touch does no harm. */
 const LIGHT_MS = 1.4;
 /** While something is being touched, only a real blow counts again. */
@@ -274,7 +276,7 @@ export class PhysicsSimulation {
   syncTrafficBody(index: number, x: number, y: number, z: number, headingRad: number): void {
     const body = this.trafficBodies[index];
     if (!body) return;
-    if (this.wake(body, x, y, z)) this.bound.set(body, { x, y, z, headingRad });
+    if (this.wake(body, x, y, z, CAR_RANGE_M)) this.bound.set(body, { x, y, z, headingRad });
   }
 
   registerPedestrianColliders(count: number): void {
@@ -306,7 +308,7 @@ export class PhysicsSimulation {
     if (!body) return;
     if (!active) {
       this.park(body);
-    } else if (this.wake(body, x, y, z)) {
+    } else if (this.wake(body, x, y, z, PERSON_RANGE_M)) {
       this.bound.set(body, { x, y, z, headingRad: null });
     }
   }
@@ -410,8 +412,8 @@ export class PhysicsSimulation {
   }
 
   /** Only bodies near the taxi take part in the simulation. Returns whether this one does. */
-  private wake(body: RAPIER.RigidBody, x: number, y: number, z: number): boolean {
-    if (Math.hypot(x - this._pos.x, z - this._pos.z) >= ACTIVE_RANGE_M) {
+  private wake(body: RAPIER.RigidBody, x: number, y: number, z: number, range: number): boolean {
+    if (Math.hypot(x - this._pos.x, z - this._pos.z) >= range) {
       this.park(body);
       return false;
     }

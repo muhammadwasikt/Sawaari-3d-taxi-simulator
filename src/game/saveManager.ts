@@ -186,17 +186,6 @@ function detectRecommendedDefaults(): GameSettings {
     ...DEFAULT_SETTINGS,
     keyBindings: { ...DEFAULT_SETTINGS.keyBindings },
   };
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return base;
-  }
-  const start = startingQuality();
-  if (start === 'low') {
-    base.trafficDensity = 0.45;
-    base.pedestrianDensity = 0.45;
-  } else if (start === 'medium') {
-    base.trafficDensity = 0.6;
-    base.pedestrianDensity = 0.6;
-  }
   return base;
 }
 
@@ -207,6 +196,7 @@ const CHOICES: { [K in keyof GameSettings]?: readonly GameSettings[K][] } = {
   timeOfDay: ['day', 'sunset', 'night'],
   weather: ['clear', 'rain'],
   trafficRules: ['full', 'warn'],
+  traffic: ['low', 'normal', 'busy'],
 };
 const RANGES: { [K in keyof GameSettings]?: [number, number] } = {
   masterVolume: [0, 1], sfxVolume: [0, 1], engineVolume: [0, 1], cameraDistance: [0.5, 2], cameraSensitivity: [0.2, 3],
@@ -235,6 +225,8 @@ export function loadSettings(): GameSettings {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     // Settings saved before automatic quality existed hold the old default, not a choice
+    // The emptier streets of weaker devices were never anybody's choice
+    if (parsed.traffic === undefined && [0.45, 0.6, 0.75].includes(parsed.trafficDensity ?? 0)) parsed.trafficDensity = parsed.pedestrianDensity = 1;
     if (parsed.limitFps === undefined && parsed.graphicsQuality === startingQuality()) parsed.graphicsQuality = 'auto';
     return {
       ...defaults,

@@ -196,7 +196,7 @@ export class SawariUI {
   private fmtMoney(baseCredits: number, cityId = this.saveData.selectedCityId): string {
     const city = getCityDefinition(cityId);
     const val = Math.round(baseCredits * city.currencyRate);
-    return `${city.currencySymbol}${val.toLocaleString()}`;
+    return `${city.currencySymbol}${val.toLocaleString('en-US')}`;
   }
 
   setGameState(state: GameState): void {

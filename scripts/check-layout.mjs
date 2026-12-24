@@ -156,7 +156,7 @@ function inspect({ driving, turned }) {
   }
   for (const el of all) {
     const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).concat(['aria-label', 'title', 'placeholder', 'alt'].map((a) => el.getAttribute(a) ?? '')).join(' ');
-    const odd = words.match(/[^\p{ASCII}\P{L}]/gu);
+    const odd = words.match(/(?!\p{ASCII})[\p{L}\p{Nd}]/gu);
     if (odd) out.push(`NOT ENGLISH ${label(el)} ${[...new Set(odd)].join('')}`);
   }
   return [...new Set(out)];

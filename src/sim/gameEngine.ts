@@ -1,3 +1,4 @@
+import type { View } from './nearby';
 import { signLimitKmh, usesMiles } from '../game/units';
 import { roadPlace, TrafficRules, type Offence, type RoadPlace } from './trafficRules';
 import { Ground, nearestRoom, toBox, type Box } from './scenes/ground';
@@ -719,23 +720,8 @@ export class SawariGameEngine {
 
     this.callbacks.onLoadStep('traffic');
     await nextPaint();
-    this.traffic.build(
-      this.currentCity,
-      this.roadGraph,
-      this.textures,
-      this.physics,
-      this.settings.trafficDensity * this.currentCity.trafficDensityFactor,
-      this.isSoftwareGl,
-      this.prepareModel
-    );
-    this.pedestrians.build(
-      this.currentCity,
-      this.roadGraph,
-      this.textures,
-      this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor,
-      this.physics,
-      this.prepareModel
-    );
+    // Seen from where the drive begins; the first picture has not been drawn yet
+    this.fillStreets({ x: start.x, z: start.z, headingRad: start.headingRad, seen: () => false });
 
     this.emergency.clear();
     this.lastEmergencyStatus = undefined;
@@ -746,6 +732,15 @@ export class SawariGameEngine {
     this.pedestrians.clearPassengerRig();
     this.pedestrians.hideRouteGuide();
     this.jobs.scheduleNextAutoOffer(this.playMs, 1200);
+  }
+
+  /** Cars and people for the chosen traffic, round the place that `view` describes. */
+  private fillStreets(view: View): void {
+    if (!this.currentCity || !this.roadGraph || !this.textures) return;
+    this.traffic.view = this.pedestrians.view = view;
+    const level = { low: 0.6, normal: 1, busy: 1.4 }[this.settings.traffic];
+    this.traffic.build(this.currentCity, this.roadGraph, this.textures, this.physics, level * this.settings.trafficDensity * this.currentCity.trafficDensityFactor, this.isSoftwareGl, this.prepareModel);
+    this.pedestrians.build(this.currentCity, this.roadGraph, this.textures, level * this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor, this.physics, this.prepareModel);
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
@@ -895,7 +890,7 @@ export class SawariGameEngine {
 
   updateSettings(next: GameSettings): void {
     // The menus change the object the game already holds, so what was applied last is kept apart
-    const { graphicsQuality: prevQuality, timeOfDay: prevTime, weather: prevWeather } = this.applied;
+    const { graphicsQuality: prevQuality, timeOfDay: prevTime, weather: prevWeather, traffic: prevTraffic } = this.applied;
     this.applied = { ...next };
     this.settings = next;
     this.sound.updateSettings(next);
@@ -904,6 +899,8 @@ export class SawariGameEngine {
       this.lightTier = this.tier;
       this.applyQualityToRenderer();
     }
+    // Cars and people of an accident stay as they are; the next city follows the choice
+    if (prevTraffic !== next.traffic && this.traffic.view && this.gameState !== 'loading' && this.emergency.boxes.length === 0 && !this.sceneBusy) this.fillStreets(this.traffic.view);
     if (prevTime !== next.timeOfDay || prevWeather !== next.weather || prevQuality !== next.graphicsQuality) {
       this.applyAtmosphere();
     }
@@ -1185,8 +1182,9 @@ export class SawariGameEngine {
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
 
     const allowShadows = !this.isSoftwareGl;
-    this.traffic.maxActive = q === 'lowest' ? 8 : q === 'low' ? 13 : 99;
-    this.pedestrians.maxActive = q === 'lowest' ? 9 : q === 'low' ? 16 : 99;
+    this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1);
+    this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1);
+    this.pedestrians.haste = q === 'lowest' ? 2.4 : q === 'low' ? 1.4 : 1;
     this.renderer.shadowMap.enabled = allowShadows;
     // Only this one: three.js no longer has the soft kind, and asking for it leaves streets undrawn, a white void
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1235,7 +1233,7 @@ export class SawariGameEngine {
     this.setPlainSurfaces(lowest);
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
-    this.traffic.detailRangeM = lowest ? 13 : this.tier === 'low' ? 20 : 36;
+    this.traffic.detailRangeM = lowest ? 11 : this.tier === 'low' ? 20 : 36;
     this.configureLamps();
     this.post?.setDarkness(darkness);
 
@@ -1389,6 +1387,8 @@ export class SawariGameEngine {
 
     // Title screen: live world flyover + ambient traffic & pedestrians
     if (this.gameState === 'title') {
+      this.camera.getWorldDirection(this._v2);
+      this.traffic.view = this.pedestrians.view = { x: playerPos.x, z: playerPos.z, headingRad: Math.atan2(this._v2.x, this._v2.z), seen: this.seenByPlayer };
       this.traffic.update(
         dt,
         this.roadGraph,
@@ -1574,6 +1574,8 @@ export class SawariGameEngine {
     this._euler.setFromQuaternion(phys.quaternion, 'YXZ');
     const playerHeading = this._euler.y;
 
+    this.traffic.quiet = this.emergency.place;
+    this.traffic.view = this.pedestrians.view = { x: phys.position.x, z: phys.position.z, headingRad: playerHeading, seen: this.seenByPlayer };
     this.traffic.update(
       dt,
       this.roadGraph,
@@ -1653,7 +1655,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph, phys.position), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -2000,11 +2002,11 @@ export class SawariGameEngine {
   }
 
   /** Whether the player would notice something that appears here. */
-  private seenByPlayer = (x: number, z: number): boolean => {
+  private seenByPlayer = (x: number, z: number, reach = 170): boolean => {
     const { x: cx, y: cy, z: cz } = this.camera.position;
     const far = Math.hypot(x - cx, z - cz);
     if (far < 22) return true;
-    if (far > 170) return false;
+    if (far > reach) return false;
     this.camera.getWorldDirection(this._v1);
     const ahead = ((x - cx) * this._v1.x + (z - cz) * this._v1.z) / (far * (Math.hypot(this._v1.x, this._v1.z) || 1));
     // The field of view with room for a whole vehicle

@@ -113,8 +113,10 @@ function corners(b: Box): [number, number][] {
   return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([s, k]) => [b.x + cos * b.halfW * s + sin * b.halfL * k, b.z - sin * b.halfW * s + cos * b.halfL * k]);
 }
 
-/** Free space between two boxes; 0 when they touch or overlap. */
+/** Free space between two boxes; 0 when they touch or overlap. Far apart a little less than there is. */
 export function gapBetween(a: Box, b: Box): number {
+  const rough = Math.hypot(b.x - a.x, b.z - a.z) - a.halfL - a.halfW - b.halfL - b.halfW;
+  if (rough > 20) return rough;
   const [ca, cb] = [corners(a), corners(b)];
   let apart = false;
   for (const box of [a, b]) {

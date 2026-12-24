@@ -237,10 +237,10 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
 
 export const CLASSES = {
   tuk_tuk: RICKSHAW,
-  hatchback, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus,
+  hatchback, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
   art_truck: lorry(7.4, 4.2, 2.8, 0.47, { box: 'art' }),
 };
 /** Default paint, used only by tools that show the raw file. */
-export const PAINT = { tuk_tuk: '#15803d', taxi_modern: '#eab308', police_sedan: '#111827', ambulance: '#f8fafc', firetruck: '#b91c1c', garbage_truck: '#15803d', bus: '#0284c7', ambulance_box: '#f8fafc', art_truck: '#b3321c' };
+export const PAINT = { tuk_tuk: '#15803d', taxi_modern: '#eab308', police_sedan: '#111827', ambulance: '#f8fafc', firetruck: '#b91c1c', garbage_truck: '#15803d', bus: '#0284c7', bus_double: '#b3121b', ambulance_box: '#f8fafc', art_truck: '#b3321c' };
