@@ -379,6 +379,10 @@ export class PedestrianManager {
     if (!view) return;
     const jumped = Math.hypot(view.x - this.lastSeat.x, view.z - this.lastSeat.z) > 60;
     this.lastSeat = { x: view.x, z: view.z };
+    for (let i = this.animFrameTick % 8; i < this.walkers.length; i += 8) {
+      const w = this.walkers[i];
+      w.hidden = Math.hypot(w.worldX - view.x, w.worldZ - view.z) > DRAW_RANGE_M || !view.seen(w.worldX, w.worldZ, DRAW_RANGE_M);
+    }
     this.flowTimer -= dt;
     if (this.flowTimer > 0 && !jumped) return;
     this.flowTimer = 0.25;
@@ -391,12 +395,11 @@ export class PedestrianManager {
         this.place(w, graph, true);
         continue;
       }
-      w.hidden = d > DRAW_RANGE_M || !view.seen(w.worldX, w.worldZ, DRAW_RANGE_M);
       if (!w.hidden || w.fallTimer > 0 || w.carried || w.placedSec < 6 || d < 28) continue;
       const by = d + (bearing(view, w.worldX, w.worldZ) < 0 ? 45 : 0);
       if (by > idleBy) [idle, idleBy] = [w, by];
     }
-    if (idle) this.place(idle, graph);
+    if (idle && !view.seen(idle.worldX, idle.worldZ, DRAW_RANGE_M)) this.place(idle, graph);
   }
 
   updateRouteGuide(

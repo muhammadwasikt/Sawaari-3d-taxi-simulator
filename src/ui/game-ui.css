@@ -682,3 +682,8 @@ body.in-scene .hint { display: none !important; }
 .page-body .cards { list-style: none; padding: 0; }
 .page-body .cards a { display: block; padding: 12px 14px; background: #1b2028; border-radius: 3px; text-decoration: none; color: inherit; }
 .page-body .cards strong { display: block; color: #ffc14a; }
+
+/* From the driver's seat the inside mirror hangs at the top; notices keep below it */
+body[data-view='inside'] .alerts { top: 28cqh; }
+body[data-view='inside'] .toast { top: 28cqh; }
+body[data-view='inside']:has(.alerts p) .toast { top: 54cqh; }

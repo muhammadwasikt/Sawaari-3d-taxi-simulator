@@ -1863,7 +1863,11 @@ export class SawariGameEngine {
       onAmbulanceRescued: (pedestrianIndex) => {
         this.pedestrians.evacuatePedestrianToAmbulance(pedestrianIndex, this.roadGraph);
       },
-      patientAt: (index) => this.pedestrians.patientAt(index),
+      patientAt: (index) => {
+        // Nobody gets up while help is on its way, however long that takes
+        this.pedestrians.holdInjuredPedestrian(index);
+        return this.pedestrians.patientAt(index);
+      },
       settle: (index, x, z) => this.pedestrians.settle(index, x, z),
       carry: (index, patient) => this.pedestrians.carry(index, patient),
       staysHere: (index) => this.pedestrians.staysHere(index),

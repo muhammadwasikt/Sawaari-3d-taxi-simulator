@@ -27,7 +27,7 @@ async function drive([tier, city]) {
     const T = e.traffic;
     const P = e.pedestrians;
     const seen = (x, z) => e.seenByPlayer(x, z);
-    const sum = { n: 0, near: 0, sight: 0, ahead: 0, people: 0, peopleSight: 0 };
+    const sum = { n: 0, near: 0, sight: 0, ahead: 0, close: 0, noneClose: 0, people: 0, peopleSight: 0 };
     const nearList = [];
     const sightList = [];
     let [pops, peoplePops, worstJam, kinds] = [0, 0, 0, new Set()];
@@ -84,6 +84,9 @@ async function drive([tier, city]) {
       sum.n++;
       sum.near += near.length;
       sum.sight += sight;
+      const close = near.filter((a) => far(a) < 60 && seen(a.x, a.z) && (a.x - x) * Math.sin(h) + (a.z - z) * Math.cos(h) > 0).length;
+      sum.close += close;
+      sum.noneClose += close ? 0 : 1;
       sum.ahead += cars.filter((a) => { const f2 = (a.x - x) * Math.sin(h) + (a.z - z) * Math.cos(h); return far(a) < 100 && f2 > far(a) * 0.7; }).length;
       const folk = P.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < 60);
       sum.people += folk.length;
@@ -91,7 +94,7 @@ async function drive([tier, city]) {
     }
     const avg = (k) => Math.round((sum[k] / sum.n) * 10) / 10;
     const part = (list, q) => [...list].sort((a, b) => a - b)[Math.floor(list.length * q)];
-    return { cars: T.agents.length, active: T.agents.filter((a) => !a.resting).length, near120: avg('near'), near120low: part(nearList, 0.1), near120high: part(nearList, 0.9), sightAhead: avg('sight'), sightLow: part(sightList, 0.1), sightHigh: part(sightList, 0.9), cone100: avg('ahead'), people60: avg('people'), peopleSeen: avg('peopleSight'), pops, cleared, peoplePops, worstStand: Math.round(worstJam), kinds: kinds.size, metres: Math.round(driven), stepMs: Math.round((ms / (minutes * 1800)) * 100) / 100, examples };
+    return { cars: T.agents.length, active: T.agents.filter((a) => !a.resting).length, near120: avg('near'), near120low: part(nearList, 0.1), near120high: part(nearList, 0.9), sightAhead: avg('sight'), sightLow: part(sightList, 0.1), sightHigh: part(sightList, 0.9), close60: avg('close'), noneClose: `${Math.round((sum.noneClose / sum.n) * 100)} %`, people60: avg('people'), peopleSeen: avg('peopleSight'), pops, cleared, peoplePops, worstStand: Math.round(worstJam), kinds: kinds.size, metres: Math.round(driven), stepMs: Math.round((ms / (minutes * 1800)) * 100) / 100, examples };
   }, +minutes);
   const { examples, ...numbers } = r;
   console.log(tier.padEnd(7), city.padEnd(14), JSON.stringify(numbers));

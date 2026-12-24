@@ -1330,14 +1330,15 @@ export class Cockpit {
       root.visible = true;
       if (this.frame % 3) return;
     }
-    if (now - this.mirrorMs < quality.everyMs) return;
     const inSight = this.mirrors.filter((m) => {
       _v.copy(m.at).applyMatrix4(this.model.chassisGroup.matrixWorld).project(eye);
       return _v.z < 1 && Math.abs(_v.x) < 1.12 && Math.abs(_v.y) < 1.12;
     });
-    if (inSight.length === 0) return;
+    // One that has no picture yet does not wait for its turn
+    const blank = inSight.find((m) => m.plane.material === m.plane.userData.dark);
+    if (inSight.length === 0 || (!blank && now - this.mirrorMs < quality.everyMs)) return;
     this.mirrorMs = now;
-    const m = inSight[this.mirrorTurn++ % inSight.length];
+    const m = blank ?? inSight[this.mirrorTurn++ % inSight.length];
     const [w, h] = m.inside ? quality.inside : quality.outside;
     if (m.target.samples !== quality.samples) {
       m.target.samples = quality.samples;

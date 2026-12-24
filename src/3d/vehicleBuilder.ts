@@ -226,6 +226,16 @@ const asDeformable = (mesh: THREE.Mesh): DeformableMeshRecord => ({
   basePositions: Float32Array.from(mesh.geometry.getAttribute('position').array),
 });
 
+/** The distant version of a car straight from its file, long before the whole model is built. */
+export async function loadFarShape(spec: VehicleSpec): Promise<THREE.Object3D | null> {
+  const gltf = forDriverSide(await assetLoader.loadVehicleGLB(spec.model ?? spec.vehicleClass), spec.vehicleClass);
+  return gltf.scene.getObjectByName('far') ?? null;
+}
+
+/** Colour of a part of a distant car, by the name of its material. */
+export const farColour = (spec: VehicleSpec, paint: string) => (material: string): string =>
+  material === 'far_paint' ? paint : spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paint)[material === 'canopy' ? 0 : 1];
+
 /** Traffic cars: one mesh per material, all of it dentable, plus the four wheels. */
 function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance {
   const legs = PEDAL_PARTS.map((name) => model.chassisGroup.getObjectByName(name)).filter((o) => o !== undefined);

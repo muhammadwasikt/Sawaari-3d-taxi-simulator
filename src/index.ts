@@ -2,6 +2,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
+import { watchForStaleCode } from './pwa/staleCode';
 import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
 import { breathe } from './3d/pace';
@@ -195,6 +196,8 @@ async function bootstrap(): Promise<void> {
 
   // The page was loaded again after Drive had been pressed
   if (!autostart && driveWasPressed()) engine.setGameState('playing');
+
+  if (!import.meta.env.DEV) watchForStaleCode(() => document.body.dataset.state === 'title' && !document.querySelector('.sheet, .page-sheet, .gar'), () => saveManager.writeSave(saveData));
 
   await pwa.init();
   let start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);

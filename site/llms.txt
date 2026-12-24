@@ -24,7 +24,7 @@ Designs made for the game, not models of real makes.
 - Passengers walk to the taxi, get in, and pay at the window. After a serious accident an ambulance comes and the police collect a fine. Scenes can be skipped or switched off.
 - Traffic rules: signals, speed limits, driving side and one-way streets count. A warning comes first, then a small fine; the third fine in a ride brings the police. A clean ride earns 8% extra. Can be set to warnings only.
 - Fuel is bought in the pause menu. Offers and ride times stand still while the game is paused.
-- Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter and route screen.
+- Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter, route screen and a rear camera in reverse.
 - Computer: W A S D or arrow keys, Space handbrake, C view, H horn, R back onto the road, Esc pause.
 - Phone and tablet: landscape only. Steering with arrows, a steering wheel, or by tilting the phone.
 - Day, evening, night and rain can be chosen. Language: English.

@@ -518,10 +518,17 @@ export class EmergencyManager {
       if (failed.length > before + 7) break;
     }
     // If only the police car leaves no room, the ambulance comes when that is gone
-    if (++this.ambulanceTries > 14 && (!this.police || this.ambulanceTries > 70)) {
-      this.makeshift.noAmbulance++;
-      this.callOff(callbacks);
-    }
+    if (++this.ambulanceTries <= 12) return;
+    // No street leads here just now. Somebody who is hurt never waits in vain: it stands there then, if possible where nobody is looking
+    const plans = [...rescuePlans(stage.streets, patient, sizeOf(spec), [...this.around('ambulance', stage, false, false), ...stage.cars], [])];
+    const plan = plans.find((p) => !stage.seen(p.place.box.x, p.place.box.z)) ?? plans[0] ?? [...rescuePlans(stage.streets, patient, sizeOf(spec), this.around('ambulance', stage, false, false), [])][0];
+    if (!plan && this.ambulanceTries < 60) return;
+    this.makeshift.noAmbulance++;
+    if (!plan) return this.callOff(callbacks);
+    this.plan = plan;
+    const unit = this.makeUnit('ambulance');
+    unit.way = new Responder(sizeOf(spec));
+    unit.way.putAt(stage.streets, plan.place);
   }
 
   /** The injured person, moved out from under a car or out of a wall if need be. */
@@ -580,8 +587,10 @@ export class EmergencyManager {
   private putNear(unit: EmergencyUnit, car: CarFrame, stage: EmergencyStage): void {
     const others = [...this.around('police', stage), ...stage.cars];
     for (const reach of [17, 32]) {
-      const [place] = choosePlaces(stage.streets, stage.taxi, reach, unit.way.size, others, (p) => this.officerWay(p.box, car, stage) ?? (reach > 17 ? 100 + Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) : null));
+      const [place] = choosePlaces(stage.streets, stage.taxi, reach, unit.way.size, others, (p) => this.officerWay(p.box, car, stage) ?? (reach > 17 ? 100 + Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) + (stage.seen(p.box.x, p.box.z) ? 60 : 0) : null));
       if (!place) continue;
+      // Better a little further off than set down before the player's eyes
+      if (reach === 17 && stage.seen(place.box.x, place.box.z) && choosePlaces(stage.streets, stage.taxi, 32, unit.way.size, others, (p) => (stage.seen(p.box.x, p.box.z) ? null : Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z))).length > 0) continue;
       this.makeshift.police++;
       unit.way.putAt(stage.streets, place);
       return;
@@ -752,6 +761,11 @@ export class EmergencyManager {
           this.ambulanceState = 'rescuing';
           a.timer = 0;
           this.layDown(callbacks, stage);
+        } else if (a.timer > 40 && this.plan) {
+          // Stuck for good: the last stretch is left out
+          this.makeshift.noAmbulance++;
+          a.way.putAt(stage.streets, this.plan.place);
+          a.timer = 0;
         } else if (a.timer > 70) this.callOff(callbacks);
       } else if (this.ambulanceState === 'rescuing') {
         a.way.speedMs = 0;
@@ -848,7 +862,7 @@ export class EmergencyManager {
   private unblock(unit: EmergencyUnit, stage: EmergencyStage): void {
     const { blocker, waitedS } = unit.way;
     if (!blocker || waitedS < 3) return;
-    if (waitedS > 11 || !stage.seen(blocker.x, blocker.z)) stage.clearAway(blocker);
+    if (waitedS > 8 || !stage.seen(blocker.x, blocker.z)) stage.clearAway(blocker);
   }
 
   /** Stuck in the street, but near enough: they walk from there. */
@@ -914,7 +928,7 @@ export class EmergencyManager {
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
       this.rescueShown = true;
       // Nobody walks half a street to the taxi: a car that found no way near is put where it should stand
-      if (car && Math.hypot(unit.way.x - stage.taxi.x, unit.way.z - stage.taxi.z) > 19) this.putNear(unit, car, stage);
+      if (car && Math.hypot(unit.way.x - stage.taxi.x, unit.way.z - stage.taxi.z) > 25) this.putNear(unit, car, stage);
       const pay = () => {
         this.offenseCount = Math.max(0, this.offenseCount - 1);
         callbacks.onPoliceFine(this.currentFine);

@@ -541,6 +541,16 @@ On weak phones the mirrors were only dark glass, and the inside one hung behind 
 
 `node scripts/check-mirrors.mjs <url>` sits in all nine vehicles, in Tokyo on low and New York on lowest, at 640 by 360, 800 by 360, 915 by 412 and 1024 by 768: the inside mirror is free and shows the passenger in all 72 cases, the driver's own mirror is free but for up to 12 % at its edge, and the rear camera comes and goes in all nine. [Going forward and reversing](audit/mirrors.jpg).
 
+
+### Afterwards: closer traffic, help that always comes, windows of an older release
+
+- Vehicles within 60 m ahead and in sight, two minutes of driving on low: New York 2.7, London 1.4, Tokyo 1.8, Cairo 1.8. Share of the time with none that close: 3, 35, 16 and 29 %. It depends on the streets of the ride; a shorter ride in London gave 1 %.
+- After the start all vehicles are shown after 1.1 s instead of 10.5 s (Cairo, this computer): until its model is built, each car is drawn as it looks from afar.
+- Time per step, low, 95th percentile, against the state before the mirrors: London 2.4 to 2.9 ms, Tokyo 2.4 to 2.2, Cairo 1.9 to 1.9. Measured on this computer, not on a phone.
+- In full streets an ambulance could be called off after 70 s, and somebody who was hurt got up after 50 s. Both are over. If no street leads there, the ambulance is set down near by, if possible out of sight.
+- From the driver's seat, notices stand below the inside mirror.
+- A window that was open during a release cannot load the parts of its code it needs later. It finishes the ride and is loaded again in the menu. Tried with two builds and a small server, not on the real host.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.4 MB, 92 files, relative paths, without service worker, Tag Manager, ads and install button. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, and opens it without 3D. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

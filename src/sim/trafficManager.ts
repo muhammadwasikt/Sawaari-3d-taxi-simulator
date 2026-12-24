@@ -5,7 +5,9 @@ import { aheadOnRoute, waysCross } from './junction';
 import {
   applyVehicleDamageVisuals,
   buildVehicleModelFromCached,
+  farColour,
   loadAndBuildVehicleModel,
+  loadFarShape,
   setVehicleDetail,
   pedal,
   skipHiddenParts,
@@ -80,6 +82,9 @@ interface TrafficAgent {
   hidden: boolean;
   /** Time a distant car has not moved for yet. */
   owedSec: number;
+  /** Its way through the junction, worked out in step `sweptAt`. */
+  sweptAt: number;
+  sweptWay: number[];
   speedProfileFactor: number;
   followDistM: number;
 }
@@ -135,6 +140,8 @@ export function citySpec(spec: VehicleSpec, cityId: string): VehicleSpec {
 const WANTED_NEAR = 12.5;
 const NEAR_M = 120;
 const QUIET_M = 85;
+/** In so many steps every car has been looked at once. */
+const LOOK_EVERY = 8;
 /** Of all vehicles about this share is near; the others wait round the corners. */
 const SPARE = 1.6;
 
@@ -221,6 +228,8 @@ export class TrafficManager {
   quiet: { x: number; z: number } | null = null;
   private wantedNear = 0;
   private inSight = 0;
+  /** In sight ahead within 60 m. */
+  private closeBy = 0;
   private flowTimer = 0;
   private lastSeat = { x: 0, z: 0 };
   private spots: LaneSpot[] = [];
@@ -339,6 +348,8 @@ export class TrafficManager {
         placedSec: 99,
         hidden: false,
         owedSec: 0,
+        sweptAt: -1,
+        sweptWay: [],
         motion: new BodyMotion(),
         speedProfileFactor: behavior.speedFactor,
         followDistM: behavior.followDist,
@@ -366,6 +377,17 @@ export class TrafficManager {
   ): Promise<void> {
     // The nearest first: the streets fill from the player outwards
     const waiting = [...this.agents];
+    // Until its whole model is built each car is shown as it looks from afar
+    const shapes = [...waiting].sort((a, b) => (this.view ? Math.hypot(a.x - this.view.x, a.z - this.view.z) - Math.hypot(b.x - this.view.x, b.z - this.view.z) : 0));
+    const { fleet } = this;
+    const stand = async (): Promise<void> => {
+      for (let a = shapes.shift(); a; a = shapes.shift()) {
+        const far = await loadFarShape(a.spec).catch(() => null);
+        if (this.buildEpoch !== epoch || !far) continue;
+        fleet?.add(a, far, farColour(a.spec, a.paintHex), [a.spec.chassisWidth * 1.38, a.spec.chassisLength * 1.24], textures.contactShadowMap);
+      }
+    };
+    await Promise.all([stand(), stand(), stand()]);
     const far = (a: TrafficAgent) => (this.view ? Math.hypot(a.x - this.view.x, a.z - this.view.z) : 0);
     while (waiting.length > 0) {
       waiting.sort((a, b) => far(b) - far(a));
@@ -385,7 +407,7 @@ export class TrafficManager {
       skipHiddenParts(model);
       if (agent.damage.overallCondition < 100) applyVehicleDamageVisuals(model, agent.damage, spec);
       this.group.add(model.root);
-      this.fleet?.add(model);
+      if (model.farModel && this.fleet?.has(agent)) this.fleet.relieve(model.farModel);
       void seatPeople(model, agent.index, textures);
     }
   }
@@ -483,9 +505,11 @@ export class TrafficManager {
         const end = graph.nodesById.get(s.edge.toNodeId)!;
         const d = Math.hypot(end.x - view.x, end.z - view.z);
         const meets = !anywhere && d > 25 && d < 135 && bearing(view, end.x, end.z) > 0.6 && view.seen(end.x, end.z) ? 2 - (s.edge.distance - s.along) / 50 : 0;
-        return meets - crowd * (meets > 0 ? 0.12 : 0.3);
+        // Best where they come out close to him
+        const close = meets > 0 && d < 75 ? 0.9 : 0;
+        return meets + close - crowd * (meets > 0 ? 0.12 : 0.3);
       },
-      14
+      8
     );
     if (!spot) return false;
     Object.assign(a, this.planRoute(graph, spot.edge, Math.floor(this.dice.next() * 1e6), heavy));
@@ -557,21 +581,26 @@ export class TrafficManager {
       for (const a of this.agents) if (!a.resting && (Math.hypot(a.x - view.x, a.z - view.z) > 130 || Math.hypot(a.x - view.x, a.z - view.z) < 14)) this.settle(a, graph, true);
       return;
     }
+    // A few of them are looked at in every step, not all of them now and then
+    for (let i = this.tick % LOOK_EVERY; i < this.agents.length; i += LOOK_EVERY) if (!this.agents[i].resting) this.agents[i].hidden = this.hides(this.agents[i]);
     this.flowTimer -= dt;
     if (this.flowTimer > 0) return;
     this.flowTimer = this.inSight < this.wanted * 0.4 ? 0.12 : 0.25;
     let near = 0;
     let sight = 0;
+    let close = 0;
     let idle: TrafficAgent | null = null;
     let idleBy = 0;
     for (const a of this.agents) {
       if (a.resting) continue;
       const d = Math.hypot(a.x - view.x, a.z - view.z);
-      a.hidden = this.hides(a);
       const ahead = bearing(view, a.x, a.z);
       if (d < NEAR_M) {
         near++;
-        if (ahead > 0 && !a.hidden) sight++;
+        if (ahead > 0 && !a.hidden) {
+          sight++;
+          if (d < 60) close++;
+        }
       }
       if (!a.hidden || d < 40 || a.placedSec < 6 || a.damagedTimer > 0) continue;
       // Left behind, or on the way out of the player's quarter
@@ -580,8 +609,9 @@ export class TrafficManager {
       if (by > idleBy) [idle, idleBy] = [a, by];
     }
     this.inSight = sight;
+    this.closeBy = close;
     const short = near < this.wanted || (sight < this.wanted * 0.5 && near < this.wanted * 1.4);
-    if (idle && idleBy > (short ? 100 : 235)) this.settle(idle, graph);
+    if (idle && idleBy > (short ? 100 : 235) && (idle.hidden = this.hides(idle))) this.settle(idle, graph);
   }
 
   private isResting(a: TrafficAgent, graph: RoadGraph, physics: PhysicsSimulation): boolean {
@@ -591,10 +621,8 @@ export class TrafficManager {
       a.resting = true;
       a.damagedTimer = 0;
       a.x = a.z = 1e5;
-      if (a.model) {
-        a.model.root.visible = false;
-        this.fleet?.place(a.model, false);
-      }
+      if (a.model) a.model.root.visible = false;
+      this.fleet?.place(a, false);
       physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
     }
     return a.resting;
@@ -634,6 +662,7 @@ export class TrafficManager {
 
   /** Where nose, middle and tail pass on the way through the junction, a point every metre and a half. */
   private swept(a: TrafficAgent): number[] {
+    if (a.sweptAt === this.tick) return a.sweptWay;
     const out: number[] = [];
     const half = a.spec.chassisLength / 2;
     const until = a.turn.length + half + 1;
@@ -641,6 +670,8 @@ export class TrafficManager {
       const p = d < 0 ? a.lane.poseAt(a.lane.length + d) : d <= a.turn.length ? a.turn.poseAt(d) : a.nextLane.poseAt(d - a.turn.length);
       for (const s of [-1, -0.5, 0, 0.5, 1]) out.push(p.x + p.dirX * half * s * 0.92, p.z + p.dirZ * half * s * 0.92);
     }
+    a.sweptAt = this.tick;
+    a.sweptWay = out;
     return out;
   }
 
@@ -803,6 +834,9 @@ export class TrafficManager {
       const pDist = Math.hypot(playerPos.x - a.x, playerPos.z - a.z);
 
       let limit = a.targetSpeedMs;
+      // With nobody close to the player, those ahead who go his way let him catch up a little
+      const { view } = this;
+      if (view && this.closeBy < 3 && pDist > 42 && pDist < 135 && !a.inTurn && fwdX * Math.sin(view.headingRad) + fwdZ * Math.cos(view.headingRad) > 0.7 && bearing(view, a.x, a.z) > 0.8) limit *= 0.68;
       let waitingAtLight = false;
 
       // An ambulance or police car behind with its siren on: slow down and move to the kerb
@@ -1011,12 +1045,10 @@ export class TrafficManager {
         }
       }
 
-      if (a.model?.farModel) {
-        const far = pDist < DRAW_RANGE_M && !a.near;
-        this.fleet?.place(a.model, far, a.x, a.z, a.headingRad);
-        // Nothing of its own left to draw
-        if (far && a.model.farModel.children.length === 0) a.model.root.visible = false;
-      }
+      const far = pDist < DRAW_RANGE_M && (!a.model || (!a.near && a.model.farModel !== null));
+      this.fleet?.place(a, far, a.x, a.z, a.headingRad);
+      // Nothing of its own left to draw
+      if (far && a.model?.farModel?.children.length === 0) a.model.root.visible = false;
 
       physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
     }
