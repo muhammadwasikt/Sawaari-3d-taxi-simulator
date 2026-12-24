@@ -67,6 +67,7 @@ export interface VehicleModelInstance {
   lastDamageKey: string;
   dispose: () => void;
 }
+const WORKING = /bus|van|truck/;
 
 /** Picture that goes on the `livery` area of a model. */
 const LIVERIES: Partial<Record<VehicleSpec['vehicleClass'], 'policeLiveryMap' | 'ambulanceLiveryMap' | 'garbageLiveryMap' | 'truckArtMap'>> = {
@@ -364,7 +365,10 @@ export function buildVehicleModelFromGLTF(
       (mat as THREE.MeshStandardMaterial).emissiveMap = taxiSignTexture();
       (mat as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
     } else if (src.name === 'paint_body' && !(src as THREE.MeshStandardMaterial).map) {
-      mat = createPaint(paintColor, Boolean(options.isSoftwareGl));
+      const lacquer = createPaint(paintColor, Boolean(options.isSoftwareGl));
+      // The tall flat back of a bus or van would throw headlights straight back: working vehicles have plain paint
+      if (WORKING.test(spec.vehicleClass)) lacquer.clearcoat = lacquer.userData.coat = 0.12;
+      mat = lacquer;
       (mat as THREE.MeshPhysicalMaterial).color = paint;
     } else if (src.name === 'paint_body') {
       const std = src as THREE.MeshStandardMaterial;
@@ -902,7 +906,7 @@ export function applyVehicleDamageVisuals(
   // Scratches / paint dulling
   const dmgFactor = 1 - damage.overallCondition / 100;
   model.paintMaterial.roughness = PAINT_ROUGHNESS + dmgFactor * 0.4;
-  model.paintMaterial.clearcoat = Math.max(0.1, 1 - dmgFactor * 0.8);
+  model.paintMaterial.clearcoat = Math.max(0.1, (model.paintMaterial.userData.coat ?? 1) - dmgFactor * 0.8);
 }
 
 export function updateVehicleLights(

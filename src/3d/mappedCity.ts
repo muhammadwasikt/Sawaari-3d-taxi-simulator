@@ -977,8 +977,21 @@ export async function buildMappedCity(
   // The page stays alive between the parts
   await breathe();
   // ---- Overhead wires -----------------------------------------------------
+  const wires: number[] = [];
+  if (city.id === 'cairo_nile') {
+    // Cables from lamp to lamp, two of them, past no house
+    lampHeads.forEach((a, i) => {
+      const b = lampHeads.slice(i + 1, i + 5).find((o) => {
+        const d = Math.hypot(o.x - a.x, o.z - a.z);
+        return d > 10 && d < 38 && [0.2, 0.4, 0.6, 0.8].every((t) => free(a.x + (o.x - a.x) * t, a.z + (o.z - a.z) * t) || roads.has(a.x + (o.x - a.x) * t, a.z + (o.z - a.z) * t));
+      });
+      if (!b) return;
+      for (const [drop, slack] of [[0.15, 0.5], [0.4, 0.8]]) for (let s = 0; s < 6; s++) {
+        for (const t of [s / 6, (s + 1) / 6]) wires.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - drop - slack * 4 * t * (1 - t), a.z + (b.z - a.z) * t);
+      }
+    });
+  }
   if (poles.length > 0) {
-    const wires: number[] = [];
     for (let i = 1; i < poles.length; i++) {
       const [a, b] = [poles[i - 1], poles[i]];
       if (a.seg !== b.seg || Math.hypot(a.x - b.x, a.z - b.z) > 40) continue;
@@ -990,6 +1003,8 @@ export async function buildMappedCity(
         }
       }
     }
+  }
+  if (wires.length > 0) {
     const geometry = track(new THREE.BufferGeometry());
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
     world.add(new THREE.LineSegments(geometry, track(new THREE.LineBasicMaterial({ color: 0x1d1f21 }))));
