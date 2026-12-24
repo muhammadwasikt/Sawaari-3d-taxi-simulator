@@ -1,4 +1,3 @@
-import { isMemory } from '../start/failure';
 import { rest } from '../3d/pace';
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import * as THREE from 'three';
@@ -94,20 +93,9 @@ export class PhysicsSimulation {
   private _localVel = new THREE.Vector3();
   private _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  async init(tellWait: (waits: boolean) => void = () => {}): Promise<void> {
+  async init(): Promise<void> {
     if (this.initialized) return;
-    // A phone short of memory may refuse the first time
-    for (const ms of [500, 1500, 4000, 0]) {
-      try {
-        await RAPIER.init();
-        break;
-      } catch (err) {
-        if (!ms || !isMemory(err)) throw err;
-        tellWait(true);
-        await new Promise((go) => setTimeout(go, ms));
-        tellWait(false);
-      }
-    }
+    await RAPIER.init();
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.eventQueue = new RAPIER.EventQueue(true);
     this.initialized = true;

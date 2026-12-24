@@ -27,6 +27,11 @@ add('graphics only without smooth edges', { edges: true });
 add('graphics refused twice, back after Try again', { gl: 1e9, mends: true }, 'mends');
 for (const n of [1, 2]) add(`physics memory refused ${n} times`, { wasm: n, upright: n === 1 });
 add('physics memory refused for ever', { wasm: 1e9 }, 'MEM-1');
+add('memory refused 3 times for all programs, at every load', { wasm: 3, each: true });
+for (const ms of [0, 150, 600, 1200]) for (const back of [true, false]) add(`graphics lost ${ms} ms after they were opened, ${back ? 'come back' : 'gone'}`, { soon: ms, back });
+add('graphics lost at 150 ms at every load', { soon: 150, back: false, each: true });
+add('graphics lost at 600 ms at every load', { soon: 600, back: false, each: true });
+add('Drive tapped while the page loads again', { reloads: true });
 for (const step of ['car', 'streets', 'traffic', 'light', 'ready']) for (const back of [true, false]) add(`graphics lost at ${step}, ${back ? 'come back' : 'gone'}`, { lose: step, back, upright: back });
 add('an error while the city is built', { breaks: 1 });
 add('errors for ever', { breaks: 1e9 }, 'MEM-2');
@@ -37,7 +42,8 @@ add('returning, graphics refused twice', { gl: 2, returning: true });
 add('returning, graphics lost and gone', { lose: 'streets', back: false, returning: true });
 add('the phone closed the last start', { closed: true });
 
-const breakThings = ({ gl = 0, edges, bare, wasm = 0, lose, back, breaks = 0, storage, closed, mends }) => {
+const breakThings = ({ soon, each, reloads, gl = 0, edges, bare, wasm = 0, lose, back, breaks = 0, storage, closed, mends }) => {
+  if (each) window.name = '';
   const count = (key, most) => {
     // Counted over reloads, as a phone does not begin anew with the page
     const n = Number((window.name.match(new RegExp(`${key}:(\\d+)`)) ?? [0, 0])[1]) + 1;
@@ -64,6 +70,11 @@ const breakThings = ({ gl = 0, edges, bare, wasm = 0, lose, back, breaks = 0, st
     known.add(this);
     const made = real.call(this, kind, how);
     if (made) opened.push(made);
+    if (made && soon !== undefined && count('soon', 1)) setTimeout(() => {
+      const ext = made.getExtension('WEBGL_lose_context');
+      ext.loseContext();
+      if (back) setTimeout(() => ext.restoreContext(), 700);
+    }, soon);
     return made;
   };
   const make = WebAssembly.instantiate;
@@ -71,6 +82,16 @@ const breakThings = ({ gl = 0, edges, bare, wasm = 0, lose, back, breaks = 0, st
     if (wasm && count('wasm', wasm)) throw new RangeError('WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance');
     return make(...a);
   };
+  // The finger comes down in the moment in which the page is on its way out, and nothing after that arrives
+  if (reloads && count('reload', 1)) {
+    const seen = setInterval(() => {
+      const button = document.querySelector('.title-play');
+      if (!button || !window.__sawariLoader) return;
+      clearInterval(seen);
+      location.reload();
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    }, 5);
+  }
   addEventListener('DOMContentLoaded', () => {
     if (!lose && !breaks) return;
     const seen = setInterval(() => {
@@ -136,7 +157,7 @@ async function run({ name, how, end }) {
         }
         break;
       }
-      if (s?.state === 'title' && s.drive && (presses === 0 || presses === 2)) {
+      if (s?.state === 'title' && s.drive && (presses === 0 || presses === 2) && !how.reloads) {
         await page.tap('.title-play', { timeout: 2000 }).then(() => presses++, () => {});
       }
       if (s?.state === 'playing' && s.hidden) {

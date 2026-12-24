@@ -1,4 +1,4 @@
-import { graphicsChip, isSoftware, type Graphics } from '../start/graphics';
+import { graphicsChip, isSoftware, letGo, openGraphics, type Graphics } from '../start/graphics';
 import { isLight } from '../start/light';
 import type { View } from './nearby';
 import { signLimitKmh, usesMiles } from '../game/units';
@@ -281,27 +281,58 @@ export class SawariGameEngine {
     this.isSoftwareGl = isSoftware(graphicsChip());
 
     this.canvasEl = graphics.canvas;
+    this.hangCanvas();
+    this.bindEvents();
+  }
+
+  private hangCanvas(): void {
     this.canvasEl.id = 'sawari-canvas';
     this.container.appendChild(this.canvasEl);
     this.canvasEl.addEventListener('webglcontextlost', this.onContextLost);
     this.canvasEl.addEventListener('webglcontextrestored', this.onContextRestored);
-    this.bindEvents();
+    this.canvasEl.addEventListener('pointerdown', this.onLookDown);
+  }
+
+  /** The graphics may be lost again before the renderer has them. Then another canvas is asked for, as at first. */
+  private async makeRenderer(): Promise<THREE.WebGLRenderer> {
+    for (let attempt = 0; ; attempt++) {
+      const gl = this.canvasEl.getContext('webgl2');
+      for (let i = 0; i < 20 && gl?.isContextLost(); i++) await new Promise((go) => window.setTimeout(go, 100));
+      let fault: unknown = null;
+      if (gl && !gl.isContextLost()) {
+        try {
+          return new THREE.WebGLRenderer({
+            canvas: this.canvasEl,
+            // Smooth edges cost little on the chips of phones, and they cannot be switched on later
+            antialias: this.graphics.antialias,
+            powerPreference: this.graphics.power,
+          });
+        } catch (err) {
+          fault = err;
+        }
+      }
+      if (attempt >= 5) throw fault ?? new Error('WebGL was lost six times before it could be used');
+      this.canvasEl.removeEventListener('webglcontextlost', this.onContextLost);
+      this.canvasEl.removeEventListener('webglcontextrestored', this.onContextRestored);
+      letGo(this.canvasEl);
+      window.clearInterval(this.goneTimer);
+      this.canvasEl.remove();
+      this.contextLost = false;
+      this.graphics = await openGraphics((waits) => this.callbacks.onWait(waits));
+      this.canvasEl = this.graphics.canvas;
+      this.hangCanvas();
+    }
   }
 
   async initialize(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
     // What comes over the network is asked for at once, while the renderer is being set up
     const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
     const models = assetLoader.preloadEssentialAssets(spec.vehicleClass);
-    const physics = this.physics.init((waits) => this.callbacks.onWait(waits));
+    const physics = this.physics.init();
     models.catch(() => {});
     physics.catch(() => {});
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvasEl,
-      // Smooth edges cost little on the chips of phones, and they cannot be switched on later
-      antialias: this.graphics.antialias,
-      powerPreference: this.graphics.power,
-    });
+    this.renderer = await this.makeRenderer();
     const stage = stageSize();
     this.renderer.setSize(stage.width, stage.height);
     this.scene = new THREE.Scene();
@@ -2808,7 +2839,6 @@ export class SawariGameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
-    this.canvasEl.addEventListener('pointerdown', this.onLookDown);
     window.addEventListener('pointermove', this.onLookMove);
     window.addEventListener('pointerup', this.onLookUp);
     window.addEventListener('pointercancel', this.onLookUp);

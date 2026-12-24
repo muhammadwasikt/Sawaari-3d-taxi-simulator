@@ -4,6 +4,7 @@ import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
 import { codeOf, countStart, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
 import { openGraphics } from './start/graphics';
+import { patientWasm } from './start/memory';
 import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
 import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
@@ -109,6 +110,7 @@ async function bootstrap(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const graphics = openGraphics((waits) => loader.preparing(waits));
   graphics.catch(() => {});
+  patientWasm((waits) => loader.preparing(waits));
   let ui!: SawariUI;
   const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values));
 
@@ -201,6 +203,11 @@ async function bootstrap(): Promise<void> {
     loader.front();
   });
   const { engine } = late;
+  // At the first touch already: the page may be on its way to a new start
+  let standing = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (!standing && (e.target as Element).closest?.('.title-play')) rememberDrive(true);
+  }, true);
   watchStart(late.ready.then((g) => g.nextPicture()));
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {
@@ -261,6 +268,7 @@ async function bootstrap(): Promise<void> {
   game.firstState = () => (autostart || late.wantsToDrive ? 'playing' : 'title');
   await game.initialize(start.cityId, start.geography ?? undefined);
   startedWell();
+  standing = true;
 
   const win = window as unknown as {
     __sawariDebug?: () => Record<string, unknown>;

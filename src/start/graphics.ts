@@ -46,6 +46,7 @@ export const isSoftware = (chip: string): boolean => SOFTWARE.test(chip);
 function open(early: Early, antialias: boolean, power: WebGLPowerPreference): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.addEventListener('webglcontextcreationerror', (e) => (early.said = (e as WebGLContextEvent).statusMessage || early.said));
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   let gl: WebGL2RenderingContext | null = null;
   try {
     gl = canvas.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: power, failIfMajorPerformanceCaveat: false });
@@ -61,6 +62,13 @@ function open(early: Early, antialias: boolean, power: WebGLPowerPreference): HT
   return canvas;
 }
 
+/** Another canvas takes its place; it must not hold memory, not even if the phone gives it its graphics back. */
+export function letGo(canvas: HTMLCanvasElement): void {
+  const lose = () => canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  canvas.addEventListener('webglcontextrestored', lose);
+  lose();
+}
+
 export async function openGraphics(tell: (waits: boolean) => void): Promise<Graphics> {
   const early = (window.__sawariGl ??= { canvas: null, antialias: true, chip: '', said: '', refused: 0 });
   const { canvas } = early;
@@ -68,8 +76,8 @@ export async function openGraphics(tell: (waits: boolean) => void): Promise<Grap
   if (canvas && !canvas.getContext('webgl2')?.isContextLost()) {
     // Without a graphics chip smooth edges cost more than they are worth
     if (!early.antialias || !isSoftware(early.chip)) return { canvas, antialias: early.antialias, power: 'high-performance', scarce: false };
-    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
   }
+  if (canvas) letGo(canvas);
   try {
     for (const ms of PAUSES_MS) {
       if (ms) {

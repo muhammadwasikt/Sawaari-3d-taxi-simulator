@@ -217,6 +217,8 @@
       // The canvas of the game, opened while there is still memory for it. The game takes it over (src/start/graphics.ts)
       const early = (window.__sawariGl = { canvas: document.createElement('canvas'), antialias: !light, chip: '', said: '', refused: 0 });
       early.canvas.addEventListener('webglcontextcreationerror', (e) => (early.said = e.statusMessage || early.said));
+      // Only then the browser gives lost graphics back
+      early.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
       let gl = null;
       try {
         gl = early.canvas.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: !light, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
