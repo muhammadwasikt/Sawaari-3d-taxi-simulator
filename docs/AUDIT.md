@@ -757,3 +757,5 @@ Found and left as it is:
 - The plainest quality step shows no benches, so nobody sits there.
 - Accidents: an ambulance could start inside another car, and could be moved while the player looked. Both faults were older than this work. The first is repaired; the second now waits until nobody looks, and only after a minute happens anyway.
 - Pictures: `docs/audit/street-life.jpg` (upper two rows high, lower two low).
+- Same places before (upper row of each city, 831e6bc) and after: `docs/audit/street-high.jpg`, `docs/audit/street-low.jpg`.
+- Against 831e6bc in New York, three runs each, mean: memory low 177.8 against 177.7 MB, lowest 161.6 against 162.6 MB. Draw calls and triangles on low and lowest differ by 2 at most and by under 3 %; on high up to 14 more calls and 27,000 more triangles at the starting place. Code to load: about 10 kB more, compressed. FPS was not measured.
