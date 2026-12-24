@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { PAGES } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
+import { iconFiles } from '../site/icons';
 import { HOME_DESCRIPTION, HOME_TITLE, renderHome } from '../site/home';
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
 import { GTM_ID } from '../site/tagManager';
@@ -47,7 +48,7 @@ test('no link inside the site leads nowhere, and no page is left without one', (
     for (const [, href] of html.matchAll(/(?:href|src|poster)="(\/[^"#?]*)"/g)) {
       if (href === '/' || href.startsWith('/src/')) continue;
       const name = href.slice(1);
-      assert.ok(site.has(name) || fs.existsSync(`public/${name}`), `${file} links to ${href}`);
+      assert.ok(site.has(name) || fs.existsSync(`public/${name}`) || iconFiles().some((f) => f.fileName === name), `${file} links to ${href}`);
       if (name !== file) linked.add(name);
     }
   }
@@ -191,4 +192,16 @@ test('the build for a portal carries the container, the name of the portal, and 
   assert.doesNotMatch(html, /canonical"[^>]*utm_/);
   for (const own of [home, ...[...renderSite(SETTINGS)].filter(([name]) => name.endsWith('.html')).map(([, text]) => text)]) assert.doesNotMatch(own, /"platform"|cookie_flags/);
   assert.doesNotMatch(home, /utm_/);
+});
+
+test('no page names an icon that would keep its address with another picture', () => {
+  const OLD = /["(/](?:favicon\.ico|icon-96\.png|icon\.svg|apple-touch-icon\.png|pwa-[\w-]+\.png)/;
+  const pages = [['index.html', home], ...[...site].filter(([name]) => name.endsWith('.html'))] as [string, string][];
+  for (const [name, html] of pages) {
+    assert.doesNotMatch(html, OLD, name);
+    assert.equal(html.match(/<link rel="icon"[^>]* href="\/icons\/taxi-\w+-[0-9a-f]{8}\.\w+"/g)?.length, 4, name);
+  }
+  const config = fs.readFileSync('vite.config.ts', 'utf8');
+  assert.doesNotMatch(config, /src: '\/pwa-/);
+  for (const { fileName, source } of iconFiles()) assert.ok(source.length > 300 && home.concat(config).length > 0, fileName);
 });

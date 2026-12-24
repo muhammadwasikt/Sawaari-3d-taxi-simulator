@@ -1,19 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#11151b"/>
-  <!-- Everything that matters lies inside the middle 80 %, so round masks cut nothing off -->
-  <g transform="translate(256 262)">
-    <rect x="-58" y="-166" width="116" height="40" rx="9" fill="#fff4d2"/>
-    <rect x="-40" y="-153" width="80" height="14" rx="3" fill="#11151b"/>
-    <path d="M-86 -120h172c14 0 24 7 30 20l34 74c22 8 34 24 34 48v56c0 14-9 22-22 22h-324c-13 0-22-8-22-22v-56c0-24 12-40 34-48l34-74c6-13 16-20 30-20z" fill="#ffb21a"/>
-    <path d="M-78 -98h156c7 0 12 3 15 10l27 60h-240l27-60c3-7 8-10 15-10z" fill="#1c232c"/>
-    <path d="M22 -98h34l-34 70h-34z" fill="#fff" opacity=".13"/>
-    <path d="M-164 8l58 10c8 2 10 8 8 15l-4 11h-52c-10 0-16-6-16-15z" fill="#fffbef"/>
-    <path d="M164 8l-58 10c-8 2-10 8-8 15l4 11h52c10 0 16-6 16-15z" fill="#fffbef"/>
-    <rect x="-80" y="20" width="160" height="34" rx="9" fill="#1c232c"/>
-    <g fill="#11151b">
-      <path d="M-184 66h23v14h-23zM-138 66h23v14h-23zM-92 66h23v14h-23zM-46 66h23v14h-23zM0 66h23v14H0zM46 66h23v14H46zM92 66h23v14H92zM138 66h23v14h-23z"/>
-      <path d="M-161 80h23v14h-23zM-115 80h23v14h-23zM-69 80h23v14h-23zM-23 80H0v14h-23zM23 80h23v14H23zM69 80h23v14H69zM115 80h23v14h-23z"/>
-    </g>
-    <path d="M-166 100h62v34c0 9-6 15-15 15h-32c-9 0-15-6-15-15zM104 100h62v34c0 9-6 15-15 15h-32c-9 0-15-6-15-15z" fill="#2b3340"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The taxi from the front in whole pixels of a 16 px tab: nothing smaller than one of them -->
+  <rect width="32" height="32" rx="7" fill="#12647a"/>
+  <rect x="12" y="2" width="8" height="4" rx="1" fill="#fff"/>
+  <path d="M9.5 6h13c1.3 0 2.2.7 2.6 1.9L27 14H5l1.9-6.1C7.3 6.7 8.2 6 9.500 6z" fill="#ffb21a"/>
+  <path d="M10 8h12l2 6H8z" fill="#10202a"/>
+  <path d="M6 14h20c1.7 0 3 1.3 3 3v7H3v-7c0-1.7 1.3-3 3-3z" fill="#ffb21a"/>
+  <rect x="4" y="16" width="6" height="4" rx="1" fill="#fff"/>
+  <rect x="22" y="16" width="6" height="4" rx="1" fill="#fff"/>
+  <rect x="12" y="18" width="8" height="2" fill="#10202a"/>
+  <path d="M3 24h26v2H3z" fill="#10202a"/>
+  <path d="M4 26h6v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM22 26h6v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z" fill="#0a1319"/>
 </svg>

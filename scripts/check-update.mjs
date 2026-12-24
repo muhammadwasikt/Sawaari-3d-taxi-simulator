@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [newDir, ...oldDirs] = process.argv.slice(2).map((v) => path.resolve(v));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const PAGES = { '/': null, '/city-london.html': 'London taxi game', '/guide.html': 'Taxi game guide', '/privacy.html': 'Privacy policy', '/nothing-here.html': 'does not exist' };
 const codeOf = (dir) => /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))[1];
 const newCode = codeOf(newDir);
@@ -113,6 +113,15 @@ async function visit(oldDir, address, tabs, slow) {
       how = `at the next reload; the new worker was there after ${waited} s`;
     }
     out.push([ok, ok ? how : 'STILL THE OLD ONE']);
+    if (ok && address === '/') {
+      const icons = await page.evaluate(async () => {
+        const { icons, id } = await (await fetch('/manifest.webmanifest', { cache: 'no-cache' })).json();
+        const all = [...[...document.querySelectorAll('link[rel$=icon]')].map((l) => l.getAttribute('href')), ...icons.map((i) => i.src)];
+        const answers = await Promise.all(all.map((a) => fetch(a).then((r) => r.ok && /image/.test(r.headers.get('content-type')))));
+        return id === '/' && all.length > 6 && all.every((a) => /^\/icons\/taxi-\w+-[0-9a-f]{8}\./.test(a)) && answers.every(Boolean);
+      });
+      out.push([icons, icons ? 'new icons' : 'OLD ICONS']);
+    }
     if (address === '/') {
       const money = await hasMoney(page);
       out.push([money, money ? 'money there' : 'MONEY GONE']);

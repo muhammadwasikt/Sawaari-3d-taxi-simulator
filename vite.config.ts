@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
 import { renderHome } from './site/home';
+import { icon, iconFiles } from './site/icons';
 
 function normalizeSiteUrl(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
@@ -55,6 +56,8 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
       server.middlewares.use((req, res, next) => {
         const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
         const file = path.resolve(server.config.publicDir, name);
+        const own = iconFiles().find((f) => f.fileName === name);
+        if (own) return void res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : 'image/png').end(own.source);
         const text = renderSite(settings).get(name) ?? (STATIC_TOKEN_FILES.includes(name) ? applySitePlaceholders(fs.readFileSync(file, 'utf8'), base, email) : undefined);
         if (text === undefined) return next();
         res.setHeader('Content-Type', `${mime[path.extname(name)]}; charset=utf-8`);
@@ -62,6 +65,7 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
       });
     },
     generateBundle() {
+      for (const file of iconFiles()) this.emitFile({ type: 'asset', ...file });
       if (portal) return;
       for (const [fileName, source] of renderSite(settings)) this.emitFile({ type: 'asset', fileName, source });
     },
@@ -157,19 +161,19 @@ export default defineConfig(({ mode }) => {
           ],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: icon('medium'),
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: icon('large'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: icon('maskable'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -198,7 +202,7 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
-          globIgnores: ['assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/cities/{london,tokyo,cairo}*.json'],
+          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/cities/{london,tokyo,cairo}*.json'],
         },
         devOptions: {
           enabled: true,

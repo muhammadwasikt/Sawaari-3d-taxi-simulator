@@ -17,12 +17,14 @@ execFileSync('npx', ['vite', 'build', '--mode', 'portal', '--base', './', '--out
   env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online', VITE_PORTAL_NAME: process.env.PORTAL_NAME || 'itch.io' },
 });
 // What only the site needs
-for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
+for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'icon-96.png', 'icon.svg', 'favicon.ico', 'apple-touch-icon.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
 for (const name of fs.readdirSync(out)) if (/^[0-9a-f]{32}\.txt$/.test(name)) fs.rmSync(path.join(out, name));
 
 // Of the site's pictures only those of the page for browsers without 3D
 const start = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const name of fs.readdirSync(path.join(out, 'assets/site'))) if (!start.includes(`assets/site/${name}"`)) fs.rmSync(path.join(out, 'assets/site', name), { recursive: true });
+
+for (const name of fs.readdirSync(path.join(out, 'icons'))) if (!start.includes(`icons/${name}"`)) fs.rmSync(path.join(out, 'icons', name));
 
 const files = fs.readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
 const size = files.reduce((s, f) => s + fs.statSync(f).size, 0);

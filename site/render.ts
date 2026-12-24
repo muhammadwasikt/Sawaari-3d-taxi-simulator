@@ -9,6 +9,7 @@ import { calculateFareBreakdown, calculateUpgradeCost, xpRequiredForLevel } from
 import { VEHICLE_CATALOG } from '../src/constants';
 import type { VehicleSpec } from '../src/types';
 import { SUMMARY } from '../src/config/about';
+import { icon, iconLinks } from './icons';
 import { TAG_BODY, tagHead } from './tagManager';
 import { AUTHOR, FAQ, PAGES, type Page } from './pages';
 
@@ -107,7 +108,7 @@ const PARTS: Record<string, (arg: string) => string> = {
 const cards = (pages: Page[]) => `<ul class="cards">${pages.map((p) => `<li><a href="/${p.file}"><strong>${esc(p.name)}</strong><span>${esc(p.teaser)}</span></a></li>`).join('')}</ul>`;
 /** The maker and the publisher, the same on all pages. */
 export const authorEntity = (s: SiteSettings) => ({ '@type': 'Person', '@id': `${s.base}/about.html#author`, name: AUTHOR, url: `${s.base}/about.html`, description: 'Maker of the browser game Sawari' });
-export const publisherEntity = (s: SiteSettings) => ({ '@type': 'Organization', '@id': `${s.base}/#publisher`, name: 'Sawari', url: `${s.base}/`, logo: { '@type': 'ImageObject', url: `${s.base}/pwa-512x512.png` }, email: s.email, founder: { '@id': `${s.base}/about.html#author` } });
+export const publisherEntity = (s: SiteSettings) => ({ '@type': 'Organization', '@id': `${s.base}/#publisher`, name: 'Sawari', url: `${s.base}/`, logo: { '@type': 'ImageObject', url: `${s.base}${icon('large')}` }, email: s.email, founder: { '@id': `${s.base}/about.html#author` } });
 const strip = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length;
@@ -203,9 +204,7 @@ function layout(p: Page, s: SiteSettings): string {
   <meta name="twitter:card" content="summary_large_image" />`}
   ${accountMeta(s)}
   <meta name="theme-color" content="#0b0d11" />
-  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-  <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  ${iconLinks()}
   <link rel="stylesheet" href="/site.css" />
 ${ld.map((o) => `  <script type="application/ld+json">${JSON.stringify(o)}</script>`).join('\n')}
   ${tagHead()}

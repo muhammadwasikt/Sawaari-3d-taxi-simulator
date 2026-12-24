@@ -1,4 +1,5 @@
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
+import { iconLinks } from './icons';
 import { fromPortal } from '../src/config/portal';
 import { AUTHOR, PAGES } from './pages';
 import { accountMeta, authorEntity, footer, header, publisherEntity, type SiteSettings } from './render';
@@ -92,6 +93,7 @@ export function renderHome(html: string, s: SiteSettings, portal = ''): string {
   <meta name="twitter:description" content="${esc(HOME_DESCRIPTION)}" />
   ${accountMeta(s)}
   <script type="application/ld+json">${JSON.stringify(data(s))}</script>`);
+  put('icons', iconLinks());
   put('introduction', `<h1>${HEADING}</h1>
       <p>${SUMMARY}</p>
       <p class="ld-more">${DETAILS}</p>`);

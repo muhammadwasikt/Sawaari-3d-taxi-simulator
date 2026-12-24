@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Renders the app icons from the game's own taxi.
+ * Renders the app icons from the game's own taxi. The smallest are drawn: public/icon.svg, made by hand.
+ * The build gives each picture an address with a piece of its content (site/icons.ts).
  *
  * Usage: node scripts/render-icons.mjs <url of a running build> [public-dir]
  * Needs playwright and sharp, outside the game's own dependencies (TOOLS_DIR for sharp).
