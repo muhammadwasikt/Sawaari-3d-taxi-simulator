@@ -16,7 +16,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const [newDir, ...oldDirs] = process.argv.slice(2).map((v) => path.resolve(v));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 const PAGES = { '/': null, '/city-london.html': 'London taxi game', '/guide.html': 'Taxi game guide', '/privacy.html': 'Privacy policy', '/nothing-here.html': 'does not exist' };
-const newCode = /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(newDir, 'index.html'), 'utf8'))[1];
+const codeOf = (dir) => /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))[1];
+const newCode = codeOf(newDir);
 
 /** A site whose build can be changed, with the headers that matter here. */
 async function site(first) {
@@ -61,9 +62,9 @@ const isNew = (page, address, timeout) => page.waitForFunction(([word, code]) =>
   : document.querySelector(`script[src="${code}"]`) && document.querySelector('[data-start=true]')), [PAGES[address], newCode], { timeout, polling: 100 }).then(() => true, () => false);
 
 /** Asks again until the answer is yes. The browser driver's own waiting takes any promise for a yes. */
-async function until(page, question, ms) {
+async function until(page, question, ms, about) {
   for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(700)) {
-    if (await page.evaluate(question).catch(() => false)) return true;
+    if (await page.evaluate(question, about).catch(() => false)) return true;
   }
   return false;
 }
@@ -118,7 +119,7 @@ async function visit(oldDir, address, tabs, slow) {
     }
     if (address === '/' && tabs === 1 && !slow) {
       // Offline, once everything is stored
-      const all = await until(page, async () => (await (await caches.open('sawari-files-v3')).keys()).length > 60 && !(await caches.keys()).some((k) => k.startsWith('workbox-precache')), 100000);
+      const all = await until(page, async ([code, oldCode]) => Boolean(await caches.match(code)) && !(code !== oldCode && (await caches.match(oldCode))) && (await (await caches.open('sawari-files-v3')).keys()).length > 60 && !(await caches.keys()).some((k) => k.startsWith('workbox-precache')), 100000, [newCode, codeOf(oldDir)]);
       if (!all) out.push([false, 'not everything stored, or old files left']);
       s.close();
       await context.setOffline(true);

@@ -34,15 +34,56 @@ self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
+    // Who is there is written down before anybody is taken over. Requests wait until this is done
+    const oldStore = (await caches.keys()).some(isOldCache);
+    const moved = await note('moved');
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (oldStore && !moved) {
+      // A window without any worker was fetched from the network just now, past the old store
+      const followed = new Set((await self.clients.matchAll({ type: 'window' })).map((w) => w.id));
+      await note('moved', { left: windows.filter((w) => followed.has(w.id)).map((w) => w.id), mine: windows.filter((w) => !followed.has(w.id)).map((w) => w.id) });
+    } else if (oldStore) {
+      // The worker before this one already brought new pages
+      const { left, mine = [] } = moved;
+      await note('moved', { left, mine: [...mine, ...windows.map((w) => w.id).filter((id) => !left.includes(id))] });
+    }
+    roll = null;
     await self.clients.claim();
-    const fromOld = (await caches.keys()).some(isOldCache) && !(await note('moved'));
-    if (!fromOld) return;
-    const windows = await self.clients.matchAll({ type: 'window' });
-    await note('moved', { left: windows.map((w) => w.id) });
     // Not waited for: a page that loads waits for this worker, and would never come
-    setTimeout(() => void bringOver(windows), 0);
+    if (oldStore && !moved) setTimeout(() => void bringOver(windows), 0);
   })());
 });
+
+/**
+ * Which windows run which version, while files of an old one are still stored: `left` were open
+ * when this worker came, `mine` got their page from it. Kept in the notes, because the browser
+ * stops and starts a worker as it likes.
+ */
+let roll = null;
+const readRoll = () => (roll ??= (async () => ((await caches.keys()).some(isOldCache) ? { left: [], mine: [], ...(await note('moved')) } : null))().catch(() => null));
+
+async function isMine(id) {
+  const r = await readRoll();
+  if (!r || !id || r.mine.includes(id)) return;
+  r.mine = [...r.mine.slice(-40), id];
+  await note('moved', r);
+}
+
+/**
+ * A window that was still being fetched from the old store when this worker came: it is on
+ * neither list. Nobody can have pressed anything there yet, so it starts again, with the new
+ * version. Not more than three times in a minute, whatever goes wrong.
+ */
+async function startAgain(clientId, r) {
+  const client = await self.clients.get(clientId);
+  if (client?.type !== 'window') return;
+  if (r.again?.includes(clientId)) return;
+  const lately = (r.at ?? []).filter((t) => Date.now() - t < 60000);
+  Object.assign(r, { again: [...(r.again ?? []), clientId], at: [...lately, Date.now()] });
+  if (lately.length >= 3) r.mine.push(clientId);
+  await note('moved', r);
+  if (lately.length < 3) await client.navigate(client.url).catch(() => {});
+}
 
 /**
  * Windows of the old version that stand on the address of a guide. The start page is left alone:
@@ -57,10 +98,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== origin || request.headers.has('range')) return;
   const { pathname } = url;
-  if (request.mode === 'navigate' || pathname.endsWith('.html')) event.respondWith(page(request, pathname));
+  if (request.mode === 'navigate' || pathname.endsWith('.html')) event.respondWith(page(request, pathname, event.resultingClientId));
   else if (/^\/assets\/(site|feedback)\//.test(pathname)) event.respondWith(extra(request));
   else if (stored.has(pathname)) event.respondWith(file(request, pathname, event));
-  else if (pathname.startsWith('/assets/')) event.respondWith(unknown(request));
+  else if (pathname.startsWith('/assets/')) event.respondWith(unknown(request, event.clientId));
 });
 
 const kept = async (pathname) => {
@@ -68,7 +109,9 @@ const kept = async (pathname) => {
   return name ? (await caches.open(FILE_CACHE)).match(name) : undefined;
 };
 
-async function page(request, pathname) {
+async function page(request, pathname, clientId) {
+  // Without storage there is no old version either, and a page comes in any case
+  await isMine(clientId).catch(() => {});
   const network = fetch(request);
   network.catch(() => {});
   let timer;
@@ -89,7 +132,10 @@ async function page(request, pathname) {
 
 /** A window that still runs the old version needs the files that version was built with. */
 async function forOldWindow(request, clientId) {
-  if (!clientId || !(await note('moved'))?.left.includes(clientId)) return undefined;
+  const r = clientId ? await readRoll() : null;
+  if (!r || r.mine.includes(clientId)) return undefined;
+  if (!r.left.includes(clientId)) await startAgain(clientId, r);
+  if (r.mine.includes(clientId)) return undefined;
   for (const name of (await caches.keys()).filter(isOldCache)) {
     const hit = await (await caches.open(name)).match(request, { ignoreSearch: true });
     if (hit) return hit;
@@ -124,7 +170,9 @@ async function elsewhere(pathname) {
 }
 
 /** Files of another version: of an old window from its store, of a newer one from the network. */
-async function unknown(request) {
+async function unknown(request, clientId) {
+  const old = await forOldWindow(request, clientId);
+  if (old) return old;
   const here = await caches.match(request, { ignoreSearch: true });
   return here ?? fetch(request);
 }
@@ -177,6 +225,7 @@ async function tidy() {
   const wanted = new Set(stored.values());
   for (const request of await cache.keys()) if (!wanted.has(request.url.slice(origin.length))) await cache.delete(request);
   for (const name of await caches.keys()) if (isOldCache(name) || ['sawari-guide-pictures', 'sawari-on-demand-code'].includes(name)) await caches.delete(name);
+  roll = null;
 }
 
 self.addEventListener('message', (event) => {
@@ -187,6 +236,7 @@ self.addEventListener('message', (event) => {
   /** Is the window that asks of the same version as this worker? */
   const current = stored.has(code);
   event.waitUntil((async () => {
+    if (current) await isMine(event.source?.id);
     const done = await store(first).catch(() => false);
     if (done && current) await tidy();
     event.ports[0]?.postMessage({ done, current });
