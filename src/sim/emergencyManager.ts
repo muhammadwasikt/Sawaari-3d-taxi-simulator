@@ -7,7 +7,7 @@ import type { Place } from './scenes/drive';
 import { gapBetween, keeps, nearestRoom, toBox, type Box } from './scenes/ground';
 import { Stretcher } from '../3d/stretcher';
 import { wearGloves } from '../3d/humanBuilder';
-import { besideOf, DOCK_M, lying, openSides, rearOf, rearRoom, rescuePlans, stretcherWay, TURN_M, type RescuePlan } from './scenes/rescuePlace';
+import { lying, openSides, rearOf, rearRoom, rescuePlans, stretcherWay, plainWay, type RescuePlan } from './scenes/rescuePlace';
 import { choosePlaces, Responder, type Streets } from './scenes/responder';
 import type { Watched } from './scenes/shot';
 import { citySpec } from './trafficManager';
@@ -222,7 +222,16 @@ export class EmergencyManager {
 
   /** The places they are on their way to. */
   get claims(): Box[] {
-    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : [])).concat(this.ambulanceLane.map((b) => ({ ...b, height: 2.6 })));
+    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : [])).concat([...this.ambulanceLane, ...this.awayLane].map((b) => ({ ...b, soft: true, height: 2.6 })));
+  }
+
+  /** Where the ambulance will pass when it drives off: no place for a camera. */
+  private get awayLane(): Box[] {
+    const way = this.ambulance?.way;
+    if (!way || this.ambulanceState === 'en_route' || !way.arrived && this.ambulanceState === 'rescuing') return [];
+    const { x, z, headingRad: h, size } = way;
+    const on = this.ambulanceState === 'departing' ? way.lane.slice(0, 12) : [];
+    return [...on, { x: x + Math.sin(h) * 8, z: z + Math.cos(h) * 8, headingRad: h, halfW: size.halfW + 0.5, halfL: 8 + size.halfL }];
   }
 
   /** Far from the taxi there is nothing to show: the streets there may not even be drawn. */
@@ -258,6 +267,8 @@ export class EmergencyManager {
       const { plan } = this;
       if (!plan) return [];
       const patient = this.rescuePatient?.position ?? { x: this.accidentX, z: this.accidentZ };
+      // Until the ambulance is about to arrive there is only the injured person to look at
+      if (!this.arrives) return [{ x: patient.x, z: patient.z, head: 0.4, body: 0.25 }];
       const rear = rearOf(plan.place.box, 1.2);
       const beside = plan.way[plan.way.length - 1];
       const other = { x: 2 * patient.x - beside.x, z: 2 * patient.z - beside.z };
@@ -278,7 +289,7 @@ export class EmergencyManager {
     const s = car.driverSide * (car.halfW + TALK_M);
     return [car.driverSeat.z - 0.26, car.driverSeat.z - 1.28].map((z) => {
       car.model.root.localToWorld(v.set(s, 0, z));
-      return { x: v.x, z: v.z, head: 1.6, body: 1.05 };
+      return { x: v.x, z: v.z, head: 1.6, body: 0.55 };
     });
   }
 
@@ -288,7 +299,12 @@ export class EmergencyManager {
   /** Changes when the picture has to move from the police car to the taxi or back. */
   get scenePlace(): string {
     if (this.rescue && !this.stop) return `rescue ${this.rescue.phase} ${this.rescue.cuts}`;
+    if (!this.stop && this.ambulanceState === 'en_route' && this.plan) return this.arrives ? 'arrival' : 'waiting';
     return this.stop?.apart ? 'police car' : 'taxi';
+  }
+
+  private get arrives(): boolean {
+    return this.ambulanceState !== 'en_route' || (this.ambulance?.way.left ?? 99) < 16;
   }
 
   /** The side from which this part of the rescue is best seen. */
@@ -879,7 +895,7 @@ export class EmergencyManager {
           const found = stretcherWay(stage.streets.ground, a.way.box, lies, others);
           // Somebody in the way may move on in a moment
           if (found || a.timer > 5) {
-            const way = found ?? { way: [rearOf(a.way.box, DOCK_M), rearOf(a.way.box, TURN_M), besideOf(lies, this.plan?.side ?? 1)], side: this.plan?.side ?? 1, alongside: false };
+            const way = found ?? plainWay(a.way.box, lies, this.plan?.side ?? 1);
             this.plan = { place: a.way.place ?? this.plan!.place, ...way };
             const { ground } = stage.streets;
             const ward = this.wardOf(a)!;

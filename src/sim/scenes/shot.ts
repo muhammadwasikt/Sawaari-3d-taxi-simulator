@@ -44,7 +44,7 @@ export function sees(from: Point3, to: Point3, { ground, boxes }: ShotWorld): bo
     if (ground.isSolid(x, z)) return false;
     // Awnings and signs over the shops
     if (y > 2.2 && y < 3.7 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => ground.isSolid(x + a * 1.1, z + b * 1.1))) return false;
-    for (const b of near) if (y < (b.height ?? 1.5) - 0.05 && toBox(b, x, z) < 0.02) return false;
+    for (const b of near) if (!b.soft && y < (b.height ?? 1.5) - 0.05 && toBox(b, x, z) < 0.02) return false;
   }
   const l2 = flat * flat || 1;
   const off = (x: number, z: number) => {
@@ -94,6 +94,18 @@ export function shareSeen(shot: { eye: Point3; aim: Point3; fov: number }, peopl
   return all ? sum / all : 1;
 }
 
+/** A trunk before the lens spoils a picture even when it hides nobody. */
+function inTheWay(shot: { eye: Point3; aim: Point3; fov: number }, r: number, aspect: number, ground: Ground): number {
+  const { eye, aim } = shot;
+  const half = Math.atan(Math.tan(((shot.fov / 2) * Math.PI) / 180) * aspect);
+  let out = 0;
+  for (const p of ground.postsNear((eye.x + aim.x) / 2, (eye.z + aim.z) / 2, r / 2 + 1)) {
+    const d = Math.hypot(p.x - eye.x, p.z - eye.z);
+    if (d < r && Math.abs(anglesTo(eye, aim, { x: p.x, y: aim.y, z: p.z })[0]) < half) out += Math.min(0.3, (p.radius / Math.max(0.3, d)) * 2.4);
+  }
+  return Math.min(0.4, out);
+}
+
 export interface ShotWish {
   /** The side to look from, as the direction from the people to the camera. */
   from?: number;
@@ -111,7 +123,8 @@ export function pickShot(people: readonly Watched[], aspect: number, world: Shot
   const spread = Math.max(...people.map((p) => Math.hypot(p.x - aim.x, p.z - aim.z)));
   let best: (Shot & { score: number }) | null = null;
   for (const [y, high] of [[1.65, 0], [2.5, 0.03], [3.9, 0.07], [5.4, 0.12]] as const) {
-    for (const far of [0, 1.8, 4]) {
+    // A little nearer where a pavement is narrow
+    for (const far of wish.near || y > 2 ? [0, 1.8, 4] : [0, -1.1, 1.8, 4]) {
       const r = Math.min(wish.far ?? Infinity, Math.max(wish.near ?? 4.4, spread * 1.25 + 2.6) + far * (wish.far ? 0.4 : 1));
       for (let i = 0; i < 20; i++) {
         const a = (i / 20) * Math.PI * 2;
@@ -135,7 +148,7 @@ export function pickShot(people: readonly Watched[], aspect: number, world: Shot
         const pair = one && two ? Math.hypot(two.x - one.x, two.z - one.z) : 0;
         const along = pair > 0.4 && pair < 2 ? Math.abs(((two.x - one.x) * Math.sin(a) + (two.z - one.z) * Math.cos(a)) / pair) : 0;
         const turned = wish.from === undefined ? 0 : (1 - Math.cos(a - wish.from)) / 2;
-        const score = seen - turned * 0.9 - along * 0.3 - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
+        const score = seen - inTheWay(shot, r, aspect, ground) - turned * 0.9 - along * 0.3 - high - (far < 0 ? 0.05 : far * 0.012) - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
         if (!best || score > best.score) best = { ...shot, seen, score };
       }
     }

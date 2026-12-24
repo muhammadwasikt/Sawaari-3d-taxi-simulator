@@ -60,6 +60,7 @@ export class NightLights {
   private poolMaterial: THREE.MeshBasicMaterial;
   private lampPower = LAMP_INTENSITY;
   private darkness = 0;
+  private close = 1;
   /** How strongly the lamps around light the street, for pictures without lights of their own. */
   glow = 0;
   private dummy = new THREE.Object3D();
@@ -148,6 +149,15 @@ export class NightLights {
     const sin = Math.sin(taxi.headingRad);
     const cos = Math.cos(taxi.headingRad);
     const pair = this.headlights[1].visible;
+    // Close behind a bus the eye gets used to its bright back; here the light gives way instead
+    let near = 14;
+    for (const car of traffic) {
+      const [dx, dz] = [car.x - taxi.x, car.z - taxi.z];
+      if (Math.abs(dx * cos - dz * sin) > 1.8) continue;
+      const free = dx * sin + dz * cos - taxi.halfLength - car.halfLength;
+      if (free > -1 && free < near) near = Math.max(1.5, free);
+    }
+    this.close += (near / 14 - this.close) * (1 - Math.exp(-4 * dt));
     this.headlights.forEach((spot, i) => {
       const side = pair ? (i === 0 ? 1 : -1) * taxi.halfWidth * 0.7 : 0;
       const nose = taxi.halfLength + 0.1;
@@ -155,7 +165,7 @@ export class NightLights {
       const z = taxi.z + cos * nose - sin * side;
       spot.position.set(x, taxi.y + 0.68, z);
       spot.target.position.set(x + sin * 20, taxi.y - 0.2, z + cos * 20);
-      spot.intensity = HEADLIGHT_INTENSITY * this.darkness * (pair ? 0.55 : 1);
+      spot.intensity = HEADLIGHT_INTENSITY * this.darkness * (pair ? 0.55 : 1) * this.close;
     });
 
     this.assignLamps(taxi.x + sin * 10, taxi.z + cos * 10);

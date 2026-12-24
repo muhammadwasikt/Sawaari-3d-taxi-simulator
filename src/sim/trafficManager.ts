@@ -812,6 +812,12 @@ export class TrafficManager {
     let rider: { x: number; z: number; vx: number; vz: number } | null = null;
     if (/motorcycle|scooter|bicycle/.test(a.spec.vehicleClass) && !a.fallen && closing > 2.2) {
       a.fallen = nx * cos - nz * sin > 0 ? -1 : 1;
+      // It goes down and scrapes along for ten metres or so, out to the side; it does not fly ahead of the car
+      const v = Math.hypot(a.slide.vx, a.slide.vz) || 1;
+      const k = Math.min(1, 11.5 / v);
+      const aside = Math.min(3, v * 0.2) * (off > 0 ? 1 : -1);
+      a.slide.vx = a.slide.vx * k + nz * aside;
+      a.slide.vz = a.slide.vz * k - nx * aside;
       a.leanRad = 0;
       const seat = a.model?.root.getObjectByName('rider');
       if (seat) seat.visible = false;

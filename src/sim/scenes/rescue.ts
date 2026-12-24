@@ -209,7 +209,8 @@ export class Rescue {
     if (t.is('roll') && this.cuts === 0 && this.stepS > 1.5) {
       this.cuts++;
       if (this.next < last) {
-        const p = way[last - 1];
+        // Without a straight stretch along the patient it would swing over them: then it stands there already
+        const p = way[this.alongside ? last - 1 : last];
         this.pos.set(p.x, this.floor(p.x, p.z), p.z);
         this.next = last;
         this.yaw = this.start.yaw;

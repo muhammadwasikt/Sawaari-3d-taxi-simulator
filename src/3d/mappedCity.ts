@@ -699,7 +699,7 @@ export async function buildMappedCity(
         const reach = shelter ? 2.6 : 1.2;
         const clear = [-reach, 0, reach].every((k) => free(x + p.dirX * k, z + p.dirZ * k) && free(x + p.dirX * k - p.dirZ * s * 1.6, z + p.dirZ * k + p.dirX * s * 1.6));
         if (!clear || spotsNear.some(x, z, 4.5, (o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
-        if (postsNear.some(x, z, reach + 0.5, (c) => (c.kind === 'cylinder' || c.small === true) && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
+        if (postsNear.some(x, z, reach + 0.5, (c) => (c.kind === 'cylinder' || c.small === true) && Math.hypot(c.x - x, c.z - z) < reach + 0.5 + (c.radius ?? 0))) continue;
         // Turned to the walkers, except for the bus stop and the bench
         const toRoad = Math.atan2(p.dirZ * s, -p.dirX * s);
         kitSpots.push({ part, x, y: LAND_Y, z, turn: part === 'bench' || part === 'mailbox' || part === 'news' ? toRoad + Math.PI : part === 'rack' ? toRoad + Math.PI / 2 : toRoad, seed: pick * 41 });
@@ -1145,8 +1145,8 @@ function treeWood(simple: boolean): THREE.BufferGeometry {
   if (simple) limb(at(0, 0, 0), at(0, 4.2, 0), 0.17, 0.07, 5);
   else {
     limb(at(0, 0, 0), at(0, 0.35, 0), 0.23, 0.16, 8);
-    limb(at(0, 0.35, 0), at(0.05, 2.6, 0.03), 0.16, 0.115, 8);
-    limb(at(0.05, 2.6, 0.03), at(-0.04, 4.6, 0), 0.115, 0.05, 6);
+    limb(at(0, 0.31, 0), at(0.05, 2.6, 0.03), 0.168, 0.115, 8);
+    limb(at(0.049, 2.55, 0.029), at(-0.04, 4.6, 0), 0.12, 0.05, 6);
   }
   for (const l of simple ? [] : LIMBS) limb(at(0.03, l.from, 0.02), at(l.x * 0.85, l.y - 0.15, l.z * 0.85), 0.06, 0.02, 4);
   const wood = mergeGeometries(parts)!;

@@ -38,6 +38,8 @@ interface SidewalkWalker {
   waits: boolean;
   /** Seconds of waiting; nobody stands at the kerb for ever. */
   waitedSec: number;
+  /** So long they walk on without waiting again. */
+  goesSec: number;
   resting: boolean;
   /** On a stretcher. */
   carried: Patient | null;
@@ -306,6 +308,7 @@ export class PedestrianManager {
         hidden: false,
         waits: false,
         waitedSec: 0,
+        goesSec: 0,
         toNode: edge.toNodeId,
         toEnd: true,
         roadFrom: 0,
@@ -1132,8 +1135,11 @@ export class PedestrianManager {
         // Before the road a look to both sides, and not while something comes
         const atKerb = w.roadTo > 0 && w.along <= w.roadFrom && w.roadFrom - w.along < 0.25;
         if (atKerb && w.look > 0) w.look -= dt;
-        w.waits = !watching && w.evade <= 0 && ((atKerb && (w.look > 0 || (w.waitedSec < 14 && this.roadBusy(w, trafficColliders)))) || (w.panicTimer <= 0 && !onRoad && w.waitedSec < 6 && this.carComes(w, trafficColliders)));
+        w.goesSec = Math.max(0, w.goesSec - dt);
+        w.waits = !watching && w.evade <= 0 && ((atKerb && (w.look > 0 || (w.waitedSec < 14 && this.roadBusy(w, trafficColliders)))) || (w.panicTimer <= 0 && !onRoad && w.goesSec <= 0 && this.carComes(w, trafficColliders)));
         w.waitedSec = w.waits ? w.waitedSec + dt : 0;
+        // Two who wait for each other would stand there for ever: this one goes, on the road all the sooner
+        if (!atKerb && w.waitedSec > (this.ground?.source.isRoad(w.worldX, w.worldZ) ? 1.6 : 6)) w.goesSec = 4;
         const pace = watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
         const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : 1) * dt;
         const next = w.path.poseAt(w.along + travel);

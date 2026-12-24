@@ -74,6 +74,18 @@ export function stretcherWay(ground: Ground, box: Box, patient: Box, others: rea
   return best && { way: best.way, side: best.side, alongside: best.alongside };
 }
 
+/** When something bars every tidy way: straight there, but round the patient and never over them. */
+export function plainWay(box: Box, patient: Box, planned: 1 | -1): { way: Point[]; side: 1 | -1; alongside: boolean } {
+  const turn = rearOf(box, TURN_M);
+  const [sin, cos] = [Math.sin(patient.headingRad), Math.cos(patient.headingRad)];
+  const across = (turn.x - patient.x) * cos - (turn.z - patient.z) * sin;
+  const along = (turn.x - patient.x) * sin + (turn.z - patient.z) * cos;
+  // The side on which the ambulance stands; exactly at the head or the feet, the planned one
+  const side = Math.abs(across) < 0.4 ? planned : across > 0 ? 1 : -1;
+  const end = along > 0 ? 1 : -1;
+  return { way: [rearOf(box, DOCK_M), turn, besideOf(patient, side, 1.25, end * 2.3), besideOf(patient, side)], side, alongside: true };
+}
+
 /**
  * Places for the ambulance, the best first. They are worked out one by one, because most are never needed.
  * What the caller adds to `failed` on the way keeps the neighbours of that place from being offered.
