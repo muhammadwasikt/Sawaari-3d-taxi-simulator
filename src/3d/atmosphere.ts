@@ -271,6 +271,8 @@ export class Atmosphere {
   lampless = false;
   /** One shadow picture of the whole city that does not move. */
   standing = false;
+  /** How dark the standing shadows are, 1 without any sun in them. */
+  private standShade = 1;
   private look: SkyLook | null = null;
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
@@ -372,7 +374,17 @@ export class Atmosphere {
       this.sun.intensity = look.sunIntensity * look.plain[0];
       if (look.darkness < 1) this.hemi.intensity = look.plain[1];
       // The blue that shaded walls would take from the reflected sky
-      if (look.darkness < 0.4) this.hemi.color.lerp(_cool, 0.12);
+      if (look.darkness < 0.4) this.hemi.color.lerp(_cool, trial.next ? 0 : 0.12);
+    }
+    this.standShade = 1;
+    if (trial.next && (this.plain || this.standing) && look.darkness < 1 && weather !== 'rain') {
+      // The coarse shadows of weak devices put whole streets in the shade. That shade has to stay light
+      // there, and part of the warm sun comes through it
+      const dusk = time === 'sunset';
+      this.hemi.color.setHex(dusk ? 0xe8c3ae : 0xf3eee6);
+      this.hemi.groundColor.setHex(dusk ? 0x9a6a4c : 0xc9b79c);
+      this.standShade = dusk ? 0.6 : 0.66;
+      if (this.standing) this.sun.shadow.intensity = this.standShade;
     }
   }
 
@@ -470,7 +482,7 @@ export class Atmosphere {
     this.sun.position.copy(this.sunDirection).multiplyScalar(half * 1.5 + 100);
     this.sun.target.updateMatrixWorld();
     this.sun.updateMatrixWorld();
-    this.sun.shadow.intensity = 1;
+    this.sun.shadow.intensity = this.standShade;
   }
 
   /** Moves the shadow area in whole texels of its picture; anything finer makes every edge crawl. */

@@ -994,7 +994,7 @@ export async function buildMappedCity(
   leafMat.vertexColors = !palms;
   await rest();
   await instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
-  const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.02 : 1.7);
+  const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.5 : 1.7);
   if (look.next) foliage.offsetHSL(-0.015, -0.1, 0);
   await rest();
   await instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
