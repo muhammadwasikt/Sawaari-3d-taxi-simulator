@@ -15,7 +15,7 @@ const CLIPS: [name: string, seconds: number, title: string, line: string, high?:
   ['boarding', 5.5, 'Passengers get in', 'They walk over, open the door and sit down'],
   ['inside', 5, 'Tokyo at night', 'Drive from the seat of the driver'],
   ['wheel', 5, 'Steer your way', 'Arrows, tilt, or the wheel of the car itself'],
-  ['reversing', 4.5, 'Mirrors and a rear camera', 'See your passenger, and what stands behind you'],
+  ['reversing', 3.6, 'Mirrors and a rear camera', 'See your passenger, and what stands behind you'],
   ['cairo', 4.5, 'Cairo', 'Palms, balconies and painted trucks'],
   ['paying', 5.5, 'Fares', 'Paid at the window, with a tip for a smooth ride'],
   ['garage', 5, 'Nine vehicles', 'Upgrade, repaint and repair them', true],

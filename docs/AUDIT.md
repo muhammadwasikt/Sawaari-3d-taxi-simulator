@@ -408,7 +408,7 @@ The start page carries its introduction and 14 links as visible text on the load
 
 The game itself shows no ads any more. The account's meta tag stands in the first HTML of every page when `VITE_ADSENSE_CLIENT` is set. In the EEA, the United Kingdom and Switzerland storage for ads and measuring is denied by default until somebody agrees. What the owner has to do is in [ADSENSE.md](ADSENSE.md). Google's help pages could not be opened from here; what is said about them there comes from search results.
 
-The gameplay video is 53 seconds and 16.2 MB, from the running game. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. It was made before the accident scenes were changed, so the ambulance in it still stands where it used to.
+The gameplay video is 56 seconds and 17.6 MB, from the running game. It is recorded picture by picture (`promo-video/scripts/record-clips.mjs`), so it says nothing about speed; its music is the old soundtrack. It was made again on 24 December 2026 with the new rickshaw, the busier streets, the mirrors and the rear camera; the accident and the car behind the taxi were set up for it. The site's pictures and the launch screenshots come from the same recordings.
 
 ## Loading time
 

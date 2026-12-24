@@ -25,7 +25,7 @@ const CLIPS = {
   inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
   wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 5, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
   // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
-  reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 4.5, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
+  reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 3.7, settle: 4000, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
     __run(1);
     const e = __sawariEngine;
     e.acceptDispatchOffer();
@@ -43,18 +43,39 @@ const CLIPS = {
     a.x = P.x - Math.sin(h) * d;
     a.z = P.z - Math.cos(h) * d;
     a.headingRad = h;
-    for (const o of e.traffic.agents) if (o !== a && Math.hypot(o.x - a.x, o.z - a.z) < 14) e.traffic.clearAway(o, e.roadGraph);
+    for (const o of e.traffic.agents) if (o !== a && Math.hypot(o.x - P.x, o.z - P.z) < 45 && (o.x - P.x) * Math.sin(h) + (o.z - P.z) * Math.cos(h) < 0) {
+      o.x = o.z = 1e5;
+      if (o.model) o.model.root.visible = false;
+      e.traffic.fleet?.place(o, false);
+      e.physics.syncTrafficBody(o.index, o.x, 0, o.z, 0);
+    }
     a.model.root.position.set(a.x, 0, a.z);
     a.model.root.rotation.set(0, h, 0);
     a.model.root.visible = a.model.chassisGroup.visible = true;
     if (a.model.farModel) a.model.farModel.visible = false;
     e.traffic.fleet?.place(a, false);
+    e.physics.syncTrafficBody(a.index, a.x, 0, a.z, h);
     for (const w of a.model.wheels) w.steerPivot.visible = true;
   }, stopAt: 1.2 },
   // Only for the pages of the site
   tuktuk: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(5, 9); } },
   tuktukinside: { city: 'cairo_nile', car: 'city_tuk_tuk', settings: { cameraMode: 'inside' }, sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 9); } },
-  shibuya: { city: 'tokyo_shibuya', sec: 0.4, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
+  shibuya: { city: 'tokyo_shibuya', sec: 0.4, pace: 9, before: () => {
+    __run(1);
+    const e = __sawariEngine;
+    e.acceptDispatchOffer();
+    // A moment with others on the street, for the picture
+    const ahead = () => {
+      const P = e.playerModel.root.position;
+      const h = e.getPlayerHeadingRad();
+      return e.traffic.agents.filter((a) => {
+        const along = (a.x - P.x) * Math.sin(h) + (a.z - P.z) * Math.cos(h);
+        return along > 9 && along < 45 && Math.abs((a.x - P.x) * Math.cos(h) - (a.z - P.z) * Math.sin(h)) < 9;
+      }).length;
+    };
+    __run(1.5, 9);
+    __run(25, 9, () => ahead() > 0 && e.speedKmh > 20);
+  } },
   cairo: { city: 'cairo_nile', sec: 4.5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3.5, 11); } },
   paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },
   garage: { city: 'metro_central', title: true, sec: 5, before: () => document.querySelector('[data-open-modal=garage]').click(), at: { 1.6: () => __sawariUi.garage.step(2), 3.3: () => __sawariUi.garage.step(3) } },

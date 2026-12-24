@@ -39,7 +39,7 @@ function data(s: SiteSettings): object {
         datePublished: '2026-12-18',
         dateModified: updated,
       },
-      { '@type': 'VideoObject', '@id': `${base}/gameplay.html#video`, name: 'Sawari gameplay video', description: PAGES.find((p) => p.file === 'gameplay.html')!.description, thumbnailUrl: `${base}/promo/poster.jpg`, uploadDate: '2026-12-23T12:00:00Z', duration: 'PT53S', contentUrl: `${base}/promo/sawari-promo.mp4` },
+      { '@type': 'VideoObject', '@id': `${base}/gameplay.html#video`, name: 'Sawari gameplay video', description: PAGES.find((p) => p.file === 'gameplay.html')!.description, thumbnailUrl: `${base}/promo/poster.jpg`, uploadDate: '2026-12-24T12:00:00Z', duration: 'PT56S', contentUrl: `${base}/promo/sawari-promo.mp4` },
       { '@type': 'WebSite', '@id': `${base}/#site`, name: 'Sawari', url: `${base}/`, inLanguage: 'en', publisher: { '@id': `${base}/#publisher` } },
       publisherEntity(s),
       authorEntity(s),
