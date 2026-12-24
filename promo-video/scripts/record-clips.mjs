@@ -5,6 +5,8 @@
  *
  * Usage: node promo-video/scripts/record-clips.mjs <url of a running build> <out folder> [clip,clip]
  * Needs playwright and ffmpeg. About a second for every picture without a graphics card.
+ * SIZE=1920x1080 records larger; the default is 1280x720. Every clip carries the game's own sound,
+ * see scripts/lib/gameSound.mjs. The video in src/SawariStreets.tsx mutes it and plays music.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,10 +14,12 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 import { autodrive, pretendGpu } from '../../scripts/lib/autodrive.mjs';
+import { startSound, takeSound } from '../../scripts/lib/gameSound.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, out, only] = process.argv;
 const FPS = 30;
+const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 
 /** name: city, settings, preparation in the page, seconds, pace of the driver in m/s. */
 const CLIPS = {
@@ -99,7 +103,7 @@ const CLIPS = {
 fs.mkdirSync(out, { recursive: true });
 for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.split(',').includes(n))) {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: Boolean(clip.touch), isMobile: Boolean(clip.touch), serviceWorkers: 'block' });
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: Boolean(clip.touch), isMobile: Boolean(clip.touch), serviceWorkers: 'block' });
   page.on('pageerror', (e) => console.log(name, 'PAGE ERROR', e.message));
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   // The game leaves out shadows where it finds no graphics card; the video shows what a player with one sees
@@ -124,7 +128,10 @@ for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.s
   fs.mkdirSync(dir, { recursive: true });
   const events = Object.entries(clip.at ?? {}).map(([t, fn]) => [Math.round(Number(t) * FPS), fn]);
   const began = Date.now();
-  for (let i = 0; i < clip.sec * FPS; i++) {
+  const pictures = Math.round(clip.sec * FPS);
+  await page.evaluate(startSound, [pictures / FPS, FPS]);
+  for (let i = 0; i < pictures; i++) {
+    await page.evaluate((i) => window.__sound.at(i), i);
     for (const [t, fn] of events) if (t === i) await page.evaluate(fn);
     if (clip.title) await page.waitForTimeout(1);
     else await page.evaluate(([pace, keys, stopAt]) => {
@@ -133,9 +140,12 @@ for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.s
       if (behindM !== null && behindM < stopAt + 0.8) window.__halt = true;
       window.__step(true, pace, 1 / 30, (k) => Object.assign(k, keys, window.__halt ? { brake: 0, handbrake: true } : {}));
     }, [clip.pace ?? 0, clip.keys, clip.stopAt]);
+    await page.evaluate(() => window.__sound.go());
     await page.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 93 });
   }
+  const wav = path.join(out, `${name}.wav`);
+  fs.writeFileSync(wav, Buffer.from(await page.evaluate(takeSound), 'base64'));
   await browser.close();
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-c:v', 'libx264', '-crf', '15', '-pix_fmt', 'yuv420p', path.join(out, `${name}.mp4`)]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-i', wav, '-c:a', 'aac', '-b:a', '160k', '-c:v', 'libx264', '-crf', '15', '-pix_fmt', 'yuv420p', path.join(out, `${name}.mp4`)]);
   console.log(name, `${((Date.now() - began) / 1000).toFixed(0)} s`);
 }
