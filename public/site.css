@@ -30,6 +30,7 @@ li { margin-bottom: 6px; }
 .answer { font-size: 1.12em; line-height: 1.55; border-inline-start: 4px solid var(--amber); padding-inline-start: 16px; margin-block: 14px 20px; }
 .notice { max-width: none; background: #161b23; border-radius: 4px; padding: 4px 20px 14px; margin-block: 20px; }
 .notice h2 { margin-top: 14px; }
+.why { background: #0b0d11; border-left: 5px solid #ffb21a; padding: 10px 14px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
 .notice .cta { display: inline-block; }
 .links { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 20px; max-width: none; }
 .links a { display: block; padding-block: 7px; }

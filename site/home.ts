@@ -54,8 +54,6 @@ const picture = (name: string, alt: string, caption: string) => `<figure><img sr
 const plain = (): string => `<template id="plain">
   ${header('/')}
   <main id="text">
-    <h1>${HEADING}</h1>
-    <p>${SUMMARY}</p>
     <section class="notice"><h2 id="plain-why">The 3D game could not start in this browser</h2>
     <ul>
       <li>Bring the browser up to date. The game needs WebGL 2, which current versions of Chrome, Edge, Firefox and Safari have.</li>
@@ -63,6 +61,8 @@ const plain = (): string => `<template id="plain">
       <li>Close other tabs with games or video, or try another browser or device.</li>
     </ul>
     <p><a class="cta" href="/">Try again</a></p></section>
+    <h1>${HEADING}</h1>
+    <p>${SUMMARY}</p>
     <h2>What you do in the game</h2>
     <p>Take an offer, follow the arrows, and stop where the passenger waits. They walk to the car, get in, and pay at the window when you arrive. ${DETAILS}</p>
     <div class="two">

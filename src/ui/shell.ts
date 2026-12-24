@@ -17,6 +17,6 @@ declare global {
   interface Window {
     sawariShell: Shell;
     /** Shows a page to read in place of the game, which cannot start. */
-    sawariPlain: (no3d: boolean, reason?: string) => void;
+    sawariPlain: (code: string, reason?: string, facts?: string) => void;
   }
 }

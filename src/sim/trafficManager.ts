@@ -222,6 +222,8 @@ export class TrafficManager {
   detailRangeM = 36;
   /** Share of the usual traffic; automatic quality takes some away before the picture gets blurred. */
   crowd = 1;
+  /** Cars stay as they look from afar; nothing more is loaded for them. */
+  onlyFar = false;
   /** Where the player is and what he sees. Set before every update. */
   view: View | null = null;
   /** An accident: no new cars come near it, and those that nobody sees go elsewhere, so that help gets through. */
@@ -390,6 +392,10 @@ export class TrafficManager {
     await Promise.all([stand(), stand(), stand()]);
     const far = (a: TrafficAgent) => (this.view ? Math.hypot(a.x - this.view.x, a.z - this.view.z) : 0);
     while (waiting.length > 0) {
+      while (this.onlyFar) {
+        await new Promise((go) => setTimeout(go, 1000));
+        if (this.buildEpoch !== epoch) return;
+      }
       waiting.sort((a, b) => far(b) - far(a));
       const agent = waiting.pop()!;
       const { spec, paintHex, isTaxi, plateText } = agent;

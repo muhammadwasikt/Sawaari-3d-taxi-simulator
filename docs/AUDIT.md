@@ -552,6 +552,19 @@ On weak phones the mirrors were only dark glass, and the inside one hung behind 
 - The rear camera stays for three seconds after the last movement backwards, and as long as the pedal is held against something; the accelerator ends it. The case of being held against something was made up in the check by stopping the physics.
 - A window that was open during a release cannot load the parts of its code it needs later. It finishes the ride and is loaded again in the menu. Tried with two builds and a small server, not on the real host.
 
+## Phones that refuse memory
+
+On 24 December 2026 the game did not start on the owner's Android phone. What that phone says is not known yet. Found by imitation: one single refusal of the graphics context or of the physics engine's memory ended the start.
+
+- One canvas for everything, opened in `index.html` before other memory is taken; before, two trial contexts and the game's own were opened one after the other. If it is refused it is asked for again without smooth edges, then after 0.5, 1.5, 4 and 6 seconds (`src/start/graphics.ts`).
+- The physics engine is tried again after 0.5, 1.5 and 4 seconds. It asks for 18 pages, about 1.1 MB, at first; there is nothing to make smaller there.
+- Any other failure, and graphics that stay away for 5 seconds, load the page again as a light start (`src/start/light.ts`): plainest picture, pixel ratio 1, no smooth edges, no mirrors, fewer cars and people, other cars as they look from afar. It rises to "low" by itself. It stays for the device until two starts have gone well, after a second failure for twenty.
+- If the phone closes the page during the start or the first half minute, the next start is light. A second tab opened in that time counts as that by mistake.
+- Phones with 4 GB or less and older chips begin on "lowest".
+- The page with the reason has a code, chip, memory, system and browser at the top. The same goes to Tag Manager as `game_started` or `game_start_failed`; the container needs a trigger for these before Analytics shows them.
+
+`scripts/check-start-hard.mjs` imitates 29 cases. It drives in all but those that refuse for ever. The refusals are made up in the browser; no real phone was tried.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

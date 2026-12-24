@@ -59,9 +59,11 @@ export class AdaptiveQuality {
 
   constructor(
     start: QualityTier,
-    private ceiling: QualityTier = 'high'
+    private ceiling: QualityTier = 'high',
+    /** Begins on the first step of all. */
+    light = false
   ) {
-    this.index = this.top(start);
+    this.index = light ? 0 : this.top(start);
   }
 
   private top(tier: QualityTier): number {

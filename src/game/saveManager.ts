@@ -1,3 +1,5 @@
+import { graphicsChip } from '../start/graphics';
+import { hasFailed, isLight } from '../start/light';
 import { DEFAULT_SETTINGS, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { computeGeographyChecksum } from '../data/cities';
 import type { CityGeographyData, GameSettings, PlayerSaveData } from '../types';
@@ -151,6 +153,9 @@ export function rememberQuality(tier: string): void {
   }
 }
 
+/** Phones with little memory or an older chip begin with the plainest picture and rise from there. */
+const WEAK_CHIP = /Adreno \(TM\) (?:[1-5]\d\d|6[0-3]\d)\b|Mali-(?:4|T|G3|G5)\d|PowerVR/i;
+
 export function startingQuality(): 'lowest' | 'low' | 'medium' | 'high' {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'high';
   const guess = guessQuality();
@@ -162,19 +167,22 @@ export function startingQuality(): 'lowest' | 'low' | 'medium' | 'high' {
     // as above
   }
   const known = order.find((q) => q === settled);
+  if (isLight()) return 'lowest';
+  // It has run richer on this phone, and never failed
+  if (guess === 'lowest' && known && known !== 'lowest' && !hasFailed()) return 'low';
   return known && order.indexOf(known) < order.indexOf(guess) ? known : guess;
 }
 
-function guessQuality(): 'low' | 'medium' | 'high' {
+function guessQuality(): 'lowest' | 'low' | 'medium' | 'high' {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
   const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
+  if ((isTouch && memGb > 0 && memGb <= 4) || WEAK_CHIP.test(graphicsChip())) return 'lowest';
   if (
     (memGb > 0 && memGb <= 3) ||
-    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen)) ||
-    (memGb > 0 && memGb <= 4 && isTouch)
+    (cores > 0 && cores <= 4 && (isTouch || isSmallScreen))
   ) {
     return 'low';
   }

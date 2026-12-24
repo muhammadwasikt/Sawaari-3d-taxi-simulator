@@ -2,6 +2,9 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
+import { codeOf, countStart, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
+import { openGraphics } from './start/graphics';
+import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
 import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
 import { resolveStartCity } from './game/startCity';
@@ -66,6 +69,27 @@ async function loadGame(): Promise<typeof import('./sim/gameEngine')> {
 /** For the line of `?debug=1`: milliseconds from Drive to the first driven picture. */
 const startTimes = { drive: 0 };
 
+/** Where the start is, for the page and the count of failures. */
+let reached = 'start';
+let gaveUp = false;
+
+/** The start failed, or the graphics went for good: once more with an empty memory and less of everything, and only then a page. */
+async function giveUp(err: unknown): Promise<void> {
+  if (gaveUp) return;
+  gaveUp = true;
+  console.error('The game could not start:', err);
+  const code = codeOf(err);
+  const network = code === 'NET-1';
+  if (!network) lightNext();
+  // Asked six times over 12 seconds, the phone would say the same again
+  if (code !== 'GL-1' && restart(!network)) return;
+  // Files of an older version could be the reason
+  void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
+  const facts = await deviceFacts();
+  countStart('game_start_failed', facts, reached, code);
+  window.sawariPlain(code, reasonOf(err), `${facts} · at ${reached}`);
+}
+
 async function bootstrap(): Promise<void> {
   const canvasMount = document.getElementById('canvas-mount');
   const uiRoot = document.getElementById('ui-root');
@@ -83,12 +107,15 @@ async function bootstrap(): Promise<void> {
 
   const pwa = new PWAManager();
   const params = new URLSearchParams(window.location.search);
+  const graphics = openGraphics((waits) => loader.preparing(waits));
+  graphics.catch(() => {});
   let ui!: SawariUI;
   const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values));
 
   const callbacks: EngineCallbacks = {
     onStateChange: (state) => {
       ui?.setGameState(state);
+      if (reached === 'menu' || reached === 'driving') reached = state === 'playing' ? 'driving' : 'menu';
       if (state === 'playing' && !startTimes.drive && game) {
         startTimes.drive = -1;
         const pressed = late.pressedAt || performance.now();
@@ -96,7 +123,15 @@ async function bootstrap(): Promise<void> {
       }
     },
     onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),
-    onLoadStep: (step) => loader.step(step),
+    onLoadStep: (step) => {
+      reached = step;
+      loader.step(step);
+    },
+    onWait: (waits) => loader.preparing(waits),
+    onGraphicsGone: () => {
+      if (reached === 'driving' || late.wantsToDrive) rememberDrive(true);
+      void giveUp(new GraphicsGone());
+    },
     onPauseRequested: () => ui?.togglePause(),
     onDamageChanged: (damage) => {
       const owned = saveData.ownedVehicles[saveData.selectedVehicleId];
@@ -166,6 +201,7 @@ async function bootstrap(): Promise<void> {
     loader.front();
   });
   const { engine } = late;
+  watchStart(late.ready.then((g) => g.nextPicture()));
 
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {
     saveData = nextSave;
@@ -216,7 +252,9 @@ async function bootstrap(): Promise<void> {
 
   const { SawariGameEngine } = await code;
   await breathe();
-  game = new SawariGameEngine(canvasMount, saveData, settings, callbacks, sound);
+  game = new SawariGameEngine(canvasMount, saveData, settings, callbacks, sound, await graphics);
+  const made = game;
+  window.addEventListener('pagehide', (e) => !e.persisted && made.letGraphicsGo());
   late.forget();
   await breathe();
   game.mapSource = () => document.querySelector<HTMLCanvasElement>('#hud-minimap');
@@ -243,6 +281,8 @@ async function bootstrap(): Promise<void> {
   ui.engineReady();
   // The loading picture stays until there is something to see behind it
   void game.nextPicture().then(() => {
+    reached = document.body.dataset.state === 'playing' ? 'driving' : 'menu';
+    void deviceFacts().then((facts) => countStart('game_started', facts, reached));
     loader.step('ready');
     loader.done();
     pwa.startServiceWorker();
@@ -260,20 +300,13 @@ function showStatus(engine: SawariGameEngine, loader: Loader): void {
   const line = document.createElement('pre');
   line.style.cssText = 'position:fixed;left:50%;bottom:2px;translate:-50% 0;z-index:99999;margin:0;padding:3px 7px;pointer-events:none;background:rgb(0 0 0 / 0.72);color:#7dffb0;font:10px/1.25 monospace;white-space:pre';
   (document.getElementById('stage') ?? document.body).append(line);
-  window.setInterval(() => (line.textContent = [`menu after ${when('menu')}, city after ${when('city')}, Drive to picture ${seconds(startTimes.drive)}`, ...engine.statusLines()].join('\n')), 500);
+  let facts = '';
+  void deviceFacts().then((text) => (facts = text));
+  window.setInterval(() => (line.textContent = [facts, `menu after ${when('menu')}, city after ${when('city')}, Drive to picture ${seconds(startTimes.drive)}`, ...engine.statusLines()].join('\n')), 500);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   if (document.body.dataset.state === 'plain') return;
   offerPatientFetch();
-  bootstrap().catch((err: unknown) => {
-    console.error('The game could not start:', err);
-    // Files of an older version could be the reason
-    if (err instanceof NotReached && restart()) return;
-    void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
-    const { name, message, stack } = err instanceof Error ? err : { name: 'Error', message: String(err), stack: '' };
-    // Enough for a screenshot to tell where it happened, without addresses
-    const place = /([\w.-]+\.(?:js|ts|wasm))[^\s)]*?(:\d+:\d+)/.exec(stack ?? '');
-    window.sawariPlain(!document.createElement('canvas').getContext('webgl2'), `${name}: ${message}`.replace(/https?:\/\/\S+/g, '…').slice(0, 140) + (place ? ` (${place[1]}${place[2]})` : ''));
-  });
+  bootstrap().catch(giveUp);
 });

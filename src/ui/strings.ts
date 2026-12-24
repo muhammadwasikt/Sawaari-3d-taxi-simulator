@@ -267,6 +267,7 @@ const TEXT = {
   backAgain: 'Go back once more to leave the game',
   loadStart: 'Starting',
   loadWeak: 'The connection is weak, trying again',
+  loadGraphics: 'Preparing 3D, one moment',
   loadCar: 'Bringing the taxi',
   loadStreets: 'Building the streets',
   loadTraffic: 'Sending out traffic and people',

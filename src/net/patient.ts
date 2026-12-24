@@ -175,15 +175,27 @@ const session = {
 };
 
 /** Drive was pressed and the game is not there yet; should the page load again, it goes on. */
-export const rememberDrive = (on: boolean): void => session.set(GO, on ? String(Date.now()) : null);
-export const driveWasPressed = (): boolean => Date.now() - Number(session.get(GO) ?? 0) < 180000;
+export function rememberDrive(on: boolean): void {
+  pressed = on;
+  session.set(GO, on ? String(Date.now()) : null);
+}
+let pressed = false;
+export const driveWasPressed = (): boolean => Date.now() - Number(session.get(GO) ?? 0) < 180000 || new URLSearchParams(location.search).get('drive') === '1';
 
 /** Loads the page again, twice in a row at most. Returns false when that has not helped. */
-export function restart(): boolean {
-  const n = Number(session.get(RESTARTS) ?? 0);
+export function restart(light = false): boolean {
+  const here = new URL(location.href);
+  const n = Math.max(Number(session.get(RESTARTS) ?? 0), Number(here.searchParams.get('restarts') ?? 0));
   if (n >= 2) return false;
   session.set(RESTARTS, String(n + 1));
-  location.reload();
+  if (session.get(RESTARTS) === String(n + 1)) location.reload();
+  else {
+    // Where nothing can be stored the address keeps count
+    here.searchParams.set('restarts', String(n + 1));
+    if (light) here.searchParams.set('light', '1');
+    if (pressed) here.searchParams.set('drive', '1');
+    location.replace(here);
+  }
   return true;
 }
 export const startedWell = (): void => {

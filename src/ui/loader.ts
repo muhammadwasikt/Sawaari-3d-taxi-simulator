@@ -48,7 +48,15 @@ export class Loader {
   private isWeak = false;
   private write(): void {
     const line = this.root?.querySelector('.ld-step');
-    if (line) line.textContent = text(this.isWeak ? 'loadWeak' : this.says);
+    if (line) line.textContent = text(this.isWeak ? 'loadWeak' : this.isPreparing ? 'loadGraphics' : this.says);
+  }
+
+  private isPreparing = false;
+  /** The phone has refused graphics or memory; it is asked again. */
+  preparing(on: boolean): void {
+    if (this.isPreparing === on) return;
+    this.isPreparing = on;
+    this.write();
   }
 
   /** A file that the start waits for does not come through; it is asked for again by itself. */

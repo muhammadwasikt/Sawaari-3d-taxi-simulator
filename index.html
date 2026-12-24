@@ -117,7 +117,7 @@
     (() => {
       const words = ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.', 'The connection is weak, trying again'];
       const loader = document.getElementById('loader');
-      window.sawariPlain = (no3d, reason) => {
+      window.sawariPlain = (code, reason = '', facts = '') => {
         const page = document.getElementById('plain');
         if (!page || document.body.dataset.state === 'plain') return;
         document.body.dataset.state = 'plain';
@@ -130,9 +130,28 @@
           document.querySelector('meta[name="viewport"]').content = 'width=device-width, initial-scale=1.0';
           document.body.replaceChildren(page.content.cloneNode(true));
           const why = document.getElementById('plain-why');
-          why.textContent = words[no3d ? 0 : 1];
-          // So that a screenshot tells what happened
-          if (reason) document.querySelector('.notice').append(Object.assign(document.createElement('p'), { className: 'meta', textContent: reason }));
+          why.textContent = code === 'GL-0' ? words[0] : words[1];
+          // At the top, so that a screenshot tells what happened
+          why.after(Object.assign(document.createElement('p'), { className: 'why', textContent: [`Code: ${code}`, reason, facts].filter(Boolean).join(' · ') }));
+          const mine = navigator.maxTouchPoints > 0 ? 'phone' : 'device';
+          const advice = code.startsWith('MEM') || code === 'GL-2' ? `Your ${mine} is short of memory. Close other apps and tabs, then try again.` : code === 'GL-1' ? `Your ${mine} did not let the game use 3D graphics, often because memory is short. Close other apps and tabs, then try again. If that does not help, restart the ${mine}.` : '';
+          if (advice) document.querySelector('.notice ul').replaceWith(Object.assign(document.createElement('p'), { textContent: advice }));
+          // The next try is a light one; where nothing can be stored the address says so
+          document.querySelector('.notice .cta').addEventListener('click', (e) => {
+            e.preventDefault();
+            let kept = false;
+            try {
+              sessionStorage.removeItem('sawari_restarts');
+              const { fails = 1 } = JSON.parse(localStorage.getItem('sawari_light_v1') ?? '{}');
+              localStorage.setItem('sawari_light_v1', JSON.stringify({ left: 2, fails }));
+              kept = true;
+            } catch {}
+            const next = new URL(location.href);
+            next.searchParams.delete('restarts');
+            if (!kept) next.searchParams.set('light', '1');
+            if (next.href === location.href) location.reload();
+            else location.replace(next);
+          });
         };
         document.head.append(css);
       };
@@ -171,7 +190,7 @@
           location.reload();
         } else if (filename && new URL(filename).origin === location.origin && /\/(assets|src)\//.test(filename)) {
           // The browser cannot read the game's code
-          window.sawariPlain(false, `${message} (${filename.split('/').pop()}:${lineno})`);
+          window.sawariPlain('JS-1', `${message} (${filename.split('/').pop()}:${lineno})`);
         }
       };
       const before = window.__failedEarly ?? [];
@@ -186,12 +205,30 @@
           since = performance.now();
         } else if (performance.now() - since > 60000) step.textContent = said = words[2];
       }, 2000);
+      // A light start: asked for, left over from failed ones, or because the last one was cut off (src/start/light.ts)
+      let light = /[?&]light=1/.test(location.search);
+      try {
+        const cut = Date.now() - Number(localStorage.getItem('sawari_running_v1') ?? 0) < 600000;
+        const marks = JSON.parse(localStorage.getItem('sawari_light_v1') ?? '{}');
+        if (cut) localStorage.setItem('sawari_light_v1', JSON.stringify({ left: marks.fails > 0 ? 20 : 2, fails: (marks.fails || 0) + 1 }));
+        light ||= cut || marks.left > 0;
+      } catch {}
+      window.__sawariLight = light;
+      // The canvas of the game, opened while there is still memory for it. The game takes it over (src/start/graphics.ts)
+      const early = (window.__sawariGl = { canvas: document.createElement('canvas'), antialias: !light, chip: '', said: '', refused: 0 });
+      early.canvas.addEventListener('webglcontextcreationerror', (e) => (early.said = e.statusMessage || early.said));
       let gl = null;
       try {
-        gl = document.createElement('canvas').getContext('webgl2');
+        gl = early.canvas.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: !light, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
       } catch {}
-      if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
-      else window.sawariPlain(true);
+      if (gl) {
+        const names = gl.getExtension('WEBGL_debug_renderer_info');
+        early.chip = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+      } else {
+        early.canvas = null;
+        early.refused = 1;
+        if (!window.WebGL2RenderingContext) window.sawariPlain('GL-0');
+      }
     })();
   </script>
   <script>

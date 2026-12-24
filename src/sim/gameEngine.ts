@@ -1,3 +1,5 @@
+import { graphicsChip, isSoftware, type Graphics } from '../start/graphics';
+import { isLight } from '../start/light';
 import type { View } from './nearby';
 import { signLimitKmh, usesMiles } from '../game/units';
 import { roadPlace, TrafficRules, type Offence, type RoadPlace } from './trafficRules';
@@ -80,6 +82,10 @@ export interface EngineCallbacks {
   onDamageChanged: (damage: DamageState, impactIntensity: number) => void;
   onPriorityDelta: (delta: number, reason: 'accept' | 'decline' | 'expired') => void;
   onLoadStep: (step: LoadStep) => void;
+  /** The phone refused memory; it is asked again. */
+  onWait: (waits: boolean) => void;
+  /** The graphics were lost and have not come back. */
+  onGraphicsGone: () => void;
   onPauseRequested: () => void;
   onAccident?: (message: string) => void;
   onPoliceFine?: (amount: number) => void;
@@ -255,7 +261,8 @@ export class SawariGameEngine {
     saveData: PlayerSaveData,
     settings: GameSettings,
     callbacks: EngineCallbacks,
-    sound = new SoundEngine(settings)
+    sound: SoundEngine,
+    private graphics: Graphics
   ) {
     this.container = container;
     this.saveData = saveData;
@@ -265,23 +272,15 @@ export class SawariGameEngine {
     this.sound = sound;
     const start = startingQuality();
     this.jobs.clock = () => this.playMs;
-    this.adaptive = new AdaptiveQuality(start, start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high');
+    this.adaptive = new AdaptiveQuality(start, this.light ? 'low' : start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high', this.light);
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
 
-    // Detect software WebGL (SwiftShader / llvmpipe / headless Chromium)
-    this.isSoftwareGl = (() => {
-      const probe = document.createElement('canvas').getContext('webgl2');
-      if (!probe) return true;
-      const ext = probe.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
-      const gpu = String(probe.getParameter(param));
-      probe.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    })();
+    // SwiftShader, llvmpipe, headless Chromium
+    this.isSoftwareGl = isSoftware(graphicsChip());
 
-    this.canvasEl = document.createElement('canvas');
+    this.canvasEl = graphics.canvas;
     this.canvasEl.id = 'sawari-canvas';
     this.container.appendChild(this.canvasEl);
     this.canvasEl.addEventListener('webglcontextlost', this.onContextLost);
@@ -293,15 +292,15 @@ export class SawariGameEngine {
     // What comes over the network is asked for at once, while the renderer is being set up
     const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
     const models = assetLoader.preloadEssentialAssets(spec.vehicleClass);
-    const physics = this.physics.init();
+    const physics = this.physics.init((waits) => this.callbacks.onWait(waits));
     models.catch(() => {});
     physics.catch(() => {});
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvasEl,
       // Smooth edges cost little on the chips of phones, and they cannot be switched on later
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
+      antialias: this.graphics.antialias,
+      powerPreference: this.graphics.power,
     });
     const stage = stageSize();
     this.renderer.setSize(stage.width, stage.height);
@@ -362,7 +361,7 @@ export class SawariGameEngine {
    */
   private async warmUp(): Promise<void> {
     // Somebody who waits to drive is served best by the picture itself
-    if (this.firstState() === 'playing') return;
+    if (this.light || this.firstState() === 'playing') return;
     const pictures = new Set<THREE.Texture>();
     this.scene.traverse((o) => {
       const { material } = o as THREE.Mesh;
@@ -460,8 +459,25 @@ export class SawariGameEngine {
     event.preventDefault();
     this.contextLost = true;
     this.contextsLost++;
+    this.waitForGraphics();
+    this.pausedByLoss = this.gameState === 'playing' && this.playMs < 10000;
     if (this.gameState === 'playing') this.setGameState('paused');
   };
+  /** The drive had only just begun, so it goes on by itself. */
+  private pausedByLoss = false;
+
+  /** A phone short of memory may never give them back. Only the time in which somebody is looking counts. */
+  private waitForGraphics(): void {
+    window.clearInterval(this.goneTimer);
+    let seconds = 0;
+    this.goneTimer = window.setInterval(() => {
+      if (!this.contextLost || this.disposed) return window.clearInterval(this.goneTimer);
+      if (document.hidden || ++seconds < 5) return;
+      window.clearInterval(this.goneTimer);
+      this.callbacks.onGraphicsGone();
+    }, 1000);
+  }
+  private goneTimer = 0;
 
   private onContextRestored = (): void => {
     // The renderer has to hear about it first
@@ -479,6 +495,8 @@ export class SawariGameEngine {
     this.applyQualityToRenderer();
     this.applyAtmosphere();
     this.adaptive.pause(performance.now());
+    if (this.pausedByLoss && this.gameState === 'paused') this.setGameState('playing');
+    this.pausedByLoss = false;
   };
 
   /**
@@ -572,7 +590,7 @@ export class SawariGameEngine {
     }
     // The mirrors borrow the shadows of the last picture; without any yet they would come out white
     const { sun } = this.atmosphere;
-    if (this.cockpit?.shown && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
+    if (this.cockpit?.shown && !this.isBare && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
     this.mendCamera();
     this.drawStandingShade();
     if (this.post) this.post.render(0);
@@ -1102,7 +1120,7 @@ export class SawariGameEngine {
   }
 
   private getTargetPixelRatio(): number {
-    if (this.isSoftwareGl) return 1;
+    if (this.isSoftwareGl || this.light) return 1;
     const rawDpr = window.devicePixelRatio || 1;
     const q = this.tier;
     const base =
@@ -1137,15 +1155,25 @@ export class SawariGameEngine {
     this.applyAtmosphere();
   }
 
+  /** A light start, see src/start/light.ts. */
+  private get light(): boolean {
+    return isLight() || this.graphics.scarce;
+  }
+
+  /** A light start that has not yet risen: neither mirrors nor whole models of other cars. */
+  private get isBare(): boolean {
+    return this.light && this.tier === 'lowest';
+  }
+
   private get quality(): QualityStep {
     const chosen = this.settings.graphicsQuality;
-    if (chosen !== 'auto') return { tier: chosen, scale: chosen === 'lowest' ? 0.84 : 1, streets: streetsOf(chosen) };
+    if (chosen !== 'auto' && !this.light) return { tier: chosen, scale: chosen === 'lowest' ? 0.84 : 1, streets: streetsOf(chosen) };
     return this.adaptive.step;
   }
 
   /** Feeds automatic quality with real driving frames only. */
   private measureFrame(frameMs: number, nowMs: number): void {
-    if (this.settings.graphicsQuality !== 'auto' || this.isSoftwareGl) return;
+    if ((this.settings.graphicsQuality !== 'auto' && !this.light) || this.isSoftwareGl) return;
     if (this.gameState !== 'playing' || this.garagePreviewActive || frameMs > 1000) {
       if (this.adaptive.rest(nowMs)) this.applyQualityToRenderer();
       this.settleLight();
@@ -1155,7 +1183,7 @@ export class SawariGameEngine {
     this.frameMsShown += (frameMs - this.frameMsShown) * 0.05;
     const before = this.tier;
     if (!this.adaptive.sample(frameMs, nowMs, this.settings.limitFps)) return;
-    rememberQuality(this.tier);
+    if (!this.light) rememberQuality(this.tier);
     if (this.tier === before) {
       this.renderer.setPixelRatio(this.getTargetPixelRatio());
       this.post?.resize(this.renderer);
@@ -1193,8 +1221,9 @@ export class SawariGameEngine {
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
 
     const allowShadows = !this.isSoftwareGl;
-    this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1);
-    this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1);
+    this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1) * (this.isBare ? 0.6 : 1);
+    this.traffic.onlyFar = this.isBare;
+    this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
     this.pedestrians.haste = q === 'lowest' ? 2.4 : q === 'low' ? 1.4 : 1;
     this.renderer.shadowMap.enabled = allowShadows;
     // Only this one: three.js no longer has the soft kind, and asking for it leaves streets undrawn, a white void
@@ -2787,6 +2816,13 @@ export class SawariGameEngine {
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
     window.addEventListener('sawari:stage', this.onResize);
+  }
+
+  /** The page is going: its share of the graphics memory is free for the next one at once. */
+  letGraphicsGo(): void {
+    this.disposed = true;
+    this.renderer?.setAnimationLoop(null);
+    this.canvasEl.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   dispose(): void {

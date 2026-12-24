@@ -67,7 +67,7 @@ async function run({ name, fault, later, upright, waits, offline, slow, stored }
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await context.addInitScript(() => {
     new MutationObserver(() => {
-      if (document.body?.dataset.state === 'plain') sessionStorage.setItem('seen_plain', document.querySelector('.notice .meta')?.textContent ?? 'yes');
+      if (document.body?.dataset.state === 'plain') sessionStorage.setItem('seen_plain', document.querySelector('.why')?.textContent ?? 'yes');
       if (/weak/.test(document.querySelector('.ld-step')?.textContent ?? '')) sessionStorage.setItem('seen_weak', '1');
     }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   });
