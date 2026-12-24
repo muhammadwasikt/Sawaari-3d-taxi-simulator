@@ -1,7 +1,7 @@
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
-import { chasePlace, giveWay, keepOff } from './scenes/chase';
+import { belowCrowns, chasePlace, giveWay, keepOff } from './scenes/chase';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -2622,6 +2622,11 @@ export class SawariGameEngine {
     const reach = Math.hypot(pos.x - place.x, pos.z - place.z) || 1;
     this._v1.x -= ((pos.z - place.z) / reach) * this.chaseAside;
     this._v1.z += ((pos.x - place.x) / reach) * this.chaseAside;
+    // Leaves: under them in good time, and up again slowly
+    const crowns = (ground?.source.crowns ?? []).filter((c) => Math.abs(c.x - pos.x) < 26 && Math.abs(c.z - pos.z) < 26);
+    const lower = place.y - belowCrowns({ x: this._v1.x, y: place.y, z: this._v1.z }, pos, crowns, 0.6 + Math.min(3, v * 0.35));
+    this.chaseLower += (lower - this.chaseLower) * (1 - Math.exp(-(lower > this.chaseLower ? 5 : 1.4) * dt));
+    this._v1.y -= this.chaseLower;
     // Set down somewhere else: the camera is there at once, not on its way through the car
     if (this.camPos.distanceTo(this._v1) > 9) {
       this.camPos.copy(this._v1);
@@ -2650,6 +2655,8 @@ export class SawariGameEngine {
   private chaseSide = 0;
   /** How far it stands aside for a trunk or a post, in metres. */
   private chaseAside = 0;
+  /** How far it has gone down for the leaves of a tree. */
+  private chaseLower = 0;
 
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {

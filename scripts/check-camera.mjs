@@ -151,11 +151,36 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
         if (between(e.camPos, at)) posts.driveCovered++;
       }
     }
+    // ---- Leaves between camera and taxi, in the high view: the taxi in the road beside a tree
+    const leaves = { places: 0, covered: 0, lowest: 9, where: [] };
+    e.settings.cameraMode = 'far';
+    for (let i = 0; i < crowns.length && leaves.places < 100; i += Math.max(1, Math.floor(crowns.length / 250))) {
+      const c = crowns[i];
+      let spot = null;
+      for (let h = (i % 8) * 0.785, n = 0; n < 8 && !spot; n++, h += 0.785) for (const side of [1.5, -1.5, 0]) {
+        const p = { x: c.x + Math.sin(h) * 6.5 + Math.cos(h) * side, z: c.z + Math.cos(h) * 6.5 - Math.sin(h) * side, headingRad: h, halfW: 0.95, halfL: 2.2 };
+        if (!spot && g.fits(p, 0.1)) spot = p;
+      }
+      if (!spot) continue;
+      leaves.places++;
+      e.physics.resetVehicleUpright(spot.x, spot.z, spot.headingRad);
+      for (let k = 0; k < 3; k++) window.__step(false, 0, 1 / 60, (o) => Object.assign(o, { throttle: 0, brake: 1, steer: 0, handbrake: true }));
+      const at = e.playerModel.root.position.clone();
+      for (let k = 0; k < 90; k++) e.updateDrivingCamera(1 / 30, at, e.playerModel.root.quaternion, 0, spec);
+      const eye = e.camPos;
+      leaves.lowest = Math.min(leaves.lowest, +eye.y.toFixed(2));
+      let hit = false;
+      for (let k = 0; k < 0.85 && !hit; k += 0.02) {
+        const [x, y, z] = [eye.x + (at.x - eye.x) * k, eye.y + (at.y + 1 - eye.y) * k, eye.z + (at.z - eye.z) * k];
+        hit = crowns.some((q) => y > q.from && Math.hypot(q.x - x, q.z - z) < q.radius);
+      }
+      if (hit) { leaves.covered++; if (leaves.where.length < 4) leaves.where.push([+at.x.toFixed(1), +at.z.toFixed(1), +eye.y.toFixed(2)]); }
+    }
     posts.most = +posts.most.toFixed(2);
     posts.fastest = +posts.fastest.toFixed(2);
-    return { scenes, chase, posts };
+    return { scenes, chase, posts, leaves };
   });
-  const ok = r.scenes.hidden.length <= 1 && r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
+  const ok = r.scenes.hidden.length <= 1 && r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.leaves.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
   if (!ok) bad++;
   console.log(ok ? 'ok  ' : 'FAIL', city, JSON.stringify(r));
   await page.close();

@@ -716,3 +716,17 @@ One check of the phones failed in this run, because the test did not wait for th
 - Day: deeper, calmer shade. Night: upright signs throw their colour on the wet road. Lit shop fronts do not yet.
 - Not done: depth of the facades, street life, shop windows. FPS was not measured.
 
+## Round through every city with every vehicle (December 2026)
+
+`scripts/film-round.mjs`: 4 cities, 9 vehicles (the rickshaw in Cairo only), each by day, from the driver's seat, at a pick-up, at the payment, at night in the rain: 165 pictures, sheets in `docs/audit/round-*.jpg`, taken before the repairs named here.
+
+Repaired after it:
+- Sports coupe: the edge of the roof hid the inside mirror in every city. It hangs lower now.
+- The same three or four first names came again and again. Now at least ten different ones in 24 rides.
+- Leaves of a crown before the taxi in the high view: the camera goes under them, 0 of 374 places covered (London has 74 such places, the others 100).
+
+Found and left as it is:
+- One of 502 stops (Tokyo, a drop-off under the viaduct) has a pillar at the door; the game asks the driver to move on a little.
+- A passing motorcycle or a board on the pavement can stand before the lens for a moment while the passenger pays (Tokyo).
+- By night some Cairo side streets have few lamps, and the taxi is dark there.
+- The roof of the sports coupe takes about a quarter of the height of a small screen from the driver's seat.

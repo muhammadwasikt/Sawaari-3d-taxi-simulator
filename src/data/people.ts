@@ -14,7 +14,8 @@ export const isWoman = (seed: number): boolean => PEOPLE[seed % PEOPLE.length].s
 /** A name that fits the figure and the city, and nobody else who is offered at the moment. */
 export function nameFor(seed: number, cityId: string, taken: ReadonlySet<string> = new Set()): string {
   const list = (NAMES[cityId] ?? NAMES.metro_central)[isWoman(seed) ? 1 : 0];
-  const from = Math.floor(seed / PEOPLE.length) + (seed % PEOPLE.length);
+  // Mixed well: the numbers of rides that follow each other lie in fixed steps
+  const from = (Math.imul(seed + 11, 0x9e3779b1) >>> 12) % list.length;
   for (let i = 0; i < list.length; i++) if (!taken.has(list[(from + i) % list.length])) return list[(from + i) % list.length];
   return list[from % list.length];
 }

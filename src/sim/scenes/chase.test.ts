@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ASIDE_M, chasePlace, giveWay, NEAREST_M, type ChaseWish } from './chase';
+import { ASIDE_M, belowCrowns, chasePlace, giveWay, NEAREST_M, type ChaseWish } from './chase';
 
 const wish = (isWall: ChaseWish['isWall'], more: Partial<ChaseWish> = {}): ChaseWish => ({ car: { x: 0, z: 0 }, headingRad: 0, back: 7, height: 2.95, lastSide: 0, isWall, ...more });
 const away = (p: { x: number; y: number; z: number }) => Math.hypot(p.x, p.y, p.z);
@@ -54,4 +54,14 @@ test('it begins before the trunk is there', () => {
 test('it does not go aside into a wall', () => {
   const o = giveWay({ ...line, isWall: (x) => x < -0.5, posts: [{ x: 0.1, z: -5, radius: 0.25 }] });
   assert.ok(o < 0, String(o));
+});
+
+test('under the leaves of a tree the camera goes down, elsewhere it keeps its height', () => {
+  const eye = { x: 0, y: 4.4, z: -10 };
+  const crown = { x: 1, z: -9, radius: 2.2, from: 2.75 };
+  const y = belowCrowns(eye, { x: 0, z: 0 }, [crown]);
+  assert.ok(y <= 2.5 && y >= 1.9, String(y));
+  assert.equal(belowCrowns(eye, { x: 0, z: 0 }, [{ ...crown, x: 9 }]), 4.4);
+  // High palms leave room
+  assert.equal(belowCrowns(eye, { x: 0, z: 0 }, [{ ...crown, from: 5.1 }]), 4.4);
 });

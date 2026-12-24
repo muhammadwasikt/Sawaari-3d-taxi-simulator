@@ -122,6 +122,28 @@ export function giveWay(w: GiveWay): number {
   return Math.abs(best) < 0.01 ? 0 : best;
 }
 
+/** Lower than this the camera does not go for leaves. */
+const LOWEST_M = 1.9;
+
+/** The height, at most `eye.y`, from which no crown hangs between the camera and the car. Heights count from the car's ground. */
+export function belowCrowns(eye: { x: number; y: number; z: number }, car: { x: number; z: number }, crowns: readonly { x: number; z: number; radius: number; from: number }[], margin = 0.6): number {
+  const [dx, dz] = [car.x - eye.x, car.z - eye.z];
+  const l = Math.hypot(dx, dz) || 1;
+  let y = eye.y;
+  for (const c of crowns) {
+    const along = ((c.x - eye.x) * dx + (c.z - eye.z) * dz) / l;
+    const off = Math.abs((c.x - eye.x) * dz - (c.z - eye.z) * dx) / l;
+    const r = c.radius + margin;
+    if (off >= r) continue;
+    // The line is highest where it enters the crown, seen from the camera
+    const half = Math.sqrt(r * r - off * off);
+    const k = Math.max(0, along - half) / l;
+    if (along + half < 0 || k > 0.85) continue;
+    y = Math.min(y, (c.from - 0.3 - 1.2 * k) / (1 - k));
+  }
+  return Math.max(Math.min(LOWEST_M, eye.y), y);
+}
+
 /** Lifts the camera when it would come too close to the car. */
 export function keepOff(at: { x: number; y: number; z: number }, car: { x: number; y: number; z: number }): void {
   const flat = Math.hypot(at.x - car.x, at.z - car.z);

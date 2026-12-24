@@ -845,7 +845,9 @@ export class Cockpit {
     const deep = this.screenPoint(0, 0.8).z - 0.07 - this.eye.z;
     const far = Math.max(0.5, deep);
     // Right of the ride's card, which reaches almost to the middle of a small phone
-    const top = inView(0.18, 0.31, far);
+    // Under the edge of the roof, which in a low car comes far down before the eye
+    const roofEdge = Math.atan2(c.roofFront - 0.085 - this.eye.y, Math.max(0.05, c.header - 0.12 - this.eye.z)) + 0.09;
+    const top = inView(0.18, Math.min(0.31, roofEdge - 0.085), far);
     make(top, 0.345 * far, 0.104 * far, true);
     tube([top.clone().add(at(0, 0.03, 0.03)), top.clone().add(at(0, 0.16, 0.05))], 0.009, M.gloss, this.mirrorGroup);
     for (const s of [side, -side]) {
