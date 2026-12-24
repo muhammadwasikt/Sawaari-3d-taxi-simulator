@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { rest } from './pace';
+import { drawGoods, FRONT_H, FRONT_W, type Trade } from './shopGoods';
 
 /** Everyday shop words, never real brands. */
 interface RegionStyle {
   shopWords: string[];
+  /** What each of them sells. */
+  trades: Trade[];
   signWords: string[];
   signColors: [string, string][];
   shutterChance: number;
@@ -11,18 +14,21 @@ interface RegionStyle {
 
 const JAPAN: RegionStyle = {
   shopWords: ['カフェ', '薬局', 'ラーメン', '本屋', '花屋', 'パン工房', '定食屋', '眼鏡店'],
+  trades: ['cafe', 'pharmacy', 'diner', 'books', 'flowers', 'bakery', 'diner', 'optician'],
   signWords: ['居酒屋', '焼肉', 'カラオケ', '歯科', '喫茶', '美容室', '書店', '寿司', '整体院', '英会話', 'ホテル', '不動産', '占い', '古着', '鍋料理', '麺処'],
   signColors: [['#c81e1e', '#fff'], ['#f5f5f0', '#b91c1c'], ['#0f4c9c', '#fff'], ['#111', '#facc15'], ['#0a7d4b', '#fff'], ['#f7c600', '#1a1a1a'], ['#f8f8f8', '#1d3f8f'], ['#d9480f', '#fff']],
   shutterChance: 0.2,
 };
 const ENGLISH: RegionStyle = {
   shopWords: ['CAFE', 'PHARMACY', 'DELI', 'BOOKS', 'FLOWERS', 'BAKERY', 'OPTICIAN', 'TAILOR'],
+  trades: ['cafe', 'pharmacy', 'deli', 'books', 'flowers', 'bakery', 'optician', 'clothes'],
   signWords: ['HOTEL', 'DINER', 'BAR', 'GYM', 'DENTIST', 'SALON', 'PARKING', 'THEATRE', 'CAFE', 'BOOKS', 'MUSIC', 'PIZZA', 'NOODLES', 'REPAIRS', 'OPTICS', 'GALLERY'],
   signColors: [['#17324d', '#fff'], ['#7f1d1d', '#fff'], ['#14532d', '#f8f3dc'], ['#1a1a1a', '#f5d76e'], ['#f3efe4', '#222'], ['#3b2a20', '#f2e3c6'], ['#0f5c6e', '#fff'], ['#4a1d5c', '#fff']],
   shutterChance: 0.12,
 };
 const EGYPT: RegionStyle = {
   shopWords: ['مقهى', 'صيدلية', 'مخبز', 'مكتبة', 'زهور', 'عصير', 'أقمشة', 'مطعم'],
+  trades: ['cafe', 'pharmacy', 'bakery', 'books', 'flowers', 'juice', 'cloth', 'diner'],
   signWords: ['فندق', 'مطعم', 'عيادة', 'محامي', 'صيدلية', 'مكتبة', 'كشري', 'عصير', 'بصريات', 'ملابس', 'حلويات', 'مقهى', 'أحذية', 'هدايا', 'سياحة', 'مخبز'],
   signColors: [['#0b6e4f', '#fff'], ['#b45309', '#fff'], ['#b91c1c', '#fff'], ['#f6efdc', '#7c2d12'], ['#0f4c81', '#fff'], ['#1f2937', '#fcd34d'], ['#f8f8f8', '#0b6e4f'], ['#7c2d12', '#fff']],
   shutterChance: 0.35,
@@ -35,6 +41,10 @@ export const SIGN_ROWS = 2;
 export interface CityDetailTextures {
   /** Row 0 (top): shops. Row 1: homes and offices at street level. */
   street: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
+  /** What stands in the shop windows: one picture for each word of `street`, clear where one looks past it. */
+  goods: THREE.CanvasTexture;
+  /** The colour that each shop throws on a wet road: its board and its light. */
+  shopGlow: string[];
   /** Atlas of upright signs, SIGN_COLUMNS x SIGN_ROWS. */
   signs: THREE.CanvasTexture;
   /** The strongest colour of each of them, for the light it throws. */
@@ -82,6 +92,7 @@ function streetLevel(style: RegionStyle, anisotropy: number): CityDetailTextures
   lit.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
   const rand = random(4711);
 
+  let trade = 0;
   const interior = (x: number, y: number, w: number, h: number) => {
     const g = ctx.createLinearGradient(0, y, 0, y + h);
     g.addColorStop(0, '#59544a');
@@ -93,15 +104,14 @@ function streetLevel(style: RegionStyle, anisotropy: number): CityDetailTextures
     glow.addColorStop(1, '#8a6a42');
     lit.fillStyle = glow;
     lit.fillRect(x, y, w, h);
-    // Shelves and goods, dark against the lit room
-    for (let i = 0; i < 16; i++) {
-      const gx = x + rand() * (w - 16);
-      const gh = 8 + rand() * h * 0.28;
-      const color = `hsl(${rand() * 360} ${25 + rand() * 40}% ${25 + rand() * 40}%)`;
-      ctx.fillStyle = color;
-      ctx.fillRect(gx, y + h - gh, 6 + rand() * 18, gh);
-      lit.fillStyle = color;
-      lit.fillRect(gx, y + h - gh, 6 + rand() * 18, gh);
+    // The same goods as in the modelled windows near by
+    for (const c of [ctx, lit]) {
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w, h);
+      c.clip();
+      drawGoods(c, style.trades[trade], trade * bay, bay, bay / FRONT_W, 91 + trade * 37);
+      c.restore();
     }
     ctx.fillStyle = 'rgba(190,215,235,0.16)';
     ctx.beginPath();
@@ -114,6 +124,7 @@ function streetLevel(style: RegionStyle, anisotropy: number): CityDetailTextures
 
   for (let i = 0; i < SHOP_BAYS; i++) {
     const x = i * bay;
+    trade = i;
     // --- shop
     const [board, ink] = style.signColors[i % style.signColors.length];
     ctx.fillStyle = ['#8c8a84', '#b9b4aa', '#6d6a66', '#a49b8c'][i % 4];
@@ -186,10 +197,23 @@ function streetLevel(style: RegionStyle, anisotropy: number): CityDetailTextures
   return { map: toTexture(canvas, anisotropy), lights: toTexture(lightCanvas, anisotropy) };
 }
 
-function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number): THREE.CanvasTexture {
+/** The goods of all eight shops side by side. */
+function shopGoods(style: RegionStyle, small: boolean, anisotropy: number): THREE.CanvasTexture {
+  const k = small ? 32 : 72;
+  const [canvas, ctx] = makeCanvas(FRONT_W * k * SHOP_BAYS, FRONT_H * k);
+  style.trades.forEach((t, i) => drawGoods(ctx, t, i * FRONT_W * k, FRONT_H * k, k, 91 + i * 37));
+  const tex = toTexture(canvas, anisotropy);
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number, small: boolean): THREE.CanvasTexture {
   const w = 128;
   const h = 512;
-  const [canvas, ctx] = makeCanvas(w * SIGN_COLUMNS, h * SIGN_ROWS);
+  // Half the size on weak devices, which pays for the goods in the shop windows
+  const fine = small ? 0.5 : 1;
+  const [canvas, ctx] = makeCanvas(w * SIGN_COLUMNS * fine, h * SIGN_ROWS * fine);
+  ctx.scale(fine, fine);
   for (let i = 0; i < SIGN_COLUMNS * SIGN_ROWS; i++) {
     const x = (i % SIGN_COLUMNS) * w;
     const y = Math.floor(i / SIGN_COLUMNS) * h;
@@ -221,9 +245,12 @@ function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number)
 }
 
 /** Curtain wall for modern towers: 8 floors by 4 bays, like the other facades. */
-function curtainWall(anisotropy: number): CityDetailTextures['glass'] {
+function curtainWall(anisotropy: number, small: boolean): CityDetailTextures['glass'] {
   const [canvas, ctx] = makeCanvas(512, 1024);
-  const [lightCanvas, lit] = makeCanvas(512, 1024);
+  // Lit windows are plain fields; weak devices have them at half the size
+  const fine = small ? 0.5 : 1;
+  const [lightCanvas, lit] = makeCanvas(512 * fine, 1024 * fine);
+  lit.scale(fine, fine);
   lit.fillStyle = '#000';
   lit.fillRect(0, 0, 512, 1024);
   const rand = random(977);
@@ -278,28 +305,33 @@ function leafCluster(): THREE.CanvasTexture {
   return tex;
 }
 
-export async function createCityDetailTextures(cityId: string, anisotropy: number): Promise<CityDetailTextures> {
+export async function createCityDetailTextures(cityId: string, anisotropy: number, small = false): Promise<CityDetailTextures> {
   const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
   const street = streetLevel(style, anisotropy);
   await rest();
-  const signs = uprightSigns(style, style === JAPAN, anisotropy);
+  const goods = shopGoods(style, small, anisotropy);
+  await rest();
+  const signs = uprightSigns(style, style === JAPAN, anisotropy, small);
   const vivid = (c: string) => { const { r, g, b } = new THREE.Color(c); return Math.max(r, g, b) - Math.min(r, g, b); };
   const signGlow = Array.from({ length: SIGN_COLUMNS * SIGN_ROWS }, (_, i) => {
     const [board, ink] = style.signColors[(i * 3 + Math.floor(i / 8)) % style.signColors.length];
     return vivid(board) >= vivid(ink) ? board : ink;
   });
   await rest();
-  const glass = curtainWall(anisotropy);
+  const glass = curtainWall(anisotropy, small);
   await rest();
   const leaves = leafCluster();
+  const shopGlow = style.signColors.map(([board]) => `#${new THREE.Color(board).lerp(new THREE.Color('#ffd49a'), 0.55).getHexString()}`);
   return {
     signGlow,
+    goods,
+    shopGlow,
     street,
     signs,
     glass,
     leaves,
     dispose() {
-      for (const t of [street.map, street.lights, signs, glass.map, glass.lights, leaves]) t.dispose();
+      for (const t of [street.map, street.lights, goods, signs, glass.map, glass.lights, leaves]) t.dispose();
     },
   };
 }

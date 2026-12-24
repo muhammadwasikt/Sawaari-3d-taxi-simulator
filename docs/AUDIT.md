@@ -739,3 +739,11 @@ Found and left as it is:
 - Headlights: placed for the picture that is drawn (they were one frame late and shone into the cabin), dipped, and weaker close behind another vehicle. A white bus ahead is still the brightest thing on a dark street.
 - Wheels were open towards the car; one saw the road through the far wheel under the bumper. They are closed now in all cars, lorries and buses. Two-wheelers keep their files.
 - The dark patch under a car was hardly to be seen on weak devices. It is stronger, keeps the outline of the car, and lies over the road markings.
+
+## Shop windows (December 2026)
+
+- Every shop shows its own goods right behind the pane: tables with cups, medicine, sausages and fruit, books, flowers, bread and cakes, glasses, jackets, bowls, juice, rolls of cloth. `src/3d/shopGoods.ts` draws them in the browser; no photographs, no outside files, no brands. Beyond the modelled streets the painted fronts show the same goods, on all quality steps.
+- They are flat pictures behind the glass, eight for each city, so the same bakery comes again and again. Doors of houses show no goods.
+- By night in rain, shop fronts and boards throw their colour on the road.
+- White boards no longer drown their letters in light.
+

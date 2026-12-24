@@ -35,6 +35,7 @@ varying float vKitWorldY;
 uniform sampler2D kitBrick;
 uniform sampler2D kitPlaster;
 uniform sampler2D kitSigns;
+uniform sampler2D kitGoods;
 uniform vec3 kitBrickMean;
 uniform vec3 kitPlasterMean;
 uniform vec3 kitCloth[8];
@@ -176,7 +177,8 @@ const FRAGMENT_BODY = `
     kitGlow = kitBase * (0.25 + 2.4 * kitNight);
   } else if (kitKind == KIT_SIGN) {
     kitBase *= texture2D(kitSigns, vec2((kitCell + (8.0 + vKitUv.x * 240.0) / 256.0) / 8.0, 1.0 - (16.0 + (1.0 - vKitUv.y) * 52.0) / 512.0)).rgb;
-    kitGlow = kitBase * (0.06 + 1.1 * kitNight);
+    // A white board gives as much light as a coloured one, not three times as much
+    kitGlow = kitBase * (0.06 + 1.1 * kitNight) / (1.0 + 2.6 * kitNight * dot(kitBase, vec3(0.3, 0.59, 0.11)));
     kitRough = 0.45;
   } else {
     bool shop = kitKind == KIT_SHOP;
@@ -186,11 +188,17 @@ const FRAGMENT_BODY = `
 #if KIT_LEVEL > 0
     float away = max(length(vKitDir), 1e-3);
     float reach = KIT_LEVEL == 2 ? 58.0 : 15.0;
-    if (away < reach) inside = mix(kitRoom(vKitPos, vKitDir / away, shop ? vec3(4.0, 3.4, 4.2) : vec3(3.2, 3.0, 3.4), room, shop, kitCell), inside, smoothstep(reach * 0.75, reach, away));
+    if (away < reach) inside = mix(kitRoom(vKitPos, vKitDir / away, shop ? vec3(4.0, 3.4, 4.2) : vec3(3.2, 3.0, 3.4), room, shop && kitSeed < 4095.5, kitCell), inside, smoothstep(reach * 0.75, reach, away));
 #endif
     float on = shop ? 1.0 : step(kitHash(vec2(room, 1.0)), 0.42);
-    float glow = shop ? 0.24 + 1.3 * kitNight : on * 1.15 * kitNight;
+    float glow = shop ? 0.36 + 0.66 * kitNight : on * 1.15 * kitNight;
     float lit = shop ? 0.5 : 0.3;
+    if (shop && kitSeed < 4095.5) {
+      // The display right behind the pane, with the shop to be seen past it
+      vec4 goods = texture2D(kitGoods, vec2((kitCell + clamp(vKitUv.x, 0.006, 0.994)) / 8.0, clamp(vKitUv.y * 4.0 / 3.0, 0.01, 0.99)));
+      inside = mix(inside * vec3(0.8, 0.76, 0.7), goods.rgb * 0.92, goods.a);
+      lit = mix(0.42, 0.72, goods.a);
+    }
     if (!shop) {
       // Curtains and blinds hang right behind the pane
       float kind = kitHash(vec2(room, 2.0));
@@ -235,13 +243,14 @@ function meanOf(tex: THREE.Texture): THREE.Vector3 {
 }
 
 /** One material for the whole kit: masonry, metal, cloth, signs, and glass with rooms behind it. */
-export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE.Texture }, signs: THREE.Texture, cloth: string[]): KitMaterial {
+export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE.Texture }, signs: THREE.Texture, goods: THREE.Texture, cloth: string[]): KitMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }) as KitMaterial;
   const night = { value: 0 };
   const uniforms = {
     kitBrick: { value: photos.brick },
     kitPlaster: { value: photos.plaster },
     kitSigns: { value: signs },
+    kitGoods: { value: goods },
     kitBrickMean: { value: meanOf(photos.brick) },
     kitPlasterMean: { value: meanOf(photos.plaster) },
     kitCloth: { value: Array.from({ length: 8 }, (_, i) => new THREE.Color(cloth[i % cloth.length])) },

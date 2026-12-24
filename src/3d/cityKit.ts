@@ -168,8 +168,8 @@ export class CityKit {
   private queue: { cell: Cell; parts: Placed[]; at: number }[] = [];
   private lastKey = '';
 
-  constructor(gltf: GLTF, textures: { brick: THREE.Texture; plaster: THREE.Texture; signs: THREE.Texture }, private rules: KitRules, walls: KitWall[], spots: KitSpot[]) {
-    this.material = createKitMaterial(textures, textures.signs, rules.cloth);
+  constructor(gltf: GLTF, textures: { brick: THREE.Texture; plaster: THREE.Texture; signs: THREE.Texture; goods: THREE.Texture }, private rules: KitRules, walls: KitWall[], spots: KitSpot[]) {
+    this.material = createKitMaterial(textures, textures.signs, textures.goods, rules.cloth);
     const parts = new Map<string, THREE.BufferGeometry>();
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
@@ -304,7 +304,7 @@ export class CityKit {
   }
 
   private placed(part: string, matrix: THREE.Matrix4, tone: THREE.Color, brick: boolean, cell: number, seed: number): Placed {
-    return { part, matrix, colour: new THREE.Vector4(tone.r, tone.g, tone.b, (brick ? 1 : 0) + 2 * (cell % 8) + 16 * (seed % 4096)), solid: this.solidParts.has(part) };
+    return { part, matrix, colour: new THREE.Vector4(tone.r, tone.g, tone.b, (brick ? 1 : 0) + 2 * (cell % 8) + 16 * (seed % 8192)), solid: this.solidParts.has(part) };
   }
 
   /** Puts the parts of one wall in their places. */
@@ -344,7 +344,8 @@ export class CityKit {
           : ['entry', 'garage', 'gwin'][cell % 3];
         const wanted = part === 'garage' && w.home ? 'gwin' : part;
         const [need, instead] = rules.room[wanted] ?? [0, wanted];
-        put(w.space < need ? instead : wanted, u * unit, w.base, s, high, cell, seed);
+        // Behind the glass of a house door stand no goods: its number is higher than any shop's
+        put(w.space < need ? instead : wanted, u * unit, w.base, s, high, cell, w.shop ? seed : seed + 4096);
       }
       for (let b = 0; b < w.bays; b++) put('belt', b * bayW, w.upperFrom, sx);
       for (const end of corners) put('quoin', end, w.base, 1, (w.upperFrom - w.base) / 3.2);

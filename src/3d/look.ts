@@ -108,7 +108,9 @@ export function cloudDome(size: number): THREE.Mesh<THREE.SphereGeometry, THREE.
       let n = 0;
       let amp = 0.5;
       for (let o = 0, f = 1; o < 5; o++, f *= 2.03, amp *= 0.52) n += amp * at(layers[o % 2], x * f + 40 + o * 9, y * f + 40);
-      const cover = Math.min(1, Math.max(0, (n - 0.5) * 5.2));
+      // Soft at the edges: a hard line between cloud and sky looks like a stroke of paint
+      const c0 = Math.min(1, Math.max(0, (n - 0.44) * 3));
+      const cover = c0 * c0 * (3 - 2 * c0);
       const thick = Math.min(1, Math.max(0, (n - 0.58) * 4.5));
       const k = (j * w + i) * 4;
       const light = 255 - thick * 62;
@@ -122,7 +124,7 @@ export function cloudDome(size: number): THREE.Mesh<THREE.SphereGeometry, THREE.
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(880, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(880, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
   dome.frustumCulled = false;
   dome.renderOrder = 10;
   return dome;
@@ -135,6 +137,9 @@ const _glow = new THREE.Color();
 export class WetGlints {
   readonly mesh: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
+  private from: unknown = null;
+  private lookedAt = new THREE.Vector3();
+  private around: readonly { at: THREE.Vector3; color: THREE.Color }[] = [];
 
   constructor(private count = 64) {
     const canvas = document.createElement('canvas');
@@ -166,8 +171,14 @@ export class WetGlints {
     if (!this.mesh.visible) return;
     (this.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * strength;
     const away = (l: THREE.Vector3) => Math.hypot(l.x - eye.x, l.z - eye.z);
+    // A city has thousands of lit signs and shops; which of them are near changes only slowly
+    if (this.from !== signs || this.lookedAt.distanceToSquared(eye) > 100) {
+      this.from = signs;
+      this.lookedAt.copy(eye);
+      this.around = signs.filter((s) => away(s.at) < 72);
+    }
     const near = lamps.map((l) => ({ l, d: away(l), color: LAMP })).filter((q) => q.d < 95).sort((a, b) => a.d - b.d).slice(0, 26)
-      .concat(signs.map((s) => ({ l: s.at, d: away(s.at), color: s.color })).filter((q) => q.d < 80).sort((a, b) => a.d - b.d).slice(0, this.count - 26));
+      .concat(this.around.map((s) => ({ l: s.at, d: away(s.at), color: s.color })).filter((q) => q.d < 60).sort((a, b) => a.d - b.d).slice(0, this.count - 26));
     this.mesh.count = near.length;
     near.forEach(({ l, d, color }, i) => {
       const k = eye.y / (eye.y + l.y);

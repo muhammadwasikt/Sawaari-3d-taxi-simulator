@@ -192,7 +192,10 @@ export async function buildMappedCity(
   const signLights: { at: THREE.Vector3; color: THREE.Color }[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
-  const detail = track(await createCityDetailTextures(city.id, maxAnisotropy));
+  const detail = track(await createCityDetailTextures(city.id, maxAnisotropy, look.lean));
+  const shopGlow = detail.shopGlow.map((c) => new THREE.Color(c));
+  /** Lit shops along the pavement. */
+  const shopLights: { at: THREE.Vector3; color: THREE.Color }[] = [];
 
   // The page stays alive between the parts
   await breathe();
@@ -450,6 +453,10 @@ export async function buildMappedCity(
         const units = Math.max(1, Math.round(len / SHOP_BAY_M));
         const s0 = blank ? 0.002 : ((seed * 5 + i * 3) % SHOP_BAYS) / SHOP_BAYS;
         const s1 = blank ? 0.004 : s0 + units / SHOP_BAYS;
+        if (shop && !blank) for (let u = 0; u < units; u++) {
+          const k = (u + 0.5) / units;
+          shopLights.push({ at: new THREE.Vector3(from.x + (a.x - from.x) * k + nx * 0.3, base + 2.4, from.y + (a.y - from.y) * k + nz * 0.3), color: shopGlow[((seed * 5 + i * 3) % SHOP_BAYS + u) % SHOP_BAYS] });
+        }
         street.wall(from.x, from.y, a.x, a.y, base, upperFrom, s0, s1, shop ? 0.5 : 0, shop ? 1 : 0.5, shop ? 1 : tint);
       }
 
@@ -1043,7 +1050,7 @@ export async function buildMappedCity(
       if (!rules || !brickMap || !plasterMap || kit) return;
       const gltf = await assetLoader.loadGLTF(asset(`assets/kits/${rules.file}.glb`));
       if (disposed || kit) return;
-      kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map }, rules, kitWalls, kitSpots);
+      kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map, goods: detail.goods }, rules, kitWalls, kitSpots);
       kit.setDetail(streetDetail);
       world.add(kit.root);
     },
@@ -1070,7 +1077,7 @@ export async function buildMappedCity(
     },
     trafficLights: [lampMats],
     lampHeads,
-    signLights,
+    signLights: [...signLights, ...shopLights],
     treeCrowns: trees.map((m) => {
       const size = Math.hypot(m.elements[0], m.elements[2]);
       const [radius, from] = city.id === 'cairo_nile' ? [2.6, 5.1] : [2.25, 2.75];

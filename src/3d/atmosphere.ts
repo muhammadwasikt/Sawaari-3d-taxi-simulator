@@ -347,7 +347,7 @@ export class Atmosphere {
     }
 
     if (trial.next) {
-      this.clouds ??= cloudDome(this.small ? 512 : 2048);
+      this.clouds ??= cloudDome(this.plainLight ? 256 : this.small ? 512 : 2048);
       if (!this.clouds.parent) this.scene.add(this.clouds);
       this.clouds.visible = physical;
       this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : palette.air === 'dusty' ? 0xf6efe0 : 0xf6f6f4);
