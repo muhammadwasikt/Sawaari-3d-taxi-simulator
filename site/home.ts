@@ -1,4 +1,5 @@
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
+import { fromPortal } from '../src/config/portal';
 import { AUTHOR, PAGES } from './pages';
 import { accountMeta, authorEntity, footer, header, publisherEntity, type SiteSettings } from './render';
 import { withTagManager } from './tagManager';
@@ -76,8 +77,8 @@ const plain = (): string => `<template id="plain">
   ${footer()}
   </template>`;
 
-/** Fills index.html: title, data for search engines, introduction, Tag Manager, and the page for browsers without 3D. */
-export function renderHome(html: string, s: SiteSettings, portal = false): string {
+/** Fills index.html: title, data for search engines, introduction, Tag Manager, and the page for browsers without 3D. `portal` is the name of a game portal. */
+export function renderHome(html: string, s: SiteSettings, portal = ''): string {
   const put = (name: string, text: string) => {
     if (!html.includes(`<!-- ${name} -->`)) throw new Error(`index.html: no place for ${name}`);
     html = html.replace(`<!-- ${name} -->`, () => text);
@@ -96,16 +97,17 @@ export function renderHome(html: string, s: SiteSettings, portal = false): strin
       <p class="ld-more">${DETAILS}</p>`);
   put('plain page', plain());
   if (portal) {
-    // One folder that runs anywhere: files beside index.html, guides on the site, nothing that counts or advertises
+    // One folder that runs anywhere: files beside index.html, guides on the site, nothing that advertises
     html = html
-      .replace(/<!-- tag manager: \w+ -->/g, '')
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(`Sawari 3D Taxi Simulator (${portal})`)}</title>`)
+      .replace('<!-- tag manager: body -->', '')
       .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
       .replace(/<meta name="google-adsense-account"[^>]*>/, '')
-      .replace(/ href="(\/[\w-]+\.html)"/g, (_, path: string) => ` href="${s.base}${path}"`)
+      .replace(/ href="(\/[\w-]+\.html)"/g, (_, path: string) => ` href="${esc(fromPortal(`${s.base}${path}`, portal))}"`)
       .replace(/ href="\/"/g, ' href="./index.html"')
       .replace(/ srcset="([^"]*)"/g, (_, set: string) => ` srcset="${set.replace(/(^|, )\//g, '$1./')}"`)
       .replace(/ (src|href)="\/(?!\/)/g, ' $1="./')
       .replace("css.href = '/site.css'", "css.href = './site.css'");
   }
-  return withTagManager(html).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
+  return withTagManager(html, portal).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
 }

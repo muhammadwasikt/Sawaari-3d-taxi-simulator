@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Runs the portal build (npm run build:portal) as a portal does: from a folder below the root,
- * in a frame of a page on another origin; with and without storage and full screen, and without 3D.
+ * in a frame of a page on another origin; with and without storage and full screen, without 3D, and
+ * with Tag Manager answering or blocked. The answer comes from here, nothing is sent to Google.
  * Usage: node scripts/check-portal.mjs [folder for screenshots]
  */
 import fs from 'node:fs';
@@ -29,16 +30,32 @@ const files = await listen((q, r) => {
 const inside = `http://127.0.0.1:${files.address().port}/html/12345/index.html`;
 const portal = await listen((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end(`<h1>Portal</h1><iframe id="game" width="960" height="540" ${q.url === '/plain' ? '' : 'allow="fullscreen; accelerometer; gyroscope"'} src="${inside}?debug=1"></iframe>`));
 
+/** In place of the container: it wants storage like a real one, and counts what Analytics may take for another page. */
+const tag = () => {
+  window.__tag = { runs: (window.__tag?.runs ?? 0) + 1, pages: 0 };
+  for (const name of ['pushState', 'replaceState']) {
+    const real = history[name];
+    history[name] = function (...a) { window.__tag.pages++; return real.apply(this, a); };
+  }
+  addEventListener('popstate', () => window.__tag.pages++);
+  try { localStorage.setItem('_tag', '1'); } catch { /* refused */ }
+  document.cookie = '_tag=1; SameSite=None; Secure';
+};
+
 let bad = 0;
 const check = (name, ok, detail = '') => {
   if (!ok) bad++;
   console.log(ok ? 'ok  ' : 'FAIL', name, detail);
 };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--site-per-process'] });
-await Promise.all([['everything allowed', '/', null], ['no storage, no full screen', '/plain', 'storage'], ['no 3D', '/', '3d']].map(async ([name, at, without]) => {
+await Promise.all([['everything allowed', '/', null], ['no storage, no full screen', '/plain', 'storage'], ['Tag Manager blocked', '/', 'tag'], ['no 3D', '/', '3d']].map(async ([name, at, without]) => {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   const outside = [];
-  await context.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname), (r) => { outside.push(r.request().url()); return r.abort(); });
+  await context.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname), (r) => {
+    const address = r.request().url();
+    outside.push(address);
+    return without !== 'tag' && address.includes('googletagmanager.com/gtm.js') ? r.fulfill({ contentType: 'text/javascript', body: `(${tag})()` }) : r.abort();
+  });
   if (without === 'storage') await context.addInitScript(() => {
     const no = () => { throw new DOMException('Access is denied for this document.', 'SecurityError'); };
     for (const what of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) Object.defineProperty(window, what, { get: no });
@@ -56,10 +73,10 @@ await Promise.all([['everything allowed', '/', null], ['no storage, no full scre
     check(`${name}: a page to read, its links lead to the site`, r[0] === 1 && r[1] >= 4 && r[2], r);
   } else {
     await frame.waitForSelector('.title-play');
-    const links = await frame.evaluate(() => [...document.querySelectorAll('.title-foot a')].map((a) => a.href));
-    check(`${name}: links lead to the site`, links.length > 10 && links.every((l) => /^https:\/\//.test(l)));
+    const links = await frame.evaluate(() => [...document.querySelectorAll('.title-foot a')].map((a) => a.href)).then((all) => all.filter((l) => !/^https:\/\/(www\.)?(openstreetmap|overturemaps)\.org\//.test(l)));
+    check(`${name}: links lead to the site and say where from`, links.length > 10 && links.every((l) => /^https:\/\/[^?]+\.html\?utm_source=itch\.io&utm_medium=referral&utm_campaign=game_page$/.test(l)), links.filter((l) => !l.includes('utm_source')).join(' '));
     const [popup] = await Promise.all([context.waitForEvent('page'), frame.locator('.title-foot p a[href*="guide"]').click()]);
-    check(`${name}: a guide opens in a new tab, the game stays`, /guide\.html$/.test(popup.url()) || outside.some((u) => /guide\.html$/.test(u)), popup.url());
+    check(`${name}: a guide opens in a new tab, the game stays`, /guide\.html\?utm_/.test(popup.url()) || outside.some((u) => /guide\.html\?utm_/.test(u)), popup.url());
     await popup.close();
     await frame.locator('.title-play').click();
     await frame.waitForFunction(() => document.body.dataset.state === 'playing' && document.getElementById('loader').hidden, null, { timeout: 90000 });
@@ -70,12 +87,20 @@ await Promise.all([['everything allowed', '/', null], ['no storage, no full scre
       window.__run(1);
       e.acceptDispatchOffer();
       window.__run(6, 11);
-      return { real: Boolean(e.currentGeo.map), moved: Math.round(Math.hypot(e.lastPlayerX - x, e.lastPlayerZ - z)), kit: Boolean(e.cityWorld), entries: history.length };
+      const to = (done) => { window.__sawariTestWarp(); window.__run(25, 0, done); };
+      const moved = Math.round(Math.hypot(e.lastPlayerX - x, e.lastPlayerZ - z));
+      to(() => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF');
+      to(() => document.body.dataset.state === 'ride_summary');
+      return { bill: document.body.dataset.state === 'ride_summary', real: Boolean(e.currentGeo.map), moved, kit: Boolean(e.cityWorld), entries: history.length };
     });
-    check(`${name}: drives in the real city`, r.real && r.moved > 15, JSON.stringify(r));
+    check(`${name}: drives in the real city, to the bill`, r.real && r.moved > 15 && r.bill, JSON.stringify(r));
     if (shots) await page.screenshot({ path: `${shots}/portal-${name.replace(/\W+/g, '-')}.png` });
   }
-  check(`${name}: nothing of ours counts or advertises`, !outside.some((u) => /googletagmanager|google-analytics|adsbygoogle|doubleclick/.test(u)), outside.filter((u) => !/playsawari/.test(u)).join(' '));
+  const asked = outside.filter((u) => /googletagmanager/.test(u));
+  check(`${name}: Tag Manager is asked for once`, asked.length === 1 && asked[0].endsWith('/gtm.js?id=GTM-K4N7TS9S'), asked.join(' '));
+  const said = await frame.evaluate(() => ({ title: document.title, tag: window.__tag, layer: window.dataLayer.map((d) => d.platform ?? d.event ?? [...d].slice(0, 2).join(' ')) }));
+  check(`${name}: consent first, then the portal's name, then the container; one page`, said.title === 'Sawari 3D Taxi Simulator (itch.io)' && said.layer.slice(0, 3).join() === 'consent default,itch.io,gtm.js' && (without === 'tag' ? !said.tag : said.tag.runs === 1 && said.tag.pages === 0), JSON.stringify(said));
+  check(`${name}: nothing advertises`, !outside.some((u) => /adsbygoogle|doubleclick|googlesyndication/.test(u)), outside.filter((u) => !/playsawari|googletagmanager/.test(u)).join(' '));
   check(`${name}: no errors`, errors.length === 0, errors.join('; '));
   await context.close();
 }));

@@ -39,7 +39,7 @@ npm install
 npm run build:portal
 ```
 
-Is se `sawari-portal.zip` banti hai: **9.4 MB, 92 files**, `index.html` sab se upar. Is mein service worker, Tag Manager, AdSense aur install button nahi. Guide ke links aap ki site naye tab mein kholte hain. Map credits aur licence andar hain. Yeh ek doosri site ke frame mein, subfolder mein, aur storage band kar ke test hui hai (`node scripts/check-portal.mjs`). Kisi asli portal par nahi.
+Is se `sawari-portal.zip` banti hai: **9.5 MB, 93 files**, `index.html` sab se upar. Is mein service worker, AdSense aur install button nahi. Google Tag Manager is mein hai, wohi container jo site par hai (`site/tagManager.ts`), is liye itch.io par khelne wale bhi aap ke Google Analytics mein gine jate hain. Guide ke links aap ki site naye tab mein kholte hain. Map credits aur licence andar hain. Yeh ek doosri site ke frame mein, subfolder mein, aur storage band kar ke test hui hai (`node scripts/check-portal.mjs`). Kisi asli portal par nahi.
 
 ### itch.io, qadam ba qadam
 
@@ -54,6 +54,16 @@ Buttons ke naam yahan se dekhe nahi ja sake, thore mukhtalif ho sakte hain **(?)
 7. **Genre:** Simulation. **Tags:** upar wale. Sirf woh jo waqai theek hon.
 8. **Cover image:** `docs/launch/cover-630x500.png`. **Screenshots:** usi folder ki paanch tasveerein.
 9. Pehle **Draft** mein apne phone aur computer par khelein. Phir **Public** karein.
+
+### itch.io ke log Analytics mein kahan dikhte hain
+
+- **Page title:** `Sawari 3D Taxi Simulator (itch.io)`. Analytics mein Reports, Engagement, Pages and screens **(?)**.
+- **Hostname:** site ke log `www.playsawari.online` par, itch.io ke log itch.io ke apne hostname par, jo aam tor par `itch.zone` par khatam hota hai **(?)**.
+- **itch.io se site par aane wale:** Source `itch.io`, campaign `game_page`.
+- Tag Manager mein `platform` naam ka data layer variable bhi milta hai, us ki value `itch.io` hai. Chahein to us se alag dimension bana sakte hain.
+- Ginti sirf tab hoti hai jab container mein Google Analytics ka tag chalu ho. Europe, UK aur Switzerland mein storage shuru se band hai, is liye wahan ke number kam honge. Ad blocker wale log nahi gine jate.
+
+Doosre portal ke liye: `PORTAL_NAME=newgrounds.com npm run build:portal`. Naam title, `platform` aur links mein khud lag jata hai.
 
 Naya version aaye to dobara `npm run build:portal` chala kar purani ZIP badal dein. Portal par progress site wale progress se alag rehta hai.
 

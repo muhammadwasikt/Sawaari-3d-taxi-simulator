@@ -25,7 +25,7 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
-function sitePagesPlugin(settings: SiteSettings, portal: boolean): Plugin {
+function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
   let outDir = path.resolve(process.cwd(), 'dist');
   const { base, email } = settings;
   const mime: Record<string, string> = { '.html': 'text/html', '.xml': 'application/xml', '.txt': 'text/plain' };
@@ -103,7 +103,8 @@ export default defineConfig(({ mode }) => {
   const setting = (name: string) => (env[name] || process.env[name] || '').trim();
   const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
 
-  const portal = mode === 'portal';
+  /** Name of the game portal the build is for; empty for the site. */
+  const portal = mode === 'portal' ? setting('VITE_PORTAL_NAME') || 'itch.io' : '';
 
   return {
     plugins: [

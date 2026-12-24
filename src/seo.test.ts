@@ -177,3 +177,16 @@ test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
   assert.equal(keys.length, 1);
   assert.equal(fs.readFileSync(`public/${keys[0]}`, 'utf8'), keys[0].slice(0, -4));
 });
+
+test('the build for a portal carries the container, the name of the portal, and links that say where from', () => {
+  const html = renderHome(rawHome, SETTINGS, 'itch.io');
+  assert.deepEqual([...new Set(html.match(/GTM-[A-Z0-9]+/g))], [GTM_ID]);
+  assert.equal(html.split('googletagmanager.com/gtm.js').length, 2);
+  assert.ok(html.indexOf("'consent', 'default'") < html.indexOf('{"platform":"itch.io"}'));
+  assert.ok(html.indexOf('{"platform":"itch.io"}') < html.indexOf('googletagmanager.com/gtm.js'));
+  assert.match(html, /<title>Sawari 3D Taxi Simulator \(itch\.io\)<\/title>/);
+  assert.doesNotMatch(html, /adsense/);
+  assert.match(html, /guide\.html\?utm_source=itch\.io&amp;utm_medium=referral&amp;utm_campaign=game_page"/);
+  assert.doesNotMatch(html, /canonical"[^>]*utm_/);
+  assert.doesNotMatch(home, /utm_|"platform"/);
+});

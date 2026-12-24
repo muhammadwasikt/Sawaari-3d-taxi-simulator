@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Builds the game for portals such as itch.io: one folder and one ZIP with index.html at the top
- * and relative paths. No service worker, no Tag Manager, no ads, no install button, no guides;
- * links to them open the site in a new tab.
+ * and relative paths. No service worker, no ads, no install button, no guides; links to them open
+ * the site in a new tab. Tag Manager is there as on the site, with the portal's name beside it.
  *
- * Usage: npm run build:portal        Result: dist-portal/ and sawari-portal.zip
+ * Usage: [PORTAL_NAME=itch.io] npm run build:portal        Result: dist-portal/ and sawari-portal.zip
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,7 @@ const out = 'dist-portal';
 const zip = 'sawari-portal.zip';
 execFileSync('npx', ['vite', 'build', '--mode', 'portal', '--base', './', '--outDir', out, '--emptyOutDir'], {
   stdio: 'inherit',
-  env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online' },
+  env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online', VITE_PORTAL_NAME: process.env.PORTAL_NAME || 'itch.io' },
 });
 // What only the site needs
 for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
@@ -31,7 +31,8 @@ if (!fs.existsSync(path.join(out, 'index.html'))) faults.push('index.html is not
 if (files.length >= 1000) faults.push(`${files.length} files; itch.io takes 1,000`);
 const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const [, url] of html.matchAll(/(?:src|srcset|href)="(\/[^"]*)"/g)) faults.push(`index.html asks for ${url} at the root`);
-if (/googletagmanager|adsense|manifest\.webmanifest/.test(html)) faults.push('index.html holds something of the site');
+if (/adsense|adsbygoogle|manifest\.webmanifest/.test(html)) faults.push('index.html holds something of the site');
+if (html.split('googletagmanager.com/gtm.js').length !== 2 || !html.includes('dataLayer.push({"platform":')) faults.push('Tag Manager is missing, there twice, or without the name of the portal');
 if (files.some((f) => /(^|\/)(sw|workbox[^/]*)\.js$/.test(f))) faults.push('there is a service worker');
 if (faults.length) {
   console.error(faults.join('\n'));

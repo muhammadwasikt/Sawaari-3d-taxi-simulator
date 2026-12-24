@@ -9,7 +9,7 @@ import { calculateFareBreakdown, calculateUpgradeCost, xpRequiredForLevel } from
 import { VEHICLE_CATALOG } from '../src/constants';
 import type { VehicleSpec } from '../src/types';
 import { SUMMARY } from '../src/config/about';
-import { TAG_BODY, TAG_HEAD } from './tagManager';
+import { TAG_BODY, tagHead } from './tagManager';
 import { AUTHOR, FAQ, PAGES, type Page } from './pages';
 
 /**
@@ -208,7 +208,7 @@ function layout(p: Page, s: SiteSettings): string {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/site.css" />
 ${ld.map((o) => `  <script type="application/ld+json">${JSON.stringify(o)}</script>`).join('\n')}
-  ${TAG_HEAD}
+  ${tagHead()}
 </head>
 <body>
   ${TAG_BODY}
