@@ -640,6 +640,10 @@ export class SawariGameEngine {
       this.renderer.toneMappingExposure = exposure;
       return;
     }
+    // Lights go where the car is drawn in this very picture: one frame late, at speed and on a slow
+    // device, the headlights would shine inside the cabin
+    this.updateNightLights(this.lightsDt, this.getVehicleSpec(this.saveData.selectedVehicleId));
+    this.lightsDt = 0;
     const ratio = this.getTargetPixelRatio();
     if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.001) {
       this.renderer.setPixelRatio(ratio);
@@ -1460,6 +1464,8 @@ export class SawariGameEngine {
     this.stepSimulation(dt, nowMs);
   }
 
+  private lightsDt = 0;
+
   private updateNightLights(dt: number, spec: VehicleSpec): void {
     const p = this.playerModel?.root.position;
     if (!p) return;
@@ -1481,7 +1487,7 @@ export class SawariGameEngine {
   private stepSimulation(dt: number, nowMs: number): void {
     if (!this.roadGraph || !this.currentCity) return;
     const spec = this.getVehicleSpec(this.saveData.selectedVehicleId);
-    this.updateNightLights(dt, spec);
+    this.lightsDt += dt;
     const owned = this.saveData.ownedVehicles[spec.id];
 
     // Update pooled particles & camera shake even during hitstop
