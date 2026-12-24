@@ -537,7 +537,7 @@ export class EmergencyManager {
     // One that is on patrol right here sees it and switches its lights on
     const near = this.respawns === 0 ? stage.takePolice() : null;
     if (near) {
-      const [place] = choosePlaces(streets, near, 8, size, stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5), (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
+      const [place] = choosePlaces(streets, near, 8, size, [taxi, ...stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5)], (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
       if (place) {
         const unit = this.makeUnit('police');
         unit.way = new Responder(size);
@@ -881,7 +881,7 @@ export class EmergencyManager {
           this.ambulanceState = 'rescuing';
           a.timer = 0;
           this.layDown(callbacks, stage);
-        } else if (a.timer > 40 && this.plan && (a.timer > 60 || !(stage.seen(a.way.x, a.way.z) || stage.seen(this.plan.place.box.x, this.plan.place.box.z)))) {
+        } else if (a.timer > 40 && this.plan && (a.timer > 48 || !(stage.seen(a.way.x, a.way.z) || stage.seen(this.plan.place.box.x, this.plan.place.box.z)))) {
           // Stuck for good: the last stretch is left out, if possible while nobody looks
           this.makeshift.noAmbulance++;
           this.setDown(a, this.plan.place, stage);

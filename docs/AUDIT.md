@@ -736,7 +736,7 @@ Found and left as it is:
 ## What shone and what was hollow (December 2026)
 
 - Cabin: the strip across the dashboard, handles and vents were light metal and looked like a lamp, by night as well. They are dark and satin now, metal is dull, the bonnet no longer throws the sun into the eyes. `scripts/check-cabin.mjs` measures the brightest places in nine vehicles, at three times of day, on two quality steps, standing and at 80 km/h; its limits are 150, 140 and 80 of 255, for the open rickshaw 35 more.
-- Headlights: placed for the picture that is drawn (they were one frame late and shone into the cabin), dipped, and weaker close behind another vehicle. A white bus ahead is still the brightest thing on a dark street.
+- Headlights: placed for the picture that is drawn (they were one frame late and shone into the cabin), dipped, and weaker close behind another vehicle. The white patch on the back of a bus at 25 to 34 m was the gloss of its paint: buses, vans and lorries have plain paint now, and no pixel of the New York bus is white at 6, 14, 25 or 34 m.
 - Wheels were open towards the car; one saw the road through the far wheel under the bumper. They are closed now in all cars, lorries and buses. Two-wheelers keep their files.
 - The dark patch under a car was hardly to be seen on weak devices. It is stronger, keeps the outline of the car, and lies over the road markings.
 
@@ -747,3 +747,13 @@ Found and left as it is:
 - By night in rain, shop fronts and boards throw their colour on the road.
 - White boards no longer drown their letters in light.
 
+
+## Street life (December 2026)
+
+- Cars parked at the kerb, solid, only in one-way streets of at least 9.4 m, beside a pavement and well away from junctions. London and Cairo have few such streets: in the low picture 25 and 31 places, against 171 in New York and 57 in Tokyo.
+- People sit on benches and at small tables, and stand talking in pairs. They get up or jump aside when a car comes. They do not move their lips, and there is no gesture made for talking.
+- Cartons in front of shops, cables over the streets of Cairo (Tokyo had them), and on the plain far walls air units, flower boxes, washing and half-drawn blinds. The far ones are painted on, not modelled.
+- The same shop no longer comes twice next to each other.
+- The plainest quality step shows no benches, so nobody sits there.
+- Accidents: an ambulance could start inside another car, and could be moved while the player looked. Both faults were older than this work. The first is repaired; the second now waits until nobody looks, and only after a minute happens anyway.
+- Pictures: `docs/audit/street-life.jpg` (upper two rows high, lower two low).
