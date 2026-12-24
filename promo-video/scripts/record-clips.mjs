@@ -24,6 +24,33 @@ const CLIPS = {
   boarding: { city: 'london_thames', car: 'classic_sedan', sec: 5.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
   inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
   wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 5, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
+  // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
+  reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 4.5, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
+    __run(1);
+    const e = __sawariEngine;
+    e.acceptDispatchOffer();
+    __sawariTestWarp();
+    __run(20, 0, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF');
+    __run(5, 9);
+    for (let i = 0; i < 90 && Math.abs(e.speedKmh) > 1; i++) __step(false, 7, 1 / 30, (k) => Object.assign(k, { throttle: 0, brake: 0, handbrake: true }));
+    // What was said on the way here is gone by then
+    for (let i = 0; i < 150; i++) __step(false, 0, 1 / 30, (k) => Object.assign(k, { throttle: 0, brake: 0, handbrake: true }));
+    const P = e.playerModel.root.position;
+    const h = e.getPlayerHeadingRad();
+    const a = e.traffic.agents.find((x) => x.model && !x.resting && x.spec.vehicleClass === 'sedan') ?? e.traffic.agents.find((x) => x.model && !x.resting && !x.model.isTwoWheeler);
+    e.traffic.update = () => {};
+    const d = e.playerModel.root.userData.size.halfL + 10 + a.spec.chassisLength / 2;
+    a.x = P.x - Math.sin(h) * d;
+    a.z = P.z - Math.cos(h) * d;
+    a.headingRad = h;
+    for (const o of e.traffic.agents) if (o !== a && Math.hypot(o.x - a.x, o.z - a.z) < 14) e.traffic.clearAway(o, e.roadGraph);
+    a.model.root.position.set(a.x, 0, a.z);
+    a.model.root.rotation.set(0, h, 0);
+    a.model.root.visible = a.model.chassisGroup.visible = true;
+    if (a.model.farModel) a.model.farModel.visible = false;
+    e.traffic.fleet?.place(a, false);
+    for (const w of a.model.wheels) w.steerPivot.visible = true;
+  }, stopAt: 1.2 },
   // Only for the pages of the site
   tuktuk: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(5, 9); } },
   tuktukinside: { city: 'cairo_nile', car: 'city_tuk_tuk', settings: { cameraMode: 'inside' }, sec: 1.4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 9); } },
@@ -79,7 +106,12 @@ for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.s
   for (let i = 0; i < clip.sec * FPS; i++) {
     for (const [t, fn] of events) if (t === i) await page.evaluate(fn);
     if (clip.title) await page.waitForTimeout(1);
-    else await page.evaluate((pace) => window.__step(true, pace), clip.pace ?? 0);
+    else await page.evaluate(([pace, keys, stopAt]) => {
+      if (!keys) return window.__step(true, pace);
+      const { behindM } = window.__sawariEngine.cockpitState;
+      if (behindM !== null && behindM < stopAt + 0.8) window.__halt = true;
+      window.__step(true, pace, 1 / 30, (k) => Object.assign(k, keys, window.__halt ? { brake: 0, handbrake: true } : {}));
+    }, [clip.pace ?? 0, clip.keys, clip.stopAt]);
     await page.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 93 });
   }
   await browser.close();

@@ -110,6 +110,7 @@ const save = async (page, name) => {
   await page.close();
 };
 const ride = async (page) => {
+  await page.waitForFunction(() => window.__sawariEngine.jobs.pendingDispatchOffer, null, { timeout: 60000 });
   await page.evaluate(() => window.__sawariEngine.acceptDispatchOffer());
   await page.waitForTimeout(5000);
 };

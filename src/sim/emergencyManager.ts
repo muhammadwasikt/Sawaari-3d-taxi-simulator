@@ -528,7 +528,13 @@ export class EmergencyManager {
     this.plan = plan;
     const unit = this.makeUnit('ambulance');
     unit.way = new Responder(sizeOf(spec));
-    unit.way.putAt(stage.streets, plan.place);
+    this.setDown(unit, plan.place, stage);
+  }
+
+  /** Puts a vehicle where it should stand. Whoever is standing there goes elsewhere first. */
+  private setDown(unit: EmergencyUnit, place: Place, stage: EmergencyStage): void {
+    for (const c of stage.cars) if (gapBetween(c, place.box) < 0.8) stage.clearAway(c);
+    unit.way.putAt(stage.streets, place);
   }
 
   /** The injured person, moved out from under a car or out of a wall if need be. */
@@ -592,7 +598,7 @@ export class EmergencyManager {
       // Better a little further off than set down before the player's eyes
       if (reach === 17 && stage.seen(place.box.x, place.box.z) && choosePlaces(stage.streets, stage.taxi, 32, unit.way.size, others, (p) => (stage.seen(p.box.x, p.box.z) ? null : Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z))).length > 0) continue;
       this.makeshift.police++;
-      unit.way.putAt(stage.streets, place);
+      this.setDown(unit, place, stage);
       return;
     }
   }
@@ -764,7 +770,7 @@ export class EmergencyManager {
         } else if (a.timer > 40 && this.plan) {
           // Stuck for good: the last stretch is left out
           this.makeshift.noAmbulance++;
-          a.way.putAt(stage.streets, this.plan.place);
+          this.setDown(a, this.plan.place, stage);
           a.timer = 0;
         } else if (a.timer > 70) this.callOff(callbacks);
       } else if (this.ambulanceState === 'rescuing') {
@@ -927,8 +933,10 @@ export class EmergencyManager {
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
       this.rescueShown = true;
-      // Nobody walks half a street to the taxi: a car that found no way near is put where it should stand
-      if (car && Math.hypot(unit.way.x - stage.taxi.x, unit.way.z - stage.taxi.z) > 25) this.putNear(unit, car, stage);
+      // Nobody walks half a street to the taxi: a car that found no way near is put where it should
+      // stand. If the way on foot is free the officer rather walks a little further.
+      const off = Math.hypot(unit.way.x - stage.taxi.x, unit.way.z - stage.taxi.z);
+      if (car && off > 25 && (off > 40 || this.officerWay(unit.way.box, car, stage) === null)) this.putNear(unit, car, stage);
       const pay = () => {
         this.offenseCount = Math.max(0, this.offenseCount - 1);
         callbacks.onPoliceFine(this.currentFine);
