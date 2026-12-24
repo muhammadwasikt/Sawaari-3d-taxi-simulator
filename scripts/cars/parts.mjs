@@ -1,7 +1,7 @@
 /** Fittings that are not cut from the body: wheels, cabin, mirrors, signs. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { empty, join, rim, shade, solid, turned } from './mesh.mjs';
+import { empty, flip, join, rim, shade, solid, turned } from './mesh.mjs';
 
 export const box = (w, h, d, r, place) => solid(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), place);
 export const ball = (r, place, detail = 12) => solid(new THREE.SphereGeometry(r, detail, Math.ceil(detail * 0.7)), place);
@@ -72,8 +72,10 @@ export function wheel(R, W, spokes, heavy, style = {}) {
     nuts.push(turned([[0.011, h * 0.36], [0.011, h * 0.53], [0, h * 0.54]], 6, true));
     nuts.at(-1).v.forEach((v) => { v[1] += Math.cos(a) * rim0 * 0.265; v[2] += Math.sin(a) * rim0 * 0.265; });
   }
+  // Closed towards the car, where one looks at it under the bumper
+  const inner = flip(turned([[rim0 * 0.985, -h * 0.84], [rim0 * 0.9, -h * 0.72], [0, -h * 0.66]], S));
   return [
-    ['rubber', rubber], ['sidewall', join(side(1), side(-1))], ['alloy', join(lip, hub, ...faces)],
+    ['rubber', rubber], ['sidewall', join(side(1), flip(side(-1)), ...(style.open ? [] : [inner]))], ['alloy', join(lip, hub, ...faces)],
     ['alloyDark', join(barrel, back, ...nuts)], ['steel', disc], ['plastic', cap], ['blackGloss', join(...behind)],
   ];
 }

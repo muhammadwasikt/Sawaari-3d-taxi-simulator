@@ -214,7 +214,7 @@ export function buildRickshaw(c, { put, trim, node }) {
   trim('taxi_sign_group', 'blackMatte', box(0.47, 0.025, 0.17, 0.01, { at: [0, y + 0.006, z] }));
 
   // Small wheels with a chrome cap, seen from both sides
-  const parts = wheel(R, c.wheelWidth, 6, false, { size: 0.6 }).filter(([name]) => name === 'rubber' || name === 'sidewall');
+  const parts = wheel(R, c.wheelWidth, 6, false, { size: 0.6, open: true }).filter(([name]) => name === 'rubber' || name === 'sidewall');
   const h = c.wheelWidth / 2, rim0 = R * 0.62;
   const dish = turned([[rim0, h * 0.86], [rim0 * 0.94, h * 0.9], [rim0 * 0.84, h * 0.45], [rim0 * 0.5, h * 0.34], [rim0 * 0.46, h * 0.62]], 26);
   const cap = turned([[rim0 * 0.46, h * 0.62], [rim0 * 0.4, h * 0.86], [rim0 * 0.2, h * 0.98], [0, h]], 24);

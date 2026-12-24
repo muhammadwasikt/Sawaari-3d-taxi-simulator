@@ -352,12 +352,15 @@ function buildContactShadowTexture(): THREE.CanvasTexture {
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(0,0,0,0.68)');
-  grad.addColorStop(0.55, 'rgba(0,0,0,0.32)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
+  // Dark all the way between the wheels, soft from the outline of the car on
+  const img = ctx.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const [u, v] = [Math.abs(x - 63.5) / 63.5, Math.abs(y - 63.5) / 63.5];
+    const d = (u ** 3.2 + v ** 3.2) ** (1 / 3.2);
+    const k = Math.max(0, Math.min(1, (1 - d) / 0.38));
+    img.data[(y * 128 + x) * 4 + 3] = 255 * 0.86 * k * k * (3 - 2 * k);
+  }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   return tex;
 }

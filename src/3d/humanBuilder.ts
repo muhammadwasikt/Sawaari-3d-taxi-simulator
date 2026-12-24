@@ -105,8 +105,11 @@ function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle
   const shadowMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadowMap,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.5,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -8,
   });
   const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
   shadowDisc.position.y = 0.02;

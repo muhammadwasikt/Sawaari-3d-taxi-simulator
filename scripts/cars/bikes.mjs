@@ -68,7 +68,7 @@ function rider(c, { trim, node }) {
 
 /** Tyre, rim and thin crossed spokes, for a wheel with its axle along X. */
 function wireWheel(R, W, count, rimColour = 'chrome') {
-  const tyre = wheel(R, W, 5, false, { size: 0.86 }).filter(([name]) => name === 'rubber' || name === 'sidewall');
+  const tyre = wheel(R, W, 5, false, { size: 0.86, open: true }).filter(([name]) => name === 'rubber' || name === 'sidewall');
   const inner = R * 0.8;
   const spokes = [];
   for (let i = 0; i < count; i++) {

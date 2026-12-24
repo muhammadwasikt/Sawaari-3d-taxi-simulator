@@ -669,12 +669,17 @@ export function buildVehicleModelFromGLTF(
     new THREE.MeshBasicMaterial({
       map: options.textures.contactShadowMap,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.95,
       depthWrite: false,
+      // Over the road also where the depth of a weak device is coarse
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
     })
   );
   const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
-  contactShadow.position.y = 0.025;
+  contactShadow.position.y = 0.035;
+  contactShadow.renderOrder = 2;
   root.add(contactShadow);
 
   return {

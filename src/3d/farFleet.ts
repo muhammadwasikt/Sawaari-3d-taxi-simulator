@@ -76,7 +76,7 @@ export class FarFleet {
       parts.push({ batch, id });
     }
     if (!this.shade) {
-      this.shade = new THREE.BatchedMesh(MOST.shade, 4, 6, new THREE.MeshBasicMaterial({ map: shadow, transparent: true, opacity: 0.56, depthWrite: false }));
+      this.shade = new THREE.BatchedMesh(MOST.shade, 4, 6, new THREE.MeshBasicMaterial({ map: shadow, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
       this.shade.sortObjects = false;
       this.shade.frustumCulled = false;
       const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
