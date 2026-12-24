@@ -54,6 +54,8 @@ export interface CityWorldResult {
   trafficLights: TrafficLightVisual[];
   /** World positions of street lamp heads, for the pooled night lights. */
   lampHeads: THREE.Vector3[];
+  /** Lit signs over the pavement, with the colour they throw on a wet road. */
+  signLights?: { at: THREE.Vector3; color: THREE.Color }[];
   /** Exact ground checks; only mapped cities provide them. */
   isRoad?: (x: number, z: number) => boolean;
   /** Draws something small, such as a mirror, with only the streets close by and without the trees. */

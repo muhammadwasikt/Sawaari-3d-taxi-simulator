@@ -53,6 +53,15 @@ export function hiddenFrom(spot: Spot, targets: readonly Spot[], around: Surroun
       if (off < 0.32 + (1 - Math.max(0, k)) * 0.45) score += k < 0.35 ? 3 : 1;
     }
   }
+  // One that hides nobody still spoils the picture when it stands in the middle of it
+  const n = targets.length || 1;
+  const mid = around.toWorld(targets.reduce((s, t) => s + t.x / n, 0), targets.reduce((s, t) => s + t.z / n, 0));
+  const look = Math.atan2(mid.x - eye.x, mid.z - eye.z);
+  const reach = Math.hypot(mid.x - eye.x, mid.z - eye.z);
+  for (const post of around.posts) {
+    const d = Math.hypot(post.x - eye.x, post.z - eye.z);
+    if (d < reach && Math.cos(Math.atan2(post.x - eye.x, post.z - eye.z) - look) > 0.88) score += 0.5;
+  }
   return score;
 }
 

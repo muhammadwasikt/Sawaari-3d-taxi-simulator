@@ -37,6 +37,8 @@ export interface CityDetailTextures {
   street: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
   /** Atlas of upright signs, SIGN_COLUMNS x SIGN_ROWS. */
   signs: THREE.CanvasTexture;
+  /** The strongest colour of each of them, for the light it throws. */
+  signGlow: string[];
   glass: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
   leaves: THREE.CanvasTexture;
   dispose(): void;
@@ -281,11 +283,17 @@ export async function createCityDetailTextures(cityId: string, anisotropy: numbe
   const street = streetLevel(style, anisotropy);
   await rest();
   const signs = uprightSigns(style, style === JAPAN, anisotropy);
+  const vivid = (c: string) => { const { r, g, b } = new THREE.Color(c); return Math.max(r, g, b) - Math.min(r, g, b); };
+  const signGlow = Array.from({ length: SIGN_COLUMNS * SIGN_ROWS }, (_, i) => {
+    const [board, ink] = style.signColors[(i * 3 + Math.floor(i / 8)) % style.signColors.length];
+    return vivid(board) >= vivid(ink) ? board : ink;
+  });
   await rest();
   const glass = curtainWall(anisotropy);
   await rest();
   const leaves = leafCluster();
   return {
+    signGlow,
     street,
     signs,
     glass,

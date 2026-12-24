@@ -806,7 +806,9 @@ export class SawariGameEngine {
     // In the evening, and on the title, it shines into the taxi's face
     this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.75 : -0.75);
     this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
-    this.atmosphere.trialTurn = this.currentCity.drivingSide === 'right' ? -0.09 : 0.09;
+    this.atmosphere.trialTurn = this.currentCity.drivingSide === 'right' ? 0.03 : -0.03;
+    // The low sun stands at the end of the street, so that it still reaches the road between the houses
+    if (look.next) this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.05 : -0.05);
     this.applyAtmosphere();
     const dress = (): void => {
       if (this.disposed || this.cityWorld !== cityWorld) return;
@@ -1934,7 +1936,7 @@ export class SawariGameEngine {
     if (look.next) {
       if (!this.glints) this.scene.add((this.glints = new WetGlints()).mesh);
       const wet = this.settings.weather === 'rain' && this.tier !== 'lowest';
-      this.glints.update(this.camera.position, this.cityWorld?.lampHeads ?? [], wet ? this.atmosphere.darkness : 0);
+      this.glints.update(this.camera.position, this.cityWorld?.lampHeads ?? [], this.cityWorld?.signLights ?? [], wet ? this.atmosphere.darkness : 0);
     }
     this.cityWorld?.updateStreaming(
       phys.position.x,

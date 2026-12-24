@@ -187,11 +187,13 @@ export class Hud {
     const caption = this.el['stop-caption']!;
     const { t } = this;
     const lines: string[] = [];
+    // No figure before the car is on its way
+    const far = (m: number) => (m > 0 && m < 900 ? ` · ${m} m` : '');
     if (status?.policeStopActive || status?.policeActive) {
-      const detail = status.policeStopActive ? '' : ` · ${status.policeDistanceM} m`;
+      const detail = status.policeStopActive ? '' : far(status.policeDistanceM);
       lines.push(`<p class="police"><i></i><i></i>${t(status.policeStopActive ? 'policeStop' : 'policeChase')} · ${esc(this.ctx().money(status.fineAmount))}${detail}</p>`);
     }
-    if (status?.ambulanceActive) lines.push(`<p>${t('ambulance')} · ${status.ambulanceDistanceM} m</p>`);
+    if (status?.ambulanceActive) lines.push(`<p>${t('ambulance')}${far(status.ambulanceDistanceM)}</p>`);
     const html = lines.join('');
     if (box.dataset.html !== html) {
       box.dataset.html = html;

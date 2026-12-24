@@ -189,6 +189,7 @@ export async function buildMappedCity(
   const furniture: Box[] = [];
   const spotOf = new Map<Box, KitSpot>();
   const lampHeads: THREE.Vector3[] = [];
+  const signLights: { at: THREE.Vector3; color: THREE.Color }[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
   const detail = track(await createCityDetailTextures(city.id, maxAnisotropy));
@@ -493,6 +494,7 @@ export async function buildMappedCity(
         const ch = 1 / SIGN_ROWS;
         sign.wall(ix, iz, ox, oz, y, y + h, cu, cu + cw, cv, cv + ch);
         sign.wall(ox + tx * 0.22, oz + tz * 0.22, ix + tx * 0.22, iz + tz * 0.22, y, y + h, cu, cu + cw, cv, cv + ch);
+        signLights.push({ at: new THREE.Vector3((ix + ox) / 2, y + h * 0.4, (iz + oz) / 2), color: new THREE.Color(detail.signGlow[cell]) });
         // Narrow outer edge, coloured like the board
         sign.wall(ox, oz, ox + tx * 0.22, oz + tz * 0.22, y, y + h, cu + cw * 0.02, cu + cw * 0.04, cv, cv + ch);
       }
@@ -1068,6 +1070,7 @@ export async function buildMappedCity(
     },
     trafficLights: [lampMats],
     lampHeads,
+    signLights,
     treeCrowns: trees.map((m) => {
       const size = Math.hypot(m.elements[0], m.elements[2]);
       const [radius, from] = city.id === 'cairo_nile' ? [2.6, 5.1] : [2.25, 2.75];

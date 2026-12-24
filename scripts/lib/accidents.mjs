@@ -68,7 +68,7 @@ export async function prepareAccidents(page) {
       if (!at) return null;
       e.emergency.clear();
       e.farewell = null;
-      if (e.jobs.activeJob) e.cancelActiveJob?.();
+      if (e.jobs.activeJob) e.cancelJob();
       e.setGameState('playing');
       e.physics.resetVehicleUpright(at.x, at.z, at.heading);
       e.shot = null;

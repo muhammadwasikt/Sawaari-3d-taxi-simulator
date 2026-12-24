@@ -117,12 +117,12 @@ function trialLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLoo
   if (time === 'night') return { ...base, exposure: 1.15, fogFar: 420 };
   if (time === 'sunset') {
     return {
-      ...base, sunElevation: 9, sunColor: 0xff9d55, sunIntensity: 5.4, hemiSky: 0xd9b9a6, hemiGround: 0x4a3a30, hemiIntensity: 1.7, envIntensity: 0.34, exposure: 1.06, plain: [1.05, 2.8],
-      fog: '#bd937c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
+      ...base, sunElevation: 12, sunColor: 0xffa562, sunIntensity: 6.8, hemiSky: 0x9fb2e6, hemiGround: 0x8a5a44, hemiIntensity: 2.5, envIntensity: 0.4, exposure: 1.22, plain: [1.05, 2.8],
+      fog: '#e0a07c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
     };
   }
   return {
-    ...base, sunElevation: 31, sunColor: 0xffe2b8, sunIntensity: 5.9, hemiSky: 0xf0ece6, hemiGround: 0xbfa98c, hemiIntensity: 2.7, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
+    ...base, sunElevation: 37, sunColor: 0xffdba6, sunIntensity: 7.8, hemiSky: 0xd3dff4, hemiGround: 0xbfa98c, hemiIntensity: 2.1, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
     plain: [1.05, 3.6], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
   };
 }

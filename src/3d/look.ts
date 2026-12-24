@@ -111,11 +111,14 @@ export function cloudDome(size: number): THREE.Mesh<THREE.SphereGeometry, THREE.
 }
 
 /** Long glints of lamps on a wet street: each lies where the street would mirror its lamp. */
+const LAMP = new THREE.Color(0xffd9a0);
+const _glow = new THREE.Color();
+
 export class WetGlints {
   readonly mesh: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
 
-  constructor(private count = 26) {
+  constructor(private count = 64) {
     const canvas = document.createElement('canvas');
     canvas.width = 32;
     canvas.height = 128;
@@ -132,7 +135,7 @@ export class WetGlints {
     const map = new THREE.CanvasTexture(canvas);
     this.mesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map, color: 0xffd9a0, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+      new THREE.MeshBasicMaterial({ map, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
       count
     );
     this.mesh.frustumCulled = false;
@@ -140,21 +143,26 @@ export class WetGlints {
     this.mesh.visible = false;
   }
 
-  update(eye: THREE.Vector3, lamps: readonly THREE.Vector3[], strength: number): void {
+  update(eye: THREE.Vector3, lamps: readonly THREE.Vector3[], signs: readonly { at: THREE.Vector3; color: THREE.Color }[], strength: number): void {
     this.mesh.visible = strength > 0.02 && eye.y > 0.3;
     if (!this.mesh.visible) return;
     (this.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * strength;
-    const near = lamps.map((l) => ({ l, d: Math.hypot(l.x - eye.x, l.z - eye.z) })).filter((q) => q.d < 95).sort((a, b) => a.d - b.d).slice(0, this.count);
+    const away = (l: THREE.Vector3) => Math.hypot(l.x - eye.x, l.z - eye.z);
+    const near = lamps.map((l) => ({ l, d: away(l), color: LAMP })).filter((q) => q.d < 95).sort((a, b) => a.d - b.d).slice(0, 26)
+      .concat(signs.map((s) => ({ l: s.at, d: away(s.at), color: s.color })).filter((q) => q.d < 80).sort((a, b) => a.d - b.d).slice(0, this.count - 26));
     this.mesh.count = near.length;
-    near.forEach(({ l, d }, i) => {
+    near.forEach(({ l, d, color }, i) => {
       const k = eye.y / (eye.y + l.y);
       const long = 1.6 + d * k * 0.55 + d * 0.09;
-      const wide = 0.42 + d * 0.012;
+      // A board is a broad patch of colour, a lamp a narrow streak
+      const wide = color === LAMP ? 0.42 + d * 0.012 : 1.5 + d * 0.03;
+      this.mesh.setColorAt(i, color === LAMP ? color : _glow.copy(color).multiplyScalar(1.7 / Math.max(0.3, color.r + color.g * 1.4 + color.b * 0.6)));
       const [sx, sz] = [(l.x - eye.x) / d, (l.z - eye.z) / d];
-      this.m.set(sz * wide, 0, sx * long, eye.x + (l.x - eye.x) * k, 0, 1, 0, 0.055, -sx * wide, 0, sz * long, eye.z + (l.z - eye.z) * k, 0, 0, 0, 1);
+      this.m.set(sz * wide, 0, sx * long, eye.x + (l.x - eye.x) * k, 0, 1, 0, color === LAMP ? 0.055 : 0.16, -sx * wide, 0, sz * long, eye.z + (l.z - eye.z) * k, 0, 0, 0, 1);
       this.mesh.setMatrixAt(i, this.m);
     });
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   dispose(): void {
