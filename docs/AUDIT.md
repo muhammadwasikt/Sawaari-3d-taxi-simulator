@@ -657,7 +657,7 @@ The owner: "putting the injured person into the ambulance has no proper feel, th
 - It turns behind the doors at the pace of two people, runs alongside the patient and stops 60 cm away. She kneels at the head, he at the hips, on the free side. Care, hands under shoulders, back, hips and knees, one lift, three steps, down on the lowered bed, blanket and straps, bed up.
 - Back head first, in on the rails while the legs fold at the bumper. She climbs in and sits down on the bench; he shuts one door after the other by its edge, walks round to the cab, gets in and drives.
 - Both ambulances have a room behind the cab: floor, rails, bench, cupboards, monitor, light. The square one was a solid block before.
-- It takes 42 to 60 seconds. The police begin with the driver once the stretcher is at the doors.
+- Each part has its own place for the camera, 4 to 7 m away: behind the open doors for getting out and for loading, beside the stretcher for care, lift, blanket and straps. Walks that show nothing new are cut, so it takes 31 to 36 seconds; without the scene camera 42 to 60. The police begin when both doors are shut. Pedals and map make room meanwhile; a touch or a key brings back the road.
 
 `scripts/check-rescue.mjs` holds hands, feet, knees, hips, chest and head of both against walls, bed, patient and each other thirty times a second. In narrow places a hand or sleeve still brushes something for a tenth of a second. The patient lies stiffly, fingers do not close, and nobody carries the bag into the ambulance by hand.
 

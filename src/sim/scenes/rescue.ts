@@ -140,24 +140,95 @@ export class Rescue {
     const [a, b] = medics;
     this.timeline = new Timeline<RescueStep>([
       { name: 'out', seconds: 9, until: () => this.stepS > 2.7 && (this.walkB?.arrived ?? false) },
-      { name: 'unload', seconds: 1.9 },
+      { name: 'unload', seconds: 1.7 },
       { name: 'roll', seconds: far / 1.2 + 9, until: () => this.next >= way.length },
-      { name: 'lower', seconds: 0.8 },
+      { name: 'lower', seconds: 0.65 },
       { name: 'round', seconds: 6, until: () => this.there(a) && this.there(b) },
-      { name: 'care', seconds: 1.9 },
-      { name: 'grip', seconds: 0.7 * takes },
-      { name: 'lift', seconds: 1.2 * takes },
-      { name: 'carry', seconds: 1.2 * takes },
+      { name: 'care', seconds: 1.7 },
+      { name: 'grip', seconds: 0.55 * takes },
+      { name: 'lift', seconds: 1.1 * takes },
+      { name: 'carry', seconds: 1 * takes },
       { name: 'lay', seconds: 1 * takes },
-      { name: 'strap', seconds: 1.8 * takes },
+      { name: 'strap', seconds: 1.5 * takes },
       { name: 'raise', seconds: 4.5, until: () => this.there(a) && this.there(b) && this.bed > BED_HIGH - 0.02 },
       { name: 'back', seconds: far / 1.1 + 9, until: () => this.next < 0 && this.local(a)[0] * this.ward.m > 0.45 },
-      { name: 'load', seconds: 2.4 },
-      { name: 'climb', seconds: 2.7 },
-      { name: 'shut', seconds: 2.6 },
+      { name: 'load', seconds: 2.2 },
+      { name: 'climb', seconds: 2.4 },
+      { name: 'shut', seconds: 2.3 },
       { name: 'cab', seconds: 9, until: () => this.walkB?.arrived ?? false },
       { name: 'enter', seconds: 1.9 },
     ], (name) => this.enter(name));
+  }
+
+  /** Counts the jumps in time, each of which needs a new picture. */
+  cuts = 0;
+
+  /** The part of the scene, each with a place of its own for the camera. */
+  get phase(): 'arrive' | 'care' | 'back' | 'doors' | 'cab' {
+    const { timeline: t } = this;
+    if (t.is('out', 'unload')) return 'arrive';
+    if (t.is('roll')) return this.cuts > 0 ? 'care' : 'arrive';
+    if (t.is('back')) return this.cuts > 1 ? 'doors' : 'back';
+    if (t.is('load', 'climb', 'shut')) return 'doors';
+    return t.is('cab', 'enter') ? 'cab' : 'care';
+  }
+
+  /** Who and what the picture of this part must show, and from which side. */
+  frameOf(phase: Rescue['phase']): { people: { x: number; z: number; head: number; body: number; weight?: number }[]; from: number } {
+    const { ward, start } = this;
+    const heading = ward.frame.heading;
+    const at = (p: THREE.Vector3, head: number, body: number, weight = 1) => ({ x: p.x, z: p.z, head, body, weight });
+    if (phase === 'care') {
+      // From the side of the stretcher, a little from the feet: faces and hands, not backs
+      return {
+        people: [at(this.p(0, -0.5), 0.45, 0.2), at(this.p(0, 0.5), 0.4, 0.2, 0.6), at(this.p(-0.55, -0.46), 1.35, 0.8), at(this.p(-0.55, 0.46), 1.35, 0.8), at(this.p(1.15, 0.1), 0.6, 0.35, 0.7), at(this.p(0.3, 0), 1.7, 1.1, 0.5)],
+        from: start.yaw + this.side * 0.95,
+      };
+    }
+    if (phase === 'back') {
+      const { way } = this;
+      const p = way[way.length - 1];
+      const q = way[Math.max(1, way.length - 2)];
+      return { people: [at(this.p(0.3, 0), 1.6, 0.9), { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, head: 1.6, body: 0.9 }], from: Math.atan2(q.x - p.x, q.z - p.z) + this.side * 0.6 };
+    }
+    // Behind the open doors and slightly beside them, on the side where the driver works
+    const { rear, m } = ward;
+    if (phase === 'cab') return { people: [at(this.g(m * 1.5, 0.2), 1.6, 0.9), at(this.g(m * 1.45, 1.4), 1.6, 0.9)], from: heading + m * 2.3 };
+    return { people: [at(this.g(-m * 0.45, rear - 0.6), 1.65, 0.9), at(this.g(m * 0.5, rear - 1.2), 1.65, 0.9), at(this.g(m * 0.2, rear - 0.35), 1.15, 0.8)], from: heading + Math.PI - m * 0.5 };
+  }
+
+  /** Walks that show nothing new are left out between two pictures. */
+  private cut(): void {
+    const { timeline: t, way, medics: [a, b] } = this;
+    const last = way.length - 1;
+    const stand = (m: Actor, p: THREE.Vector3, yaw: number) => {
+      m.place(p.x, this.floor(p.x, p.z), p.z, yaw);
+      this.last.delete(m);
+    };
+    if (t.is('roll') && this.cuts === 0 && this.stepS > 1.5) {
+      this.cuts++;
+      if (this.next < last) {
+        const p = way[last - 1];
+        this.pos.set(p.x, this.floor(p.x, p.z), p.z);
+        this.next = last;
+        this.yaw = this.start.yaw;
+        stand(a, this.s(0, 0, -1.47, _v), this.yaw);
+        stand(b, this.s(this.guard * 0.62, 0, 0.35, _v), this.yaw);
+      }
+    } else if (t.is('back') && this.cuts === 1 && this.stepS > 1.6) {
+      this.cuts++;
+      if (this.next > 0) {
+        const p = way[1];
+        this.pos.set(p.x, this.floor(p.x, p.z), p.z);
+        this.next = 0;
+        this.yaw = this.ward.frame.heading + Math.PI;
+        stand(b, this.s(0, 0, 1.47, _v), this.ward.frame.heading);
+        stand(a, this.s(this.ward.m * 0.62, 0, -0.35, _v), this.ward.frame.heading);
+      }
+    } else if (t.is('cab') && this.stepS > 1.3) {
+      t.skip();
+      this.ward.frame.swing(this.ward.frame.driverDoor, 0);
+    }
   }
 
   /** Whether the patient is on the bed. */
@@ -256,7 +327,7 @@ export class Rescue {
     return d - step;
   }
 
-  private follow(m: Actor, dt: number, face: number, pace = 1.6): boolean {
+  private follow(m: Actor, dt: number, face: number, pace = 2): boolean {
     const route = this.routes.get(m);
     if (!route?.length) return true;
     const last = route.length === 1;
@@ -270,7 +341,9 @@ export class Rescue {
     return Math.hypot(a - u, b - v) < r;
   }
 
-  update(dt: number): boolean {
+  /** `filming`: the player watches, so that walks may be cut short. */
+  update(dt: number, filming = false): boolean {
+    if (filming) this.cut();
     const { timeline: t, medics: [a, b], ward, patient, start, stretcher } = this;
     const { frame, m: hand } = ward;
     t.update(dt);
@@ -315,7 +388,7 @@ export class Rescue {
       if (t.is('roll') && this.next < this.way.length) this.rollOut(dt);
       else if (t.is('back') && this.next >= 0) this.rollBack(dt);
       if (t.is('lower')) this.bed = THREE.MathUtils.lerp(BED_HIGH, BED_LOW, t.ease);
-      if (t.is('raise') && this.there(a) && this.there(b)) this.bed = Math.min(BED_HIGH, this.bed + dt * 0.62);
+      if (t.is('raise') && this.there(a) && this.there(b)) this.bed = Math.min(BED_HIGH, this.bed + dt * 0.95);
       stretcher.group.position.set(this.pos.x, this.pos.y + this.bed, this.pos.z);
       stretcher.group.rotation.set(0, this.yaw, 0);
       stretcher.stand(this.bed, this.bed);
@@ -343,8 +416,8 @@ export class Rescue {
       }
     } else if (t.is('care', 'grip', 'lift', 'carry', 'lay', 'strap')) this.tend(dt, across, clips);
     else if (t.is('raise')) {
-      this.follow(a, dt, this.yaw + Math.PI, 1.3);
-      this.follow(b, dt, this.yaw + Math.PI, 1.5);
+      this.follow(a, dt, this.yaw + Math.PI, 1.5);
+      this.follow(b, dt, this.yaw + Math.PI, 2.1);
       if (this.there(a)) this.holdSide(a, -0.55);
       if (this.there(b)) this.holdEnd(b, 1);
       for (const m of [a, b]) if (this.there(m)) m.bend(0.55 * (1 - (this.bed - BED_LOW) / (BED_HIGH - BED_LOW)));
@@ -684,7 +757,7 @@ export class Rescue {
     const { frame, m } = ward;
     const h = frame.heading;
     if (t.is('climb')) {
-      this.walk(b, this.g(m * 0.72, ward.rear - 1.3, _v), dt, h);
+      this.walk(b, this.g(m * 1.42, ward.rear - 1.05, _v), dt, h - m * 0.7);
       return;
     }
     if (t.is('shut')) {

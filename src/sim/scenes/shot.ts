@@ -94,8 +94,16 @@ export function shareSeen(shot: { eye: Point3; aim: Point3; fov: number }, peopl
   return all ? sum / all : 1;
 }
 
+export interface ShotWish {
+  /** The side to look from, as the direction from the people to the camera. */
+  from?: number;
+  /** The nearest and the farthest distance in metres. */
+  near?: number;
+  far?: number;
+}
+
 /** Looks from many places round the people and takes the one that shows most of them. */
-export function pickShot(people: readonly Watched[], aspect: number, world: ShotWorld): Shot {
+export function pickShot(people: readonly Watched[], aspect: number, world: ShotWorld, wish: ShotWish = {}): Shot {
   const { ground, boxes } = world;
   const all = people.reduce((s, p) => s + (p.weight ?? 1), 0) || 1;
   const mean = (f: (p: Watched) => number) => people.reduce((s, p) => s + f(p) * (p.weight ?? 1), 0) / all;
@@ -104,7 +112,7 @@ export function pickShot(people: readonly Watched[], aspect: number, world: Shot
   let best: (Shot & { score: number }) | null = null;
   for (const [y, high] of [[1.65, 0], [2.5, 0.03], [3.9, 0.07], [5.4, 0.12]] as const) {
     for (const far of [0, 1.8, 4]) {
-      const r = Math.max(4.4, spread * 1.25 + 2.6) + far;
+      const r = Math.min(wish.far ?? Infinity, Math.max(wish.near ?? 4.4, spread * 1.25 + 2.6) + far * (wish.far ? 0.4 : 1));
       for (let i = 0; i < 20; i++) {
         const a = (i / 20) * Math.PI * 2;
         const eye: Point3 = { x: aim.x + Math.sin(a) * r, y, z: aim.z + Math.cos(a) * r };
@@ -123,10 +131,11 @@ export function pickShot(people: readonly Watched[], aspect: number, world: Shot
         const shot = { eye, aim, fov: Math.min(WIDE, need) };
         const seen = shareSeen(shot, people, aspect, world);
         // Two who face each other are seen from the side, so that neither back hides their hands
-        const [one, two] = people.length <= 4 ? people.slice(-2) : [];
+        const [one, two] = wish.from === undefined && people.length <= 4 ? people.slice(-2) : [];
         const pair = one && two ? Math.hypot(two.x - one.x, two.z - one.z) : 0;
         const along = pair > 0.4 && pair < 2 ? Math.abs(((two.x - one.x) * Math.sin(a) + (two.z - one.z) * Math.cos(a)) / pair) : 0;
-        const score = seen - along * 0.3 - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
+        const turned = wish.from === undefined ? 0 : (1 - Math.cos(a - wish.from)) / 2;
+        const score = seen - turned * 0.9 - along * 0.3 - high - far * 0.012 - (ground.isRoad(eye.x, eye.z) ? 0 : 0.02);
         if (!best || score > best.score) best = { ...shot, seen, score };
       }
     }

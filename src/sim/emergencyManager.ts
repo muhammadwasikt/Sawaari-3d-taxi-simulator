@@ -55,6 +55,8 @@ export interface EmergencyStage {
   seen: (x: number, z: number) => boolean;
   /** Takes a car off the street that blocks it for good. */
   clearAway: (box: Box) => void;
+  /** The player sees the rescue through the camera of the scene. */
+  watches: boolean;
   /** A police car on patrol near the taxi, which then belongs to the case. */
   takePolice: () => Box | null;
   /** Moves the taxi away from a wall when the driver could not get out. */
@@ -150,6 +152,7 @@ export class EmergencyManager {
   private yieldS = 0;
   /** Since the rescue is over. */
   private aloneS = 0;
+  private backedAt = -9;
   private ambulanceTries = 0;
   private failed: Place[] = [];
   private lostS = 0;
@@ -252,6 +255,7 @@ export class EmergencyManager {
   /** Who is to be seen in a scene, at the places where they will be. */
   cast(kind: 'rescue' | 'police', car: CarFrame): Watched[] {
     if (kind === 'rescue') {
+      if (this.rescue) return this.rescue.frameOf(this.rescue.phase).people;
       const { plan } = this;
       if (!plan) return [];
       const patient = this.rescuePatient?.position ?? { x: this.accidentX, z: this.accidentZ };
@@ -281,7 +285,13 @@ export class EmergencyManager {
 
   /** Changes when the picture has to move from the police car to the taxi or back. */
   get scenePlace(): string {
+    if (this.rescue && !this.stop) return `rescue ${this.rescue.phase} ${this.rescue.cuts}`;
     return this.stop?.apart ? 'police car' : 'taxi';
+  }
+
+  /** The side from which this part of the rescue is best seen. */
+  get wish(): { from: number; near: number; far: number } | undefined {
+    return this.rescue ? { from: this.rescue.frameOf(this.rescue.phase).from, near: 3.9, far: 6.8 } : undefined;
   }
 
   /** Who is out of a car now, where they are. */
@@ -289,11 +299,8 @@ export class EmergencyManager {
     const standing = (a: Actor): Watched => ({ x: a.position.x, z: a.position.z, head: 1.55, body: 1 });
     if (kind === 'rescue') {
       if (!this.rescue || !this.medics || !this.rescuePatient) return [];
-      const lies = this.rescuePatient.position;
-      // Whoever is in the ambulance need not be seen through its walls
-      if (this.rescue.timeline.past('climb')) return [{ ...standing(this.medics[1]), weight: 1 }];
-      if (this.rescue.timeline.is('out')) return [];
-      return [...this.medics.map((m) => ({ ...standing(m), head: 1.25, body: 0.8 })), { x: lies.x, z: lies.z, head: lies.y + 0.3, body: lies.y + 0.2 }];
+      // Each part has its people in the picture; only something that drives in between asks for another place
+      return this.rescue.frameOf(this.rescue.phase).people;
     }
     if (!this.stop || !this.officer) return [];
     const out = [standing(this.officer.actor)];
@@ -457,6 +464,7 @@ export class EmergencyManager {
     this.tries = 0;
     this.policeState = 'stop_sequence';
     this.stopTimer = 0;
+    this.backedAt = -9;
     this.aloneS = 0;
     this.rescueShown = false;
   }
@@ -475,8 +483,8 @@ export class EmergencyManager {
 
   /** The rescue comes first; until it is over the police wait. */
   private get helping(): boolean {
-    // Once the stretcher is at the doors of the ambulance the officer may begin
-    if (this.rescue?.timeline.past('back') && this.police?.way.place && this.police.way.arrived) return false;
+    // Until the doors are shut there is only one thing to look at
+    if (this.rescue) return !this.rescue.timeline.past('shut');
     if (this.inSight && (this.ambulanceNear || this.ambulanceState === 'en_route')) return true;
     return Boolean(this.ambulance && this.police && gapBetween(this.ambulance.way.box, this.police.way.box) < 6);
   }
@@ -876,7 +884,7 @@ export class EmergencyManager {
             this.rescuePatient = patient;
           }
         }
-        const over = this.rescue ? this.rescue.update(dt) : a.timer > 8 || !patient;
+        const over = this.rescue ? this.rescue.update(dt, stage.watches) : a.timer > 8 || !patient;
         if (this.rescue && this.rescuePatient && !callbacks.staysHere(this.injuredPedIndex)) callbacks.carry(this.injuredPedIndex, this.rescuePatient);
         if (over) {
           const rescuedIdx = this.injuredPedIndex;
@@ -1017,6 +1025,12 @@ export class EmergencyManager {
       const lets = this.yieldS <= 0 && unit.way.enters(this.ambulanceLane);
       if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
       this.aloneS = this.helping ? 0 : this.aloneS + dt;
+      // Standing too close to the taxi or the ambulance: back a little
+      const tight = unit.way.speedMs < 0.05 && [stage.taxi, ...(this.ambulance ? [this.ambulance.way.box] : [])].some((o) => gapBetween(o, unit.way.box) < 1.55);
+      if (tight && this.stopTimer > 3 && this.stopTimer - this.backedAt > 4) {
+        this.backedAt = this.stopTimer;
+        unit.way.backUp(2.5);
+      }
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
       this.rescueShown = true;

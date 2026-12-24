@@ -1790,7 +1790,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), watches: this.shot?.kind === 'rescue', car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -1922,7 +1922,8 @@ export class SawariGameEngine {
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     // Whoever waits at an accident sees the rescue; touching the pedals gives the road back
-    const waits = phys.speedKmh < 4 && input.throttle < 0.05 && input.brake < 0.05 && this.emergency.atWork;
+    if (!this.emergency.atWork) this.turnedAway = false;
+    const waits = !this.turnedAway && phys.speedKmh < 4 && input.throttle < 0.05 && input.brake < 0.05 && this.emergency.atWork;
     const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : waits ? 'rescue' : null;
     if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     // After the camera has its place: what is left out must fit this picture, not the last one
@@ -1981,7 +1982,8 @@ export class SawariGameEngine {
         availableJobs: [...this.jobs.availableJobs],
         nearestDistToTargetM: nearestDist,
         fpsEstimate: Math.round(this.fpsEstimate),
-        scene: this.sceneBusy || this.farewell !== null,
+        // While somebody is being helped and the taxi stands, pedals and map make room; a touch or a key brings them back
+        scene: this.sceneBusy || this.farewell !== null || this.shot?.kind === 'rescue',
         emergencyStatus: this.lastEmergencyStatus,
       });
     }
@@ -2236,6 +2238,10 @@ export class SawariGameEngine {
       this.farewell.left = 0;
       return true;
     }
+    if (!this.sceneBusy && this.shot?.kind === 'rescue') {
+      this.turnedAway = true;
+      return true;
+    }
     if (!this.sceneBusy) return false;
     this.pedestrians.skipScene();
     this.emergency.skipStop();
@@ -2416,7 +2422,7 @@ export class SawariGameEngine {
       this.shot = null;
       return false;
     }
-    let pick = this.shot?.kind !== kind || (kind === 'police' && this.shotPlace !== this.emergency.scenePlace) || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
+    let pick = this.shot?.kind !== kind || (this.shotPlace !== this.emergency.scenePlace) || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
     if (!pick && this.shot && now.length) {
       this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
       pick = this.shotDark > 0.5 && this.shotAge > 1.6;
@@ -2426,10 +2432,10 @@ export class SawariGameEngine {
       if (planned.length === 0 && now.length === 0) return this.shot !== null && this.holdShot(dt);
       const again = this.shot?.kind === kind && this.shotPlace === this.emergency.scenePlace;
       // The second time what counts is where they are now
-      const people = again ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
+      const people = again && kind === 'police' ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
       // Nor where a vehicle is about to stop or to pass
       world.boxes = [...world.boxes, ...this.emergency.claims];
-      const { eye, aim, fov } = pickShot(people, aspect, world);
+      const { eye, aim, fov } = pickShot(people, aspect, world, kind === 'rescue' ? this.emergency.wish : undefined);
       // Never a place without the taxi's surroundings
       if (Math.hypot(aim.x - x, aim.z - z) > 40) {
         this.shot = null;
@@ -2460,6 +2466,8 @@ export class SawariGameEngine {
   }
 
   private shotCuts = 0;
+  /** The player has gone back to the road and does not want to see the rescue. */
+  private turnedAway = false;
   private shotPlace = 'taxi';
 
   private dropCockpit(): void {
@@ -2524,6 +2532,7 @@ export class SawariGameEngine {
   }
 
   private onLookDown = (e: PointerEvent): void => {
+    if (this.shot?.kind === 'rescue' && !this.sceneBusy && this.shotAge > 0.6) this.turnedAway = true;
     if (!this.cockpit?.shown || this.look.held >= 0) return;
     const at = toStage(e.clientX, e.clientY);
     Object.assign(this.look, { held: e.pointerId, x: at.x, y: at.y });

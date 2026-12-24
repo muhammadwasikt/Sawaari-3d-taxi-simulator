@@ -59,6 +59,7 @@ await Promise.all((only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
       const hold = (k) => Object.assign(k, { throttle: 0, brake: 1, steer: 0, handbrake: true });
       const fault = (what, more) => { out.faults[what] = (out.faults[what] ?? 0) + 1; const kind = [what, E.rescue?.timeline.step, more?.[0], more?.[1]].join(' '); out.kinds[kind] = (out.kinds[kind] ?? 0) + 1; if (out.examples.length < 6 && out.faults[what] < 3) out.examples.push([what, +out.seconds.toFixed(1), E.rescue?.timeline.step, more]); };
       let last = null;
+      let cuts = 0;
       for (let t = 0; t < 130 * 30; t++) {
         window.__step(false, 0, 1 / 30, hold);
         const a = E.ambulance;
@@ -114,8 +115,9 @@ await Promise.all((only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
           }
         }
         const yaw = st.rotation.y;
-        if (last !== null) out.turn = Math.max(out.turn, Math.abs(Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last))) * 30);
+        if (last !== null && cuts === E.rescue.cuts) out.turn = Math.max(out.turn, Math.abs(Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last))) * 30);
         last = yaw;
+        cuts = E.rescue.cuts;
       }
       return out;
     });
