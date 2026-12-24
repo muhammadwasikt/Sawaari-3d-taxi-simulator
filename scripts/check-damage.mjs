@@ -42,7 +42,7 @@ await Promise.all(cities.split(',').map(async (city) => {
       if (rim.some(([x, z]) => house(x, z) || house(x + 0.5, z) || house(x - 0.5, z) || house(x, z + 0.5) || house(x, z - 0.5))) return 'house';
       for (const s of solids) {
         if (s.kind === 'trimesh' || Math.hypot(s.x - t.x, s.z - t.z) > 14 + (s.hx ?? 0)) continue;
-        if (s.kind === 'cylinder' ? boxDistance(s.x, s.z, me) < (s.radius ?? 0.25) + 0.5 : rim.some(([x, z]) => boxDistance(x, z, { x: s.x, z: s.z, h: s.rotY ?? 0, w: s.hx, l: s.hz }) < 0.6)) return s.kind;
+        if (s.kind === 'cylinder' || s.small ? boxDistance(s.x, s.z, me) < (s.radius ?? Math.hypot(s.hx, s.hz)) + 0.5 : rim.some(([x, z]) => boxDistance(x, z, { x: s.x, z: s.z, h: s.rotY ?? 0, w: s.hx, l: s.hz }) < 0.6)) return s.kind;
       }
       // Cars move on within the frame
       const cars = [...e.traffic.getTrafficColliders().map((c) => ({ x: c.x, z: c.z, h: c.headingRad, w: c.halfWidth, l: c.halfLength })), ...e.emergency.boxes.map((b) => ({ x: b.x, z: b.z, h: b.headingRad, w: b.halfW, l: b.halfL }))];

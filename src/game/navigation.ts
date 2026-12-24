@@ -9,7 +9,7 @@ import type {
   TurnManeuver,
 } from '../types';
 import { getCityDefinition } from '../data/cities';
-import { junctionRadius, laneOffset, lanePath, RoadPath, turnPath } from './roadPath';
+import { junctionRadius, laneOffset, lanePath, RoadPath, turnPath, type PathPose } from './roadPath';
 
 export interface DirectedEdge {
   fromNodeId: string;
@@ -724,31 +724,53 @@ function routeLanePath(
 /** Kerbside point where a taxi can stop close to a junction without blocking it. */
 export function findKerbStop(
   graph: RoadGraph,
-  nodeId: string
+  nodeId: string,
+  /** Nothing stands there that would be in the way of a door or of somebody on foot. */
+  isClear: (x: number, z: number) => boolean = () => true
 ): { x: number; z: number; headingRad: number; kerbX: number; kerbZ: number; viaNodeId?: string } {
   const node = graph.nodesById.get(nodeId)!;
-  let arriving: DirectedEdge | undefined;
+  const arriving: DirectedEdge[] = [];
   for (const seg of graph.segments) {
     if (seg.from !== nodeId && seg.to !== nodeId) continue;
     const otherId = seg.from === nodeId ? seg.to : seg.from;
     const edge = graph.adjacency.get(otherId)?.find((e) => e.segment === seg);
-    if (edge && edge.distance > (arriving?.distance ?? 0)) arriving = edge;
+    if (edge) arriving.push(edge);
   }
-  if (!arriving) {
+  if (arriving.length === 0) {
     return { x: node.x, z: node.z, headingRad: 0, kerbX: node.x + 2, kerbZ: node.z + 2 };
   }
-  const { path, segment } = arriving;
-  const pose = path.poseAt(path.length - Math.min(path.length * 0.5, junctionRadius(node) + 9));
+  arriving.sort((a, b) => b.distance - a.distance);
   const side = graph.drivingSide === 'right' ? 1 : -1;
+  let best: { edge: DirectedEdge; pose: PathPose; out: number; cost: number } | null = null;
+  // The nearest place where the passenger has room and the whole length of a car is free of trees and posts
+  for (const [rank, edge] of arriving.entries()) {
+    const { path, segment } = edge;
+    const first = Math.min(path.length * 0.5, junctionRadius(node) + 9);
+    for (let back = first; back < Math.min(path.length * 0.72, first + 45); back += 2) {
+      const pose = path.poseAt(path.length - back);
+      const at = (along: number, out: number) => {
+        const q = (segment.width / 2 + out) * side;
+        return isClear(pose.x + pose.dirX * along - pose.dirZ * q, pose.z + pose.dirZ * along + pose.dirX * q);
+      };
+      const out = [1, 1.3, 0.7, 1.7, 2.1, 2.6, 0.4].find((o) => at(0, o));
+      let cost = (out === undefined ? 100 : 0) + rank * 3 + (back - first) * 0.05;
+      for (let k = -3; k <= 3; k += 0.75) for (const o of [0.6, 1.2]) if (!at(k, o)) cost += 2;
+      if (!best || cost < best.cost - 1e-6) best = { edge, pose, out: out ?? 0.7, cost };
+      if (cost < rank * 3 + 2) break;
+    }
+    if (best && best.cost < (rank + 1) * 3) break;
+  }
+  const { edge, pose, out } = best!;
+  const { segment } = edge;
   const stop = (segment.width / 2 - 1.5) * side;
-  const kerb = (segment.width / 2 + 1) * side;
+  const kerb = (segment.width / 2 + out) * side;
   return {
     x: pose.x - pose.dirZ * stop,
     z: pose.z + pose.dirX * stop,
     kerbX: pose.x - pose.dirZ * kerb,
     kerbZ: pose.z + pose.dirX * kerb,
     headingRad: Math.atan2(pose.dirX, pose.dirZ),
-    viaNodeId: arriving.fromNodeId,
+    viaNodeId: edge.fromNodeId,
   };
 }
 

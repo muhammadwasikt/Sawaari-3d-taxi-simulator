@@ -1,3 +1,4 @@
+import type { Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
@@ -153,6 +154,15 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
   return texture;
 }
 
+/** Outlines of the parts of the kits on the ground, in their own axes: x from and to, z from and to. */
+const FOOTPRINT: Record<string, [number, number, number, number]> = {
+  hydrant: [-0.2, 0.2, -0.16, 0.21], bin: [-0.32, 0.32, -0.33, 0.33], mailbox: [-0.29, 0.29, -0.28, 0.28], news: [-0.25, 0.25, -0.2, 0.21],
+  bench: [-1, 1, -0.35, 0.24], rack: [-1.15, 1.15, -0.85, 0.9], shelter: [-2.05, 2.05, -0.7, 0.64], utility: [-0.55, 0.55, -0.3, 0.3],
+  cart: [-1, 1.7, -1.25, 1.25], sign: [-0.1, 0.1, -0.06, 0.06], planter: [-0.62, 0.6, -0.32, 0.37], bollard: [-0.1, 0.1, -0.1, 0.1],
+  beacon: [-0.17, 0.17, -0.17, 0.17], vending: [-0.5, 0.5, -0.36, 0.33], cone: [-0.19, 0.19, -0.19, 0.19], board: [-0.3, 0.3, -0.24, 0.24],
+  barrier: [-0.94, 0.94, -0.06, 0.06], cafe: [-1, 1, -0.36, 0.36], kiosk: [-1.35, 1.35, -0.95, 1.15], crates: [-0.28, 0.9, -0.2, 0.25],
+};
+
 /** Builds a city from real footprints, roads, water and parks. */
 export async function buildMappedCity(
   city: CityDefinition,
@@ -169,6 +179,7 @@ export async function buildMappedCity(
   };
   const world = new THREE.Group();
   const staticColliders: StaticColliderSpec[] = [];
+  const furniture: Box[] = [];
   const lampHeads: THREE.Vector3[] = [];
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
@@ -679,12 +690,17 @@ export async function buildMappedCity(
         const reach = shelter ? 2.6 : 1.2;
         const clear = [-reach, 0, reach].every((k) => free(x + p.dirX * k, z + p.dirZ * k) && free(x + p.dirX * k - p.dirZ * s * 1.6, z + p.dirZ * k + p.dirX * s * 1.6));
         if (!clear || spotsNear.some(x, z, 4.5, (o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
-        if (postsNear.some(x, z, reach + 0.5, (c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
+        if (postsNear.some(x, z, reach + 0.5, (c) => (c.kind === 'cylinder' || c.small === true) && Math.hypot(c.x - x, c.z - z) < reach + 0.5)) continue;
         // Turned to the walkers, except for the bus stop and the bench
         const toRoad = Math.atan2(p.dirZ * s, -p.dirX * s);
         kitSpots.push({ part, x, y: LAND_Y, z, turn: part === 'bench' || part === 'mailbox' || part === 'news' ? toRoad + Math.PI : part === 'rack' ? toRoad + Math.PI / 2 : toRoad, seed: pick * 41 });
-        const wide = shelter || part === 'cart' || part === 'utility' || part === 'bench' || part === 'planter';
-        staticColliders.push({ kind: 'cylinder', x, y: 0.6, z, radius: shelter ? 0.7 : wide ? 0.45 : 0.22, halfHeight: 0.6, friction: 0.35, restitution: 0.2 });
+        const { turn } = kitSpots[kitSpots.length - 1];
+        const [x0, x1, z0, z1] = (part === 'rack' && city.id !== 'tokyo_shibuya' ? [-0.43, 0.43, -0.06, 0.06] : FOOTPRINT[part]) ?? [-0.25, 0.25, -0.25, 0.25];
+        const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        const thing = { x: x + cos * mx + sin * mz, z: z - sin * mx + cos * mz, headingRad: turn, halfW: (x1 - x0) / 2, halfL: (z1 - z0) / 2 };
+        furniture.push(thing);
+        staticColliders.push({ kind: 'box', x: thing.x, y: 0.7, z: thing.z, hx: thing.halfW, hy: 0.7, hz: thing.halfL, rotY: turn, friction: 0.35, restitution: 0.2, small: true });
       }
       if (n % 4 === 1) {
         const p = path.poseAt(d);
@@ -786,7 +802,7 @@ export async function buildMappedCity(
       const p = path.poseAt(path.length * 0.5 > 26 ? 26 : path.length * 0.4);
       const off = side * (segment.width / 2 + 0.5);
       const [x, z] = [p.x - p.dirZ * off, p.z + p.dirX * off];
-      if (!free(x, z) || postsNear.some(x, z, 1.1, (c) => c.kind === 'cylinder' && Math.hypot(c.x - x, c.z - z) < 1.1)) continue;
+      if (!free(x, z) || postsNear.some(x, z, 1.6, (c) => (c.kind === 'cylinder' || c.small === true) && Math.hypot(c.x - x, c.z - z) < (c.small ? 1.6 : 1.1))) continue;
       const turn = Math.atan2(-p.dirX, -p.dirZ);
       limitPosts.push(place(x, LAND_Y, z, turn));
       staticColliders.push({ kind: 'cylinder', x, y: 1.2, z, radius: 0.08, halfHeight: 1.2, friction: 0.25, restitution: 0.2 });
@@ -1028,6 +1044,7 @@ export async function buildMappedCity(
     worldGroup: world,
     buildingColliders: [],
     staticColliders,
+    furniture,
     trafficLights: [lampMats],
     lampHeads,
     treeCrowns: trees.map((m) => {

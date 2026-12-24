@@ -591,6 +591,19 @@ On the owner's phone the game started in an incognito window but not in the norm
 
 `scripts/check-damaged.mjs`: nine files of the start, each cut in half, emptied, replaced by a page, with a wrong type, and scrambled in the same length, stored by five builds; and half a file from the network.
 
+## People are solid
+
+Seen from above, four minutes of walkers in New York, before and after: [people-solid.jpg](audit/people-solid.jpg). Blue is street furniture, green trees and posts.
+
+- The outline of every bench, stall, shelter and box on the pavement is known now, to people and to the taxi; before, each was a thin post.
+- A pavement line is bent round everything on it before anybody walks there, and it stays off the road. Where nothing gets past, people turn round. They cross at junctions only, after a look, and faster.
+- They pass each other on the right, stop behind somebody, walk round a car that stands in the way, and jump aside when one comes at them.
+- A hit needs a touch: the outline of the car with round corners and a body of 40 cm, and more than 5 km/h. Below that they step back and complain.
+- The passenger, the officer and the driver look for a way round the car and what stands beside it. The stop is chosen where the length of a car is free; if a tree is at the door, the game says so.
+- If the waiting passenger is hit, or sees somebody hit within 45 m, the ride is off, and there is no new offer until help has been.
+
+`scripts/check-people.mjs` looks at everybody thirty times a second: three minutes of driving and 40 rides in each city.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

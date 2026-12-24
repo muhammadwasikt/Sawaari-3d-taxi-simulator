@@ -1,3 +1,4 @@
+import type { Box } from '../sim/scenes/ground';
 import * as THREE from 'three';
 import type {
   BuildingFootprint,
@@ -42,6 +43,8 @@ export interface StaticColliderSpec {
   indices?: Uint32Array;
   friction?: number;
   restitution?: number;
+  /** Street furniture: only what is near the taxi is worth checking. */
+  small?: boolean;
 }
 
 export interface CityWorldResult {
@@ -57,6 +60,8 @@ export interface CityWorldResult {
   whileThin?: (x: number, z: number, draw: () => void) => void;
   isInsideBuilding?: (x: number, z: number) => boolean;
   /** Crowns of the trees: middle, radius, and the height they begin at. */
+  /** Outlines of what stands on the pavements and is not round. */
+  furniture?: Box[];
   treeCrowns?: { x: number; z: number; radius: number; from: number }[];
   /** Water, and everything behind the fence at the end of the map. */
   isOutOfBounds?: (x: number, z: number) => boolean;

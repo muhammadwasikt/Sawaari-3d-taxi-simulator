@@ -186,6 +186,7 @@ async function bootstrap(): Promise<void> {
       say('ruleFined', { why: text(`rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString('en-US')}` });
     },
     onAccident: () => say('hitPerson'),
+    onRideOff: () => window.setTimeout(() => say('rideOffAccident'), 3500),
     onPoliceFine: (amount) => {
       const nextWallet = Math.max(0, saveData.wallet - amount);
       const nextPriority = Math.max(0, (saveData.driverPriority ?? 50) - 8);

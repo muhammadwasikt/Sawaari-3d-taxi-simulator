@@ -47,7 +47,7 @@ import {
   findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
-import { personKnock, PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
+import { HIT_MS, personKnock, PhysicsSimulation, type VehicleControlInput } from '../physics/vehiclePhysics';
 import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
@@ -89,6 +89,8 @@ export interface EngineCallbacks {
   onGraphicsGone: () => void;
   onPauseRequested: () => void;
   onAccident?: (message: string) => void;
+  /** The waiting passenger wants nothing more to do with this taxi. */
+  onRideOff?: () => void;
   onPoliceFine?: (amount: number) => void;
   onEmergencyNotice?: (message: string) => void;
   onCameraMode?: (mode: GameSettings['cameraMode']) => void;
@@ -218,6 +220,8 @@ export class SawariGameEngine {
   private shotDark = 0;
   /** Forward speed one step ago. */
   private rolledMs = 0;
+  private protestMs = -1e9;
+  private doorToldMs = -1e9;
   private shotAge = 0;
   /** Where the taxi stood when the picture was chosen. */
   private shotTaxi = { x: 0, z: 0 };
@@ -762,8 +766,17 @@ export class SawariGameEngine {
         isSolid: (x, z) => (cityWorld.isInsideBuilding?.(x, z) ?? false) || (cityWorld.isOutOfBounds?.(x, z) ?? false),
         posts: cityWorld.staticColliders.flatMap((c) => (c.kind === 'cylinder' ? [{ x: c.x, z: c.z, radius: c.radius ?? 0.2 }] : [])),
         crowns: cityWorld.treeCrowns,
+        furniture: cityWorld.furniture,
       }),
     };
+    const { ground } = this.streets;
+    this.pedestrians.ground = cityWorld.furniture ? ground : null;
+    this.pedestrians.onProtest = () => {
+      if (this.playMs - this.protestMs < 6000) return;
+      this.protestMs = this.playMs;
+      this.callbacks.onEmergencyNotice?.('heyYou');
+    };
+    this.jobs.isClear = (x, z) => ground.clear(x, z, 0.35);
 
     await this.physics.buildCityColliders(
       this.buildingColliders,
@@ -1619,7 +1632,7 @@ export class SawariGameEngine {
         let effectPoint = imp.worldPoint;
         if (imp.isPedestrian) {
           // Somebody who walked into a car that stands, or lies there already, is no accident
-          if (Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) <= 0.7) continue;
+          if (Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) <= HIT_MS) continue;
           const hitPt = this.pedestrians.handlePedestrianImpact(imp.pedestrianIndex!, phys.position.x, phys.position.z, phys.forwardSpeedMs, this.physics);
           if (!hitPt) continue;
           effectPoint = hitPt;
@@ -1676,6 +1689,10 @@ export class SawariGameEngine {
       this.emergency.keepOut
     );
     this.watchRules(dt, phys.position.x, phys.position.z, playerHeading, phys.speedKmh, phys.forwardSpeedMs);
+    this.pedestrians.bystanders = [
+      ...this.emergency.staff().map((p) => ({ x: p.worldX, z: p.worldZ })),
+      ...(this.driver && this.emergency.isStopSequenceActive() && this.emergency.actsDriver ? [{ x: this.driver.position.x, z: this.driver.position.z }] : []),
+    ];
     this.pedestrians.updateSidewalkWalkers(
       dt,
       this.roadGraph,
@@ -1685,20 +1702,23 @@ export class SawariGameEngine {
       // They walk round everything that stands, the taxi and the vehicles of an accident too
       [
         ...this.traffic.getTrafficColliders(),
-        ...[...this.emergency.boxes, ...(Math.abs(phys.forwardSpeedMs) < 0.7 ? [this.taxiBox(phys.position.x, phys.position.z, playerHeading)] : [])]
-          .map((b) => ({ x: b.x, z: b.z, headingRad: b.headingRad, halfWidth: b.halfW, halfLength: b.halfL, speedMs: 0 })),
+        ...this.emergency.boxes.map((b) => ({ x: b.x, z: b.z, headingRad: b.headingRad, halfWidth: b.halfW, halfLength: b.halfL, speedMs: 0 })),
+        {
+          x: phys.position.x, z: phys.position.z, headingRad: playerHeading, halfWidth: spec.chassisWidth / 2, halfLength: spec.chassisLength / 2,
+          speedMs: Math.abs(phys.forwardSpeedMs), backwards: phys.forwardSpeedMs < 0, going: Math.abs(phys.forwardSpeedMs) > 0.7, isPlayer: true,
+        },
       ]
     );
 
     // Somebody who walks into a car that stands is not run over
-    const rolls = Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > 0.7;
+    const rolls = Math.max(Math.abs(phys.forwardSpeedMs), Math.abs(this.rolledMs)) > HIT_MS;
     this.rolledMs = phys.forwardSpeedMs;
     const overlapHit = rolls && this.pedestrians.checkPlayerOverlap(
       phys.position.x,
       phys.position.z,
       playerHeading,
-      spec.chassisWidth * 0.48,
-      spec.chassisLength * 0.48,
+      spec.chassisWidth / 2,
+      spec.chassisLength / 2,
       phys.forwardSpeedMs,
       this.physics
     );
@@ -1781,6 +1801,7 @@ export class SawariGameEngine {
       emergencyUpdate.sirenProximity01
     );
 
+    if (this.pedestrians.passengerDown) this.jobs.holdOffers(4000);
     const autoDispatch = this.jobs.tickAutoDispatch({
       graph: this.roadGraph,
       playerX: phys.position.x,
@@ -1843,12 +1864,17 @@ export class SawariGameEngine {
       // While the police are at the window nobody gets in or out
       speedKmh: stopping ? 99 : phys.speedKmh,
       simplifiedBoarding: this.settings.simplifiedBoarding,
+      doorBlocked: this.isDoorBlocked(),
       boardingAnimDone: passengerSync.boardingDone,
       exitingAnimDone: passengerSync.exitingDone,
       vehicleSpec: spec,
       graph: this.roadGraph,
     });
 
+    if (jobProgress.event === 'door_blocked' && phys.speedKmh < 2 && this.playMs - this.doorToldMs > 7000) {
+      this.doorToldMs = this.playMs;
+      this.callbacks.onEmergencyNotice?.('doorBlocked');
+    }
     if (jobProgress.event === 'picked_up' || jobProgress.event === 'completed') this.rules.newRide();
     if (jobProgress.event === 'picked_up') {
       this.sound.playChime('pickup');
@@ -1859,7 +1885,7 @@ export class SawariGameEngine {
       // The money is in the wallet now; the bill is shown after the goodbye
       this.callbacks.onRideCompleted(jobProgress.fare);
       this.farewell = { left: this.settings.simplifiedBoarding ? 1.4 : 1.9 };
-      if (this.settings.simplifiedBoarding && ending) this.pedestrians.letOut(ending, phys.position, passengerStage);
+      if (this.settings.simplifiedBoarding && ending) this.pedestrians.letOut(ending, passengerStage);
     }
     if (this.farewell && (this.farewell.left -= dt) <= 0) {
       this.farewell = null;
@@ -1965,6 +1991,13 @@ export class SawariGameEngine {
     playerHeadingRad: number
   ): void {
     this.pedestrians.holdInjuredPedestrian(pedestrianIndex);
+    // Whoever was hit, or saw it, does not get in as if nothing had happened
+    const job = this.jobs.activeJob;
+    if (job?.state === 'EN_ROUTE_PICKUP' && (pedestrianIndex === this.pedestrians.getWalkers().length || Math.hypot(job.pickupKerbX - accidentX, job.pickupKerbZ - accidentZ) < 45)) {
+      this.jobs.cancelActiveJob();
+      this.callbacks.onRideOff?.();
+    }
+    this.jobs.holdOffers(20000);
     if (!this.textures || !this.currentCity) return;
     this.emergency.triggerAccidentResponse(
       {
@@ -2083,6 +2116,7 @@ export class SawariGameEngine {
     if (!model || !this.textures) return;
     this.shot = null;
     this.carFrame = new CarFrame(model, this.getVehicleSpec(this.saveData.selectedVehicleId), this.currentCity.drivingSide);
+    if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
     const rig = await loadAndBuildHumanRig(0, this.textures);
@@ -2140,6 +2174,22 @@ export class SawariGameEngine {
     this.pedestrians.skipScene();
     this.emergency.skipStop();
     return true;
+  }
+
+  /** A tree, a post or a wall is where the passenger would stand beside the car. */
+  private isDoorBlocked(): boolean {
+    const { carFrame: car, streets } = this;
+    const job = this.jobs.activeJob;
+    if (!car || !streets || !job || !/EN_ROUTE/.test(job.state)) return false;
+    const leaves = job.state === 'EN_ROUTE_DROPOFF';
+    const [tx, tz] = leaves ? [job.dropoffX, job.dropoffZ] : [job.pickupX, job.pickupZ];
+    if (Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 8) return false;
+    const rear = car.rearDoor ? (car.rearDoor.rear + car.rearDoor.front) / 2 : car.rearSeat.z;
+    const spots = [[0.52, rear - 0.35], [0.4, rear + 0.1], ...(leaves ? [[0.45, car.driverSeat.z + 0.32]] : [])];
+    return spots.some(([out, along]) => {
+      const p = car.model.root.localToWorld(this._v1.set(car.kerb * (car.halfW + out), 0, along));
+      return !streets.ground.clear(p.x, p.z, 0.27);
+    });
   }
 
   private taxiBox(x: number, z: number, headingRad: number): Box {

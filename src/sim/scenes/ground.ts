@@ -24,6 +24,8 @@ export interface GroundSource {
   /** Houses, water and everything behind the fence at the end of the map. */
   isSolid(x: number, z: number): boolean;
   posts: readonly Post[];
+  /** Benches, stalls and whatever else on the pavement is not round. */
+  furniture?: readonly Box[];
   /** Crowns of trees: middle, radius, and from what height on they hide something. */
   crowns?: readonly { x: number; z: number; radius: number; from: number }[];
 }
@@ -32,6 +34,7 @@ const CELL = 8;
 
 export class Ground {
   private grid = new Map<number, Post[]>();
+  private things = new Map<number, Box[]>();
 
   constructor(readonly source: GroundSource) {
     for (const p of source.posts) {
@@ -39,6 +42,14 @@ export class Ground {
       const list = this.grid.get(key);
       if (list) list.push(p);
       else this.grid.set(key, [p]);
+    }
+    // In every cell that it touches
+    for (const b of source.furniture ?? []) {
+      const r = Math.hypot(b.halfW, b.halfL);
+      for (let i = Math.floor((b.x - r) / CELL); i <= Math.floor((b.x + r) / CELL); i++) for (let j = Math.floor((b.z - r) / CELL); j <= Math.floor((b.z + r) / CELL); j++) {
+        const key = i * 65536 + j;
+        this.things.set(key, [...(this.things.get(key) ?? []), b]);
+      }
     }
   }
 
@@ -58,7 +69,17 @@ export class Ground {
   clear(x: number, z: number, r: number): boolean {
     if (this.isSolid(x, z)) return false;
     for (let i = 0; i < 8; i++) if (this.isSolid(x + Math.sin((i * Math.PI) / 4) * r, z + Math.cos((i * Math.PI) / 4) * r)) return false;
+    if (this.thingsNear(x, z, r).some((b) => toBox(b, x, z) < r)) return false;
     return !this.postsNear(x, z, r + 1).some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + r);
+  }
+
+  /** Furniture that may be within `r`. */
+  thingsNear(x: number, z: number, r: number): Box[] {
+    const out: Box[] = [];
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+      for (const b of this.things.get(i * 65536 + j) ?? []) if (!out.includes(b)) out.push(b);
+    }
+    return out;
   }
 
   postsNear(x: number, z: number, r: number): Post[] {
@@ -83,6 +104,7 @@ export class Ground {
         if (this.isSolid(box.x + cos * a + sin * b, box.z - sin * a + cos * b)) return false;
       }
     }
+    for (const b of this.thingsNear(box.x, box.z, Math.hypot(w, l))) if (gapBetween(box, b) <= room) return false;
     for (const p of this.postsNear(box.x, box.z, Math.hypot(w, l))) if (toBox(box, p.x, p.z) < p.radius + room) return false;
     return true;
   }
@@ -154,14 +176,14 @@ export function nearestRoom(ground: Ground, box: Box, others: readonly Box[], ga
 }
 
 /** A way on foot round everything, or null. `room` is what a person, or two with a stretcher, need to each side. */
-export function footpath(ground: Ground, from: { x: number; z: number }, to: { x: number; z: number }, others: readonly Box[], room = 0.45, longest = 18): { x: number; z: number }[] | null {
+export function footpath(ground: Ground, from: { x: number; z: number }, to: { x: number; z: number }, others: readonly Box[], room = 0.45, longest = 18, also: (x: number, z: number) => boolean = () => true): { x: number; z: number }[] | null {
   const STEP = 0.5;
   const margin = 7;
   const [x0, z0] = [Math.min(from.x, to.x) - margin, Math.min(from.z, to.z) - margin];
   const [nx, nz] = [Math.ceil((Math.abs(from.x - to.x) + 2 * margin) / STEP) + 1, Math.ceil((Math.abs(from.z - to.z) + 2 * margin) / STEP) + 1];
   if (nx * nz > 14000) return null;
   const state = new Int8Array(nx * nz);
-  const free = (x: number, z: number) => ground.clear(x, z, room) && others.every((o) => toBox(o, x, z) >= room);
+  const free = (x: number, z: number) => also(x, z) && ground.clear(x, z, room) && others.every((o) => toBox(o, x, z) >= room);
   const open = (i: number, j: number) => {
     const k = j * nx + i;
     if (state[k] === 0) state[k] = free(x0 + i * STEP, z0 + j * STEP) ? 1 : -1;
@@ -226,7 +248,7 @@ export function footpath(ground: Ground, from: { x: number; z: number }, to: { x
   raw.unshift({ ...from });
   // Pull the string tight
   const straight = (a: { x: number; z: number }, b: { x: number; z: number }) => {
-    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.15);
     for (let i = 1; i < n; i++) if (!free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
     return true;
   };

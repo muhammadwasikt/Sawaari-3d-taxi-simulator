@@ -3,6 +3,7 @@ import type { VehicleModelInstance } from '../../3d/vehicleBuilder';
 import cabins from '../../3d/vehicles/cabins.json';
 import type { VehicleSpec } from '../../types';
 import type { Actor } from '../../3d/actor';
+import { footpath, type Box, type Ground } from './ground';
 import { walkRound, type Point } from './walkRound';
 
 type Cabin = (typeof cabins)['hatchback'];
@@ -38,6 +39,9 @@ export class CarFrame {
   readonly driverDoor: Door | null;
   readonly driverSeat: THREE.Vector3;
   readonly rearSeat: THREE.Vector3;
+
+  /** What stands round the car, so that people on foot find a way past it. */
+  around: { ground: Ground; others: () => Box[] } | null = null;
 
   constructor(readonly model: VehicleModelInstance, readonly spec: VehicleSpec, drivingSide: 'left' | 'right') {
     this.driverSide = drivingSide === 'left' ? -1 : 1;
@@ -128,7 +132,25 @@ export class CarWalk {
   constructor(car: CarFrame, from: THREE.Vector3, to: Point, private speed = WALK_MS) {
     const start = car.local(from, new THREE.Vector3());
     this.at = { x: start.x, z: start.z };
-    this.path = walkRound([start.x, start.z], to, Math.min(car.halfW + 0.42, Math.abs(to[0]) - 0.001), car.halfL + 0.45);
+    this.path = this.wayPast(car, from, to) ?? walkRound([start.x, start.z], to, Math.min(car.halfW + 0.42, Math.abs(to[0]) - 0.001), car.halfL + 0.45);
+  }
+
+  /** Round the car and whatever else stands there, in the car's axes. */
+  private wayPast(car: CarFrame, from: THREE.Vector3, to: Point): Point[] | null {
+    if (!car.around) return null;
+    const { ground, others } = car.around;
+    const { x, z } = car.model.root.position;
+    const goal = car.model.root.localToWorld(new THREE.Vector3(to[0], 0, to[1]));
+    const room = Math.min(0.32, Math.abs(to[0]) - car.halfW - 0.02);
+    const own: Box = { x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL };
+    const near = others().filter((b) => Math.hypot(b.x - x, b.z - z) < 20);
+    const far = Math.hypot(goal.x - from.x, goal.z - from.z);
+    const [a, b] = [{ x: from.x, z: from.z }, { x: goal.x, z: goal.z }];
+    const way = footpath(ground, a, b, [own, ...near], room, far + 14) ?? footpath(ground, a, b, [own, ...near], 0.2, far + 14);
+    return way && way.slice(1).map((p) => {
+      const q = car.local(new THREE.Vector3(p.x, 0, p.z), new THREE.Vector3());
+      return [q.x, q.z] as Point;
+    });
   }
 
   update(dt: number, car: CarFrame, actor: Actor, floor: (x: number, z: number) => number): number {

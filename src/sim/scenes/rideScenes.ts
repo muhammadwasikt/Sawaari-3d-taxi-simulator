@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from '../../3d/actor';
 import { CarFrame, CarWalk } from './carFrame';
+import { toBox } from './ground';
 import { Timeline } from './timeline';
 
 export type Floor = (x: number, z: number) => number;
@@ -131,6 +132,7 @@ export class AlightingScene {
   readonly note: THREE.Mesh;
   private walk: CarWalk | null = null;
   private away: { x: number; z: number }[] = [];
+  private barred = 0;
   private near: 'l' | 'r';
   private side: 1 | -1;
 
@@ -141,7 +143,7 @@ export class AlightingScene {
     private floor: Floor,
     private happy: boolean,
     /** Points along the pavement, in the world. */
-    private leaveBy: { x: number; z: number }[],
+    private leaveBy: () => { x: number; z: number }[],
     onPaid: () => void
   ) {
     this.side = car.kerb;
@@ -165,7 +167,7 @@ export class AlightingScene {
       (name) => {
         if (name === 'thanks') onPaid();
         if (name === 'window') this.walk = new CarWalk(car, actor.position, this.windowAt, 1.5);
-        if (name === 'leave') this.away = [...this.leaveBy];
+        if (name === 'leave') this.away = this.leaveBy();
       }
     );
   }
@@ -240,7 +242,17 @@ export class AlightingScene {
       if (to) {
         const [dx, dz] = [to.x - actor.position.x, to.z - actor.position.z];
         const d = Math.hypot(dx, dz);
-        const s = Math.min(d, stride * dt);
+        let s = Math.min(d, stride * dt);
+        // Waits for a car that rolls into the way, the taxi above all
+        const next = { x: actor.position.x + (dx / (d || 1)) * 0.35, z: actor.position.z + (dz / (d || 1)) * 0.35 };
+        const own = { x: car.model.root.position.x, z: car.model.root.position.z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL };
+        if ([own, ...(car.around?.others() ?? [])].some((b) => toBox(b, next.x, next.z) < 0.25)) {
+          s = stride = 0;
+          if ((this.barred += dt) > 0.8) {
+            this.barred = 0;
+            this.away = this.leaveBy();
+          }
+        }
         if (d > 0.01) {
           actor.position.x += (dx / d) * s;
           actor.position.z += (dz / d) * s;

@@ -31,6 +31,8 @@ export class JobManager {
   latestNavInstruction: TurnInstruction | null = null;
 
   private jobCounter = 1;
+  /** Whether somebody can stand here, and a door swing. */
+  isClear: (x: number, z: number) => boolean = () => true;
   private nextAutoDispatchAtMs = 0;
 
   resetShift(): void {
@@ -202,8 +204,8 @@ export class JobManager {
     const dist = route
       ? route.totalDistance
       : Math.hypot(dropoff.x - pickup.x, dropoff.z - pickup.z);
-    const from = findKerbStop(graph, pickup.id);
-    const to = findKerbStop(graph, dropoff.id);
+    const from = findKerbStop(graph, pickup.id, this.isClear);
+    const to = findKerbStop(graph, dropoff.id, this.isClear);
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
     const seed = this.jobCounter * 5 + indexOffset * 3;
@@ -313,6 +315,12 @@ export class JobManager {
     }
   }
 
+  /** No offers for so long: after an accident help comes first. */
+  holdOffers(ms: number, nowMs = this.clock()): void {
+    this.pendingDispatchOffer = null;
+    this.nextAutoDispatchAtMs = Math.max(this.nextAutoDispatchAtMs, nowMs + ms);
+  }
+
   cancelActiveJob(nowMs = this.clock()): void {
     if (this.activeJob) {
       this.activeJob.state = 'CANCELLED';
@@ -380,12 +388,14 @@ export class JobManager {
     playerZ: number;
     speedKmh: number;
     simplifiedBoarding: boolean;
+    /** A tree or a wall is where the passenger would get in or out. */
+    doorBlocked?: boolean;
     boardingAnimDone: boolean;
     exitingAnimDone: boolean;
     vehicleSpec: VehicleSpec;
     graph?: RoadGraph;
   }): {
-    event: 'none' | 'boarding_started' | 'picked_up' | 'exiting_started' | 'completed';
+    event: 'none' | 'door_blocked' | 'boarding_started' | 'picked_up' | 'exiting_started' | 'completed';
     fare?: FareBreakdown;
   } {
     const job = this.activeJob;
@@ -398,6 +408,7 @@ export class JobManager {
           this.transitionToDropoff(job, params.graph);
           return { event: 'picked_up' };
         }
+        if (params.doorBlocked) return { event: 'door_blocked' };
         job.state = 'BOARDING';
         return { event: 'boarding_started' };
       }
@@ -412,6 +423,7 @@ export class JobManager {
         if (params.simplifiedBoarding) {
           return this.finalizeRide(job, params.vehicleSpec);
         }
+        if (params.doorBlocked) return { event: 'door_blocked' };
         job.state = 'EXITING';
         return { event: 'exiting_started' };
       }

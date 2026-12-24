@@ -17,6 +17,8 @@ import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '..
 import { junctionRadius, RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, PassengerJob } from '../types';
+import { footpath, toBox, type Box, type Ground } from './scenes/ground';
+import { BODY_M, layWalkways, linkWays, type Walkway } from './walkway';
 import { bearing, chooseSpot, Dice, type Spot, type View } from './nearby';
 
 export interface TrafficColliderBox {
@@ -28,6 +30,8 @@ export interface TrafficColliderBox {
   speedMs: number;
   /** Rolls, or is about to. */
   going?: boolean;
+  backwards?: boolean;
+  isPlayer?: boolean;
 }
 
 interface SidewalkWalker {
@@ -58,6 +62,28 @@ interface SidewalkWalker {
   hitCooldown: number;
   placedSec: number;
   hidden: boolean;
+  /** Where the pavement leads: the junction at its far end. */
+  toNode: string;
+  /** The path ends at the end of the pavement, not before something that fills it. */
+  toEnd: boolean;
+  /** Up to here the path leads over a road, from the last corner. */
+  roadFrom: number;
+  roadTo: number;
+  /** Seconds still to look before stepping into the road. */
+  look: number;
+  /** Side step past somebody, to the right of the way. */
+  aside: number;
+  /** Seconds without getting on. */
+  stuck: number;
+  /** Jumping out of the way of a car. */
+  evade: number;
+  evadeX: number;
+  evadeZ: number;
+  /** Steps back from the taxi and complains. */
+  protest: number;
+  moving: number;
+  /** Until the next search for a way round something. */
+  searchWait: number;
 }
 
 /** Of all people about this share is within sight of the taxi; the others are round the corner. */
@@ -75,6 +101,8 @@ const ROUTE_ARROW_MAX = 48;
 /** Middle of the pavement, measured from the edge of the carriageway. */
 const PAVEMENT_OFFSET_M = 2.3;
 const CROSS_ROAD_CHANCE = 0.1;
+/** Radius of the corners of a car, seen from above. */
+const CORNER_M = 0.3;
 
 function pavementPath(graph: RoadGraph, edge: DirectedEdge, sideSign: number): RoadPath {
   const limit = edge.distance * 0.4;
@@ -105,6 +133,14 @@ export class PedestrianManager {
   haste = 1;
   /** Where the player is and what he sees. Set before every update. */
   view: View | null = null;
+  /** What stands where; without it (invented cities) nobody looks out for posts. */
+  ground: Ground | null = null;
+  /** Somebody has been pushed by the creeping taxi. */
+  onProtest: () => void = () => {};
+  private searched = -1;
+  private ways = new Map<string, Walkway[]>();
+  private nodes: RoadGraph['nodesById'] = new Map();
+  private around: Box[] = [];
   private spots: PavementSpot[] = [];
   private dice = new Dice(5);
   private flowTimer = 0;
@@ -131,6 +167,11 @@ export class PedestrianManager {
   private passengerKnockVelZ = 0;
   private passengerFallTimer = 0;
   private passengerHitCooldown = 0;
+  private passengerCarried: Patient | null = null;
+  /** The passenger who was waiting lies on the ground. */
+  get passengerDown(): boolean {
+    return this.passengerFallTimer > 0.6;
+  }
 
   private pickupBeacon: THREE.Group;
   private dropoffBeacon: THREE.Group;
@@ -219,6 +260,8 @@ export class PedestrianManager {
     this.textures = textures;
     const epoch = ++this.buildEpoch;
 
+    this.ways.clear();
+    this.nodes = graph.nodesById;
     this.edges = [...graph.adjacency.values()].flat().filter((e) => e.distance > 20);
     const edges = this.edges;
     if (edges.length === 0) return;
@@ -262,9 +305,22 @@ export class PedestrianManager {
         hidden: false,
         waits: false,
         waitedSec: 0,
+        toNode: edge.toNodeId,
+        toEnd: true,
+        roadFrom: 0,
+        roadTo: 0,
+        look: 0,
+        aside: 0,
+        stuck: 0,
+        evade: 0,
+        evadeX: 0,
+        evadeZ: 0,
+        protest: 0,
+        moving: 1,
+        searchWait: 0,
       };
       this.walkers.push(walker);
-      this.place(walker, graph, true);
+      for (let k = 0; k < 6 && !this.place(walker, graph, true); k++);
 
     }
     void this.attachRigs(textures, prepare, epoch);
@@ -299,32 +355,121 @@ export class PedestrianManager {
     return out;
   }
 
+  /** People near a place, as small as they are. */
+  standing(x: number, z: number, reach: number): Box[] {
+    return this.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < reach).map((w) => ({ x: w.worldX, z: w.worldZ, headingRad: 0, halfW: 0.12, halfL: 0.12 }));
+  }
+
   getWalkers(): readonly SidewalkWalker[] {
     return this.walkers;
   }
 
+  /** The pavement of one side of a street, bent round what stands on it. */
+  private waysOf(graph: RoadGraph, edge: DirectedEdge, sideSign: number): Walkway[] {
+    const key = `${edge.fromNodeId}>${edge.toNodeId}>${edge.segment.id}>${sideSign}`;
+    let ways = this.ways.get(key);
+    if (!ways) {
+      const line = pavementPath(graph, edge, sideSign);
+      ways = this.ground ? layWalkways(line, sideSign > 0 ? 1 : -1, this.ground) : [{ path: line, opens: 0, closes: 0 }];
+      this.ways.set(key, ways);
+    }
+    return ways;
+  }
+
+  private setPath(w: SidewalkWalker, points: { x: number; z: number }[]): void {
+    w.path = new RoadPath(points.flatMap((p) => [p.x, p.z]));
+    w.along = 0;
+    w.knockOffsetX = w.knockOffsetZ = w.aside = 0;
+    w.stuck = 0;
+    w.roadFrom = w.roadTo = 0;
+  }
+
+  private turnBack(w: SidewalkWalker): void {
+    const rest = w.path.slice(0, Math.max(0.6, w.along)).reversed();
+    const points = [{ x: w.worldX, z: w.worldZ }];
+    for (let i = 0; i < rest.points.length; i += 2) if (Math.hypot(rest.points[i] - w.worldX, rest.points[i + 1] - w.worldZ) > 0.5) points.push({ x: rest.points[i], z: rest.points[i + 1] });
+    if (points.length < 2) return;
+    this.setPath(w, points);
+    w.toNode = w.toNode === w.edge.toNodeId ? w.edge.fromNodeId : w.edge.toNodeId;
+    w.toEnd = true;
+  }
+
   /** Continue round the corner, or sometimes across the road, onto the next pavement. */
   private walkOnto(w: SidewalkWalker, graph: RoadGraph): void {
-    const here = w.path.poseAt(w.path.length);
-    const options: { edge: DirectedEdge; sideSign: number; path: RoadPath; gap: number }[] = [];
-    for (const edge of graph.adjacency.get(w.edge.toNodeId) ?? []) {
+    const here = { x: w.worldX, z: w.worldZ };
+    if (!w.toEnd) return this.turnBack(w);
+    const options: { edge: DirectedEdge; sideSign: number; way: Walkway; gap: number }[] = [];
+    for (const edge of graph.adjacency.get(w.toNode) ?? []) {
       for (const sideSign of [1, -1]) {
-        const path = pavementPath(graph, edge, sideSign);
-        const start = path.poseAt(0);
+        const way = this.waysOf(graph, edge, sideSign)[0];
+        if (!way || way.opens > 4 || way.path.length < 5) continue;
+        const start = way.path.poseAt(0);
         const gap = Math.hypot(start.x - here.x, start.z - here.z);
         // Turning straight back along the same pavement looks odd unless there is no other way
-        const back = edge.segment === w.edge.segment ? 60 : 0;
-        options.push({ edge, sideSign, path, gap: gap + back });
+        options.push({ edge, sideSign, way, gap: gap + (edge.segment === w.edge.segment ? 60 : 0) });
       }
     }
-    if (options.length === 0) return;
     options.sort((a, b) => a.gap - b.gap);
     const crossing = (w.gaitPhase * 0.37) % 1 < CROSS_ROAD_CHANCE;
-    const next = options[crossing ? Math.min(1, options.length - 1) : 0];
-    w.edge = next.edge;
-    w.sideSign = next.sideSign;
-    w.path = new RoadPath([here.x, here.z, ...next.path.points]);
-    w.along = 0;
+    const tries = crossing ? [...options.slice(1, 2), ...options.slice(0, 1)] : options.slice(0, 2);
+    for (const next of tries) {
+      const start = next.way.path.poseAt(0);
+      const link = this.ground ? linkWays(this.ground, here, start, this.around.filter((b) => Math.hypot(b.x - here.x, b.z - here.z) < 30), true) : { points: [start], road: true };
+      if (!link) continue;
+      const rest = next.way.path.points;
+      const points = [here, ...link.points];
+      for (let i = 2; i < rest.length; i += 2) points.push({ x: rest[i], z: rest[i + 1] });
+      const linkLength = link.points.reduce((s, p, i) => s + Math.hypot(p.x - points[i].x, p.z - points[i].z), 0);
+      this.setPath(w, points);
+      w.edge = next.edge;
+      w.sideSign = next.sideSign;
+      w.toNode = next.edge.toNodeId;
+      w.toEnd = next.way.closes < 4;
+      if (link.road && this.ground) {
+        // Where the road begins on the way: there they stop and look
+        for (let d = 0; d < linkLength; d += 0.25) {
+          const p = w.path.poseAt(d);
+          if (!this.ground.isRoad(p.x, p.z)) continue;
+          if (!w.roadFrom) w.roadFrom = Math.max(0.01, d - 0.35);
+          w.roadTo = d + 0.4;
+        }
+        w.look = 0.9;
+      }
+      return;
+    }
+    this.turnBack(w);
+  }
+
+  /** Back onto the way, or round something that has come to stand on it. */
+  private rejoin(w: SidewalkWalker): boolean {
+    // One search at a time, and for each not again at once
+    if (!this.ground || this.searched === this.animFrameTick || w.searchWait > 0) return false;
+    this.searched = this.animFrameTick;
+    w.searchWait = 0.6;
+    const { ground } = this;
+    const others = this.around.filter((b) => Math.hypot(b.x - w.worldX, b.z - w.worldZ) < 14);
+    const from = { x: w.worldX, z: w.worldZ };
+    for (const ahead of [1.5, 3, 5, 8, 11]) {
+      if (w.along + ahead > w.path.length) break;
+      const to = w.path.poseAt(w.along + ahead);
+      if (others.some((b) => toBox(b, to.x, to.z) < BODY_M)) continue;
+      const onRoad = ground.isRoad(from.x, from.z) || w.roadTo > w.along;
+      const way = footpath(ground, from, to, others, BODY_M, ahead + 9, onRoad ? undefined : (x, z) => !ground.isRoad(x, z)) ?? (ahead > 4 ? footpath(ground, from, to, others, BODY_M, ahead + 9) : null);
+      if (!way) continue;
+      const rest = w.path.slice(w.along + ahead, w.path.length).points;
+      const points = [...way];
+      for (let i = 2; i < rest.length; i += 2) points.push({ x: rest[i], z: rest[i + 1] });
+      const { roadFrom, roadTo, along } = w;
+      this.setPath(w, points);
+      if (roadTo > along) [w.roadFrom, w.roadTo] = [Math.max(0, roadFrom - along), roadTo - along + 2];
+      return true;
+    }
+    return false;
+  }
+
+  /** Nothing solid here: neither a house nor a tree nor a vehicle. */
+  private isFree(x: number, z: number, room = BODY_M - 0.06): boolean {
+    return (this.ground?.clear(x, z, room) ?? true) && !this.around.some((b) => toBox(b, x, z) < room);
   }
 
   /** Puts somebody on a pavement near the player where he cannot see it, or `anywhere` before the first picture. */
@@ -338,13 +483,25 @@ export class PedestrianManager {
       12
     );
     if (!spot) return false;
+    const way = this.waysOf(graph, spot.edge, spot.sideSign).find((k) => k.path.project(spot.x, spot.z, 3));
+    if (!way) {
+      // Nobody can walk there
+      this.spots = this.spots.filter((s) => s !== spot);
+      return false;
+    }
+    const along = way.path.project(spot.x, spot.z, 3)!.along;
+    const pose = way.path.poseAt(along);
+    if (!this.isFree(pose.x, pose.z) || this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - pose.x, o.worldZ - pose.z) < 1.2)) return false;
     w.edge = spot.edge;
     w.sideSign = spot.sideSign;
-    w.path = pavementPath(graph, spot.edge, spot.sideSign);
-    w.along = spot.along;
-    w.headingRad = Math.atan2(spot.dirX, spot.dirZ);
-    w.worldX = spot.x;
-    w.worldZ = spot.z;
+    w.path = way.path;
+    w.toNode = spot.edge.toNodeId;
+    w.toEnd = way.closes < 4;
+    w.roadFrom = w.roadTo = w.look = w.aside = w.stuck = w.evade = w.protest = 0;
+    w.along = along;
+    w.headingRad = Math.atan2(pose.dirX, pose.dirZ);
+    w.worldX = pose.x;
+    w.worldZ = pose.z;
     w.knockOffsetX = w.knockOffsetZ = 0;
     w.knockVelX = w.knockVelZ = 0;
     w.panicTimer = 0;
@@ -460,6 +617,7 @@ export class PedestrianManager {
     if (this.passengerHitCooldown > 0) this.passengerHitCooldown -= dt;
     if (this.passengerFallTimer > 0) {
       this.passengerFallTimer = Math.max(0, this.passengerFallTimer - dt);
+      if (this.ground && !this.ground.clear(this.passengerPos.x + this.passengerKnockVelX * dt * 2, this.passengerPos.z + this.passengerKnockVelZ * dt * 2, 0.3)) this.passengerKnockVelX = this.passengerKnockVelZ = 0;
       this.passengerPos.x += this.passengerKnockVelX * dt;
       this.passengerPos.z += this.passengerKnockVelZ * dt;
       const drag = Math.exp(-4.5 * dt);
@@ -482,6 +640,7 @@ export class PedestrianManager {
     const { car, floor } = stage;
     if (job && !this.passenger && (job.state !== 'EN_ROUTE_PICKUP' || Math.hypot(job.pickupX - playerPos.x, job.pickupZ - playerPos.z) < 70)) this.standIn();
     const actor = this.passenger;
+    this.riding = job?.state === 'EN_ROUTE_DROPOFF' || (job?.state === 'BOARDING' && (this.boarding?.timeline.past('enter') ?? false));
     if (!actor || !car) {
       // Without a car or a person to show, the ride waits a little and then goes on
       result.busy = job?.state === 'BOARDING' || job?.state === 'EXITING';
@@ -493,6 +652,18 @@ export class PedestrianManager {
     }
     this.heldFor = 0;
     if (!job) {
+      if (this.passengerFallTimer > 0.6) {
+        // Hit while waiting: lies there until the ambulance has come
+        actor.rig.root.visible = true;
+        const { x, z } = this.passengerPos;
+        if (this.passengerCarried) {
+          actor.position.copy(this.passengerCarried.position);
+          actor.yaw = this.passengerCarried.yaw;
+        } else actor.position.set(x, floor(x, z), z);
+        actor.play({ lie: 1 }).lookAt(null).reach('l', null).reach('r', null);
+        actor.update(dt);
+        return result;
+      }
       // The last passenger is still walking away
       if (this.alighting && !this.alighting.update(dt)) actor.rig.root.visible = true;
       else {
@@ -507,15 +678,7 @@ export class PedestrianManager {
     if (job.state === 'EN_ROUTE_PICKUP') {
       // A new ride does not take the last passenger off the pavement
       if (this.passengerFor !== job.id && this.alighting && !this.alighting.update(dt)) return result;
-      if (this.passengerFor !== job.id) {
-        this.passengerFor = job.id;
-        this.dropScenes();
-        this.passengerPos.set(job.pickupKerbX, 0, job.pickupKerbZ);
-        this.passengerFallTimer = 0;
-        this.passengerKnockVelX = this.passengerKnockVelZ = 0;
-        actor.place(job.pickupKerbX, floor(job.pickupKerbX, job.pickupKerbZ), job.pickupKerbZ, Math.atan2(playerPos.x - job.pickupKerbX, playerPos.z - job.pickupKerbZ));
-        actor.tilt.identity();
-      }
+      if (this.passengerFor !== job.id) this.waitAtKerb(job, actor, playerPos, floor);
       const { x, z } = this.passengerPos;
       actor.position.set(x, floor(x, z), z);
       if (this.passengerFallTimer > 0.6) actor.play({ lie: 1 }).lookAt(null);
@@ -528,6 +691,8 @@ export class PedestrianManager {
       actor.update(dt);
     } else if (job.state === 'BOARDING') {
       result.busy = true;
+      // The last one may still be walking away when the next is reached
+      if (this.passengerFor !== job.id) this.waitAtKerb(job, actor, playerPos, floor);
       this.boarding ??= new BoardingScene(car, actor, floor);
       result.boardingDone = this.boarding.update(dt);
       if (result.boardingDone) this.boarding = null;
@@ -540,13 +705,23 @@ export class PedestrianManager {
     } else if (job.state === 'EXITING') {
       result.busy = true;
       if (!this.alighting) {
-        this.alighting = new AlightingScene(car, actor, stage.driver, floor, job.satisfaction >= 60, this.wayFrom(job, playerPos), () => {});
+        this.alighting = new AlightingScene(car, actor, stage.driver, floor, job.satisfaction >= 60, () => this.wayFrom(job, car), () => {});
         this.group.add(this.alighting.note);
       }
       this.alighting.update(dt);
       result.exitingDone = this.alighting.paid;
     }
     return result;
+  }
+
+  private waitAtKerb(job: PassengerJob, actor: Actor, playerPos: THREE.Vector3, floor: (x: number, z: number) => number): void {
+    this.passengerFor = job.id;
+    this.dropScenes();
+    this.passengerPos.set(job.pickupKerbX, 0, job.pickupKerbZ);
+    this.passengerFallTimer = 0;
+    this.passengerKnockVelX = this.passengerKnockVelZ = 0;
+    actor.place(job.pickupKerbX, floor(job.pickupKerbX, job.pickupKerbZ), job.pickupKerbZ, Math.atan2(playerPos.x - job.pickupKerbX, playerPos.z - job.pickupKerbZ));
+    actor.tilt.identity();
   }
 
   /** Sits, gives way to braking and turning, looks about, and holds on when it gets rough. */
@@ -571,25 +746,60 @@ export class PedestrianManager {
     actor.update(dt);
   }
 
-  /** To the pavement and on along it. */
-  private wayFrom(job: PassengerJob, taxi: THREE.Vector3): { x: number; z: number }[] {
-    const [kx, kz] = [job.dropoffKerbX, job.dropoffKerbZ];
-    const out = Math.atan2(kx - taxi.x, kz - taxi.z);
-    // Along the street, away from the car's nose
-    const along = job.dropoffHeadingRad + Math.PI;
-    return [
-      { x: kx + Math.sin(out) * 0.4, z: kz + Math.cos(out) * 0.4 },
-      { x: kx + Math.sin(along) * 14, z: kz + Math.cos(along) * 14 },
-    ];
+  /** To the pavement and on along it, round whatever stands there. */
+  private wayFrom(job: PassengerJob, car: CarFrame): { x: number; z: number }[] {
+    const from = this.passenger!.position;
+    const { ground } = this;
+    if (!ground) return [{ x: job.dropoffKerbX, z: job.dropoffKerbZ }];
+    const { x, z } = car.model.root.position;
+    const taxi: Box = { x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL };
+    const others = [taxi, ...(car.around?.others() ?? [])].filter((b) => Math.hypot(b.x - from.x, b.z - from.z) < 26);
+    const here = { x: from.x, z: from.z };
+    // Along the street, best away from the car's nose; the pavement line knows where one gets through
+    const near = [...this.ways.values()].flat().flatMap((way) => {
+      const hit = way.path.project(from.x, from.z, 9);
+      return hit ? [{ way, hit }] : [];
+    });
+    if (near.length === 0) {
+      for (const edge of this.edges) for (const s of [1, -1] as const) {
+        if (!edge.path.project(from.x, from.z, edge.segment.width / 2 + 6)) continue;
+        const line = pavementPath({ nodesById: this.nodes } as unknown as RoadGraph, edge, s);
+        if (!line.project(from.x, from.z, 9)) continue;
+        for (const way of layWalkways(line, s, ground)) {
+          const hit = way.path.project(from.x, from.z, 9);
+          if (hit) near.push({ way, hit });
+        }
+      }
+    }
+    const back = [Math.sin(car.heading + Math.PI), Math.cos(car.heading + Math.PI)];
+    const choices = near.flatMap(({ way, hit }) => {
+      const p = way.path.poseAt(hit.along);
+      const first = p.dirX * back[0] + p.dirZ * back[1] > 0 ? 1 : -1;
+      return ([1, -1] as const).map((dir) => {
+        const room = Math.min(16, dir > 0 ? way.path.length - hit.along : hit.along);
+        return { way, hit, dir, room, worth: room + (dir === first ? 3 : 0) - hit.distance };
+      });
+    });
+    choices.sort((a, b) => b.worth - a.worth);
+    for (const { way, hit, dir, room } of choices.slice(0, 6)) {
+      if (room < 4) break;
+      const join = way.path.poseAt(hit.along + dir * 3);
+      const start = footpath(ground, here, join, others, 0.24, 24, (px, pz) => !ground.isRoad(px, pz)) ?? footpath(ground, here, join, others, 0.24, 24);
+      if (!start) continue;
+      const out = start.slice(1);
+      for (let d = 4; d <= room; d += 0.5) out.push(way.path.poseAt(hit.along + dir * d));
+      return out;
+    }
+    return [];
   }
 
   /** Ends the running scene at once, with everything it stands for done. */
   /** Easy boarding: no payment at the window, but the passenger is still seen leaving. */
-  letOut(job: PassengerJob, playerPos: THREE.Vector3, stage: PassengerStage): void {
+  letOut(job: PassengerJob, stage: PassengerStage): void {
     if (!this.passenger || !stage.car) return;
     this.dropScenes();
     this.passenger.rig.root.visible = true;
-    this.alighting = new AlightingScene(stage.car, this.passenger, stage.driver, stage.floor, true, this.wayFrom(job, playerPos), () => {});
+    this.alighting = new AlightingScene(stage.car, this.passenger, stage.driver, stage.floor, true, () => this.wayFrom(job, stage.car!), () => {});
     this.group.add(this.alighting.note);
     this.alighting.skip();
   }
@@ -650,6 +860,7 @@ export class PedestrianManager {
     this.passenger = null;
     this.passengerFor = '';
     this.passengerSeed = -1;
+    this.passengerCarried = null;
     this.passengerFallTimer = 0;
     this.passengerKnockVelX = 0;
     this.passengerKnockVelZ = 0;
@@ -671,8 +882,10 @@ export class PedestrianManager {
       const len = Math.hypot(dx, dz) || 1;
       dx /= len;
       dz /= len;
-      this.passengerPos.x += dx * 1.4;
-      this.passengerPos.z += dz * 1.4;
+      if (!this.ground || this.ground.clear(this.passengerPos.x + dx * 0.6, this.passengerPos.z + dz * 0.6, 0.25)) {
+        this.passengerPos.x += dx * 0.6;
+        this.passengerPos.z += dz * 0.6;
+      }
       this.passengerKnockVelX = dx * pushSpeed;
       this.passengerKnockVelZ = dz * pushSpeed;
       this.passengerFallTimer = 2.4;
@@ -688,8 +901,10 @@ export class PedestrianManager {
     const len = Math.hypot(dx, dz) || 1;
     dx /= len;
     dz /= len;
-    w.knockOffsetX += dx * 1.4;
-    w.knockOffsetZ += dz * 1.4;
+    const push = this.ground && !this.ground.clear(w.worldX + dx * 0.6, w.worldZ + dz * 0.6, 0.25) ? 0 : 0.6;
+    w.knockOffsetX += dx * push;
+    w.knockOffsetZ += dz * push;
+    w.evade = w.protest = 0;
     w.knockVelX = dx * pushSpeed;
     w.knockVelZ = dz * pushSpeed;
     w.fallTimer = 2.5;
@@ -727,13 +942,14 @@ export class PedestrianManager {
   }
 
   carry(index: number, patient: Patient): void {
+    if (index === this.walkers.length) this.passengerCarried = patient;
     const w = this.walkers[index];
     if (w) w.carried = patient;
   }
 
-  /** The waiting passenger is only shaken and still wants the ride. */
-  staysHere(index: number): boolean {
-    return index === this.walkers.length;
+  /** Whoever was hit is taken along. */
+  staysHere(_index: number): boolean {
+    return false;
   }
 
   /** Keep the injured pedestrian lying down until the ambulance arrives to rescue them. */
@@ -752,6 +968,8 @@ export class PedestrianManager {
   /** Evacuate the injured pedestrian after ambulance rescue so they clear the accident spot cleanly. */
   evacuatePedestrianToAmbulance(pedestrianIndex: number, graph?: RoadGraph): void {
     if (pedestrianIndex === this.walkers.length) {
+      this.passengerCarried = null;
+      this.passengerFor = '';
       this.passengerFallTimer = 0;
       this.passengerHitCooldown = 0;
       this.passengerKnockVelX = 0;
@@ -769,8 +987,10 @@ export class PedestrianManager {
     w.knockVelX = 0;
     w.knockVelZ = 0;
     if (graph) {
-      w.along = w.path.length;
-      this.walkOnto(w, graph);
+      // Taken away; somebody else comes along elsewhere
+      w.resting = true;
+      w.worldX = w.worldZ = 1e5;
+      if (w.rig) w.rig.root.visible = false;
     }
   }
 
@@ -792,9 +1012,10 @@ export class PedestrianManager {
     const checkBox = (px: number, pz: number): boolean => {
       const rx = px - playerX;
       const rz = pz - playerZ;
-      const localRight = rx * cos - rz * sin;
-      const localFwd = rx * sin + rz * cos;
-      return Math.abs(localRight) < halfWidth + 0.36 && Math.abs(localFwd) < halfLength + 0.36;
+      // The corners of a car are round, and a body is less than half a metre wide
+      const right = Math.max(0, Math.abs(rx * cos - rz * sin) - halfWidth + CORNER_M);
+      const ahead = Math.max(0, Math.abs(rx * sin + rz * cos) - halfLength + CORNER_M);
+      return Math.hypot(right, ahead) < CORNER_M + 0.2;
     };
 
     for (let i = 0; i < this.walkers.length; i++) {
@@ -829,6 +1050,7 @@ export class PedestrianManager {
     trafficColliders?: TrafficColliderBox[]
   ): void {
     this.animFrameTick = (this.animFrameTick + 1) % 1026;
+    this.around = (trafficColliders ?? []).map((c) => ({ x: c.x, z: c.z, headingRad: c.headingRad, halfW: c.halfWidth, halfL: c.halfLength }));
     this.flow(dt, graph);
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
@@ -844,82 +1066,73 @@ export class PedestrianManager {
       }
       if (w.resting) continue;
       if (w.hitCooldown > 0) w.hitCooldown -= dt;
+      if (w.searchWait > 0) w.searchWait -= dt;
 
       let watching = false;
       if (w.fallTimer > 0) {
         w.fallTimer = Math.max(0, w.fallTimer - dt);
+        // Thrown against a wall or a tree, not through it
+        if (this.ground && !this.ground.clear(w.worldX + w.knockVelX * dt * 2, w.worldZ + w.knockVelZ * dt * 2, 0.3)) w.knockVelX = w.knockVelZ = 0;
         w.knockOffsetX += w.knockVelX * dt;
         w.knockOffsetZ += w.knockVelZ * dt;
         const drag = Math.exp(-4.2 * dt);
         w.knockVelX *= drag;
         w.knockVelZ *= drag;
       } else {
-        // Recover knocked offset smoothly back onto sidewalk
-        const rec = 1 - Math.exp(-1.5 * dt);
-        w.knockOffsetX *= 1 - rec;
-        w.knockOffsetZ *= 1 - rec;
-
-        const base = w.path.poseAt(w.along);
-        const baseX = base.x;
-        const baseZ = base.z;
-
-        const distToPlayer = Math.hypot(playerPos.x - (baseX + w.knockOffsetX), playerPos.z - (baseZ + w.knockOffsetZ));
-        if (distToPlayer < 6.5 && playerSpeedKmh > 25) {
-          w.panicTimer = Math.max(w.panicTimer, 1.6);
-        } else if (w.panicTimer > 0) {
-          w.panicTimer -= dt;
+        if (Math.hypot(w.knockOffsetX, w.knockOffsetZ) > 0.05 && w.evade <= 0) {
+          // On the feet again, or safe from a car: from here back to the way
+          if (!this.rejoin(w)) {
+            const rec = 1 - Math.exp(-1.5 * dt);
+            const [nx, nz] = [w.worldX - w.knockOffsetX * rec, w.worldZ - w.knockOffsetZ * rec];
+            if (this.isFree(nx, nz)) {
+              w.knockOffsetX *= 1 - rec;
+              w.knockOffsetZ *= 1 - rec;
+            } else if ((w.stuck += dt) > 4) this.turnBack(w);
+          }
         }
+        const near = Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ);
+        if (near < 6.5 && playerSpeedKmh > 25) w.panicTimer = Math.max(w.panicTimer, 1.6);
+        else if (w.panicTimer > 0) w.panicTimer -= dt;
+        this.watchCars(w, dt, trafficColliders);
 
         const seen = this.attention;
         watching = Boolean(seen && w.panicTimer <= 0 && Math.hypot(seen.x - w.worldX, seen.z - w.worldZ) < 14);
-        w.waits = !watching && w.panicTimer <= 0 && w.waitedSec < 6 && this.carComes(w, trafficColliders);
-        w.waitedSec = w.waits ? w.waitedSec + dt : w.waitedSec >= 6 && w.waitedSec < 10 ? w.waitedSec + dt : 0;
-        const speedMult = watching || w.waits ? 0 : w.panicTimer > 0 ? 2.1 : 1.0;
-        const travel = w.walkSpeed * speedMult * dt;
-        w.along += travel;
-        if (w.along >= w.path.length) this.walkOnto(w, graph);
-        w.gaitPhase += travel * 3.4;
+        const onRoad = w.along > w.roadFrom && w.along < w.roadTo;
+        if (watching && onRoad) watching = false;
+        // Before the road a look to both sides, and not while something comes
+        const atKerb = w.roadTo > 0 && w.along <= w.roadFrom && w.roadFrom - w.along < 0.25;
+        if (atKerb && w.look > 0) w.look -= dt;
+        w.waits = !watching && w.evade <= 0 && ((atKerb && (w.look > 0 || (w.waitedSec < 14 && this.roadBusy(w, trafficColliders)))) || (w.panicTimer <= 0 && !onRoad && w.waitedSec < 6 && this.carComes(w, trafficColliders)));
+        w.waitedSec = w.waits ? w.waitedSec + dt : 0;
+        const pace = watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
+        const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : 1) * dt;
+        const next = w.path.poseAt(w.along + travel);
+        const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];
+        // Never into anything; whoever is in something already may walk out of it
+        if (travel > 0 && (this.isFree(nx, nz, BODY_M - 0.08) || !this.isFree(w.worldX, w.worldZ, 0.1))) {
+          w.along += travel;
+          w.gaitPhase += travel * 3.4;
+          w.moving = pace;
+          w.stuck = Math.max(0, w.stuck - dt * 2);
+        } else {
+          w.moving = 0;
+          if (!watching && !w.waits && w.evade <= 0 && w.protest <= 0) {
+            w.stuck += dt;
+            if (w.stuck > 0.5) this.rejoin(w);
+            if (w.stuck > 3.5) this.turnBack(w);
+          }
+        }
+        if (w.along >= w.path.length - 0.02) this.walkOnto(w, graph);
       }
 
       const pose = w.path.poseAt(w.along);
-      let turn = (watching ? Math.atan2(this.attention!.x - w.worldX, this.attention!.z - w.worldZ) : w.fallTimer > 0 ? w.headingRad : Math.atan2(pose.dirX, pose.dirZ)) - w.headingRad;
+      let turn = (watching ? Math.atan2(this.attention!.x - w.worldX, this.attention!.z - w.worldZ) : w.fallTimer > 0 ? w.headingRad : w.evade > 0 ? Math.atan2(w.evadeX, w.evadeZ) : w.protest > 0 ? Math.atan2(playerPos.x - w.worldX, playerPos.z - w.worldZ) : Math.atan2(pose.dirX, pose.dirZ)) - w.headingRad;
       while (turn > Math.PI) turn -= Math.PI * 2;
       while (turn < -Math.PI) turn += Math.PI * 2;
       w.headingRad += turn * Math.min(1, dt * 6);
-      w.worldX = pose.x + w.knockOffsetX;
-      w.worldZ = pose.z + w.knockOffsetZ;
-
-      // Keep pedestrians solidly outside traffic vehicle footprints (no walking through cars)
-      if (trafficColliders && trafficColliders.length > 0) {
-        for (let t = 0; t < trafficColliders.length; t++) {
-          const tc = trafficColliders[t];
-          const rx = w.worldX - tc.x;
-          const rz = w.worldZ - tc.z;
-          if (Math.abs(rx) > tc.halfLength + 1.5 || Math.abs(rz) > tc.halfLength + 1.5) continue;
-          const cos = Math.cos(tc.headingRad);
-          const sin = Math.sin(tc.headingRad);
-          const localRight = rx * cos - rz * sin;
-          const localFwd = rx * sin + rz * cos;
-          const limW = tc.halfWidth + 0.42;
-          const limL = tc.halfLength + 0.42;
-          if (Math.abs(localRight) < limW && Math.abs(localFwd) < limL) {
-            const pushSide = localRight >= 0 ? 1 : -1;
-            const pushDist = limW - Math.abs(localRight) + 0.25;
-            const offX = cos * pushSide * pushDist;
-            const offZ = -sin * pushSide * pushDist;
-            w.knockOffsetX += offX;
-            w.knockOffsetZ += offZ;
-            w.worldX += offX;
-            w.worldZ += offZ;
-            if (tc.speedMs > 2.2 && w.fallTimer <= 0) {
-              w.knockVelX = cos * pushSide * Math.min(7, tc.speedMs * 0.55);
-              w.knockVelZ = -sin * pushSide * Math.min(7, tc.speedMs * 0.55);
-              w.fallTimer = 2.0;
-              w.panicTimer = 3.5;
-            }
-          }
-        }
-      }
+      w.worldX = pose.x + w.knockOffsetX - pose.dirZ * w.aside;
+      w.worldZ = pose.z + w.knockOffsetZ + pose.dirX * w.aside;
+      if (w.fallTimer <= 0) this.keepOut(w, dt, playerPos, trafficColliders);
 
       const distToPlayer = Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ);
       physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95);
@@ -947,14 +1160,157 @@ export class PedestrianManager {
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const animState: HumanAnimState =
-              w.fallTimer > 0.5 ? 'lying' : w.fallTimer > 0 || watching || w.waits ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
+              w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
             const animDt = dt * every;
             const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
-            animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.fallTimer > 0 || watching || w.waits ? 0 : speed);
+            animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
           }
         }
       }
     }
+  }
+
+  /** How briskly somebody goes on: past others on the right, behind the slower, and not into anybody. */
+  private paceOf(w: SidewalkWalker, index: number, dt: number): number {
+    const [dx, dz] = [Math.sin(w.headingRad), Math.cos(w.headingRad)];
+    let pace = 1;
+    let want = 0;
+    const meet = (x: number, z: number, hx: number, hz: number, speed: number, first: boolean) => {
+      const [rx, rz] = [x - w.worldX, z - w.worldZ];
+      const ahead = rx * dx + rz * dz;
+      const right = -rx * dz + rz * dx;
+      if (ahead < 0.05 || ahead > 2.2 || Math.abs(right) > 0.62) return;
+      const along = hx * dx + hz * dz;
+      if (speed > 0.3 && along > 0.5) {
+        // Somebody slower who goes the same way
+        if (ahead < 1.2) pace = Math.min(pace, Math.max(0.2, speed / w.walkSpeed));
+        return;
+      }
+      // Each to the right; past somebody who stands on the side with more room
+      want = speed > 0.3 ? 0.55 : right > 0 ? right - 0.66 : right + 0.66;
+      if (ahead < 0.62 && Math.abs(right) < 0.42) pace = first ? Math.min(pace, 0.35) : 0;
+    };
+    this.walkers.forEach((o, k) => {
+      if (o !== w && !o.resting && o.fallTimer <= 0 && Math.abs(o.worldX - w.worldX) < 2.5 && Math.abs(o.worldZ - w.worldZ) < 2.5) meet(o.worldX, o.worldZ, Math.sin(o.headingRad), Math.cos(o.headingRad), o.moving * o.walkSpeed, index < k);
+    });
+    if (this.passenger?.rig.root.visible && !this.riding) meet(this.passenger.position.x, this.passenger.position.z, 0, 0, 0, false);
+    for (const p of this.bystanders) meet(p.x, p.z, 0, 0, 0, false);
+    const clear = (a: number) => {
+      const p = w.path.poseAt(w.along + 0.4);
+      const [x, z] = [p.x - p.dirZ * a, p.z + p.dirX * a];
+      return this.isFree(x, z) && (w.roadTo > w.along || !this.ground?.isRoad(x, z));
+    };
+    if (want !== 0 && !clear(want)) want = clear(-want) ? -want : w.aside;
+    if (want === 0 && w.aside !== 0 && !clear(0)) want = w.aside;
+    const step = THREE.MathUtils.clamp(want - w.aside, -0.8 * dt, 0.8 * dt);
+    if (step !== 0) {
+      const p = w.path.poseAt(w.along);
+      if (this.isFree(w.worldX - p.dirZ * step, w.worldZ + p.dirX * step)) w.aside += step;
+    }
+    return pace;
+  }
+
+  /** Others who stand or work on the street: police, paramedics, the driver beside the car. */
+  bystanders: readonly { x: number; z: number }[] = [];
+  /** The passenger sits in the taxi. */
+  private riding = false;
+
+  /** Something on wheels will be on the crossing before this person is over it. */
+  private roadBusy(w: SidewalkWalker, cars: TrafficColliderBox[] | undefined): boolean {
+    if (!cars) return false;
+    const mid = w.path.poseAt((w.roadFrom + w.roadTo) / 2);
+    const needs = (w.roadTo - w.along) / (w.walkSpeed * 1.35) + 0.6;
+    return cars.some((c) => {
+      if (c.speedMs < 0.8) return false;
+      const [rx, rz] = [mid.x - c.x, mid.z - c.z];
+      const ahead = rx * Math.sin(c.headingRad) + rz * Math.cos(c.headingRad);
+      const side = Math.abs(rx * Math.cos(c.headingRad) - rz * Math.sin(c.headingRad));
+      return ahead > -2 && side < (w.roadTo - w.roadFrom) / 2 + 2 && ahead - c.halfLength < c.speedMs * needs + 3;
+    });
+  }
+
+  /** Jumps aside when a car is about to come over the place where somebody walks. */
+  private watchCars(w: SidewalkWalker, dt: number, cars: TrafficColliderBox[] | undefined): void {
+    if (w.protest > 0) w.protest -= dt;
+    if (w.evade > 0) {
+      w.evade -= dt;
+      const step = 3 * dt;
+      for (const [x, z] of [[w.evadeX, w.evadeZ], [-w.evadeZ, w.evadeX], [w.evadeZ, -w.evadeX]] as const) {
+        if (!this.isFree(w.worldX + x * step * 1.5, w.worldZ + z * step * 1.5)) continue;
+        w.knockOffsetX += x * step;
+        w.knockOffsetZ += z * step;
+        break;
+      }
+      return;
+    }
+    for (const c of cars ?? []) {
+      if (c.speedMs < 1.2) continue;
+      const [rx, rz] = [w.worldX - c.x, w.worldZ - c.z];
+      const reach = c.halfLength + c.speedMs * 0.95 + 0.6;
+      if (Math.abs(rx) > reach + 1 || Math.abs(rz) > reach + 1) continue;
+      const [sin, cos] = [Math.sin(c.headingRad), Math.cos(c.headingRad)];
+      const ahead = (rx * sin + rz * cos) * (c.backwards ? -1 : 1);
+      const side = rx * cos - rz * sin;
+      if (ahead < -c.halfLength * 0.5 || ahead > reach || Math.abs(side) > c.halfWidth + 0.35) continue;
+      // Sideways out of the way, to the nearer side unless a wall is there
+      const s = (Math.sign(side) || 1) * (this.isFree(w.worldX + cos * Math.sign(side || 1) * 0.8, w.worldZ - sin * Math.sign(side || 1) * 0.8) ? 1 : -1);
+      [w.evadeX, w.evadeZ, w.evade] = [cos * s, -sin * s, 0.55];
+      w.panicTimer = Math.max(w.panicTimer, 0.9);
+      return;
+    }
+  }
+
+  /** Nobody stands in a car or in somebody else. */
+  private keepOut(w: SidewalkWalker, dt: number, playerPos: THREE.Vector3, cars: TrafficColliderBox[] | undefined): void {
+    const shift = (dx: number, dz: number): boolean => {
+      if (this.ground && !this.ground.clear(w.worldX + dx, w.worldZ + dz, 0.18)) return false;
+      w.knockOffsetX += dx;
+      w.knockOffsetZ += dz;
+      w.worldX += dx;
+      w.worldZ += dz;
+      return true;
+    };
+    for (const c of cars ?? []) {
+      const [rx, rz] = [w.worldX - c.x, w.worldZ - c.z];
+      if (Math.abs(rx) > c.halfLength + 1.2 || Math.abs(rz) > c.halfLength + 1.2) continue;
+      const [sin, cos] = [Math.sin(c.headingRad), Math.cos(c.headingRad)];
+      const [right, ahead] = [rx * cos - rz * sin, rx * sin + rz * cos];
+      const [overW, overL] = [c.halfWidth + 0.24 - Math.abs(right), c.halfLength + 0.24 - Math.abs(ahead)];
+      if (overW <= 0 || overL <= 0) continue;
+      const [sr, sa] = [Math.sign(right) || 1, Math.sign(ahead) || 1];
+      if (c.speedMs > 2.2 && !c.isPlayer) {
+        w.knockVelX = cos * sr * Math.min(7, c.speedMs * 0.55);
+        w.knockVelZ = -sin * sr * Math.min(7, c.speedMs * 0.55);
+        w.fallTimer = 2;
+        w.panicTimer = 3.5;
+        return;
+      }
+      // Out by the shorter way; if that is barred, by the other
+      const across: [number, number] = [cos * sr * overW, -sin * sr * overW];
+      const along: [number, number] = [sin * sa * overL, cos * sa * overL];
+      const ways = overW < overL ? [across, along] : [along, across];
+      if (!ways.some(([x, z]) => shift(x, z))) {
+        // Between the car and a wall: to the nearest place with room
+        search: for (let r = 0.4; r < 3; r += 0.3) for (let k = 0; k < 12; k++) {
+          const [x, z] = [Math.sin((k * Math.PI) / 6) * r, Math.cos((k * Math.PI) / 6) * r];
+          if (this.isFree(w.worldX + x, w.worldZ + z, 0.24) && shift(x, z)) break search;
+        }
+      }
+      if (c.isPlayer && c.speedMs > 0.15 && w.protest <= 0) {
+        w.protest = 1.4;
+        if (Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ) < 8) this.onProtest();
+      }
+    }
+    const apart = (x: number, z: number, share: number) => {
+      const [dx, dz] = [w.worldX - x, w.worldZ - z];
+      const d = Math.hypot(dx, dz);
+      if (d >= 0.46 || d < 1e-4) return;
+      const k = (Math.min(0.46 - d, 3 * dt) * share) / d;
+      shift(dx * k, dz * k);
+    };
+    for (const o of this.walkers) if (o !== w && !o.resting && o.fallTimer <= 0) apart(o.worldX, o.worldZ, 0.5);
+    if (this.passenger?.rig.root.visible && !this.riding) apart(this.passenger.position.x, this.passenger.position.z, 1);
+    for (const p of this.bystanders) apart(p.x, p.z, 1);
   }
 
   private clearWalkers(): void {

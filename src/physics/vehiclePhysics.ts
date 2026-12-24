@@ -37,6 +37,9 @@ const SAME_TOUCH_S = 1;
 /** Kerbs are 14 cm high; everything that can be hit is higher. */
 const KERB_TOP_M = 0.3;
 
+/** Slower than this the car only pushes somebody aside: 5 km/h. */
+export const HIT_MS = 1.4;
+
 /** A person hurts the car less than a wall does; the bonnet and the windscreen show the speed. */
 export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(16, Math.abs(speedMs) * 0.85));
 
@@ -153,7 +156,7 @@ export class PhysicsSimulation {
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
         const collider = this.world.createCollider(desc);
         this.staticColliders.push(collider);
-        if (s.kind === 'cylinder') {
+        if (s.kind === 'cylinder' || s.small) {
           collider.setEnabled(false);
           this.posts.push({ collider, x: s.x, z: s.z });
         }
@@ -293,7 +296,7 @@ export class PhysicsSimulation {
       const body = this.world.createRigidBody(desc);
       // Use sensor collider so soft 70kg humans trigger real impact events without
       // generating infinite-mass kinematic launch impulses against a 1.4-ton taxi.
-      const colDesc = RAPIER.ColliderDesc.cylinder(0.85, 0.42)
+      const colDesc = RAPIER.ColliderDesc.cylinder(0.85, 0.2)
         .setTranslation(0, 0.85, 0)
         .setSensor(true)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
@@ -970,8 +973,8 @@ export class PhysicsSimulation {
 
     // Somebody who is overlapped counts once, not again in every frame until the car has passed
     const newPerson = hitPedestrianIdx >= 0 && this.simS - (this.personHitAt.get(hitPedestrianIdx) ?? -Infinity) > 1.5;
-    if (hitPedestrianIdx >= 0 && (lastSpeedMs > 1.2 || !newPerson)) this.personHitAt.set(hitPedestrianIdx, this.simS);
-    if (newPerson && lastSpeedMs > 1.2) {
+    if (hitPedestrianIdx >= 0 && (lastSpeedMs > HIT_MS || !newPerson)) this.personHitAt.set(hitPedestrianIdx, this.simS);
+    if (newPerson && lastSpeedMs > HIT_MS) {
       impacts.push({
         intensity: personKnock(lastSpeedMs),
         zone: lastVFwd >= 0 ? 'front' : 'rear',
