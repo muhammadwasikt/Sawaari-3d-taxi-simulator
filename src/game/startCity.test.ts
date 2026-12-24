@@ -39,7 +39,16 @@ test('unknown city links are ignored', async () => {
   assert.deepEqual(source.downloads, []);
 });
 
-test('without a link or a saved city the default city opens', async () => {
-  const start = await resolveStartCity(fakeSource([]), null, 'london_thames');
+test('the city of the save is downloaded when its map is missing', async () => {
+  const source = fakeSource(['tokyo_shibuya']);
+  const start = await resolveStartCity(source, null, 'london_thames');
+  assert.equal(start.cityId, 'london_thames');
+  assert.equal(start.unavailableCityId, undefined);
+  assert.deepEqual(source.downloads, ['london_thames']);
+});
+
+test('only when it cannot be had another city steps in, and says so', async () => {
+  const start = await resolveStartCity(fakeSource(['tokyo_shibuya'], false), null, 'london_thames');
   assert.equal(start.cityId, 'tokyo_shibuya');
+  assert.equal(start.unavailableCityId, 'london_thames');
 });

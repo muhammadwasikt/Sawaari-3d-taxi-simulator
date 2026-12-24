@@ -10,7 +10,8 @@ const FALLBACK_CITY_ID = 'tokyo_shibuya';
 
 /**
  * Picks the city to open. A valid `?city=` link wins and is downloaded if this
- * device does not have it yet; otherwise the last city played is used.
+ * device does not have it yet; otherwise the last city played, which is downloaded in the same way.
+ * Only when that cannot be had another one steps in, and `unavailableCityId` tells for which.
  */
 export async function resolveStartCity(
   source: CitySource,
@@ -26,7 +27,8 @@ export async function resolveStartCity(
     if (geography) return { cityId: requested, geography };
   }
 
-  const saved = await source.getCityGeography(savedCityId);
+  let saved = await source.getCityGeography(savedCityId);
+  if (!saved && (await source.downloadCity(savedCityId))) saved = await source.getCityGeography(savedCityId);
   let result = { cityId: savedCityId, geography: saved };
   if (!saved) {
     await source.downloadCity(FALLBACK_CITY_ID);
@@ -35,5 +37,6 @@ export async function resolveStartCity(
       geography: await source.getCityGeography(FALLBACK_CITY_ID),
     };
   }
-  return requested ? { ...result, unavailableCityId: requested } : result;
+  const missing = requested ?? (saved ? undefined : savedCityId);
+  return missing && missing !== result.cityId ? { ...result, unavailableCityId: missing } : result;
 }

@@ -263,6 +263,8 @@ async function bootstrap(): Promise<void> {
   loader.weak(false);
   const wanted = saveData.selectedCityId;
   if (start.cityId !== wanted) {
+    // Another city only stands in for the player's own, which stays in the save
+    if (start.unavailableCityId === wanted) saveManager.standIn = { shown: start.cityId, own: wanted };
     saveData = { ...saveData, selectedCityId: start.cityId };
     ui.setSaveData(saveData);
   }

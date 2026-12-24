@@ -307,8 +307,13 @@ class IndexedDBPersistence {
     return createDefaultSaveData();
   }
 
+  /** The map of the player's own city could not be had; the one that is shown is not written down as his choice. */
+  standIn: { shown: string; own: string } | null = null;
+
   async writeSave(save: PlayerSaveData): Promise<void> {
     const validated = migrateAndValidateSaveData(save);
+    if (this.standIn?.shown === validated.selectedCityId) validated.selectedCityId = this.standIn.own;
+    else this.standIn = null;
     try {
       localStorage.setItem(SAVE_MIRROR_KEY, JSON.stringify(validated));
     } catch {
