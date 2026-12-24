@@ -48,7 +48,7 @@ export class CarFrame {
     this.kerb = (-this.driverSide) as 1 | -1;
     this.halfW = spec.chassisWidth / 2;
     this.halfL = spec.chassisLength / 2;
-    const c = (cabins as Record<string, Cabin>)[spec.vehicleClass] ?? cabins.sedan;
+    const c = (cabins as Record<string, Cabin>)[spec.model ?? ''] ?? (cabins as Record<string, Cabin>)[spec.vehicleClass] ?? cabins.sedan;
     this.cabin = c;
     model.root.updateWorldMatrix(true, true);
     this.rearDoor = this.readDoor(model.passengerDoorPivot);
@@ -132,7 +132,7 @@ export class CarWalk {
   constructor(car: CarFrame, from: THREE.Vector3, to: Point, private speed = WALK_MS) {
     const start = car.local(from, new THREE.Vector3());
     this.at = { x: start.x, z: start.z };
-    this.path = this.wayPast(car, from, to) ?? walkRound([start.x, start.z], to, Math.min(car.halfW + 0.42, Math.abs(to[0]) - 0.001), car.halfL + 0.45);
+    this.path = this.wayPast(car, from, to) ?? walkRound([start.x, start.z], to, Math.abs(to[1]) > car.halfL + 0.45 ? car.halfW + 0.42 : Math.min(car.halfW + 0.42, Math.abs(to[0]) - 0.001), car.halfL + 0.45);
   }
 
   /** Round the car and whatever else stands there, in the car's axes. */
@@ -141,7 +141,8 @@ export class CarWalk {
     const { ground, others } = car.around;
     const { x, z } = car.model.root.position;
     const goal = car.model.root.localToWorld(new THREE.Vector3(to[0], 0, to[1]));
-    const room = Math.min(0.32, Math.abs(to[0]) - car.halfW - 0.02);
+    // Behind and in front of the car there is room as well
+    const room = Math.max(0.1, Math.min(0.42, Math.max(Math.abs(to[0]) - car.halfW, Math.abs(to[1]) - car.halfL) - 0.02));
     const own: Box = { x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL };
     const near = others().filter((b) => Math.hypot(b.x - x, b.z - z) < 20);
     const far = Math.hypot(goal.x - from.x, goal.z - from.z);

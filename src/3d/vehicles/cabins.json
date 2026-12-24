@@ -184,9 +184,70 @@
     "seatX": 0,
     "seatY": 0.56,
     "seats": [
-      0.16,
+      0.18,
       -0.62
     ],
     "wheelY": 1.02
+  },
+  "police_sedan": {
+    "base": 0.872,
+    "cowl": 0.977,
+    "header": 0.208,
+    "rearHeader": -1.019,
+    "rearBase": -1.788,
+    "baseHalf": 0.879,
+    "roofHalf": 0.679,
+    "roofFront": 1.384,
+    "roof": 1.414,
+    "bonnet": 0.935,
+    "doorFront": 0.935,
+    "pillar": -0.146,
+    "seatX": 0.378,
+    "seatY": 0.466,
+    "seats": [
+      0.125,
+      -0.852
+    ],
+    "wheelY": 0.872
+  },
+  "ambulance": {
+    "base": 1.1,
+    "cowl": 2.42,
+    "header": 1.5,
+    "rearHeader": -2.74,
+    "rearBase": -2.8,
+    "baseHalf": 1,
+    "roofHalf": 0.9,
+    "roofFront": 2.16,
+    "roof": 2.42,
+    "bonnet": 1.099,
+    "doorFront": 1.98,
+    "pillar": 0.82,
+    "seatX": 0.43,
+    "seatY": 0.84,
+    "seats": [
+      1.14
+    ],
+    "wheelY": 1.24
+  },
+  "ambulance_box": {
+    "base": 1.08,
+    "cowl": 1.52,
+    "header": 0.98,
+    "rearHeader": 0.2,
+    "rearBase": 0.12,
+    "baseHalf": 0.92,
+    "roofHalf": 0.78,
+    "roofFront": 1.84,
+    "roof": 1.88,
+    "bonnet": 1.163,
+    "doorFront": 1.44,
+    "pillar": 0.3,
+    "seatX": 0.396,
+    "seatY": 0.82,
+    "seats": [
+      0.72
+    ],
+    "wheelY": 1.2
   }
 }

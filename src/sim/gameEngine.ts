@@ -2426,7 +2426,8 @@ export class SawariGameEngine {
       const again = this.shot?.kind === kind && this.shotPlace === this.emergency.scenePlace;
       // The second time what counts is where they are now
       const people = again ? [...now, ...planned.map((p) => ({ ...p, weight: (p.weight ?? 1) * 0.4 }))] : planned;
-      if (kind === 'police') world.boxes = [...world.boxes, ...this.emergency.claims];
+      // Nor where a vehicle is about to stop or to pass
+      world.boxes = [...world.boxes, ...this.emergency.claims];
       const { eye, aim, fov } = pickShot(people, aspect, world);
       // Never a place without the taxi's surroundings
       if (Math.hypot(aim.x - x, aim.z - z) > 40) {

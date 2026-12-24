@@ -181,7 +181,7 @@ const ambulance = vary(fit(van, { length: 5.75, width: 2.14, height: 2.48, wheel
   crown: [[-1, 0.01], [0.6, 0.03], [1, 0.02]],
   cowl: 2.18,
   cabin: { base: 1.1, cowl: 2.42, header: 1.5, rearHeader: -2.74, rearBase: -2.8, planFront: 5.5, baseHalf: 1.0, roofHalf: 0.9, bowFront: 0.05, roof: [[-1, 2.38], [0.4, 2.42], [0.72, 2.36], [1, 2.16]], edge: 0.1 },
-  door: { front: 1.98, split: 0.82, rear: -0.62 }, seats: [1.14, -1.2], seatY: 0.84, wheelY: 1.24, glassRear: 0.2,
+  door: { front: 1.98, split: 0.82, rear: -0.62 }, seats: [1.14], ward: { floor: 0.7, front: 0.42, rear: -2.72, half: 0.9, high: 2.24 }, seatY: 0.84, wheelY: 1.24, glassRear: 0.2,
   lamp: [[0.56, 0.74], [0.56, 0.84], [0.86, 0.93], [1.1, 0.98], [1.16, 0.96], [0.98, 0.76]],
   grille: { y: 0.79, w: 0.44, h: 0.06, bars: 3 }, intake: { y: 0.48, w: 0.66, h: 0.07, bars: 2 }, bumperY: 0.7, plateFront: 0.6,
   tail: [[0.92, 0.9], [0.92, 1.2], [1.0, 1.205], [1.08, 1.2], [1.1, 1.18], [1.08, 0.9]], plateRear: 0.7, lid: { w: 0.84, y: 0.66 }, rearBumperY: 0.62,
@@ -189,7 +189,7 @@ const ambulance = vary(fit(van, { length: 5.75, width: 2.14, height: 2.48, wheel
 
 /** Pickup cab with a tall square box: the American way. */
 const ambulanceBox = vary(fit(pickup, { length: 5.75, width: 2.14, height: 2.5, wheelbase: 3.45, wheelRadius: 0.4, wheelWidth: 0.26, archRadius: 0.462 }), {
-  module: { front: 0.22, half: 1.06, low: 0.62, high: 2.46 }, bed: null, twoDoor: true, spokes: 8, twinWheels: true,
+  module: { front: 0.22, half: 1.06, low: 0.62, high: 2.46 }, ward: { floor: 0.76, front: 0.14, rear: -2.74, half: 0.98, high: 2.34 }, bed: null, twoDoor: true, spokes: 8, twinWheels: true,
   top: [[-1, 1.02], [0.1, 1.04], [0.25, 1.17], [0.6, 1.16], [0.85, 1.12], [0.95, 1.08], [1, 1.05]],
   cowl: 1.44,
   cabin: { base: 1.08, cowl: 1.52, header: 0.98, rearHeader: 0.2, rearBase: 0.12, planRear: 8, baseHalf: 0.92, roofHalf: 0.78, roof: [[-1, 1.84], [0, 1.88], [1, 1.84]] },

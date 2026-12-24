@@ -570,12 +570,39 @@ function buildCar(id, c) {
     const nose = body.end(0, 0.5, true)[2] + 0.09;
     trim('bumper_front', 'blackMatte', join(...[-0.27, 0.27].map((x) => box(0.05, 0.42, 0.06, 0.02, { at: [x, 0.5, nose] })), rod([-0.5, 0.66, nose - 0.05], [0.5, 0.66, nose - 0.05], 0.022), rod([-0.5, 0.42, nose - 0.05], [0.5, 0.42, nose - 0.05], 0.022)));
   }
+  if (c.ward) {
+    // Where the patient rides: floor, lining, rails for the stretcher, a bench on one side, cupboards on the other, light
+    const { floor: y, front: z0, rear: z1, half: w, high } = c.ward;
+    const mid = (z0 + z1) / 2, len = z0 - z1;
+    trim('chassis', 'alloyDark', box(w * 2, 0.03, len, 0.004, { at: [0, y - 0.015, mid] }));
+    trim('chassis', 'white', box(w * 2, high - y, 0.03, 0.004, { at: [0, (y + high) / 2, z0 + 0.015] }));
+    for (const s of [1, -1]) trim('chassis', 'white', box(0.02, 0.62, len, 0.004, { at: [s * (w - 0.01), y + 0.31, mid] }));
+    for (const x of [0.1, 0.46]) trim('chassis', 'steel', box(0.035, 0.03, len - 0.5, 0.004, { at: [x, y + 0.015, mid - 0.2] }));
+    trim('chassis', 'white', box(0.36, 0.34, 1.7, 0.02, { at: [-(w - 0.2), y + 0.17, z1 + 1.55] }));
+    trim('chassis', 'seat', box(0.38, 0.08, 1.7, 0.03, { at: [-(w - 0.2), y + 0.38, z1 + 1.55] }));
+    trim('chassis', 'seat', box(0.05, 0.4, 1.7, 0.02, { at: [-(w - 0.045), y + 0.68, z1 + 1.55] }));
+    trim('chassis', 'white', box(0.24, 0.42, 1.9, 0.02, { at: [w - 0.13, high - 0.34, z1 + 1.75] }));
+    for (let k = 0; k < 3; k++) trim('chassis', 'blackMatte', box(0.008, 0.34, 0.012, 0.002, { at: [w - 0.252, high - 0.34, z1 + 1.28 + k * 0.47] }));
+    trim('chassis', 'plastic', box(0.16, 0.24, 0.3, 0.02, { at: [w - 0.1, y + 0.86, z1 + 1.9] }));
+    trim('chassis', 'blackGloss', box(0.01, 0.15, 0.2, 0.002, { at: [w - 0.186, y + 0.88, z1 + 1.9] }));
+    trim('chassis', 'alloy', rod([-0.15, high - 0.09, z1 + 0.4], [-0.15, high - 0.09, z0 - 0.3], 0.014, 0.014, 6));
+    trim('chassis', 'white', box(0.22, 0.03, len * 0.7, 0.006, { at: [0.28, high - 0.02, mid] }));
+  }
   if (c.ambulance) beacon(g.header - 0.42, 1.72, roofTop(g.header - 0.42) - 0.01);
   if (c.module) {
     // The square body: rounded edges, side compartments, rear doors, lamps along the top
     const { front: f, half: w, low, high } = c.module;
     const r = -L + 0.12, mid = (f + r) / 2, len = f - r;
-    put('chassis', 'paint_body', box(w * 2, high - low, len, 0.06, { at: [0, (high + low) / 2, mid] }));
+    // Hollow, for the people and the stretcher inside: sides, roof, front, floor, and a frame round the rear doors
+    const wall = 0.05;
+    for (const s of [1, -1]) {
+      put('chassis', 'paint_body', box(wall, high - low, len, 0.012, { at: [s * (w - wall / 2), (high + low) / 2, mid] }));
+      put('chassis', 'paint_body', box(w - 0.715, high - low, wall, 0.006, { at: [s * (w + 0.715) / 2, (high + low) / 2, r + wall / 2] }));
+    }
+    put('chassis', 'paint_body', box(w * 2, wall, len, 0.012, { at: [0, high - wall / 2, mid] }));
+    put('chassis', 'paint_body', box(w * 2, high - low, wall, 0.012, { at: [0, (high + low) / 2, f - wall / 2] }));
+    put('chassis', 'paint_body', box(1.44, high - 2.33, wall, 0.004, { at: [0, (high + 2.33) / 2, r + wall / 2] }));
+    put('chassis', 'paint_body', box(w * 2, 0.15, len, 0.006, { at: [0, low + 0.075, mid] }));
     trim('chassis', 'alloyDark', box(w * 2.02, 0.09, len * 1.01, 0.02, { at: [0, low + 0.03, mid] }));
     for (const s of [1, -1]) {
       // Compartment doors, their handles and a window
@@ -589,7 +616,6 @@ function buildCar(id, c) {
       put('chassis', 'livery', solid(new THREE.PlaneGeometry(len - 0.1, 0.62), { at: [s * (w + 0.0045), 1.33, mid], turn: [0, (s * Math.PI) / 2, 0] }), (v) => [(s > 0 ? f - 0.05 - v[2] : v[2] - r - 0.05) / (len - 0.1), (v[1] - 1.02) / 0.62]);
     }
     // Rear: two doors with windows, step and lamps
-    trim('chassis', 'cabin', box(1.46, 1.57, 0.006, 0.001, { at: [0, 1.55, r - 0.002] }));
     for (const s of [1, -1]) {
       const door = s > 0 ? 'rear_door_l' : 'rear_door_r';
       node(door, 'chassis', [s * 0.715, 0, r - 0.02]);
@@ -600,6 +626,8 @@ function buildCar(id, c) {
       put('chassis', 'brakelight', box(0.14, 0.14, 0.03, 0.01, { at: [s * 0.9, 1.05, r - 0.01] }));
       put('chassis', s > 0 ? 'indicator_l' : 'indicator_r', box(0.14, 0.09, 0.03, 0.01, { at: [s * 0.9, 1.2, r - 0.01] }));
     }
+    // Rebate behind the edges of the doors, so that no light shows through
+    for (const s of [1, -1]) trim('chassis', 'blackMatte', box(0.05, 1.6, 0.02, 0.002, { at: [s * 0.7, 1.55, r + 0.012] }));
     trim('chassis', 'steel', box(1.7, 0.05, 0.24, 0.015, { at: [0, 0.6, r - 0.09] }));
     beacon(g.header - 0.3, 1.5);
     const white = [];

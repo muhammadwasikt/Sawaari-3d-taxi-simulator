@@ -135,7 +135,7 @@ class SawariAssetLoader {
     return this.loadGLTF(asset('assets/people/driver_arms.glb'));
   }
 
-  loadStaffGLB(who: 'officer' | 'medic'): Promise<GLTF> {
+  loadStaffGLB(who: 'officer' | 'medic' | 'medic_b'): Promise<GLTF> {
     return this.loadGLTF(asset(`assets/people/${who}.glb`));
   }
 

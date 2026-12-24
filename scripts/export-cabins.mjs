@@ -6,7 +6,7 @@ import { curve } from './cars/mesh.mjs';
 
 const round = (v) => Math.round(v * 1000) / 1000;
 const out = {};
-for (const id of ['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk']) {
+for (const id of ['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk', 'police_sedan', 'ambulance', 'ambulance_box']) {
   const c = CLASSES[id];
   const g = c.cabin;
   const top = curve(c.top);

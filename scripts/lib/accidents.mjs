@@ -92,7 +92,7 @@ export async function prepareAccidents(page) {
       const add = (o, k, v = 1) => (o[k] = (o[k] ?? 0) + v);
       let lastShot = null;
       let quiet = 0;
-      for (let f = 0; f < 30 * 150; f++) {
+      for (let f = 0; f < 30 * 200; f++) {
         window.__step(false);
         r.frames++;
         if (f % 90 === 0) await new Promise((d) => setTimeout(d, 0));

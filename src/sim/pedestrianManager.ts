@@ -10,8 +10,7 @@ import {
   buildHumanRig,
   loadAndBuildHumanRig,
   type HumanAnimState,
-  type HumanRig,
-} from '../3d/humanBuilder';
+  type HumanRig, stretchOut } from '../3d/humanBuilder';
 import type { TextureBundle } from '../3d/textures';
 import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '../game/navigation';
 import { junctionRadius, RoadPath } from '../game/roadPath';
@@ -1195,6 +1194,7 @@ export class PedestrianManager {
             const animDt = dt * every;
             const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
             animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
+            if (w.carried?.straight) stretchOut(w.rig.root, w.carried.straight);
           }
         }
       }

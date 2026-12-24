@@ -43,6 +43,7 @@ const PEOPLE = [
   // People on duty. Their clothes are dyed, so no real force or service is shown.
   { id: 'officer', sex: 'male', look: { caucasian: 0.4, african: 0.3, asian: 0.3 }, age: 0.35, weight: 0.15, height: 0.4, skin: 'middleage_caucasian_male', outfit: 'male_casualsuit01', dye: { shirt: [40, 56, 92], trousers: [24, 28, 40] }, shoes: 'shoes04', hair: 'short04', eyes: 'brown', brow: 2 },
   { id: 'medic', sex: 'female', look: { caucasian: 0.5, asian: 0.5 }, age: 0.25, weight: 0, height: 0.4, skin: 'young_caucasian_female', outfit: 'male_casualsuit01', dye: { shirt: [206, 214, 38], trousers: [22, 66, 52], bands: true }, shoes: 'shoes01', hair: 'ponytail01', eyes: 'brown', brow: 9 },
+  { id: 'medic_b', sex: 'male', look: { african: 0.6, caucasian: 0.4 }, age: 0.45, weight: 0.3, height: 0.3, skin: 'young_african_male', outfit: 'male_casualsuit01', dye: { shirt: [206, 214, 38], trousers: [22, 66, 52], bands: true }, shoes: 'shoes01', hair: 'short01', eyes: 'darkbrown', brow: 3 },
 ];
 
 // ---- MakeHuman pack files -------------------------------------------------

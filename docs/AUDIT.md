@@ -649,6 +649,18 @@ The officer sits in the police car, opens his door, gets out, shuts it, walks to
 
 `?look=next` in the address shows a trial: lower sun, haze, clouds, worn ground, dirt on houses, darker trees, glints on wet streets, less colour. Without it nothing of this is active. It downloads nothing.
 
+## The rescue
+
+The owner: "putting the injured person into the ambulance has no proper feel, they go through the ambulance". It was so: the stretcher rolled over the patient, both paramedics were the same person in the same place, the patient floated up, and both stood inside the closed body while the doors shut through them. It is written anew (`src/sim/scenes/rescue.ts`, `src/3d/stretcher.ts`):
+
+- Two different people. She rides beside the empty bed, opens the rear doors from inside and steps down; he comes round from the cab. The stretcher slides out on rails and its legs unfold.
+- It turns behind the doors at the pace of two people, runs alongside the patient and stops 60 cm away. She kneels at the head, he at the hips, on the free side. Care, hands under shoulders, back, hips and knees, one lift, three steps, down on the lowered bed, blanket and straps, bed up.
+- Back head first, in on the rails while the legs fold at the bumper. She climbs in and sits down on the bench; he shuts one door after the other by its edge, walks round to the cab, gets in and drives.
+- Both ambulances have a room behind the cab: floor, rails, bench, cupboards, monitor, light. The square one was a solid block before.
+- It takes 42 to 60 seconds. The police begin with the driver once the stretcher is at the doors.
+
+`scripts/check-rescue.mjs` holds hands, feet, knees, hips, chest and head of both against walls, bed, patient and each other thirty times a second. In narrow places a hand or sleeve still brushes something for a tenth of a second. The patient lies stiffly, fingers do not close, and nobody carries the bag into the ambulance by hand.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

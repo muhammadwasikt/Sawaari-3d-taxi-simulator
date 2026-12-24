@@ -5,12 +5,14 @@ import { loadAndBuildStaff } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
 import type { Place } from './scenes/drive';
 import { gapBetween, keeps, nearestRoom, toBox, type Box } from './scenes/ground';
-import { besideOf, lying, openSides, rearOf, rearRoom, rescuePlans, stretcherWay, type RescuePlan } from './scenes/rescuePlace';
+import { Stretcher } from '../3d/stretcher';
+import { wearGloves } from '../3d/humanBuilder';
+import { besideOf, DOCK_M, lying, openSides, rearOf, rearRoom, rescuePlans, stretcherWay, TURN_M, type RescuePlan } from './scenes/rescuePlace';
 import { choosePlaces, Responder, type Streets } from './scenes/responder';
 import type { Watched } from './scenes/shot';
 import { citySpec } from './trafficManager';
 import { dressOfficer, PoliceStop } from './scenes/policeStop';
-import { Rescue, type Patient } from './scenes/rescue';
+import { Rescue, Ward, type Patient } from './scenes/rescue';
 import type { TextureBundle } from '../3d/textures';
 import {
   buildVehicleModelFromCached,
@@ -117,6 +119,8 @@ export class EmergencyManager {
   private rescueShown = false;
   private officer: { actor: Actor; undress: () => void } | null = null;
   private medics: [Actor, Actor] | null = null;
+  private stretcher: Stretcher | null = null;
+  private ward: Ward | null = null;
   private rescue: Rescue | null = null;
   private rescuePatient: Patient | null = null;
   private staffEpoch = 0;
@@ -188,7 +192,7 @@ export class EmergencyManager {
   }
 
   get stopLine(): string | undefined {
-    return this.policeState !== 'stop_sequence' ? undefined : (this.stop?.line ?? (this.rescue?.timeline.is('load', 'shut') ? 'rescued' : this.stopTimer < 2.2 ? 'sayPolice' : undefined));
+    return this.policeState !== 'stop_sequence' ? undefined : (this.stop?.line ?? (this.rescue?.timeline.is('load', 'climb', 'shut') ? 'rescued' : this.stopTimer < 2.2 && !this.helping ? 'sayPolice' : undefined));
   }
 
   /** The driver is part of the scene now and not steering. */
@@ -216,7 +220,7 @@ export class EmergencyManager {
 
   /** The places they are on their way to. */
   get claims(): Box[] {
-    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : []));
+    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : [])).concat(this.ambulanceLane.map((b) => ({ ...b, height: 2.6 })));
   }
 
   /** Far from the taxi there is nothing to show: the streets there may not even be drawn. */
@@ -286,6 +290,9 @@ export class EmergencyManager {
     if (kind === 'rescue') {
       if (!this.rescue || !this.medics || !this.rescuePatient) return [];
       const lies = this.rescuePatient.position;
+      // Whoever is in the ambulance need not be seen through its walls
+      if (this.rescue.timeline.past('climb')) return [{ ...standing(this.medics[1]), weight: 1 }];
+      if (this.rescue.timeline.is('out')) return [];
       return [...this.medics.map((m) => ({ ...standing(m), head: 1.25, body: 0.8 })), { x: lies.x, z: lies.z, head: lies.y + 0.3, body: lies.y + 0.2 }];
     }
     if (!this.stop || !this.officer) return [];
@@ -305,7 +312,7 @@ export class EmergencyManager {
     if (!textures || this.staffEpoch > 0) return;
     const epoch = ++this.staffEpoch;
     try {
-      const [officer, a, b] = await Promise.all([loadAndBuildStaff('officer', textures), loadAndBuildStaff('medic', textures), loadAndBuildStaff('medic', textures)]);
+      const [officer, a, b] = await Promise.all([loadAndBuildStaff('officer', textures), loadAndBuildStaff('medic', textures), loadAndBuildStaff('medic_b', textures)]);
       if (this.staffEpoch !== epoch) return [officer, a, b].forEach((x) => x.dispose());
       const make = (rig: typeof officer) => {
         const actor = new Actor(rig);
@@ -316,6 +323,8 @@ export class EmergencyManager {
       const actor = make(officer);
       this.officer = { actor, undress: dressOfficer(actor) };
       this.medics = [make(a), make(b)];
+      this.medics.forEach((m) => wearGloves(m.rig.root));
+      this.stretcher = new Stretcher();
     } catch (err) {
       console.warn('Accident scene without people:', err);
       this.staffEpoch = 0;
@@ -403,7 +412,7 @@ export class EmergencyManager {
       paintHex: unit.spec.defaultPaintHex,
       isTaxi: false,
       // The officer at the wheel is the one who gets out
-      noDriver: unit.kind === 'police',
+      noDriver: true,
       plateText: `${city.taxiPlatePrefix}-${plateText}`,
       textures,
       isSoftwareGl,
@@ -466,6 +475,8 @@ export class EmergencyManager {
 
   /** The rescue comes first; until it is over the police wait. */
   private get helping(): boolean {
+    // Once the stretcher is at the doors of the ambulance the officer may begin
+    if (this.rescue?.timeline.past('back')) return false;
     if (this.inSight && (this.ambulanceNear || this.ambulanceState === 'en_route')) return true;
     return Boolean(this.ambulance && this.police && gapBetween(this.ambulance.way.box, this.police.way.box) < 6);
   }
@@ -848,18 +859,21 @@ export class EmergencyManager {
       } else if (this.ambulanceState === 'rescuing') {
         a.way.speedMs = 0;
         const patient = callbacks.patientAt(this.injuredPedIndex);
-        if (!this.rescue && this.medics && patient && a.timer < 8 && a.timer > 0.4) {
+        if (!this.rescue && this.medics && this.wardOf(a) && patient && a.timer < 8 && a.timer > 0.4) {
           const stays = callbacks.staysHere(this.injuredPedIndex);
           const lies = lying(patient.position.x, patient.position.z, patient.yaw);
           const others = this.around('ambulance', stage, true, false);
           const found = stretcherWay(stage.streets.ground, a.way.box, lies, others);
           // Somebody in the way may move on in a moment
           if (found || a.timer > 5) {
-            const way = found ?? { way: [rearOf(a.way.box, 0.9), besideOf(lies, this.plan?.side ?? 1)], side: this.plan?.side ?? 1 };
+            const way = found ?? { way: [rearOf(a.way.box, DOCK_M), rearOf(a.way.box, TURN_M), besideOf(lies, this.plan?.side ?? 1)], side: this.plan?.side ?? 1, alongside: false };
             this.plan = { place: a.way.place ?? this.plan!.place, ...way };
-            this.rescue = new Rescue(this.medics, { ...a.way.box, halfLength: a.spec.chassisLength / 2 }, patient, stage.floor, !stays, (amount) => this.openRear(a, amount), way.way);
+            const { ground } = stage.streets;
+            const ward = this.wardOf(a)!;
+            ward.frame.around = { ground, others: () => others.filter((o) => !o.soft) };
+            const near = [...others, a.way.box].filter((o) => !o.soft && Math.hypot(o.x - lies.x, o.z - lies.z) < 25);
+            this.rescue = new Rescue(this.medics, ward, this.stretcher!, patient, stage.floor, !stays, way.way, way.alongside, (x, z) => ground.clear(x, z, 0.24) && near.every((o) => toBox(o, x, z) > 0.26));
             this.rescuePatient = patient;
-            this.group.add(this.rescue.group);
           }
         }
         const over = this.rescue ? this.rescue.update(dt) : a.timer > 8 || !patient;
@@ -1040,17 +1054,48 @@ export class EmergencyManager {
   }
 
   private endRescue(): void {
-    this.rescue?.dispose();
     this.rescue = null;
     this.rescuePatient = null;
-    for (const m of this.medics ?? []) m.rig.root.visible = false;
   }
 
-  private openRear(unit: EmergencyUnit, amount: number): void {
-    for (const name of ['rear_door_l', 'rear_door_r']) {
-      const door = unit.model?.chassisGroup.getObjectByName(name);
-      if (door) door.rotation.y = Math.sign(door.position.x) * amount * 1.9;
+  /** The ambulance as people move around and inside it. */
+  private wardOf(unit: EmergencyUnit): Ward | null {
+    if (!unit.model || unit.kind !== 'ambulance' || !this.stretcher) return null;
+    if (this.ward?.frame.model !== unit.model) this.ward = new Ward(new CarFrame(unit.model, unit.spec, this.drivingSide));
+    return this.ward;
+  }
+
+  /** On the way one drives and the other sits beside the empty bed; afterwards beside the patient. */
+  private seatMedics(unit: EmergencyUnit, dt: number): void {
+    const { medics, stretcher } = this;
+    if (!medics || !stretcher || unit !== this.ambulance) return;
+    const ward = this.wardOf(unit);
+    if (!ward) return;
+    if (stretcher.group.parent !== this.group) this.group.add(stretcher.group, stretcher.bag);
+    const near = Math.hypot(unit.way.x - this.taxiAt.x, unit.way.z - this.taxiAt.z) < 80;
+    stretcher.group.visible = stretcher.bag.visible = near;
+    if (this.rescue) return;
+    for (const m of medics) m.rig.root.visible = near;
+    if (!near) return;
+    const [a, b] = medics;
+    ward.swing(0);
+    ward.hold(stretcher);
+    // Whoever has been fetched lies under the blanket
+    stretcher.cover(this.ambulanceState === 'departing' ? 1 : 0);
+    stretcher.group.updateWorldMatrix(true, false);
+    stretcher.group.localToWorld(stretcher.bag.position.set(0, 0, this.ambulanceState === 'departing' ? 0.86 : 0.5));
+    stretcher.bag.rotation.copy(stretcher.group.rotation);
+    ward.sit(a);
+    ward.frame.seat(b, ward.frame.driverSeat);
+    b.play({ sit: 1 }).lookAt(null).bend(0);
+    const pivot = unit.model!.steeringWheelPivot;
+    if (pivot) {
+      pivot.updateWorldMatrix(true, false);
+      for (const s of ['l', 'r'] as const) b.reach(s, pivot.localToWorld(new THREE.Vector3(s === 'l' ? 0.17 : -0.17, 0.03, -0.02)));
     }
+    a.reach('l', null).reach('r', null).lookAt(null);
+    b.rig.shadowDisc.visible = false;
+    for (const m of medics) m.update(dt);
   }
 
   /** The police car as people move around it. */
@@ -1092,6 +1137,7 @@ export class EmergencyManager {
     const { way } = unit;
     unit.stance.settle(unit.model, way.x, way.z, way.headingRad, this.floor, dt, way.speedMs);
     if (unit.kind === 'police') this.seatOfficer(unit, dt);
+    else this.seatMedics(unit, dt);
     unit.wheelSpin += ((way.reversing ? -1 : 1) * way.speedMs / unit.spec.wheelRadius) * dt;
     for (const w of unit.model.wheels) {
       w.spinMesh.rotation.x = unit.wheelSpin;
@@ -1173,6 +1219,9 @@ export class EmergencyManager {
     this.officer?.undress();
     this.officer?.actor.dispose();
     this.officer = null;
+    this.stretcher?.dispose();
+    this.stretcher = null;
+    this.ward = null;
     this.medics?.forEach((m) => m.dispose());
     this.medics = null;
     this.removeUnit(this.police);
