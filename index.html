@@ -66,6 +66,51 @@
     window.addEventListener('error', function (e) { if (window.__failedEarly) window.__failedEarly.push(e); }, true);
     window.__sawariEarlyBip = null;
     window.__sawariEarlyInstalled = false;
+    // Stored files can be damaged, and would be damaged at every visit. Here and not in the game's code, which may be the damaged one.
+    // Never touches the save or the settings
+    window.sawariRepair = async function (full) {
+      const KEY = 'sawari_repairs';
+      const here = new URL(location.href);
+      let n = Number(here.searchParams.get('repairs') || 0);
+      let kept = false;
+      try { n = Math.max(n, Number(sessionStorage.getItem(KEY) || 0)); } catch (err) {}
+      if (!full && n >= 2) return false;
+      const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+      // Without a connection the stored files are all there is
+      let there = false;
+      for (const ms of [0, 500, 1500, 4000]) {
+        await wait(ms);
+        try { await fetch('robots.txt?' + Date.now(), { cache: 'no-store' }); there = true; break; } catch (err) {}
+      }
+      if (!there) return false;
+      const step = document.querySelector('.ld-step');
+      if (step) step.textContent = 'Loading the files again';
+      n = full ? 2 : n + 1;
+      try { sessionStorage.setItem(KEY, String(n)); kept = sessionStorage.getItem(KEY) === String(n); } catch (err) {}
+      try {
+        for (const name of await caches.keys()) if (/^(sawari-|workbox-precache)/.test(name)) await caches.delete(name);
+      } catch (err) {}
+      const code = document.querySelector('script[type="module"][src]');
+      // A game portal has other people's workers on the same address
+      if (n >= 2 && code && new URL(code.src).pathname.startsWith('/assets/')) {
+        try {
+          for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+        } catch (err) {}
+      }
+      // Past the browser's own store as well, which keeps files with a hash in their name for a year
+      const files = new Set([...document.querySelectorAll('script[src], link[rel="stylesheet"], link[rel="modulepreload"], link[rel="preload"]')].map((el) => el.src || el.href));
+      performance.getEntriesByType('resource').forEach((r) => files.add(r.name));
+      const mine = [...files].filter((f) => f.startsWith(location.origin + '/') && /\/assets\//.test(f)).map((f) => f.split('?')[0]);
+      await Promise.race([Promise.all([...new Set(mine)].map((f) => fetch(f, { cache: 'reload' }).then((r) => r.arrayBuffer()).catch(() => {}))), wait(25000)]);
+      if (!kept) {
+        here.searchParams.set('repairs', String(n));
+        for (const [name, value] of Object.entries(window.sawariNext || {})) here.searchParams.set(name, value);
+      }
+      if (n >= 2) here.searchParams.set('fresh', String(Date.now()));
+      if (here.href === location.href) location.reload();
+      else location.replace(here);
+      return true;
+    };
     // Not cancelled, so the browser shows its own install banner when it sees fit
     window.addEventListener('beforeinstallprompt', function (e) {
       window.__sawariEarlyBip = e;
@@ -139,6 +184,7 @@
           // The next try is a light one; where nothing can be stored the address says so
           document.querySelector('.notice .cta').addEventListener('click', (e) => {
             e.preventDefault();
+            e.target.textContent = 'One moment';
             let kept = false;
             try {
               sessionStorage.removeItem('sawari_restarts');
@@ -146,11 +192,9 @@
               localStorage.setItem('sawari_light_v1', JSON.stringify({ left: 2, fails }));
               kept = true;
             } catch {}
-            const next = new URL(location.href);
-            next.searchParams.delete('restarts');
-            if (!kept) next.searchParams.set('light', '1');
-            if (next.href === location.href) location.reload();
-            else location.replace(next);
+            if (!kept) window.sawariNext = { light: '1', restarts: '0' };
+            // Everything new; without a connection at least once more
+            void window.sawariRepair(true).then((done) => done || location.reload());
           });
         };
         document.head.append(css);
@@ -174,10 +218,23 @@
         }
       };
       let asking = false;
+      let styles = 0;
+      /** Loads the page again; when that has not helped twice, what is stored is damaged. */
+      const anew = async (what) => {
+        let n = 9;
+        try {
+          n = Number(sessionStorage.getItem('sawari_restarts') ?? 0);
+          sessionStorage.setItem('sawari_restarts', String(n + 1));
+        } catch {}
+        if (n < 2) return location.reload();
+        if (!(await window.sawariRepair())) window.sawariPlain('FILE-1', what);
+      };
       const failed = async ({ target, filename, message, lineno }) => {
         if (target?.tagName === 'LINK' && target.rel === 'stylesheet') {
           if (document.body.dataset.state === 'plain') return;
           if (!(await reachable(target.href))) return location.reload();
+          if (++styles === 3) return anew(`${target.href.split('/').pop()} cannot be read`);
+          if (styles > 3) return;
           // The game may be running by now, so only the style is put in again
           const next = target.cloneNode();
           next.href = `${target.href.split('?')[0]}?again=${Date.now()}`;
@@ -187,10 +244,12 @@
         } else if (target?.tagName === 'SCRIPT' && target.type === 'module') {
           asking = true;
           await reachable(target.src);
-          location.reload();
+          void anew(`${target.src.split('/').pop()} cannot be read`);
         } else if (filename && new URL(filename).origin === location.origin && /\/(assets|src)\//.test(filename)) {
           // The browser cannot read the game's code
-          window.sawariPlain('JS-1', `${message} (${filename.split('/').pop()}:${lineno})`);
+          asking = true;
+          const what = `${message} (${filename.split('/').pop()}:${lineno})`;
+          if (!(await window.sawariRepair())) window.sawariPlain('FILE-1', what);
         }
       };
       const before = window.__failedEarly ?? [];

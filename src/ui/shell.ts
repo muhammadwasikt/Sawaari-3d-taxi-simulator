@@ -16,6 +16,13 @@ export interface Shell {
 declare global {
   interface Window {
     sawariShell: Shell;
+    /**
+     * Throws away what is stored of the game's files, never the save, fetches them again and loads
+     * the page. The second time the worker goes as well. False when that is used up or there is no connection.
+     */
+    sawariRepair: (full?: boolean) => Promise<boolean>;
+    /** Words for the address of the next start, where nothing can be stored. */
+    sawariNext?: Record<string, string>;
     /** Shows a page to read in place of the game, which cannot start. */
     sawariPlain: (code: string, reason?: string, facts?: string) => void;
   }

@@ -198,7 +198,13 @@ export function restart(light = false): boolean {
   }
   return true;
 }
+/** For the start after a repair (index.html): what cannot be stored goes into the address. */
+export function wishLight(): void {
+  window.sawariNext = { light: '1', ...(pressed ? { drive: '1' } : {}) };
+}
+
 export const startedWell = (): void => {
+  session.set('sawari_repairs', null);
   session.set(RESTARTS, null);
   rememberDrive(false);
 };

@@ -10,16 +10,25 @@ export class GraphicsGone extends Error {
   }
 }
 
-/** Whether something failed for want of memory. */
-export const isMemory = (err: unknown): boolean => err instanceof RangeError ? /memory|alloc|length|size/i.test(err.message) : err instanceof Error && /out of memory|cannot allocate|allocation failed/i.test(err.message);
+/** A file came, or was stored, but cannot be read. */
+export class DamagedFile extends Error {
+  constructor(url: string, cause: unknown) {
+    super(`${url.split('/').pop()?.split('?')[0]} cannot be read: ${cause instanceof Error ? cause.message : cause}`);
+    this.name = 'DamagedFile';
+  }
+}
+
+/** Whether something failed for want of memory. A wrong length is not that: then a file is damaged. */
+export const isMemory = (err: unknown): boolean => err instanceof Error && /out of memory|cannot allocate|allocation failed/i.test(err.message);
 
 /** A short name for what went wrong, for the page, for a screenshot and for counting. */
 export function codeOf(err: unknown): string {
   if (err instanceof NoGraphics) return 'GL-1';
   if (err instanceof GraphicsGone) return 'GL-2';
   if (err instanceof NotReached) return 'NET-1';
+  if (err instanceof DamagedFile) return 'FILE-1';
   if (isMemory(err)) return /wasm|WebAssembly/i.test((err as Error).message) ? 'MEM-1' : 'MEM-2';
-  if (typeof WebAssembly !== 'undefined' && (err instanceof WebAssembly.CompileError || err instanceof WebAssembly.LinkError)) return 'WASM-1';
+  if (typeof WebAssembly !== 'undefined' && (err instanceof WebAssembly.CompileError || err instanceof WebAssembly.LinkError)) return 'FILE-1';
   if (err instanceof Error && /WebGL/i.test(err.message)) return 'GL-3';
   return 'RUN-1';
 }

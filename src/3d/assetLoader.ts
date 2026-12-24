@@ -1,3 +1,4 @@
+import { DamagedFile, isMemory } from '../start/failure';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -79,7 +80,9 @@ class SawariAssetLoader {
 
     const promise = (async () => {
       const { bytes } = await patientBytes(url, { tries });
-      const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1));
+      const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1)).catch((err: unknown) => {
+        throw isMemory(err) ? err : new DamagedFile(url, err);
+      });
       if (this.smallTextures) halveTextures(loaded.scene);
       const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
       this.resolved.set(url, gltf);

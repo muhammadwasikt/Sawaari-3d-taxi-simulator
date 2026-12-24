@@ -152,7 +152,7 @@ async function run({ name, how, end }) {
         if (end === 'mends' && presses === 1) {
           presses++;
           await page.evaluate(() => (window.name += 'mended;'));
-          await page.click('.notice .cta');
+          await Promise.all([page.waitForEvent('load', { timeout: 40000 }), page.click('.notice .cta')]);
           continue;
         }
         break;

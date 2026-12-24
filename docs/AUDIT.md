@@ -581,6 +581,16 @@ What gave way: the standing shadows keep no colour and half the depth, and on lo
 
 `scripts/check-start-hard.mjs` imitates 41 cases. It drives in all but those that refuse for ever. The refusals are made up in the browser; no real phone was tried.
 
+## Damaged files in the browser
+
+On the owner's phone the game started in an incognito window but not in the normal one, so something stored for the site was at fault. A stored file that is damaged was answered from the store for ever, and as unchanged files keep their name, no release repaired it. That this was the case on that phone is likely, not proven.
+
+- The worker knows size and SHA-256 of every file. It stores only whole ones, looks at the size before the first use, and at the hash of everything that earlier workers stored once for each version.
+- Whatever makes the start fail, `sawariRepair` in `index.html` throws the stored files away, asks for them again past the browser's own store, and starts once more; the second time without the worker and under a new address. Only then comes the page with the reason. The save and the settings are not touched. Without a connection nothing is thrown away. "Try again" does the full repair.
+- A file that cannot be read has the code FILE-1 and its name.
+
+`scripts/check-damaged.mjs`: nine files of the start, each cut in half, emptied, replaced by a page, with a wrong type, and scrambled in the same length, stored by five builds; and half a file from the network.
+
 ## Portal build
 
 `npm run build:portal` makes a ZIP for sites such as itch.io: 9.5 MB, 93 files, relative paths, without service worker, ads and install button. Since 24 December 2026 it carries the site's Tag Manager container, with the same consent default, `platform: 'itch.io'` in the data layer, a title of its own, and links to the site with utm parameters. `scripts/check-portal.mjs` drives it in a frame on another origin and below a folder, with and without storage and full screen, plays a ride to the bill with Tag Manager answering, with storage refused, and with Tag Manager blocked, and opens it without 3D. The answer to Tag Manager comes from the check itself. In a frame on another site the browser refused Analytics' cookie, and without it nothing was counted; the portal page now asks for `SameSite=None;Secure;Partitioned`, and the check compares a cookie with and without these flags. Whether visits arrive in Analytics from a real portal was not seen. This showed that a browser that forbids storage got the old generated streets in place of the real map; repaired for the site too. It was not tried on a real portal.

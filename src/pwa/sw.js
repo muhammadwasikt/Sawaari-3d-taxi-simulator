@@ -1,11 +1,13 @@
 /*
- * The service worker. Three promises:
+ * The service worker. Four promises:
  *  - A page always comes from the network when there is one, so nobody is kept on an old version.
  *  - It takes over at once and installs nothing beforehand. The game asks it to store the rest
  *    when it is not busy.
+ *  - It keeps only whole files. One that turns out to be damaged is thrown away and fetched again.
  *  - It never answers one page with another: a guide is a guide or, without a connection, a word about that.
  */
-/** @type {{ url: string, revision: string | null }[]} */
+/** `whole`, where it is known, is the size and the SHA-256 of the file as it was built.
+ * @type {{ url: string, revision: string | null, whole?: string }[]} */
 const FILES = self.__WB_MANIFEST;
 const FILE_CACHE = 'sawari-files-v3';
 const NOTES = 'sawari-worker-notes';
@@ -19,6 +21,34 @@ const stored = new Map(FILES.map(({ url, revision }) => {
   const { pathname } = new URL(url, origin);
   return [pathname, revision ? `${pathname}?v=${revision}` : pathname];
 }));
+/** Stored name → size and hash. The plugin adds a few icons of its own without them. */
+const whole = new Map(FILES.filter((f) => f.whole).map(({ url, whole: w }) => [stored.get(new URL(url, origin).pathname), w.split(':')]));
+/** Looked at since the worker was started. */
+const seen = new Set();
+const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Is this all of the file `name`, and nothing else? The hash is asked for where there is time. */
+async function isWhole(name, answer, exactly) {
+  const [size, hash] = whole.get(name) ?? [];
+  if (!size) return true;
+  try {
+    const body = await answer.arrayBuffer();
+    if (body.byteLength !== Number(size)) return false;
+    return !exactly || !self.crypto?.subtle || hex(await crypto.subtle.digest('SHA-256', body)) === hash;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a file, if it is one. What came damaged is asked for once more, past every store on the way. */
+async function keep(cache, name, pathname, answer) {
+  const good = await isWhole(name, answer.clone(), true);
+  if (good) return cache.put(name, answer);
+  const again = await fetch(pathname, { cache: 'reload' });
+  if (again.status !== 200 || !(await isWhole(name, again.clone(), true))) throw new Error(`${pathname} is damaged`);
+  return cache.put(name, again);
+}
+
 const isHome = (pathname) => pathname === '/' || pathname === '/index.html';
 /** The stores of the versions before this kind of worker. */
 const isOldCache = (name) => name.startsWith('workbox-precache');
@@ -106,7 +136,9 @@ self.addEventListener('fetch', (event) => {
 
 const kept = async (pathname) => {
   const name = stored.get(isHome(pathname) ? '/index.html' : pathname);
-  return name ? (await caches.open(FILE_CACHE)).match(name) : undefined;
+  if (!name) return undefined;
+  const hit = await (await caches.open(FILE_CACHE)).match(name);
+  return hit && (await isWhole(name, hit.clone())) ? hit : undefined;
 };
 
 async function page(request, pathname, clientId) {
@@ -149,10 +181,16 @@ async function file(request, pathname, event) {
   const cache = await caches.open(FILE_CACHE);
   const name = stored.get(pathname);
   const hit = await cache.match(name);
-  if (hit) return hit;
+  if (hit) {
+    if (seen.has(name) || (await isWhole(name, hit.clone()))) {
+      seen.add(name);
+      return hit;
+    }
+    await cache.delete(name);
+  }
   try {
-    const answer = await fetch(request);
-    if (answer.status === 200) event.waitUntil(cache.put(name, answer.clone()).catch(() => {}));
+    const answer = await fetch(hit ? new Request(request, { cache: 'reload' }) : request);
+    if (answer.status === 200) event.waitUntil(keep(cache, name, pathname, answer.clone()).catch(() => {}));
     if (answer.ok) return answer;
     return (await elsewhere(pathname)) ?? answer;
   } catch (err) {
@@ -197,6 +235,18 @@ function store(first = []) {
   storing ??= (async () => {
     const cache = await caches.open(FILE_CACHE);
     const have = new Set((await cache.keys()).map((r) => r.url.slice(origin.length)));
+    // Files that an earlier worker stored, without looking at them: once for each version
+    const mark = FILES.map((f) => f.whole ?? f.revision).join();
+    const id = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mark))).slice(0, 16);
+    if ((await note('looked')) !== id) {
+      for (const name of [...have]) {
+        if (!whole.has(name)) continue;
+        if (await isWhole(name, await cache.match(name), true)) continue;
+        await cache.delete(name);
+        have.delete(name);
+      }
+      await note('looked', id);
+    }
     const rank = new Map(first.map((pathname, i) => [pathname, i - first.length]));
     const todo = [...stored].filter(([, name]) => !have.has(name)).sort(([a], [b]) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
     let failed = 0;
@@ -206,7 +256,7 @@ function store(first = []) {
         try {
           const answer = await fetch(pathname, { cache: 'no-cache' });
           if (!answer.ok) throw new Error(String(answer.status));
-          await cache.put(name, answer);
+          await keep(cache, name, pathname, answer);
         } catch {
           failed++;
         }

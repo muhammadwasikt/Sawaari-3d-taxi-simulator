@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -25,8 +26,10 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
+/** Where the build goes, known once Vite has read its settings. */
+let outDir = path.resolve(process.cwd(), 'dist');
+
 function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
-  let outDir = path.resolve(process.cwd(), 'dist');
   const { base, email } = settings;
   const mime: Record<string, string> = { '.html': 'text/html', '.xml': 'application/xml', '.txt': 'text/plain' };
 
@@ -180,6 +183,16 @@ export default defineConfig(({ mode }) => {
         injectRegister: false,
         injectManifest: {
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+          // Size and hash of every file, so that the worker never keeps half of one
+          manifestTransforms: [
+            async (entries) => ({
+              manifest: entries.map((entry) => {
+                const body = fs.readFileSync(path.join(outDir, entry.url));
+                return { ...entry, whole: `${body.length}:${createHash('sha256').update(body).digest('hex')}` };
+              }),
+              warnings: [],
+            }),
+          ],
           // Only names with a hash in them never change. By default everything under assets/ counts as such,
           // and a returning player would keep the models of the last version with the code of the new one.
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,

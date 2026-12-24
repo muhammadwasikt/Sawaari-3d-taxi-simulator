@@ -139,3 +139,6 @@ body {
   z-index: 10;
   pointer-events: none;
 }
+
+/* The end of the file: src/index.ts looks whether all of it has come */
+:root { --whole: 1; }

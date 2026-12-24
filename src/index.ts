@@ -2,7 +2,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave } from './game/economy';
 import { Loader } from './ui/loader';
-import { codeOf, countStart, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
+import { codeOf, countStart, DamagedFile, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
 import { openGraphics } from './start/graphics';
 import { patientWasm } from './start/memory';
 import { lightNext, watchStart } from './start/light';
@@ -13,7 +13,7 @@ import { breathe } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
 import { asset } from './config/paths';
 import { VEHICLE_CATALOG } from './constants';
-import { driveWasPressed, NotReached, offerPatientFetch, onWeakConnection, patientBytes, pause, rememberDrive, restart, startedWell } from './net/patient';
+import { driveWasPressed, NotReached, offerPatientFetch, onWeakConnection, patientBytes, pause, rememberDrive, restart, startedWell, wishLight } from './net/patient';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
 import { SoundEngine } from './audio/soundEngine';
@@ -52,6 +52,7 @@ async function loadGame(): Promise<typeof import('./sim/gameEngine')> {
     } catch (err) {
       const file = document.querySelector<HTMLLinkElement>('link[rel="modulepreload"]')?.href;
       if (!file) throw err;
+      if (err instanceof SyntaxError) throw new DamagedFile(file, err);
       try {
         // Waits until the file can be had
         await patientBytes(file);
@@ -62,7 +63,7 @@ async function loadGame(): Promise<typeof import('./sim/gameEngine')> {
       }
       if (attempt < 1) continue;
       if (restart()) return new Promise(() => {});
-      throw err;
+      throw new DamagedFile(file, err);
     }
   }
 }
@@ -80,10 +81,15 @@ async function giveUp(err: unknown): Promise<void> {
   gaveUp = true;
   console.error('The game could not start:', err);
   const code = codeOf(err);
-  const network = code === 'NET-1';
-  if (!network) lightNext();
-  // Asked six times over 12 seconds, the phone would say the same again
-  if (code !== 'GL-1' && restart(!network)) return;
+  // A damaged file has nothing to do with how much the phone can do
+  if (code !== 'NET-1' && code !== 'FILE-1') lightNext();
+  if (code === 'NET-1' || code === 'GL-2') {
+    if (restart(code === 'GL-2')) return;
+  } else if (code !== 'GL-1') {
+    // Asked six times over 12 seconds the graphics would say the same again; anything else may lie in what is stored
+    if (code !== 'FILE-1') wishLight();
+    if (await window.sawariRepair()) return;
+  }
   // Files of an older version could be the reason
   void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
   const facts = await deviceFacts();
@@ -97,6 +103,9 @@ async function bootstrap(): Promise<void> {
   if (!canvasMount || !uiRoot) return;
 
   syncCanonicalAndSocialUrls();
+  // A style that did not come at all is asked for again in index.html; half of one looks like a whole one
+  const style = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/index-"]');
+  if (style?.sheet && getComputedStyle(document.documentElement).getPropertyValue('--whole').trim() !== '1') throw new DamagedFile(style.href, 'its end is missing');
 
   const settings = loadSettings();
   const loader = new Loader();
