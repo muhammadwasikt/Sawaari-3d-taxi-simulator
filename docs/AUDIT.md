@@ -619,7 +619,7 @@ After a recording by the owner: the taxi stood at once when it hit a scooter tha
 ## Cameras
 
 - Near a wall the camera behind the taxi came down to the roof. It now keeps at least 4.2 m from the middle of the car: it slides round the car along the wall, prefers places from which all four corners are seen, and goes above it only where nothing else is left (`src/sim/scenes/chase.ts`). Buses and lorries count as walls.
-- Trunks, posts, signs, stalls and leaves between the lens and the taxi or the people of a scene are dotted away (`src/3d/veil.ts`); their shadows stay. Leaves and posts right in front of the lens go as well.
+- Trunks, posts and signs between the lens and the taxi were dotted away for a day. The owner did not want see-through trunks; nothing solid is faded any more.
 - The scene at the kerb takes its first place without a wall, stall, post, tree or vehicle in the line to the faces, and otherwise looks all round. If something drives in between for half a second, it cuts to another place, at most three times.
 
 `scripts/check-camera.mjs`: 100 stops and about 500 places at walls in each city. A house at the edge of the picture can still cover a part of the car.

@@ -2,7 +2,6 @@ import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
 import { chasePlace, keepOff } from './scenes/chase';
-import { setVeil } from '../3d/veil';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -497,7 +496,6 @@ export class SawariGameEngine {
       let flat = this.flatMaterials.get(rich);
       if (!flat) this.flatMaterials.set(rich, (flat = new THREE.MeshLambertMaterial({ name: rich.name })));
       const { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity } = rich;
-      if (rich.userData.veiled) Object.assign(flat, { onBeforeCompile: rich.onBeforeCompile, customProgramCacheKey: () => 'plain|veil', defines: { ...flat.defines, VEIL_LENS: 1 } });
       Object.assign(flat, { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity });
       flat.color.copy(rich.color);
       flat.emissive.copy(rich.emissive);
@@ -1933,9 +1931,6 @@ export class SawariGameEngine {
       const wet = this.settings.weather === 'rain' && this.tier !== 'lowest';
       this.glints.update(this.camera.position, this.cityWorld?.lampHeads ?? [], wet ? this.atmosphere.darkness : 0);
     }
-    const outside = !this.cockpit?.shown && this.settings.cameraMode !== 'hood';
-    if (this.shot) setVeil(this.camera, this.camTarget, 1.7);
-    else setVeil(this.camera, outside ? this._v2.set(phys.position.x, phys.position.y + 0.8, phys.position.z) : null, 1.5);
     this.cityWorld?.updateStreaming(
       phys.position.x,
       phys.position.z,
@@ -2621,7 +2616,6 @@ export class SawariGameEngine {
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {
     this.titleOrbitAngle += dt;
-    setVeil(this.camera, null);
     const { width, height } = stageSize();
     const upright = width < height;
     const sway = Math.sin(this.titleOrbitAngle * 0.13);

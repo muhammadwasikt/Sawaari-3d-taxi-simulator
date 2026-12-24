@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { look } from './look';
-import { veil } from './veil';
 
 /** Kinds of surface, as in scripts/city/shapes.py. */
 const GLSL_KINDS = `
@@ -271,8 +270,6 @@ export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE
     material.defines!.KIT_LEVEL = level;
     material.needsUpdate = true;
   };
-  // Houses beside the lens stay whole
-  veil(material, false);
   material.setNight = (darkness) => {
     night.value = darkness;
   };

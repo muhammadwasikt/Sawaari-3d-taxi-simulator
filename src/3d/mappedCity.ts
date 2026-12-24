@@ -1,5 +1,4 @@
 import { look } from './look';
-import { veil } from './veil';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -223,8 +222,6 @@ export async function buildMappedCity(
   const concreteMat = plain(0x9c9a94, 0.9);
   const steelMat = plain(0x6d7479, 0.5, 0.6);
   const poleMat = plain(0x9c9a94, 0.9);
-  veil(steelMat);
-  veil(poleMat);
   const grassMat = track(new THREE.MeshStandardMaterial({ map: textures.grassMap ?? textures.asphaltMap, roughness: 1 }));
   // Without the photo, the asphalt grain tinted green passes for mown grass
   if (textures.grassMap) grassMat.color.setRGB(0.62, 0.78, 0.5);
@@ -993,8 +990,6 @@ export async function buildMappedCity(
   );
   const palms = city.id === 'cairo_nile';
   leafMat.vertexColors = !palms;
-  veil(barkMat);
-  veil(leafMat);
   await rest();
   await instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
   const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.02 : 1.7);
