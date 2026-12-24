@@ -1,3 +1,4 @@
+import { carForCity, RICKSHAW_CITY, RICKSHAW_ID } from '../game/homeCity';
 import { fuelOffer, payFuel } from '../game/economy';
 import { getCityDefinition } from '../data/cities';
 import { FEEDBACK_CONSTRAINTS, type FeedbackCategory } from '../firebase/feedbackConstraints';
@@ -139,6 +140,11 @@ export class SawariUI {
       commit: (save) => this.onSaveUpdated(save),
       money: (credits) => this.fmtMoney(credits),
       toast: (message) => this.notifyToast(message),
+      goTo: (cityId) => {
+        this.garage.close();
+        this.activeModal = 'none';
+        void this.handleSelectCity(cityId, true);
+      },
       close: () => {
         this.activeModal = 'none';
         this.render();
@@ -623,22 +629,21 @@ export class SawariUI {
     });
   }
 
-  private async handleSelectCity(cityId: string): Promise<void> {
+  /** `fetch` also downloads a city that is not on the device yet. */
+  private async handleSelectCity(cityId: string, fetch = false): Promise<void> {
     if (this.engine.isRideActive()) {
       this.notifyToast(text('cityInRide'));
       return;
     }
+    if (fetch && !(await this.pwa.getCityGeography(cityId))) await this.pwa.downloadCity(cityId);
     const geo = await this.pwa.getCityGeography(cityId);
     if (!geo) {
       this.notifyToast(text('cityFirst'));
       return;
     }
-    const updated: PlayerSaveData = {
-      ...this.saveData,
-      selectedCityId: cityId,
-      lastSavedAt: Date.now(),
-    };
+    const { save: updated, moved } = carForCity({ ...this.saveData, selectedCityId: cityId, lastSavedAt: Date.now() }, cityId);
     this.onSaveUpdated(updated);
+    this.engine.refreshPlayerAppearance(updated);
     this.loader?.again();
     this.loader?.step('streets');
     // The screen has to be there before the long work begins
@@ -652,7 +657,9 @@ export class SawariUI {
       this.loader?.done();
     }
     this.activeModal = 'none';
-    this.notifyToast(text('cityNow', { name: getCityDefinition(cityId).name }));
+    const waits = cityId === RICKSHAW_CITY && updated.ownedVehicles[RICKSHAW_ID] && updated.selectedVehicleId !== RICKSHAW_ID;
+    if (moved) this.notifyToast(text('rickshawStays', { name: moved.name }), 3, 6000);
+    else this.notifyToast(waits ? text('rickshawWaits') : text('cityNow', { name: getCityDefinition(cityId).name }));
     this.render();
   }
 }

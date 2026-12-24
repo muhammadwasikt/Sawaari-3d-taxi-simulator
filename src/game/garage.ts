@@ -1,3 +1,4 @@
+import { RICKSHAW_ID } from './homeCity';
 import type { PlayerSaveData, VehicleSpec, VehicleUpgrades } from '../types';
 import { VEHICLE_CATALOG } from '../constants';
 import { purchaseVehicleInSave } from './economy';
@@ -36,7 +37,7 @@ export function driveVehicle(save: PlayerSaveData, spec: VehicleSpec, rideActive
   if (!save.ownedVehicles[spec.id]) return { ok: false, reason: 'not_owned', updated: save };
   if (save.selectedVehicleId === spec.id) return { ok: true, updated: save };
   if (rideActive) return { ok: false, reason: 'in_ride', updated: save };
-  return { ok: true, updated: { ...save, selectedVehicleId: spec.id, lastSavedAt: Date.now() } };
+  return { ok: true, updated: { ...save, selectedVehicleId: spec.id, lastCarId: spec.id === RICKSHAW_ID ? save.selectedVehicleId : spec.id, lastSavedAt: Date.now() } };
 }
 
 export function paintVehicle(save: PlayerSaveData, spec: VehicleSpec, paintHex: string): GarageResult {

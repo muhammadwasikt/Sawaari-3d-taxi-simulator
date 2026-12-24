@@ -119,7 +119,7 @@ const RICKSHAW_COLORS = ['#dc9a14', '#141517'];
  * What drives past in each city, in this order again and again. A colour after the name
  * replaces the usual ones.
  */
-const MIX: Record<string, string[]> = {
+export const MIX: Record<string, string[]> = {
   cairo_nile: [
     'city_tuk_tuk', 'classic_sedan', 'street_motorcycle', 'modern_taxi', 'city_van #e6e4dc', 'city_tuk_tuk', 'motorcycle_rickshaw', 'compact_hatch', 'classic_sedan #7f96a3', 'street_motorcycle',
     'decorated_truck', 'city_tuk_tuk', 'modern_taxi', 'utility_pickup', 'motorcycle_rickshaw', 'classic_sedan #6b2a26', 'city_van #dfe3e6', 'city_scooter', 'city_tuk_tuk', 'city_coach_bus', 'classic_sedan #c9bd9c', 'metro_police_cruiser',

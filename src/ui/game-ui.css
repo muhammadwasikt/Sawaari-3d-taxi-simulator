@@ -65,6 +65,7 @@
 .gar-name { position: absolute; inset-inline-start: var(--sl); bottom: 14px; pointer-events: none; max-width: 80%; }
 .gar-name h3 { font: italic 800 clamp(30px, 4.2cqw, 54px)/0.95 var(--display); text-wrap: balance; }
 .gar-name p { color: var(--ink-2); max-width: 46ch; margin-top: 8px; }
+.gar-local { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 3px 8px 3px 6px; color: var(--ink); background: rgb(255 255 255 / 0.12); border-radius: 4px; font-size: 16px; }
 .gar-tag { display: inline-flex; align-items: center; gap: 6px; font: 700 18px/1 var(--display); color: var(--amber); margin-bottom: 8px; }
 .gar-arrow { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; }
 .gar-prev { left: var(--sl); }

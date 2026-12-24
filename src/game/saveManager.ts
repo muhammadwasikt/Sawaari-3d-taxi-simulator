@@ -113,6 +113,7 @@ export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
         : 100,
     selectedCityId: typeof obj.selectedCityId === 'string' ? obj.selectedCityId : defaults.selectedCityId,
     selectedVehicleId,
+    ...(typeof obj.lastCarId === 'string' && ownedVehicles[obj.lastCarId] ? { lastCarId: obj.lastCarId } : {}),
     ownedVehicles,
     unlockedAchievements: Array.isArray(obj.unlockedAchievements)
       ? obj.unlockedAchievements.filter((x): x is string => typeof x === 'string')

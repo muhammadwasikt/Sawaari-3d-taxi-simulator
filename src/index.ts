@@ -1,3 +1,4 @@
+import { carForCity } from './game/homeCity';
 import { weightOf } from './ui/notices';
 import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
@@ -238,8 +239,8 @@ async function bootstrap(): Promise<void> {
     document.body.dataset.state = 'title';
     loader.behind();
   }
-  if (repaired) ui.notifyToast(text('freeRepair'), 8000);
-  if (refund) ui.notifyToast(text('rickshawRefund', { price: ui.money(refund) }), 9000);
+  if (repaired) ui.notifyToast(text('freeRepair'), 2, 8000);
+  if (refund) ui.notifyToast(text('rickshawRefund', { price: ui.money(refund) }), 2, 9000);
   const code = loadGame();
   code.catch(() => {});
   // What the city needs first comes beside the code, not after it
@@ -269,6 +270,14 @@ async function bootstrap(): Promise<void> {
     if (start.unavailableCityId === wanted) saveManager.standIn = { shown: start.cityId, own: wanted };
     saveData = { ...saveData, selectedCityId: start.cityId };
     ui.setSaveData(saveData);
+  }
+
+  // A rickshaw outside Cairo, by a link, an old save or because another city stands in
+  const { save: fits, moved } = carForCity(saveData, start.cityId);
+  if (moved) {
+    saveData = fits;
+    ui.setSaveData(saveData);
+    await saveManager.writeSave(saveData);
   }
 
   const { SawariGameEngine } = await code;
@@ -309,6 +318,7 @@ async function bootstrap(): Promise<void> {
     loader.done();
     pwa.startServiceWorker();
   });
+  if (moved) ui.notifyToast(text('rickshawStays', { name: moved.name }), 3, 9000);
   if (start.unavailableCityId) {
     say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
   }

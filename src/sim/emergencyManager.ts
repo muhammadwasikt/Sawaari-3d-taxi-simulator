@@ -476,7 +476,7 @@ export class EmergencyManager {
   /** The rescue comes first; until it is over the police wait. */
   private get helping(): boolean {
     // Once the stretcher is at the doors of the ambulance the officer may begin
-    if (this.rescue?.timeline.past('back')) return false;
+    if (this.rescue?.timeline.past('back') && this.police?.way.place && this.police.way.arrived) return false;
     if (this.inSight && (this.ambulanceNear || this.ambulanceState === 'en_route')) return true;
     return Boolean(this.ambulance && this.police && gapBetween(this.ambulance.way.box, this.police.way.box) < 6);
   }

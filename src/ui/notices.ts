@@ -2,7 +2,7 @@ import type { TextKey } from './strings';
 
 /** How much a message matters: 3 people and money, 2 what the player should do differently, 1 the rest. */
 export function weightOf(key: TextKey): number {
-  if (/^(hitPerson|ambulanceToo|fined|ruleFined|policeAlerted|fineHigher|rideOffAccident)$/.test(key)) return 3;
+  if (/^(hitPerson|ambulanceToo|fined|ruleFined|policeAlerted|fineHigher|rideOffAccident|rickshawStays)$/.test(key)) return 3;
   if (/^(rule|heyYou|doorBlocked|fuelLow|evaded|rescued)/.test(key)) return 2;
   return 1;
 }

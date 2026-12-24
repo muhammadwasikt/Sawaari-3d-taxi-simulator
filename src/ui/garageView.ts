@@ -1,3 +1,4 @@
+import { drivesIn, RICKSHAW_CITY } from '../game/homeCity';
 import { asset } from '../config/paths';
 import { PAINT_SWATCHES, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { calculateRepairCost, calculateUpgradeCost, repairVehicleInSave, upgradeVehicleInSave } from '../game/economy';
@@ -18,6 +19,8 @@ export interface GarageHost {
   commit(save: PlayerSaveData): void;
   money(credits: number): string;
   toast(message: string): void;
+  /** Opens a city, with the vehicle that the save names. */
+  goTo(cityId: string): void;
   close(): void;
 }
 
@@ -180,6 +183,11 @@ export class GarageView {
     } else if (action === 'cancel') {
       this.asking = false;
       this.render();
+    } else if (action === 'go-cairo') {
+      const result = driveVehicle(save, this.viewed, engine.isRideActive());
+      if (!result.ok) return say('rideActive');
+      this.host.commit(result.updated);
+      this.host.goTo(RICKSHAW_CITY);
     } else if (action === 'drive') {
       const result = driveVehicle(save, this.viewed, engine.isRideActive());
       if (result.ok) {
@@ -240,6 +248,9 @@ export class GarageView {
     const focus = (document.activeElement as HTMLElement | null)?.dataset;
     const focused = focus?.g ? `[data-g="${focus.g}"]${focus.value ? `[data-value="${focus.value}"]` : ''}` : '';
 
+    // Rickshaws stay in their city; it is said beside the price as well
+    const local = !drivesIn(spec.id, '');
+    const here = drivesIn(spec.id, save.selectedCityId);
     const tag =
       status.kind === 'active' ? `${icon('check', 18)}${t('driving')}`
       : status.kind === 'owned' ? `${icon('key', 18)}${t('owned')}`
@@ -247,6 +258,7 @@ export class GarageView {
       : money(spec.price);
     const action =
       status.kind === 'active' ? `<div class="status">${icon('check')}${t('driving')}</div>`
+      : status.kind === 'owned' && !here ? `<button type="button" class="g-btn g-btn-main" data-g="go-cairo">${icon('pin', 24)}${t('goCairo')}</button>`
       : status.kind === 'owned' ? `<button type="button" class="g-btn g-btn-main" data-g="drive">${icon('key', 24)}${t('driveThis')}</button>`
       : status.kind === 'locked' ? `<div class="status">${icon('lock')}${t('lockedAt', { n: status.level })}</div>`
       : status.kind === 'short' ? `<div class="status short">${icon('wallet')}${t('missing', { price: this.host.money(status.missing) })}</div>`
@@ -263,7 +275,7 @@ export class GarageView {
       <div class="gar-stage" title="${t('dragHint')}">
         <button type="button" class="g-btn g-icon-btn gar-arrow gar-prev" data-g="prev" aria-label="${t('prevCar')}">${icon('back', 26)}</button>
         <button type="button" class="g-btn g-icon-btn gar-arrow gar-next" data-g="next" aria-label="${t('nextCar')}">${icon('next', 26)}</button>
-        <div class="gar-name" aria-live="polite"><span class="gar-tag">${tag}</span><h3>${esc(spec.name)}</h3><p>${esc(spec.description)}</p></div>
+        <div class="gar-name" aria-live="polite"><span class="gar-tag">${tag}${local ? `<span class="gar-local">${icon('pin', 16)}${t('cairoOnly')}</span>` : ''}</span><h3>${esc(spec.name)}</h3><p>${esc(spec.description)}</p></div>
       </div>
       <div class="gar-side">
         <div class="gar-tabs" role="tablist">${tabs
@@ -283,7 +295,7 @@ export class GarageView {
       </footer>
       ${this.asking && status.kind === 'buyable'
         ? `<div class="gar-ask"><form><div class="g-checker"></div><div class="in">
-            <h3>${t('confirmBuy', { name: spec.name })}</h3>
+            <h3>${t('confirmBuy', { name: spec.name })}</h3>${local ? `<p class="note">${icon('pin', 18)} ${t('cairoOnlyBuy')}</p>` : ''}
             <dl><dt>${t('walletNow')}</dt><dd>${money(save.wallet)}</dd><dt>${t('price')}</dt><dd>− ${money(spec.price)}</dd>
               <dt>${t('walletAfter')}</dt><dd class="total">${money(status.balanceAfter)}</dd></dl>
             <div class="row"><button type="button" class="g-btn" data-g="cancel">${t('cancel')}</button>

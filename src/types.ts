@@ -358,6 +358,8 @@ export interface PlayerSaveData {
   averageSatisfaction: number;
   selectedCityId: string;
   selectedVehicleId: string;
+  /** The last vehicle that was not a rickshaw: it takes over outside Cairo. */
+  lastCarId?: string;
   ownedVehicles: Record<string, VehicleOwnedState>;
   unlockedAchievements: string[];
   rideHistory: FareBreakdown[];
