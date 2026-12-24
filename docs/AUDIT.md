@@ -640,7 +640,7 @@ The officer sits in the police car, opens his door, gets out, shuts it, walks to
 
 ## Rules and messages
 
-- Red lights often cost nothing for two reasons: every bump, even one at a kerb, wiped the memory of the stop line for four seconds, and a standing car within 24 m excused everything, which is just what stands at a red light. Neither excuses a red light any more. In a ride the first offence brings "Next time you pay a fine", each later red light the fine with its sum. The first ride of all, and "Warnings only", still cost nothing.
+- Red lights often cost nothing for two reasons: every bump, even one at a kerb, wiped the memory of the stop line for four seconds, and a standing car within 24 m excused everything, which is just what stands at a red light. Neither excuses a red light any more. In a ride the first offence brings "Next time you pay a fine", each later red light the fine with its sum. In the first ride of all red lights cost money in the same way, everything else stays a word; "Warnings only" costs nothing. A siren excuses only within 40 m behind the taxi.
 - Messages take turns in one place, the most important first: people and money, then advice, then the rest. The hint of the first ride makes room for them.
 - "Stop inside the green circle" appears within 60 m of the first passenger and goes after six seconds.
 - The bill shows the sum of each finished mission and counts it in the total.

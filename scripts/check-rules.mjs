@@ -138,6 +138,15 @@ async function player(city) {
         }
         return [...events];
       };
+      // Also in the very first ride: a word, then the fine, however often
+      const rides = e.saveData.totalRidesCompleted;
+      e.saveData.totalRidesCompleted = 0;
+      const newRide = e.rules.newRide;
+      out.firstRed = [run(true)];
+      e.rules.newRide = () => {};
+      out.firstRed.push(run(true), run(true), run(true));
+      e.rules.newRide = newRide;
+      e.saveData.totalRidesCompleted = rides;
       out.red = run(true);
       out.green = run(false);
     }
@@ -156,7 +165,8 @@ async function player(city) {
   check(city, 'wrong side: a word, then a fine', has(r.side, 'warn side', 'fine side'), JSON.stringify(r.side));
   if (r.oneway) check(city, 'against a one-way street', has(r.oneway, 'warn oneway', 'fine oneway'), JSON.stringify(r.oneway));
   if (r.red) check(city, 'red is noticed, green is not', r.red.join() === 'warn red' && r.green.length === 0, JSON.stringify([r.red, r.green]));
-  check(city, 'first ride and "warnings only" cost nothing', r.first.paid === 0 && r.words.paid === 0 && !/fine|police/.test([...r.first.events, ...r.words.events].join()), JSON.stringify([r.first, r.words]));
+  if (r.firstRed) check(city, 'red lights cost money in the first ride too', r.firstRed.map((x) => x.join()).join(' | ') === 'warn red | fine red | fine red | fine red', JSON.stringify(r.firstRed));
+  check(city, 'speeding in the first ride and "warnings only" cost nothing', r.first.paid === 0 && r.words.paid === 0 && !/fine|police/.test([...r.first.events, ...r.words.events].join()), JSON.stringify([r.first, r.words]));
   await page.close();
 }
 /** A driver who keeps the rules takes rides in ordinary traffic: nothing may be said. */

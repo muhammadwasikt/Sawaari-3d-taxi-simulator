@@ -2845,7 +2845,7 @@ export class SawariGameEngine {
       place,
       onPavement: this.lastSurfaceType === 'shoulder',
       personAhead: this.personSeenSec > 1.4 && walking(6.5, 1.3),
-      excused: this.sceneBusy || this.farewell !== null || this.emergency.sirens.length > 0,
+      excused: this.sceneBusy || this.farewell !== null || this.emergency.sirens.some((s) => Math.hypot(s.x - x, s.z - z) < 40 && (s.x - x) * fx + (s.z - z) * fz < 0),
       hindered:
         this.trauma > 0.15 ||
         // Round something that stands in the lane, or drawing up to the kerb for a passenger
@@ -2854,9 +2854,11 @@ export class SawariGameEngine {
     });
     if (!event) return;
     const firstRide = this.saveData.totalRidesCompleted === 0;
-    const kind = this.settings.trafficRules === 'warn' || firstRide ? 'warn' : event.kind;
+    // In the first ride only a second red light costs money
+    const gentle = this.settings.trafficRules === 'warn' || (firstRide && event.offence !== 'red');
+    const kind = gentle ? 'warn' : firstRide && event.kind === 'police' ? 'fine' : event.kind;
     if (kind !== 'warn') this.jobs.recordOffence();
-    this.callbacks.onRule(kind, event.offence, kind === 'fine' ? RULE_FINE : 0, this.settings.trafficRules !== 'warn' && !firstRide);
+    this.callbacks.onRule(kind, event.offence, kind === 'fine' ? RULE_FINE : 0, !gentle);
     if (kind === 'police' && this.textures) {
       this.emergency.triggerAccidentResponse(
         { accidentX: x, accidentZ: z, pedestrianIndex: -1, playerX: x, playerZ: z, playerHeadingRad: heading, city: this.currentCity, textures: this.textures, isSoftwareGl: this.isSoftwareGl },
