@@ -1,7 +1,7 @@
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
-import { chasePlace, keepOff } from './scenes/chase';
+import { chasePlace, giveWay, keepOff } from './scenes/chase';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -2608,6 +2608,21 @@ export class SawariGameEngine {
     });
     this.chaseSide = place.side;
     this._v1.set(place.x, pos.y + place.y, place.z);
+    // A trunk or a post is about to stand between: aside in good time, and back slowly
+    const v = speedKmh / 3.6;
+    const ground = this.streets?.ground;
+    const posts = ground ? [...ground.postsNear(pos.x, pos.z, desiredBack + v + 2), ...ground.thingsNear(pos.x, pos.z, desiredBack + 4).filter((t) => (t.height ?? 1) > 2.2).map((t) => ({ x: t.x, z: t.z, radius: Math.min(t.halfW, t.halfL) }))] : [];
+    const aside = giveWay({ eye: place, car: pos, velocity: { x: this._fwd.x * v, z: this._fwd.z * v }, last: this.chaseAside, posts, isWall: (x, z) => inside?.(x, z) ?? false });
+    const pull = (aside - this.chaseAside) * (1 - Math.exp(-3.5 * dt));
+    this.chaseAside += THREE.MathUtils.clamp(pull, -2.4 * dt, 2.4 * dt);
+    const reach = Math.hypot(pos.x - place.x, pos.z - place.z) || 1;
+    this._v1.x -= ((pos.z - place.z) / reach) * this.chaseAside;
+    this._v1.z += ((pos.x - place.x) / reach) * this.chaseAside;
+    // Set down somewhere else: the camera is there at once, not on its way through the car
+    if (this.camPos.distanceTo(this._v1) > 9) {
+      this.camPos.copy(this._v1);
+      this.camTarget.set(pos.x + this._fwd.x * 6.5, pos.y + 1.25, pos.z + this._fwd.z * 6.5);
+    }
     this.camPos.lerp(this._v1, 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt));
     // On the way from one place to the next it does not go through a corner either
     for (let i = 0; inside && i < 6 && inside(this.camPos.x, this.camPos.z); i++) this.camPos.lerp(this._v1, i === 5 ? 1 : 0.35);
@@ -2629,6 +2644,8 @@ export class SawariGameEngine {
 
   /** How far the camera has slid round the car. */
   private chaseSide = 0;
+  /** How far it stands aside for a trunk or a post, in metres. */
+  private chaseAside = 0;
 
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {

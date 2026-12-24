@@ -73,6 +73,55 @@ export function chasePlace(w: ChaseWish): ChasePlace {
   return keepClear(place, w);
 }
 
+export interface GiveWay {
+  eye: { x: number; z: number };
+  car: { x: number; z: number };
+  /** Metres a second. */
+  velocity: { x: number; z: number };
+  /** How far aside the camera stands now. */
+  last: number;
+  /** Trunks, posts and whatever else is as high as the camera. */
+  posts: readonly { x: number; z: number; radius: number }[];
+  isWall(x: number, z: number): boolean;
+}
+
+/** As far as the camera goes aside for a trunk. */
+export const ASIDE_M = 1.5;
+const AHEAD_S = [0, 0.25, 0.5, 0.75, 1];
+
+/** How far a post is inside the strip between camera and car, from 0 (free) to 1 (in the middle of it). */
+function covers(p: { x: number; z: number; radius: number }, ex: number, ez: number, cx: number, cz: number): number {
+  const [dx, dz] = [cx - ex, cz - ez];
+  const l2 = dx * dx + dz * dz || 1;
+  const t = ((p.x - ex) * dx + (p.z - ez) * dz) / l2;
+  if (t < -0.08 || t > 0.8) return 0;
+  // The strip is as wide as the car at the far end and narrow at the lens
+  const k = Math.max(0, Math.min(1, t));
+  const wide = p.radius + 0.35 + 0.5 * k;
+  return Math.max(0, 1 - Math.max(0, Math.hypot(ex + dx * k - p.x, ez + dz * k - p.z) - p.radius) / wide);
+}
+
+/**
+ * How far the camera moves aside (to the right of the line to the car is positive) so that no trunk or
+ * post comes between it and the car, now or within the next second.
+ */
+export function giveWay(w: GiveWay): number {
+  if (!w.posts.length) return 0;
+  const [dx, dz] = [w.car.x - w.eye.x, w.car.z - w.eye.z];
+  const l = Math.hypot(dx, dz) || 1;
+  const [rx, rz] = [-dz / l, dx / l];
+  let best = 0;
+  let least = Infinity;
+  for (let o = -ASIDE_M; o <= ASIDE_M + 0.01; o += 0.3) {
+    const [ex, ez] = [w.eye.x + rx * o, w.eye.z + rz * o];
+    if (Math.abs(o) > 0.01 && wallNear(w.isWall, ex, ez, 0.4)) continue;
+    let cost = Math.abs(o) * 0.1 + Math.abs(o - w.last) * 0.12;
+    for (const s of AHEAD_S) for (const p of w.posts) cost += covers(p, ex + w.velocity.x * s, ez + w.velocity.z * s, w.car.x + w.velocity.x * s, w.car.z + w.velocity.z * s) * (1.3 - s);
+    if (cost < least) [least, best] = [cost, o];
+  }
+  return Math.abs(best) < 0.01 ? 0 : best;
+}
+
 /** Lifts the camera when it would come too close to the car. */
 export function keepOff(at: { x: number; y: number; z: number }, car: { x: number; y: number; z: number }): void {
   const flat = Math.hypot(at.x - car.x, at.z - car.z);

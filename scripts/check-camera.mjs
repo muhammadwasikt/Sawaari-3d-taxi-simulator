@@ -3,7 +3,8 @@
  * The cameras. A hundred real stops of every city are looked at from the place the scene camera
  * takes there, and the lines to the people are followed past every house, tree, post and stall. Then the taxi is
  * put close to walls all over the city, and the chase camera must neither come nearer than 4.2 m
- * nor stand in a wall.
+ * nor stand in a wall. Last, a hundred trunks and posts of every city are set right between the camera
+ * and the taxi: it has to give way by itself.
  *
  * Usage: node scripts/check-camera.mjs <url> [city,city]
  */
@@ -110,9 +111,51 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
       }
     }
     chase.nearest = +chase.nearest.toFixed(2);
-    return { scenes, chase };
+    // ---- Trunks and posts between the chase camera and the taxi: standing, then on a drive past them
+    const posts = { places: 0, covered: 0, most: 0, drive: 0, driveCovered: 0, fastest: 0, where: [] };
+    e.settings.cameraMode = 'chase';
+    const between = (c, at) => g.postsNear(at.x, at.z, 12).some((q) => {
+      const [dx, dz] = [at.x - c.x, at.z - c.z];
+      const t = ((q.x - c.x) * dx + (q.z - c.z) * dz) / (dx * dx + dz * dz);
+      return t > 0.02 && t < 0.75 && Math.hypot(c.x + dx * t - q.x, c.z + dz * t - q.z) < q.radius + 0.1;
+    });
+    const all = g.source.posts.filter((q) => q.radius > 0.05 && q.radius < 0.8);
+    const spec = e.getVehicleSpec(e.saveData.selectedVehicleId);
+    for (let i = 0; i < all.length && posts.places < 100; i += Math.max(1, Math.floor(all.length / 400))) {
+      const q = all[i];
+      let spot = null;
+      for (let h = (i % 7) * 0.9, n = 0; n < 8 && !spot; n++, h += 0.785) {
+        const p = { x: q.x + Math.sin(h) * 3.8, z: q.z + Math.cos(h) * 3.8, headingRad: h, halfW: 0.95, halfL: 2.2 };
+        if (g.fits(p, 0.1) && !g.isSolid(p.x - Math.sin(h) * 7, p.z - Math.cos(h) * 7)) spot = p;
+      }
+      if (!spot) continue;
+      posts.places++;
+      e.physics.resetVehicleUpright(spot.x, spot.z, spot.headingRad);
+      for (let k = 0; k < 3; k++) window.__step(false, 0, 1 / 60, (o) => Object.assign(o, { throttle: 0, brake: 1, steer: 0, handbrake: true }));
+      const at = e.playerModel.root.position.clone();
+      const quat = e.playerModel.root.quaternion.clone();
+      for (let k = 0; k < 90; k++) e.updateDrivingCamera(1 / 30, at, quat, 0, spec);
+      if (between(e.camPos, at)) { posts.covered++; if (posts.where.length < 4) posts.where.push([+at.x.toFixed(1), +at.z.toFixed(1), +spot.headingRad.toFixed(1), +e.chaseAside.toFixed(2)]); }
+      posts.most = Math.max(posts.most, Math.abs(e.chaseAside));
+      // Off at 30 km/h with a bend, so that the camera passes what stood beside it
+      const f = new V();
+      for (let k = 0; k < 45; k++) {
+        const was = e.chaseAside;
+        const turn = Math.sin(k / 14) * 0.03 * (i % 2 ? 1 : -1);
+        quat.premultiply(e.playerModel.root.quaternion.clone().setFromAxisAngle(new V(0, 1, 0), turn));
+        f.set(0, 0, 1).applyQuaternion(quat);
+        at.addScaledVector(f, 8.3 / 30);
+        e.updateDrivingCamera(1 / 30, at, quat, 30, spec);
+        posts.fastest = Math.max(posts.fastest, Math.abs(e.chaseAside - was) * 30);
+        posts.drive++;
+        if (between(e.camPos, at)) posts.driveCovered++;
+      }
+    }
+    posts.most = +posts.most.toFixed(2);
+    posts.fastest = +posts.fastest.toFixed(2);
+    return { scenes, chase, posts };
   });
-  const ok = r.scenes.hidden.length <= 1 && r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0;
+  const ok = r.scenes.hidden.length <= 1 && r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
   if (!ok) bad++;
   console.log(ok ? 'ok  ' : 'FAIL', city, JSON.stringify(r));
   await page.close();
