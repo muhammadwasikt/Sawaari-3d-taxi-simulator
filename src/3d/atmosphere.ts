@@ -32,6 +32,7 @@ const [_at, _right, _over, _back, _zero] = Array.from({ length: 5 }, () => new T
 /** Light from everywhere at night, far from any lamp and what lamps add. */
 const LAMP_FILL = [0.7, 1.4];
 const _cool = new THREE.Color(0xc4d8ff);
+const _glow = new THREE.Color(0xf2b48e);
 const _up = new THREE.Vector3(0, 1, 0);
 const _axes = new THREE.Matrix4();
 
@@ -111,25 +112,31 @@ function safeSky(): Sky {
   return sky;
 }
 
-/** The lights of the trial: lower sun, bluer shade, more haze and more reflection. */
-function trialLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLook {
-  if (weather === 'rain') return time === 'night' ? { ...base, fogNear: 12, fogFar: 230, exposure: 1.18, envIntensity: 1.9 } : { ...base, fogNear: 18, fogFar: 300 };
-  if (time === 'night') return { ...base, exposure: 1.15, fogFar: 420 };
+/** Lower sun, bluer shade, more haze and more reflection, for the air of each city. */
+function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: NonNullable<CityPalette['air']>): SkyLook {
+  if (weather === 'rain') return time === 'night' ? { ...base, fogNear: 12, fogFar: 230, exposure: 1.32, envIntensity: 1.9 } : { ...base, fogNear: 18, fogFar: 300 };
+  if (time === 'night') return air === 'dusty' ? { ...base, exposure: 1.4, fogFar: 380, fog: '#1c1a20' } : { ...base, exposure: 1.36, fogFar: 420 };
   if (time === 'sunset') {
-    return {
+    const evening: SkyLook = {
       ...base, sunElevation: 12, sunColor: 0xffa562, sunIntensity: 6.8, hemiSky: 0x9fb2e6, hemiGround: 0x8a5a44, hemiIntensity: 2.5, envIntensity: 0.4, exposure: 1.22, plain: [1.05, 2.8],
       fog: '#e0a07c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
     };
+    if (air === 'soft') return { ...evening, sunColor: 0xffb78c, sunIntensity: 5.6, hemiSky: 0xb0b6d8, hemiGround: 0x7d6660, hemiIntensity: 2.8, fog: '#cfa9a0', fogNear: 25, fogFar: 460, sky: { turbidity: 6, rayleigh: 3.4, mie: 0.006, mieG: 0.8 } };
+    if (air === 'dusty') return { ...evening, sunColor: 0xff9a4c, sunIntensity: 7.2, hemiSky: 0xc4a8b4, hemiGround: 0x9c6a42, fog: '#e29c62', fogNear: 20, fogFar: 430, sky: { turbidity: 12, rayleigh: 2.2, mie: 0.012, mieG: 0.86 } };
+    return evening;
   }
-  return {
+  const day: SkyLook = {
     ...base, sunElevation: 37, sunColor: 0xffdba6, sunIntensity: 7.8, hemiSky: 0xd3dff4, hemiGround: 0xbfa98c, hemiIntensity: 2.1, envIntensity: 0.2, exposure: 0.98, sunlit: 0.42,
     plain: [1.05, 3.6], fog: '#b4c3d3', fogNear: 35, fogFar: 760, sky: { turbidity: 3.4, rayleigh: 1.25, mie: 0.004, mieG: 0.82 },
   };
+  if (air === 'soft') return { ...day, sunElevation: 33, sunColor: 0xfff0dc, sunIntensity: 6, hemiSky: 0xdde5ee, hemiGround: 0xaea69a, hemiIntensity: 2.7, fog: '#c2cbd2', fogNear: 25, fogFar: 600, sky: { turbidity: 6, rayleigh: 0.9, mie: 0.006, mieG: 0.8 } };
+  if (air === 'dusty') return { ...day, sunElevation: 44, sunColor: 0xffd08e, sunIntensity: 8.2, hemiSky: 0xefe0c6, hemiGround: 0xd2ac78, hemiIntensity: 2.3, fog: '#dcc8a2', fogNear: 20, fogFar: 520, sky: { turbidity: 9, rayleigh: 1.1, mie: 0.008, mieG: 0.8 } };
+  return day;
 }
 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const base = usualLook(time, weather, palette);
-  return trial.next ? trialLook(time, weather, base) : base;
+  return trial.next ? naturalLook(time, weather, base, palette.air ?? 'clear') : base;
 }
 
 function usualLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
@@ -338,7 +345,7 @@ export class Atmosphere {
     }
 
     if (trial.next) {
-      this.clouds ??= cloudDome(this.small ? 1024 : 2048);
+      this.clouds ??= cloudDome(this.small ? 512 : 2048);
       if (!this.clouds.parent) this.scene.add(this.clouds);
       this.clouds.visible = physical;
       this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : 0xf4f2ee);
@@ -386,6 +393,8 @@ export class Atmosphere {
       this.standShade = dusk ? 0.6 : 0.66;
       if (this.standing) this.sun.shadow.intensity = this.standShade;
     }
+    this.evening = time === 'sunset' && weather !== 'rain';
+    this.baseSky = this.hemi.color.getHex();
   }
 
   private get plain(): boolean {
@@ -467,6 +476,23 @@ export class Atmosphere {
     const wanted = look.darkness === 1 ? LAMP_FILL[0] + LAMP_FILL[1] * near : dusk + (this.plain ? 0.7 : 0.95) + 1.1 * near;
     this.hemi.intensity += (wanted - this.hemi.intensity) * ease;
   }
+
+  /**
+   * A street that runs across the evening sun lies in the shade of its houses. The lit walls at its ends
+   * and the glowing sky warm it, so that dusk is dusk there too. `ease` from 0 to 1.
+   */
+  bounce(headingRad: number, ease: number): void {
+    const { look } = this;
+    if (!trial.next || !look || !this.evening) return;
+    const across = THREE.MathUtils.smoothstep(Math.abs(Math.sin(headingRad - this.eveningAzimuth)), 0.2, 0.85);
+    this.across += (across - this.across) * ease;
+    this.hemi.color.setHex(this.baseSky).lerp(_glow, this.across * 0.75);
+    if (!this.lampless) this.hemi.intensity = (this.plain ? look.plain[1] : look.hemiIntensity) * (1 + this.across * 0.22);
+  }
+  private across = 0;
+  private evening = false;
+  /** The colour of the light from above without that. */
+  private baseSky = 0xffffff;
 
   /** Keeps the sky and the shadow area centred on the taxi. */
   follow(x: number, y: number, z: number): void {

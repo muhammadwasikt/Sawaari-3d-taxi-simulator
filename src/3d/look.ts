@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 
 /**
- * A trial of a more natural picture, only with `?look=next` in the address, until it is agreed:
- * lower sun, haze, worn ground, dirt on houses, darker trees, wet reflections. No new downloads.
+ * The natural picture: lower sun, haze, worn ground, dirt on houses, darker trees, wet reflections.
+ * `?look=old` shows the one before, to compare the two at the same place.
  */
-export const look = { next: typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'next' };
+export const look = {
+  /** Weak phones: the ground is worn too, but reckoned with a tenth of the work. */
+  lean: false,
+  next: typeof location === 'undefined' || new URLSearchParams(location.search).get('look') !== 'old',
+};
 
 const NOISE = /* glsl */ `
 varying vec2 vGround;
@@ -50,14 +54,28 @@ const PAVING = /* glsl */ `
   diffuseColor.rgb *= 1.0 - 0.25 * smoothstep(0.66, 0.85, gNoise(vGround * 0.45 + 17.0));
 }`;
 
+const ASPHALT_LEAN = /* glsl */ `
+{
+  diffuseColor.rgb *= 0.78 + 0.42 * gNoise(vGround * 0.13);
+  vec2 cell = floor(vGround / 9.0);
+  float pick = gHash(cell);
+  vec2 off = abs(fract(vGround / 9.0) * 9.0 - 4.5) - vec2(1.0 + 10.0 * (pick - 0.8), 1.4);
+  diffuseColor.rgb *= pick > 0.8 && max(off.x, off.y) < 0.0 ? 0.72 : 1.0;
+}`;
+
+const PAVING_LEAN = /* glsl */ `
+diffuseColor.rgb *= mix(vec3(0.72, 0.71, 0.7), vec3(1.02, 1.0, 0.96), gNoise(vGround * 0.22));
+`;
+
 /** Wear on streets and pavements, worked out from the place alone. */
 export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt' | 'paving'): void {
   if (!look.next) return;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'asphalt' ? ASPHALT : PAVING}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'asphalt' ? (look.lean ? ASPHALT_LEAN : ASPHALT) : look.lean ? PAVING_LEAN : PAVING}`);
   };
-  material.customProgramCacheKey = () => `worn-${kind}`;
+  const { lean } = look;
+  material.customProgramCacheKey = () => `worn-${kind}-${lean}`;
 }
 
 /** Soft clouds over the whole sky, worked out once. `size` is the width of the picture. */

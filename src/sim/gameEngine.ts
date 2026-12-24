@@ -760,6 +760,7 @@ export class SawariGameEngine {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.flatMaterials.clear();
     await breathe();
+    look.lean = this.smallTextures;
     this.textures = await createTextureBundle(
       maxAniso,
       this.currentCity.palette.asphalt,
@@ -1703,6 +1704,7 @@ export class SawariGameEngine {
     // 4. World Streaming, Sun Shadow Anchor, Rain
     this.cityWorld?.setAllRound?.(Boolean(this.cockpit?.shown));
     this.atmosphere.follow(phys.position.x, 0, phys.position.z);
+    this.atmosphere.bounce(this.getPlayerHeadingRad(), Math.min(1, dt * 0.8));
     this.shadeAhead(dt);
     if (this.rainMesh.visible) {
       this.updateRain(dt, phys.position);

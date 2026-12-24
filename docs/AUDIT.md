@@ -709,12 +709,14 @@ One check of the phones failed in this run, because the test did not wait for th
 - Checked with `scripts/check-camera.mjs`: 100 trunks and posts of every city set right between camera and taxi, 0 of 400 stay there; on a bend past them at 30 km/h one stands in the line in 0.4 to 0.8 % of the pictures.
 - After the taxi is set down somewhere else the camera stands behind it at once instead of flying there.
 
-## Trial of another light, second round (December 2026)
+## The new light in all four cities (December 2026)
 
-- Only with `?look=next`; the normal game is unchanged. Pictures with solid trunks: `docs/audit/trial-{new-york,tokyo}-{ultra,low}.jpg`.
-- Dusk: the sun stands at the end of the starting street, so that warm light lies on the road and the shade is cool. In streets that run across it the road stays in shade.
-- Day: deeper, calmer shade. Night: upright signs throw their colour on the wet road. Lit shop fronts do not yet.
-- Not done: depth of the facades, street life, shop windows. FPS was not measured.
+- Agreed after two trials and now the normal picture; `?look=old` shows the one before for comparing. Pictures of the same places before and after: `docs/audit/light-{high,low}.jpg`.
+- New York and Tokyo: clear air. London: softer, paler sun and more haze. Cairo: warmer sun and sandy haze.
+- Dusk: the sun stands at the end of the starting street. A street that runs across it lies in the shade of its houses; there the light from above turns warm, so that it is dusk as well.
+- Weak devices: their coarse shadows let part of the sun through, and the wear of the ground is reckoned in a simpler way.
+- Measured side by side with 831e6bc in New York: memory low 171 against 175 MB, lowest 154 against 156 MB (one run each); draw calls within 7 of about 170 to 550, triangles the same, time of a step the same. Nothing is downloaded for it but code. What the graphics chip needs for the ground was not measured, nor was FPS.
+- Night in dry streets is hardly changed. Lit shop fronts do not colour the wet road yet, only upright signs do.
 
 ## Round through every city with every vehicle (December 2026)
 
@@ -730,3 +732,10 @@ Found and left as it is:
 - A passing motorcycle or a board on the pavement can stand before the lens for a moment while the passenger pays (Tokyo).
 - By night some Cairo side streets have few lamps, and the taxi is dark there.
 - The roof of the sports coupe takes about a quarter of the height of a small screen from the driver's seat.
+
+## What shone and what was hollow (December 2026)
+
+- Cabin: the strip across the dashboard, handles and vents were light metal and looked like a lamp, by night as well. They are dark and satin now, metal is dull, the bonnet no longer throws the sun into the eyes. `scripts/check-cabin.mjs` measures the brightest places in nine vehicles, at three times of day, on two quality steps, standing and at 80 km/h; its limits are 150, 140 and 80 of 255, for the open rickshaw 35 more.
+- Headlights: placed for the picture that is drawn (they were one frame late and shone into the cabin), dipped, and weaker close behind another vehicle. A white bus ahead is still the brightest thing on a dark street.
+- Wheels were open towards the car; one saw the road through the far wheel under the bumper. They are closed now in all cars, lorries and buses. Two-wheelers keep their files.
+- The dark patch under a car was hardly to be seen on weak devices. It is stronger, keeps the outline of the car, and lies over the road markings.

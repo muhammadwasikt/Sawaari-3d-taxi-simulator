@@ -169,6 +169,8 @@ export interface CityPalette {
   buildingTones: string[];
   accentColor: string;
   foliageColor: string;
+  /** The air over the city: clear, soft and cool, or warm with dust. */
+  air?: 'clear' | 'soft' | 'dusty';
 }
 
 export interface CityGeographyData {

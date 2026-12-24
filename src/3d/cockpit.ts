@@ -200,8 +200,8 @@ export class Cockpit {
       lower: mat(new THREE.Color(style.soft).multiplyScalar(0.72).getHex(), 0.88),
       // Dark and satin: a light strip across the dashboard shines like a lamp, by day as by night
       trim: mat(style.trim, 0.62),
-      gloss: mat(0x08090a, 0.5),
-      chrome: mat(0x54585c, 0.5, 0.35),
+      gloss: mat(0x08090a, this.isTuk ? 0.9 : 0.5),
+      chrome: this.isTuk ? mat(0x2c2f32, 0.7) : mat(0x54585c, 0.5, 0.35),
       seat: mat(style.seat, 0.75),
       roof: mat(new THREE.Color(style.roof).multiplyScalar(0.55).getHex(), 0.95),
       leather: mat(0x141517, 0.55),

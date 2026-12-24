@@ -5,7 +5,7 @@ import type { GraphicsQuality } from '../types';
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
 const LAMP_INTENSITY = 95;
-const HEADLIGHT_INTENSITY = 270;
+const HEADLIGHT_INTENSITY = 320;
 const TRAFFIC_BEAM_MAX = 64;
 
 function glowTexture(stretch: boolean): THREE.CanvasTexture {
