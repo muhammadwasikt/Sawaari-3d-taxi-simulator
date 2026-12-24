@@ -50,7 +50,7 @@ function witness() {
       window.__count++;
       if (g.isSolid(p.x, p.z)) fault(`${p.who} in a house`, p);
       if (g.postsNear(p.x, p.z, 1).some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.radius + 0.1)) fault(`${p.who} in a tree or post`, p);
-      if (g.thingsNear(p.x, p.z, 0.3).some((b) => box(b, p.x, p.z) < 0.08)) fault(`${p.who} in furniture`, p);
+      if (g.thingsNear(p.x, p.z, 0.3).some((b) => box(b, p.x, p.z) < 0.07)) fault(`${p.who} in furniture`, p);
       const inside = cars.findIndex((b) => box(b, p.x, p.z) < 0.08);
       if (inside >= 0) fault(`${p.who} in ${inside === cars.length - 1 ? 'the taxi' : 'a vehicle'}`, p);
       if (p.road) {

@@ -156,6 +156,8 @@ export class PedestrianManager {
   private boarding: BoardingScene | null = null;
   private alighting: AlightingScene | null = null;
   private rideTime = 0;
+  /** Since the ride was over, while the taxi still rolls. */
+  private rollsS = 0;
   private holdOn = 0;
   private _look = new THREE.Vector3();
   private passengerPos = new THREE.Vector3();
@@ -693,6 +695,13 @@ export class PedestrianManager {
       result.busy = true;
       // The last one may still be walking away when the next is reached
       if (this.passengerFor !== job.id) this.waitAtKerb(job, actor, playerPos, floor);
+      // Nobody walks to a door that is still rolling past
+      if (!this.boarding && stage.speedMs > 0.2 && (this.rollsS += dt) < 2) {
+        actor.play({ idle: 1 });
+        actor.update(dt);
+        return result;
+      }
+      this.rollsS = 0;
       this.boarding ??= new BoardingScene(car, actor, floor);
       result.boardingDone = this.boarding.update(dt);
       if (result.boardingDone) this.boarding = null;
@@ -704,6 +713,11 @@ export class PedestrianManager {
       this.ridePassenger(actor, car, dt, stage);
     } else if (job.state === 'EXITING') {
       result.busy = true;
+      if (!this.alighting && stage.speedMs > 0.2 && (this.rollsS += dt) < 2) {
+        this.ridePassenger(actor, car, dt, stage);
+        return result;
+      }
+      this.rollsS = 0;
       if (!this.alighting) {
         this.alighting = new AlightingScene(car, actor, stage.driver, floor, job.satisfaction >= 60, () => this.wayFrom(job, car), () => {});
         this.group.add(this.alighting.note);
