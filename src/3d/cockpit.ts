@@ -60,6 +60,8 @@ export interface CockpitState {
   headMotion: boolean;
   /** Metres to the nearest obstacle on the way backwards. */
   behindM: number | null;
+  /** Going backwards, or only just standing after that. */
+  backing: boolean;
   /** The player turns the wheel by hand: its angle, clockwise in radians. */
   wheel: { angle: number; held: boolean } | null;
   horn: boolean;
@@ -1075,7 +1077,7 @@ export class Cockpit {
     this.drawPanel(s);
     this.drawMeter(s);
     if (this.screen && (this.screen.age += dt) > 0.16) this.drawScreen(s);
-    this.rear?.update({ on: s.gear === 'R', dt, steerRad: s.steerRad, gapM: s.behindM });
+    this.rear?.update({ on: s.backing, dt, steerRad: s.steerRad, gapM: s.behindM });
     // One screen, not two: the map is gone while the tablet shows the way back
     if (this.screenFace) this.screenFace.visible = !this.rear?.shown;
     const glow = s.lamps ? 0.95 : 1;

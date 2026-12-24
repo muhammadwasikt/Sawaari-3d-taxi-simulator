@@ -104,12 +104,26 @@ await Promise.all([['tokyo_shibuya', 'low'], ['metro_central', 'lowest']].filter
         if (e.cockpitState.gear === 'R') [gear, shown] = ['R', shown || (e.cockpit.rear.shown && e.cockpit.rear.drawn)];
       }
       const yaw = e.look.yaw;
+      // Standing still it stays for about three seconds, with the pedal held for as long as that is
+      const on = () => e.cockpit.rear.shown && e.cockpitState.behindM === e.behindM;
+      go(0.1, { brake: 1 });
+      go(2, { handbrake: true });
+      const stays = on();
+      go(3.5, { handbrake: true });
+      const leaves = !e.cockpit.rear.shown;
+      e.physics.step = ((step) => (dt, input, ...rest) => Object.assign(step.call(e.physics, dt, { ...input, brake: 0, handbrake: true }, ...rest), { forwardSpeedMs: 0, gear: 'N' }))(e.__step ??= e.physics.step);
+      go(6, { brake: 1 });
+      const blocked = on() && e.cockpitState.gear === 'N';
+      e.physics.step = e.__step;
+      go(0.7, { throttle: 1 });
+      const gone = !e.cockpit.rear.shown;
       // A heavy car first has to roll out, and the tablet takes half a second to go back
       for (let i = 0; i < 20 && e.cockpitState.gear === 'R'; i++) go(0.3, { throttle: 1 });
       go(1.2, { throttle: 1 });
-      return { shown, yaw, gear, after: e.cockpit.rear.shown, gearAfter: e.cockpitState.gear };
+      return { stands: [stays, leaves, blocked, gone], shown, yaw, gear, after: e.cockpit.rear.shown, gearAfter: e.cockpitState.gear };
     });
     if (back.gear !== 'R' || !back.shown || Math.abs(back.yaw) > 0.05) fail(`${car}: rear camera while reversing ${JSON.stringify(back)}`);
+    if (back.stands.includes(false)) fail(`${car}: standing after reversing [stays 2 s, leaves after 3, stays with the pedal held against something, goes with the accelerator] ${JSON.stringify(back.stands)}`);
     if (back.after && back.gearAfter !== 'R') fail(`${car}: rear camera stays on going forward`);
     console.log(`looked round in ${car}, ${city} ${quality}`);
   }

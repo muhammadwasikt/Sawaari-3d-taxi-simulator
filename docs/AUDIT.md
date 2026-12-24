@@ -549,6 +549,7 @@ On weak phones the mirrors were only dark glass, and the inside one hung behind 
 - Time per step, low, 95th percentile, against the state before the mirrors: London 2.4 to 2.9 ms, Tokyo 2.4 to 2.2, Cairo 1.9 to 1.9. Measured on this computer, not on a phone.
 - In full streets an ambulance could be called off after 70 s, and somebody who was hurt got up after 50 s. Both are over. If no street leads there, the ambulance is set down near by, if possible out of sight.
 - From the driver's seat, notices stand below the inside mirror.
+- The rear camera stays for three seconds after the last movement backwards, and as long as the pedal is held against something; the accelerator ends it. The case of being held against something was made up in the check by stopping the physics.
 - A window that was open during a release cannot load the parts of its code it needs later. It finishes the ride and is loaded again in the menu. Tried with two builds and a small server, not on the real host.
 
 ## Portal build

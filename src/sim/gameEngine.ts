@@ -104,6 +104,9 @@ const nextPaint = () => new Promise<void>((done) => {
   }, 0));
 });
 
+/** The rear camera stays on for so long after the last movement backwards. */
+const BACKING_S = 3;
+
 export class SawariGameEngine {
   private container: HTMLElement;
   private canvasEl: HTMLCanvasElement;
@@ -1469,6 +1472,7 @@ export class SawariGameEngine {
       chassis.position.y = this.bodyMotion.heave;
 
       const fare = this.runningFare();
+      const backing = this.isBacking(dt, phys.gear, phys.forwardSpeedMs, input);
       this.cockpitState = {
         dt,
         speedKmh: phys.speedKmh,
@@ -1490,7 +1494,8 @@ export class SawariGameEngine {
         wheel: this.handWheel,
         horn: this.hornHeld,
         headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
-        behindM: phys.gear === 'R' ? this.lookBehind(dt, spec, phys.steerAngleRad) : null,
+        backing,
+        behindM: backing ? this.lookBehind(dt, spec, phys.steerAngleRad) : null,
       };
 
       if (this.playerModel.steeringWheelPivot) {
@@ -1917,6 +1922,23 @@ export class SawariGameEngine {
     const left = Math.min(total, Math.hypot(job.dropoffX - this.lastPlayerX, job.dropoffZ - this.lastPlayerZ));
     const { currencySymbol, currencyRate } = this.currentCity;
     return `${currencySymbol}${Math.round(job.baseFare * job.vipMultiplier * currencyRate * (1 - 0.65 * (left / total))).toLocaleString('en-US')}`;
+  }
+
+  private backingS = 0;
+  private pushesS = 0;
+
+  /**
+   * Whether the driver is busy going backwards. That is still so while the taxi stands between two
+   * moves, or has come up against something with the pedal down, though the gear reads N then: just
+   * when one wants to see how close it is. The accelerator ends it at once.
+   */
+  private isBacking(dt: number, gear: string, forwardMs: number, input: VehicleControlInput): boolean {
+    const pedal = input.brake > 0.05 && !input.handbrake;
+    this.pushesS = pedal && Math.abs(forwardMs) < 0.5 ? this.pushesS + dt : 0;
+    if (input.throttle > 0.05) this.backingS = 0;
+    else if (gear === 'R' || this.pushesS > 0.6 || (pedal && this.backingS > 0 && forwardMs < 0.5)) this.backingS = BACKING_S;
+    else this.backingS = Math.max(0, this.backingS - dt);
+    return this.backingS > 0;
   }
 
   private behindM: number | null = null;
