@@ -31,7 +31,6 @@ export type CameraMode = 'chase' | 'inside' | 'hood' | 'far' | 'cinematic';
 
 export type SteeringMode = 'buttons' | 'wheel' | 'tilt';
 
-export type LanguageCode = 'en' | 'es' | 'fr' | 'ar' | 'ja';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 
@@ -390,7 +389,6 @@ export interface GameSettings {
   simplifiedBoarding: boolean;
   /** The camera shows boarding, paying and the police stop from the side. */
   shortScenes: boolean;
-  language: LanguageCode;
   keyBindings: {
     accelerate: string;
     brake: string;

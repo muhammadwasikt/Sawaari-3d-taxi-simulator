@@ -27,7 +27,7 @@ Designs made for the game, not models of real makes.
 - Views: behind the car, far, high, bonnet, and the driver's seat with working dials, mirrors, fare meter and route screen.
 - Computer: W A S D or arrow keys, Space handbrake, C view, H horn, R back onto the road, Esc pause.
 - Phone and tablet: landscape only. Steering with arrows, a steering wheel, or by tilting the phone.
-- Day, evening, night and rain can be chosen. Languages: English, Spanish, French, Arabic, Japanese.
+- Day, evening, night and rain can be chosen. Language: English.
 - Progress is saved in the browser on the device.
 
 ## Devices

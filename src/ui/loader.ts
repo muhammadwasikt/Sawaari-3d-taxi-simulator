@@ -1,6 +1,5 @@
 import { hurry } from '../3d/pace';
 import { text, type TextKey } from './strings';
-import type { LanguageCode } from '../types';
 
 /** The work between the first paint and the menu: where the bar goes in each part and how long that takes on a slow phone. */
 export const STEPS = {
@@ -28,14 +27,13 @@ export class Loader {
   /** Marks for the question which part takes how long. */
   readonly marks: [LoadStep | 'menu' | 'city', number][] = [];
 
-  constructor(private language: () => LanguageCode) {
+  constructor() {
     hurry(true);
     this.speak();
   }
 
   private speak(): void {
     if (!this.root) return;
-    this.root.dir = this.language() === 'ar' ? 'rtl' : 'ltr';
     this.nextTip();
     window.clearInterval(this.tipTimer);
     this.tipTimer = window.setInterval(() => this.nextTip(), 5000);
@@ -43,14 +41,14 @@ export class Loader {
 
   nextTip(): void {
     const line = this.root?.querySelector('.ld-tip');
-    if (line) line.textContent = text(this.language(), TIPS[this.tip++ % TIPS.length]);
+    if (line) line.textContent = text(TIPS[this.tip++ % TIPS.length]);
   }
 
   private says: TextKey = 'loadStart';
   private isWeak = false;
   private write(): void {
     const line = this.root?.querySelector('.ld-step');
-    if (line) line.textContent = text(this.language(), this.isWeak ? 'loadWeak' : this.says);
+    if (line) line.textContent = text(this.isWeak ? 'loadWeak' : this.says);
   }
 
   /** A file that the start waits for does not come through; it is asked for again by itself. */

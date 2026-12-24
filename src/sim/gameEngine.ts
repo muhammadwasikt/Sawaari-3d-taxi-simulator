@@ -156,7 +156,6 @@ export class SawariGameEngine {
   private camPos = new THREE.Vector3(0, 5, -10);
   private camTarget = new THREE.Vector3(0, 1, 0);
   private titleOrbitAngle = 0;
-  private titleSide: 1 | -1 = 1;
   private titleAngle: number | null = null;
   private hitstopTimer = 0;
   private trauma = 0;
@@ -2362,7 +2361,7 @@ export class SawariGameEngine {
     while (inside && distance > 5 && inside(pos.x + Math.sin(angle) * distance, pos.z + Math.cos(angle) * distance)) distance -= 0.4;
     this.camera.position.set(pos.x + Math.sin(angle) * distance, pos.y + 1.25 + sway * 0.15, pos.z + Math.cos(angle) * distance);
     this.camera.lookAt(pos.x, pos.y + (upright ? 0.9 : 1.05), pos.z);
-    const x = upright ? 0 : -width * 0.17 * this.titleSide;
+    const x = upright ? 0 : -width * 0.17;
     const y = upright ? height * 0.13 : -height * 0.05;
     this.camera.setViewOffset(width, height, x, y, width, height);
   }
@@ -2371,14 +2370,14 @@ export class SawariGameEngine {
   private findTitleAngle(pos: THREE.Vector3): number {
     const heading = this.getPlayerHeadingRad();
     const inside = this.cityWorld?.isInsideBuilding;
-    let best = heading + 0.5 * this.titleSide;
+    let best = heading + 0.5;
     let depth = -Infinity;
     for (let offset = 0.26; inside && offset <= 0.95; offset += 0.05) {
-      const angle = heading + offset * this.titleSide;
+      const angle = heading + offset;
       // The right part of the picture, beside the menu, matters most
       let open = 0;
       for (const spread of [-0.05, -0.2, -0.35]) {
-        const a = angle + spread * this.titleSide;
+        const a = angle + spread;
         let d = 4;
         while (d < 220 && !inside(pos.x - Math.sin(a) * d, pos.z - Math.cos(a) * d)) d += 4;
         open += d;
@@ -2406,11 +2405,6 @@ export class SawariGameEngine {
   }
 
   /** 1 when the menu is on the left, -1 when it is on the right. */
-  setTitleSide(side: 1 | -1): void {
-    if (this.titleSide !== side) this.titleAngle = null;
-    this.titleSide = side;
-  }
-
   private updateShowroom(dt: number): void {
     const { width, height } = stageSize();
     this.showroom?.update(dt, width, height);

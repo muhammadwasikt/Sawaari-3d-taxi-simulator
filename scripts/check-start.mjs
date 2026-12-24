@@ -85,8 +85,8 @@ await upright.route(/googletagmanager|google-analytics|firestore\.googleapis/, (
 await visit('phone upright', upright, { width: 390, height: 800 });
 await upright.close();
 
-// The words fit on every size and in every language; the models never arrive, so the screen stays
-await Promise.all(['en', 'es', 'fr', 'ar', 'ja'].map(async (language) => {
+// The words fit on every size, also for somebody who had chosen another language before; the models never arrive, so the screen stays
+await Promise.all(['en', 'ar'].map(async (language) => {
   const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true });
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await context.route(/\.wasm|\.glb|\.json/, () => {});
@@ -127,7 +127,7 @@ await Promise.all(['en', 'es', 'fr', 'ar', 'ja'].map(async (language) => {
   }
   await page.close();
   }
-  check(`words fit, ${language}`, faults.length === 0, faults.join('; '));
+  check(`words fit, saved language ${language}`, faults.length === 0, faults.join('; '));
   await context.close();
 }));
 await browser.close();

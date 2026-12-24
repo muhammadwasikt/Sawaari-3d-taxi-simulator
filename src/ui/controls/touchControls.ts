@@ -78,18 +78,18 @@ export class TouchControls {
     });
   }
 
-  private t = (key: TextKey) => esc(text(this.host.settings().language, key));
+  private t = (key: TextKey) => esc(text(key));
 
   /** Called with every redraw of the interface; does nothing unless its own setup changed. */
   sync(visible: boolean): void {
-    const { steeringMode, language, steeringSensitivity } = this.host.settings();
+    const { steeringMode, steeringSensitivity } = this.host.settings();
     this.wheel.lock = wheelLock(steeringSensitivity);
     this.tilt.sensitivity = steeringSensitivity;
     const starts = visible && !this.visible;
     if (this.visible && !visible) this.releaseAll();
     this.visible = visible;
     this.el.hidden = !visible;
-    const want = `${steeringMode}:${language}`;
+    const want = steeringMode;
     if (visible && this.drawn !== want) {
       this.releaseAll();
       this.drawn = want;
@@ -203,7 +203,7 @@ export class TouchControls {
     if (button.dataset.tap === 'road') this.host.engine.returnToRoad();
     else {
       this.tilt.centre();
-      this.host.toast(text(this.host.settings().language, 'centred'));
+      this.host.toast(text('centred'));
       if (!this.listening) void this.startTilt();
     }
   }
@@ -303,7 +303,7 @@ export class TouchControls {
 
   private giveUp(why: TextKey): void {
     this.stopTilt();
-    this.host.toast(text(this.host.settings().language, why));
+    this.host.toast(text(why));
     this.host.useMode('buttons');
   }
 
@@ -381,7 +381,7 @@ export class TouchControls {
       value = this.tilt.tick(dt);
       if (this.visible && !this.inScene && !this.toldToRaise && this.tilt.lying) {
         this.toldToRaise = true;
-        this.host.toast(text(this.host.settings().language, 'holdUp'));
+        this.host.toast(text('holdUp'));
       }
     }
     if (this.visible && steeringMode !== 'buttons') engine.setAnalogSteer(this.inScene ? 0 : value);

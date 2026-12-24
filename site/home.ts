@@ -31,7 +31,7 @@ function data(s: SiteSettings): object {
         gamePlatform: ['Web browser', 'Mobile browser'],
         genre: ['Simulation', 'Driving'],
         playMode: 'SinglePlayer',
-        inLanguage: ['en', 'es', 'fr', 'ar', 'ja'],
+        inLanguage: 'en',
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         author: { '@id': `${base}/about.html#author` },

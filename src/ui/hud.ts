@@ -31,7 +31,7 @@ export class Hud {
   constructor(private engine: SawariGameEngine, private ctx: () => ScreenContext) {}
 
   private t = (key: TextKey, values?: Record<string, string | number>): string =>
-    esc(text(this.ctx().settings.language, key, values));
+    esc(text(key, values));
 
   /** `touch` is the way of steering when there are controls under the fingers. */
   html(touch: SteeringMode | null): string {
@@ -41,13 +41,13 @@ export class Hud {
     const muted = this.engine.sound.isMuted();
     const tool = (action: string, name: IconName, label: string, extra = false) =>
       `<button type="button" class="tool ${extra ? 'extra' : ''}" data-action="${action}" aria-label="${label}" title="${label}" tabindex="-1">${icon(name, 24)}</button>`;
-    return `<div class="g hud ${touch ? `with-touch with-${touch}` : ''}" dir="ltr">
+    return `<div class="g hud ${touch ? `with-touch with-${touch}` : ''}">
       <div class="hud-left">
         <div id="hud-trip" class="trip" hidden></div>
         <div id="hud-dispatch-offer" data-testid="dispatch-offer-panel" class="offer" hidden></div>
       </div>
       <div id="hud-emergency-banner" class="alerts" aria-live="polite"></div>
-      <div id="hud-stop-caption" class="caption" dir="auto" hidden></div>
+      <div id="hud-stop-caption" class="caption" hidden></div>
       <button type="button" class="skip-scene" data-action="skip-scene" tabindex="-1">${t('skip')}${touch ? '' : ' <kbd>Space</kbd>'}${icon('next', 20)}</button>
       <div class="hud-right">
         <div class="tools">${tool('toggle-touch', 'touch', t('touchToggle'), true)}${tool('cycle-camera', 'camera', t('cameraView'))}${tool('toggle-mute', muted ? 'mute' : 'sound', t(muted ? 'soundOn' : 'soundOff'), true)}${tool('pause-game', 'pause', t('pauseKey'))}</div>
@@ -143,13 +143,13 @@ export class Hud {
     const far = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
     const turn = nav
       ? `<div class="turn ${nav.wrongWay ? 'wrong' : ''}">${icon(nav.wrongWay ? 'uturn' : TURN_ICON[nav.maneuver], 46)}
-          <div>${nav.wrongWay ? `<strong dir="auto">${say('turnAround')}</strong>` : `<b class="g-num">${nav.maneuver === 'arrive' ? say('arrive') : far(metres)}</b>${nav.recalculated ? `<em dir="auto">${say('rerouted')}</em>` : ''}<span dir="auto">${esc(mainStreet(nav.streetName))}</span>`}</div></div>`
+          <div>${nav.wrongWay ? `<strong>${say('turnAround')}</strong>` : `<b class="g-num">${nav.maneuver === 'arrive' ? say('arrive') : far(metres)}</b>${nav.recalculated ? `<em>${say('rerouted')}</em>` : ''}<span>${esc(mainStreet(nav.streetName))}</span>`}</div></div>`
       : '';
     box.className = `trip ${toPickup ? 'to-pickup' : ''}`;
     box.innerHTML = `${turn}<div class="ride">
         <span class="mood ${mood}" title="${j.satisfaction}%">${icon(mood, 30)}</span>
-        <div class="who"><strong dir="auto">${esc(j.passengerName)}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
-          <span dir="auto">${phase} · <bdi>${far(Math.round(left))}${seconds !== null ? ` · ${clock(seconds)}` : ''}</bdi></span><span dir="auto">${esc(mainStreet(toPickup ? j.pickupLabel : j.dropoffLabel))}</span></div>
+        <div class="who"><strong>${esc(j.passengerName)}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
+          <span>${phase} · <bdi>${far(Math.round(left))}${seconds !== null ? ` · ${clock(seconds)}` : ''}</bdi></span><span>${esc(mainStreet(toPickup ? j.pickupLabel : j.dropoffLabel))}</span></div>
         <button type="button" class="tool" data-action="cancel-job" aria-label="${say('cancelRide')}" title="${say('cancelRide')}" tabindex="-1">${icon('close', 20)}</button></div>`;
     box.hidden = false;
   }
@@ -163,12 +163,12 @@ export class Hud {
       box.hidden = busy;
       box.classList.toggle('looking', id === 'looking');
       if (id === 'looking') {
-        box.innerHTML = `<span dir="auto">${t('looking')}</span><button type="button" class="g-btn" data-action="refresh-jobs" tabindex="-1">${t('callNow')}</button>`;
+        box.innerHTML = `<span>${t('looking')}</span><button type="button" class="g-btn" data-action="refresh-jobs" tabindex="-1">${t('callNow')}</button>`;
       } else if (offer) {
         const j = offer.job;
         const far = j.estimatedDistanceM >= 1000 ? `${(j.estimatedDistanceM / 1000).toFixed(1)} km` : `${Math.round(j.estimatedDistanceM)} m`;
-        box.innerHTML = `<div class="offer-bar"><i></i></div><div class="offer-in"><div class="offer-top"><strong dir="auto">${esc(j.passengerName)}${j.vipMultiplier > 1 ? ' <em>VIP</em>' : ''}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
-            <span dir="auto">${esc(mainStreet(j.pickupLabel))} → ${esc(mainStreet(j.dropoffLabel))}</span><span class="when">${far}<br><span class="left"></span></span></div>
+        box.innerHTML = `<div class="offer-bar"><i></i></div><div class="offer-in"><div class="offer-top"><strong>${esc(j.passengerName)}${j.vipMultiplier > 1 ? ' <em>VIP</em>' : ''}</strong><b class="g-num">${esc(this.ctx().money(j.baseFare * j.vipMultiplier))}</b>
+            <span>${esc(mainStreet(j.pickupLabel))} → ${esc(mainStreet(j.dropoffLabel))}</span><span class="when">${far}<br><span class="left"></span></span></div>
           <div class="offer-act"><button type="button" class="g-btn" data-action="decline-dispatch" tabindex="-1">${t('decline')}</button>
             <button type="button" class="g-btn g-btn-main" data-action="accept-dispatch" tabindex="-1">${icon('check', 24)}${t('accept')}</button></div></div>`;
         this.engine.sound.playChime('pickup');
@@ -189,9 +189,9 @@ export class Hud {
     const lines: string[] = [];
     if (status?.policeStopActive || status?.policeActive) {
       const detail = status.policeStopActive ? '' : ` · ${status.policeDistanceM} m`;
-      lines.push(`<p class="police" dir="auto"><i></i><i></i>${t(status.policeStopActive ? 'policeStop' : 'policeChase')} · ${esc(this.ctx().money(status.fineAmount))}${detail}</p>`);
+      lines.push(`<p class="police"><i></i><i></i>${t(status.policeStopActive ? 'policeStop' : 'policeChase')} · ${esc(this.ctx().money(status.fineAmount))}${detail}</p>`);
     }
-    if (status?.ambulanceActive) lines.push(`<p dir="auto">${t('ambulance')} · ${status.ambulanceDistanceM} m</p>`);
+    if (status?.ambulanceActive) lines.push(`<p>${t('ambulance')} · ${status.ambulanceDistanceM} m</p>`);
     const html = lines.join('');
     if (box.dataset.html !== html) {
       box.dataset.html = html;
@@ -200,7 +200,7 @@ export class Hud {
       document.body.classList.toggle('stage-busy', html !== '');
     }
     const line = status?.policeStopActive ? status.policeStopCaption : undefined;
-    const words = line ? text(this.ctx().settings.language, line as TextKey, { price: this.ctx().money(status!.fineAmount) }) : '';
+    const words = line ? text(line as TextKey, { price: this.ctx().money(status!.fineAmount) }) : '';
     if (caption.textContent !== words) caption.textContent = words;
     caption.hidden = !words;
     document.body.classList.toggle('speaking', words !== '');

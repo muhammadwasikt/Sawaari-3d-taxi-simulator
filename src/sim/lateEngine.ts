@@ -15,7 +15,6 @@ export class LateEngine {
   private newSettings: GameSettings | null = null;
   private newSave: PlayerSaveData | null = null;
   private garage = false;
-  private side: 1 | -1 = 1;
   /** Drive was pressed before there was anything to drive in. */
   wantsToDrive = false;
   pressedAt = 0;
@@ -47,7 +46,6 @@ export class LateEngine {
     getShowroom: () => null,
     getPlateText: () => `${getCityDefinition(this.save().selectedCityId).taxiPlatePrefix}-742`,
     setGaragePreviewMode: (on: boolean) => (this.garage = on),
-    setTitleSide: (side: 1 | -1) => (this.side = side),
     updateSettings: (next: GameSettings) => {
       this.newSettings = next;
       this.sound.updateSettings(next);
@@ -70,7 +68,6 @@ export class LateEngine {
 
   attach(engine: SawariGameEngine): void {
     this.real = engine;
-    engine.setTitleSide(this.side);
     if (this.newSettings) engine.updateSettings(this.newSettings);
     if (this.newSave) engine.refreshPlayerAppearance(this.newSave);
     if (this.garage) engine.setGaragePreviewMode(true);

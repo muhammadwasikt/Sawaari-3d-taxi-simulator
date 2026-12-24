@@ -12,8 +12,7 @@ export function guideSliders(): void {
     const [min, max, step] = [Number(el.min), Number(el.max), Number(el.step) || 1];
     // The knob has a width, and its middle does not reach the ends
     const knob = 8;
-    let part = (toStage(e.clientX, e.clientY).x - r.left - knob) / Math.max(1, r.width - 2 * knob);
-    if (getComputedStyle(el).direction === 'rtl') part = 1 - part;
+    const part = (toStage(e.clientX, e.clientY).x - r.left - knob) / Math.max(1, r.width - 2 * knob);
     const value = min + Math.round((Math.max(0, Math.min(1, part)) * (max - min)) / step) * step;
     if (Math.abs(Number(el.value) - value) < step / 2) return;
     el.value = String(value);

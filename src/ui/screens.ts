@@ -26,7 +26,7 @@ export function esc(value: string): string {
 export const mainStreet = (label: string): string => label.split(' / ')[0];
 
 const say = (ctx: ScreenContext) => (key: TextKey, values?: Record<string, string | number>) =>
-  esc(text(ctx.settings.language, key, values));
+  esc(text(key, values));
 
 export const MAP_CREDIT =
   'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener noreferrer">Overture Maps Foundation</a>';
@@ -67,7 +67,7 @@ export function titleScreen(ctx: ScreenContext): string {
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
     <footer class="title-foot"><details class="title-about"><summary><span class="long">${HEADING}</span><span class="short">${t('aboutGame')}</span></summary>
-        <div dir="ltr"><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details>
+        <div><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details>
       <p>${MAP_CREDIT} · <a href="${page('/guide.html')}">${t('guide')}</a> · <a href="${page('/privacy.html')}">${t('privacy')}</a> · <a href="${page('/terms.html')}">${t('terms')}</a></p></footer>
   </section>`;
 }
@@ -119,7 +119,7 @@ function missionProgress(save: PlayerSaveData, a: AchievementDef): number {
 }
 
 export const missionName = (ctx: ScreenContext, id: string): [name: string, task: string] =>
-  text(ctx.settings.language, id as TextKey).split('|') as [string, string];
+  text(id as TextKey).split('|') as [string, string];
 
 export type CareerTab = 'progress' | 'missions' | 'rides';
 
@@ -134,19 +134,19 @@ export function careerScreen(ctx: ScreenContext, tab: CareerTab): string {
   const t = say(ctx);
   const { save } = ctx;
   const goal = Math.min(1, earnedToday(save) / save.dailyTarget);
-  const fact = (label: string, value: string) => `<div><b class="g-num" dir="ltr">${value}</b><span>${label}</span></div>`;
+  const fact = (label: string, value: string) => `<div><b class="g-num">${value}</b><span>${label}</span></div>`;
   const missions = ACHIEVEMENTS.map((a) => {
     const done = missionProgress(save, a);
     const [name, task] = missionName(ctx, a.id);
     return `<li class="${done >= 1 ? 'done' : ''}"><span class="medal">${icon(done >= 1 ? 'check' : 'star', 24)}</span>
       <div><h4>${esc(name)}</h4><p>${esc(task)}</p><div class="load-bar"><i style="width:${(done * 100).toFixed(0)}%"></i></div></div>
-      <b dir="ltr">${done >= 1 ? t('done') : `+${esc(ctx.money(a.rewardCredits))}`}</b></li>`;
+      <b>${done >= 1 ? t('done') : `+${esc(ctx.money(a.rewardCredits))}`}</b></li>`;
   }).join('');
   const rides = save.rideHistory.slice(0, 8).map((r) => `<li><span>${esc(r.passengerName)}<small>→ ${esc(mainStreet(r.dropoffLabel))}</small></span>
-      <b dir="ltr">+${esc(ctx.money(r.driverShare))}</b></li>`).join('');
+      <b>+${esc(ctx.money(r.driverShare))}</b></li>`).join('');
   const pages: Record<CareerTab, string> = {
     progress: `<div class="career-top">${levelBadge(ctx)}<div class="facts">${fact(t('rides'), String(save.totalRidesCompleted))}${fact(t('rating'), `${save.averageSatisfaction}%`)}${fact(t('distance'), `${(save.totalDistanceM / 1000).toFixed(1)} km`)}${fact(t('priority'), String(save.driverPriority))}</div></div>
-      <div class="goal"><h3>${t('dailyGoal')}</h3><b dir="ltr">${esc(ctx.money(earnedToday(save)))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
+      <div class="goal"><h3>${t('dailyGoal')}</h3><b>${esc(ctx.money(earnedToday(save)))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
     missions: `<ul class="missions two">${missions}</ul>`,
     rides: rides ? `<ul class="rides two">${rides}</ul>` : `<p class="note">${t('noRides')}</p>`,
   };
@@ -181,12 +181,11 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
     ['graphics', 'gear', t('graphics')],
   ];
   const pages: Record<SettingsTab, string> = {
-    game: `${choice('language', t('language'), [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['ar', 'العربية'], ['ja', '日本語']])}
-      ${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
+    game: `${choice('timeOfDay', t('time'), same(['day', 'sunset', 'night']))}${choice('weather', t('weather'), same(['clear', 'rain']))}
       ${choice('trafficRules', t('trafficRules'), same(['full', 'warn']))}`,
     controls: `${choice('steeringMode', t('steering'), same(['buttons', 'wheel', 'tilt']))}
       <p class="set-note">${t(`how_${s.steeringMode}`)}</p>${range('steeringSensitivity', t('sensitivity'), 0.5, 1.75)}
-      <div class="set"><span>${t('tryIt')}</span><div class="try-steer" dir="ltr">${trySteering(s.steeringMode, t)}</div></div>
+      <div class="set"><span>${t('tryIt')}</span><div class="try-steer">${trySteering(s.steeringMode, t)}</div></div>
       ${matchMedia('(pointer: coarse)').matches ? '' : `<div class="keys">${key('W A S D', t('keysDrive'))}${key('Space', t('handbrake'))}${key('C', t('cameraView'))}${key('H', t('hornKey'))}${key('R', t('unstick'))}${key('Esc', t('pauseKey'))}</div>`}`,
     camera: `${choice('cameraMode', t('camera'), (['chase', 'inside', 'far', 'hood', 'cinematic'] as const).map((m): [string, string] => [m, t(`cam_${m}`)]))}
       ${s.cameraMode === 'inside' ? `<label class="set"><span>${t('headMotion')}</span><input type="checkbox" class="switch" data-setting-check="headMotion" ${s.headMotion ? 'checked' : ''}></label>` : range('cameraDistance', t('camDistance'), 0.8, 1.4)}
@@ -228,7 +227,7 @@ export function creditsScreen(ctx: ScreenContext): string {
   const out = (href: string, label: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   const names = `Microsoft, Google Open Buildings, USGS 3DEP, TomTom, Qian Shi et al., ${out('https://doi.org/10.5281/zenodo.8174931', 'doi:10.5281/zenodo.8174931')}`;
   const line = (label: string, words: string) => `<strong>${label}:</strong> ${words}`;
-  return sheet(ctx, t('credits'), `<div class="prose" dir="auto">
+  return sheet(ctx, t('credits'), `<div class="prose">
       <p>${line(t('creditMap'), `<bdi>${MAP_CREDIT.replace(/^Map data /, '')}</bdi>.`)} ${t('creditMapRest', { names: '[1]', licence: '[2]', files: '[3]' })
         .replace('[1]', `<bdi>${names}</bdi>`)
         .replace('[2]', out('https://opendatacommons.org/licenses/odbl/1-0/', '<bdi>Open Database License</bdi>'))
@@ -246,7 +245,7 @@ export function installScreen(ctx: ScreenContext): string {
     : pwa.isInIframe()
       ? `<a class="g-btn g-btn-main" href="${esc(location.href)}" target="_blank" rel="noopener noreferrer">${t('newTab')}</a>`
       : '';
-  return sheet(ctx, t('install'), `<div class="prose"><p>${t('installSub')}</p>${pwa.canPromptInstall() ? '' : `<ol dir="auto">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>`}${button}</div>`);
+  return sheet(ctx, t('install'), `<div class="prose"><p>${t('installSub')}</p>${pwa.canPromptInstall() ? '' : `<ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol>`}${button}</div>`);
 }
 
 export interface FeedbackState {
@@ -263,7 +262,7 @@ export interface FeedbackState {
 export function feedbackScreen(ctx: ScreenContext, f: FeedbackState): string {
   const t = say(ctx);
   if (f.sent) return sheet(ctx, t('feedback'), `<div class="prose"><p>${t('fbThanks')}</p><button type="button" class="g-btn g-btn-main" data-close-modal="true">${t('close')}</button></div>`);
-  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" novalidate class="settings" dir="auto">
+  return sheet(ctx, t('feedback'), `<form id="sawari-feedback-form" novalidate class="settings">
       <div class="set"><span>${t('fbRating')}</span><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${n <= f.rating ? 'on' : ''}" data-feedback-star="${n}" aria-label="${t('fbStars', { n })}" aria-pressed="${n === f.rating}">${icon('star', 30)}</button>`).join('')}</div></div>
       <div class="set"><span id="feedback-about">${t('fbAbout')}</span><div class="seg" role="group" aria-labelledby="feedback-about">${[['general', t('fbGeneral')], ['bug', t('fbBug')], ['suggestion', t('fbIdea')]]
         .map(([v, l]) => `<button type="button" data-feedback-category="${v}" aria-pressed="${f.category === v}">${l}</button>`).join('')}</div></div>
@@ -300,7 +299,7 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
   const up = after.level > before.level;
   const stars = Math.max(1, Math.round(f.satisfaction / 20));
   const row = (label: string, credits: number, sign = '') =>
-    `<div><span>${label}</span><b class="g-num" dir="ltr">${sign}<span data-count="${credits}">${esc(ctx.money(credits))}</span></b></div>`;
+    `<div><span>${label}</span><b class="g-num">${sign}<span data-count="${credits}">${esc(ctx.money(credits))}</span></b></div>`;
   const cars = up ? VEHICLE_CATALOG.filter((v) => v.unlockLevel > before.level && v.unlockLevel <= after.level) : [];
   const news = [
     ...(up ? [`${icon('up')}${t('levelUp', { n: after.level })}`] : []),
@@ -310,8 +309,8 @@ export function resultScreen(ctx: ScreenContext, { fare: f, xpBefore, missions }
   return `<section class="g result" data-modal-open="true" role="dialog" aria-modal="true" aria-label="${t('rideDone')}"><div class="result-card"><div class="g-checker"></div>
       <div class="result-in"><div><h2>${t('rideDone')}</h2><p class="note">${esc(f.passengerName)} · ${esc(mainStreet(f.pickupLabel))} → ${esc(mainStreet(f.dropoffLabel))}</p>
       <div class="stars big" role="img" aria-label="${stars}/5">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= stars ? 'on' : ''}" style="--i:${n}">${icon('star', 40)}</span>`).join('')}</div>
-      <p class="earned"><span>${t('youEarned')}</span><b class="g-num" dir="ltr" data-count="${f.driverShare}">${esc(ctx.money(f.driverShare))}</b></p>
-      <div class="xp"><span>${t('level', { n: after.level })}</span><b dir="ltr">+${f.xpEarned} XP</b><div class="load-bar"><i data-from="${up ? 0 : ((before.into / before.need) * 100).toFixed(1)}" data-to="${((after.into / after.need) * 100).toFixed(1)}" style="width:${((after.into / after.need) * 100).toFixed(1)}%"></i></div></div>
+      <p class="earned"><span>${t('youEarned')}</span><b class="g-num" data-count="${f.driverShare}">${esc(ctx.money(f.driverShare))}</b></p>
+      <div class="xp"><span>${t('level', { n: after.level })}</span><b>+${f.xpEarned} XP</b><div class="load-bar"><i data-from="${up ? 0 : ((before.into / before.need) * 100).toFixed(1)}" data-to="${((after.into / after.need) * 100).toFixed(1)}" style="width:${((after.into / after.need) * 100).toFixed(1)}%"></i></div></div>
       </div><div>
       <div class="sum">${row(t('baseFare'), f.baseFare)}${f.tipBonus ? row(t('tips'), f.tipBonus, '+') : ''}${f.cleanBonus ? row(t('cleanDrive'), f.cleanBonus, '+') : ''}${f.damagePenalty ? row(t('damageFee'), f.damagePenalty, '−') : ''}${row(t('platformFee'), f.platformFee, '−')}</div>
       ${news.length ? `<ul class="news">${news.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}

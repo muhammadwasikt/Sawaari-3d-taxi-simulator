@@ -207,7 +207,6 @@ const CHOICES: { [K in keyof GameSettings]?: readonly GameSettings[K][] } = {
   timeOfDay: ['day', 'sunset', 'night'],
   weather: ['clear', 'rain'],
   trafficRules: ['full', 'warn'],
-  language: ['en', 'es', 'fr', 'ar', 'ja'],
 };
 const RANGES: { [K in keyof GameSettings]?: [number, number] } = {
   masterVolume: [0, 1], sfxVolume: [0, 1], engineVolume: [0, 1], cameraDistance: [0.5, 2], cameraSensitivity: [0.2, 3],

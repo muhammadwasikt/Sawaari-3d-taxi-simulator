@@ -476,6 +476,18 @@ The worker is written by hand now (`src/pwa/sw.js`). It takes over at once and i
 
 If an old window already had a newer version waiting, its own code may reload it when the new worker takes over, even during a ride. That is in the old code and cannot be changed; money and cars are saved.
 
+### Coming back after a short look
+
+The owner's check found a visitor of the first version who stood on the loading picture. If the first look after a release ended at the wrong moment, about six seconds, the new worker came during the next visit, while the old page was still being fetched. That window was on no list, got new models for old code, and stopped. Seen here in 1 of 15 visits. The worker now writes down who is there before it takes over, knows which windows it has served itself, and starts a window anew that was caught in between: nothing can have been pressed there yet.
+
+`node scripts/check-return.mjs <new build> <old build> …` looks in for 0.5, 1, 3, 6, 10 and 15 seconds, goes away and comes back twice. From 2d9e02c, 5481266, 0cb6e36 and d71224b, ten times each: all 240 reached the menu, and the third visit always had the new version. The 36 cases of `check-update.mjs` still end well.
+
+## English only, December 2026
+
+The owner decided that the game speaks English to everybody. The other four languages, the choice in the settings and the right-to-left layout are gone; what this document says about them further up is history. A language saved earlier is ignored and every other setting kept. Shop signs stay in the language of the city, each city with its own words (`src/3d/cityTextures.ts`).
+
+`node scripts/check-english.mjs <url>` reads every text on the page from the first picture on, through all screens, the garage and two rides, with four saved languages and six browser languages in all four cities: about 10,000 texts each, no letter outside English, all street names readable. `check-layout.mjs` looks for the same.
+
 ## Rickshaw, December 2026
 
 The first rickshaw was a round bubble that cost more than a car. It has been drawn anew from three photographs of the owner: [front, side, rear and three-quarter](audit/rickshaws.jpg).

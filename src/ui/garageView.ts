@@ -3,7 +3,7 @@ import { PAINT_SWATCHES, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { calculateRepairCost, calculateUpgradeCost, repairVehicleInSave, upgradeVehicleInSave } from '../game/economy';
 import { buyVehicle, driveVehicle, paintVehicle, TOP_SPEED_MAX, vehicleStats, vehicleStatus, type VehicleStats } from '../game/garage';
 import type { SawariGameEngine } from '../sim/gameEngine';
-import type { DamageState, LanguageCode, PlayerSaveData, VehicleSpec, VehicleUpgrades } from '../types';
+import type { DamageState, PlayerSaveData, VehicleSpec, VehicleUpgrades } from '../types';
 import { icon } from './icons';
 import { text, type TextKey } from './strings';
 import { stageRect, toStage } from './viewport';
@@ -16,7 +16,6 @@ export interface GarageHost {
   getSave(): PlayerSaveData;
   /** Stores the save and hands it to every other part of the game. */
   commit(save: PlayerSaveData): void;
-  language(): LanguageCode;
   money(credits: number): string;
   toast(message: string): void;
   close(): void;
@@ -64,7 +63,7 @@ export class GarageView {
     // Opened before the game is ready: the dark room at once, the car when it comes
     if (!this.host.engine.getShowroom()) {
       this.el.classList.add('waiting');
-      this.el.dataset.wait = text(this.host.language(), 'loadCar');
+      this.el.dataset.wait = text('loadCar');
     }
     this.showCar(1);
     this.el.querySelector<HTMLElement>('[data-g="close"]')?.focus({ preventScroll: true });
@@ -79,11 +78,7 @@ export class GarageView {
     this.host.engine.setGaragePreviewMode(false);
   }
 
-  private t = (key: TextKey, values?: Record<string, string | number>): string => esc(text(this.host.language(), key, values));
-
-  private get rtl(): boolean {
-    return this.host.language() === 'ar';
-  }
+  private t = (key: TextKey, values?: Record<string, string | number>): string => esc(text(key, values));
 
   private look(): { paintHex: string; plateText: string; damage: DamageState } {
     const owned = this.host.getSave().ownedVehicles[this.viewed.id];
@@ -131,8 +126,8 @@ export class GarageView {
         this.asking = false;
         this.render();
       } else this.host.close();
-    } else if (!this.asking && !inStrip && e.code === 'ArrowLeft') this.step(this.rtl ? 1 : -1);
-    else if (!this.asking && !inStrip && e.code === 'ArrowRight') this.step(this.rtl ? -1 : 1);
+    } else if (!this.asking && !inStrip && e.code === 'ArrowLeft') this.step(-1);
+    else if (!this.asking && !inStrip && e.code === 'ArrowRight') this.step(1);
     else {
       // Let buttons work, but keep driving keys away from the game behind
       e.stopPropagation();
@@ -151,7 +146,7 @@ export class GarageView {
       this.host.commit(result.updated);
       this.host.engine.sound.playPurchase();
       this.host.engine.getShowroom()?.celebrate();
-      this.host.toast(text(this.host.language(), 'bought', { name: this.viewed.name }));
+      this.host.toast(text('bought', { name: this.viewed.name }));
     }
     this.render();
   };
@@ -162,7 +157,7 @@ export class GarageView {
     const { g: action, value } = target.dataset;
     const save = this.host.getSave();
     const { engine } = this.host;
-    const say = (key: TextKey, values?: Record<string, string | number>) => this.host.toast(text(this.host.language(), key, values));
+    const say = (key: TextKey, values?: Record<string, string | number>) => this.host.toast(text(key, values));
 
     if (action === 'close') this.host.close();
     else if (action === 'prev') this.step(-1);
@@ -216,7 +211,7 @@ export class GarageView {
       engine.refreshPlayerAppearance(result.updated);
       engine.sound.playPurchase();
       engine.getShowroom()?.celebrate();
-      say('upgraded', { part: text(this.host.language(), part) });
+      say('upgraded', { part: text(part) });
       this.render();
     } else if (action === 'repair') {
       const result = repairVehicleInSave(save, this.viewed);
@@ -258,7 +253,6 @@ export class GarageView {
       : `<button type="button" class="g-btn g-btn-main" data-g="ask-buy">${icon('cart', 24)}${t('buyFor', { price: this.host.money(spec.price) })}</button>`;
 
     const tabs: Tab[] = owned ? ['stats', 'upgrades', 'paint', 'repair'] : ['stats'];
-    this.el.dir = this.rtl ? 'rtl' : 'ltr';
     this.el.innerHTML = `
       <header class="gar-top">
         <button type="button" class="g-btn g-icon-btn" data-g="close" aria-label="${t('back')}">${icon('back', 24)}</button>
@@ -267,9 +261,9 @@ export class GarageView {
         <span class="g-chip">${icon('wallet', 18)}<span data-wallet>${money(save.wallet)}</span></span>
       </header>
       <div class="gar-stage" title="${t('dragHint')}">
-        <button type="button" class="g-btn g-icon-btn gar-arrow gar-prev" data-g="${this.rtl ? 'next' : 'prev'}" aria-label="${t(this.rtl ? 'nextCar' : 'prevCar')}">${icon('back', 26)}</button>
-        <button type="button" class="g-btn g-icon-btn gar-arrow gar-next" data-g="${this.rtl ? 'prev' : 'next'}" aria-label="${t(this.rtl ? 'prevCar' : 'nextCar')}">${icon('next', 26)}</button>
-        <div class="gar-name" aria-live="polite"><span class="gar-tag">${tag}</span><h3>${esc(spec.name)}</h3><p dir="auto">${esc(spec.description)}</p></div>
+        <button type="button" class="g-btn g-icon-btn gar-arrow gar-prev" data-g="prev" aria-label="${t('prevCar')}">${icon('back', 26)}</button>
+        <button type="button" class="g-btn g-icon-btn gar-arrow gar-next" data-g="next" aria-label="${t('nextCar')}">${icon('next', 26)}</button>
+        <div class="gar-name" aria-live="polite"><span class="gar-tag">${tag}</span><h3>${esc(spec.name)}</h3><p>${esc(spec.description)}</p></div>
       </div>
       <div class="gar-side">
         <div class="gar-tabs" role="tablist">${tabs
@@ -314,7 +308,7 @@ export class GarageView {
         const next = vehicleStats(spec, { ...owned.upgrades, [part]: level + 1 });
         const gains = (['speed', 'acceleration', 'handling', 'strength'] as const)
           .filter((k) => next[k] > now[k])
-          .map((k) => `${t(k)} <bdi dir="ltr">+${next[k] - now[k]}${k === 'speed' ? ' km/h' : ''}</bdi>`);
+          .map((k) => `${t(k)} <bdi>+${next[k] - now[k]}${k === 'speed' ? ' km/h' : ''}</bdi>`);
         const cost = calculateUpgradeCost(part, level, spec);
         const short = cost - save.wallet;
         return `<div class="gar-up"><h4>${t(part)}</h4><span><span class="note stage-note">${t('stage', { n: level })}<br></span><span class="gain">${gains.join('<br>')}</span></span>
@@ -352,7 +346,7 @@ export class GarageView {
       return this.bar(t(key), `${stats[key]}${unit}${mark}`, stats[key], mine[key], max);
     };
     return `${row('speed', TOP_SPEED_MAX, ' km/h')}${row('acceleration', 100)}${row('handling', 100)}${row('braking', 100)}${row('strength', 100)}
-      <div class="gar-facts"><div>${icon('seat')}${t('seats')} <b>${stats.seats}</b></div><div>${icon('coin')}${t('fareBonus')} <b dir="ltr">×${stats.fare.toFixed(2)}</b></div></div>
+      <div class="gar-facts"><div>${icon('seat')}${t('seats')} <b>${stats.seats}</b></div><div>${icon('coin')}${t('fareBonus')} <b>×${stats.fare.toFixed(2)}</b></div></div>
       ${current === spec ? '' : `<p class="note versus">${t('versus', { name: current.name })}</p>`}`;
   }
 
@@ -363,7 +357,7 @@ export class GarageView {
       amount > compare ? `<i class="up" style="width:${pc(amount)}"></i><i style="width:${pc(compare)}"></i>`
       : amount < compare ? `<i class="down" style="width:${pc(compare)}"></i><i style="width:${pc(amount)}"></i>`
       : `<i style="width:${pc(amount)}"></i>`;
-    return `<div class="gar-stat"><span>${label}</span><b class="g-num" dir="ltr">${value}</b><div class="gar-bar">${layers}</div></div>`;
+    return `<div class="gar-stat"><span>${label}</span><b class="g-num">${value}</b><div class="gar-bar">${layers}</div></div>`;
   }
 
   // ---- Turning and zooming the car -------------------------------------------

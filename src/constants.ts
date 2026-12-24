@@ -1,4 +1,4 @@
-import type { AchievementDef, DamageState, GameSettings, LanguageCode, VehicleSpec } from './types';
+import type { AchievementDef, DamageState, GameSettings, VehicleSpec } from './types';
 
 export const DRIVER_SHARE_RATIO = 0.85;
 export const PLATFORM_FEE_RATIO = 0.15;
@@ -615,7 +615,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   trafficRules: 'full',
   simplifiedBoarding: false,
   shortScenes: true,
-  language: 'en',
   keyBindings: {
     accelerate: 'KeyW',
     brake: 'KeyS',

@@ -101,7 +101,7 @@ export class SawariUI {
     this.settings = settings;
     this.onSaveUpdated = onSaveUpdated;
     this.hud = new Hud(engine, this.context);
-    this.firstRide = new FirstRide(() => this.settings.language);
+    this.firstRide = new FirstRide();
     this.controls = new TouchControls({
       engine,
       settings: () => this.settings,
@@ -137,7 +137,6 @@ export class SawariUI {
       engine,
       getSave: () => this.saveData,
       commit: (save) => this.onSaveUpdated(save),
-      language: () => this.settings.language,
       money: (credits) => this.fmtMoney(credits),
       toast: (message) => this.notifyToast(message),
       close: () => {
@@ -178,7 +177,7 @@ export class SawariUI {
     if (this.activeModal !== 'none') this.goBack();
     else if (this.gameState === 'playing') this.engine.setGameState('paused');
     else {
-      if (this.gameState !== 'loading') this.notifyToast(text(this.settings.language, 'backAgain'));
+      if (this.gameState !== 'loading') this.notifyToast(text('backAgain'));
       return false;
     }
     return true;
@@ -229,7 +228,7 @@ export class SawariUI {
   /** Names the new camera and remembers it for next time. */
   showCameraMode(mode: GameSettings['cameraMode']): void {
     persistSettings(this.settings);
-    this.notifyToast(text(this.settings.language, `cam_${mode}` as TextKey));
+    this.notifyToast(text(`cam_${mode}` as TextKey));
   }
 
   notifyToast(message: string, ms = 3200): void {
@@ -328,10 +327,7 @@ export class SawariUI {
     const active = document.activeElement as HTMLElement | null;
     const focusPath = same && active && this.root.contains(active) ? focusSelector(active) : null;
 
-    const rtl = this.settings.language === 'ar';
-    document.documentElement.lang = this.settings.language;
-    this.engine.setTitleSide(rtl ? -1 : 1);
-    this.root.innerHTML = `<div class="ui ${same ? 'still' : ''}" dir="${rtl ? 'rtl' : 'ltr'}">${this.renderScreen()}
+    this.root.innerHTML = `<div class="ui ${same ? 'still' : ''}">${this.renderScreen()}
       <div id="hud-toast" class="g toast" role="status" ${this.toastMessage ? '' : 'hidden'}>${escapeHtml(this.toastMessage)}</div></div>`;
 
     this.bindRenderedReferences();
@@ -431,7 +427,7 @@ export class SawariUI {
         const message = (msgEl?.value ?? this.feedbackMessage).trim();
         this.feedbackMessage = message;
         if (message.length < FEEDBACK_CONSTRAINTS.messageMinLength) {
-          this.feedbackError = text(this.settings.language, 'fbShort', { n: FEEDBACK_CONSTRAINTS.messageMinLength });
+          this.feedbackError = text('fbShort', { n: FEEDBACK_CONSTRAINTS.messageMinLength });
           this.render();
           return;
         }
@@ -455,12 +451,12 @@ export class SawariUI {
             this.feedbackMessage = '';
             this.feedbackRating = 5;
             this.feedbackCategory = 'general';
-            this.notifyToast(text(this.settings.language, 'fbThanks'));
+            this.notifyToast(text('fbThanks'));
             this.render();
           })
           .catch(() => {
             this.feedbackSubmitting = false;
-            this.feedbackError = text(this.settings.language, 'fbFailed');
+            this.feedbackError = text('fbFailed');
             this.render();
           });
       });
@@ -579,7 +575,7 @@ export class SawariUI {
             this.render();
           } else if (res.outcome === 'accepted') {
             this.activeModal = 'none';
-            this.notifyToast(text(this.settings.language, 'installed'));
+            this.notifyToast(text('installed'));
             this.render();
           } else {
             this.render();
@@ -598,7 +594,7 @@ export class SawariUI {
         this.onSaveUpdated(payFuel(this.saveData, cost));
         this.engine.fillUp(percent);
         this.engine.sound.playChime('fare');
-        this.notifyToast(text(this.settings.language, 'filled'));
+        this.notifyToast(text('filled'));
         this.render();
       } else if (action === 'restart-shift') {
         this.activeModal = 'none';
@@ -636,12 +632,12 @@ export class SawariUI {
 
   private async handleSelectCity(cityId: string): Promise<void> {
     if (this.engine.isRideActive()) {
-      this.notifyToast(text(this.settings.language, 'cityInRide'));
+      this.notifyToast(text('cityInRide'));
       return;
     }
     const geo = await this.pwa.getCityGeography(cityId);
     if (!geo) {
-      this.notifyToast(text(this.settings.language, 'cityFirst'));
+      this.notifyToast(text('cityFirst'));
       return;
     }
     const updated: PlayerSaveData = {
@@ -663,7 +659,7 @@ export class SawariUI {
       this.loader?.done();
     }
     this.activeModal = 'none';
-    this.notifyToast(text(this.settings.language, 'cityNow', { name: getCityDefinition(cityId).name }));
+    this.notifyToast(text('cityNow', { name: getCityDefinition(cityId).name }));
     this.render();
   }
 }

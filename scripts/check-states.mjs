@@ -136,12 +136,12 @@ const jobs = [
     await page.close();
   },
   async () => {
-    const page = await open({ language: 'xx', graphicsQuality: 'best', steeringMode: 7, cameraMode: 'moon', timeOfDay: null, weather: 'snow', masterVolume: 'loud', trafficDensity: 1e9, keyBindings: { brake: 3 } });
+    const page = await open({ language: 'ja', graphicsQuality: 'best', steeringMode: 7, cameraMode: 'moon', timeOfDay: null, weather: 'snow', masterVolume: 'loud', trafficDensity: 1e9, keyBindings: { brake: 3 } });
     await page.evaluate(() => window.__sawariEngine.setGameState('paused'));
     await page.click('[data-open-modal=settings]');
     await page.waitForTimeout(400);
-    const s = await page.evaluate(() => ({ tabs: document.querySelectorAll('[data-settings-tab]').length, language: window.__sawariUi.settings.language, traffic: window.__sawariUi.settings.trafficDensity }));
-    check('unknown settings fall back and the settings open', s.tabs > 2 && s.language === 'en' && s.traffic <= 2, JSON.stringify(s));
+    const s = await page.evaluate(() => ({ tabs: document.querySelectorAll('[data-settings-tab]').length, traffic: window.__sawariUi.settings.trafficDensity }));
+    check('unknown settings fall back and the settings open', s.tabs > 2 && s.traffic <= 2, JSON.stringify(s));
     await page.evaluate(() => {
       const ui = window.__sawariUi;
       ui.onSaveUpdated({ ...window.__sawariEngine.saveData, dailyEarnings: 777, dailyDateKey: '2020-01-01' });

@@ -73,7 +73,7 @@ async function bootstrap(): Promise<void> {
   syncCanonicalAndSocialUrls();
 
   const settings = loadSettings();
-  const loader = new Loader(() => settings.language);
+  const loader = new Loader();
   onWeakConnection((weak) => loader.weak(weak));
   const { save: whole, repaired } = repairOnce(await saveManager.loadSave());
   const { save: paidBack, refund } = refundRickshawOnce(whole);
@@ -83,7 +83,7 @@ async function bootstrap(): Promise<void> {
   const pwa = new PWAManager();
   const params = new URLSearchParams(window.location.search);
   let ui!: SawariUI;
-  const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(settings.language, key, values));
+  const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values));
 
   const callbacks: EngineCallbacks = {
     onStateChange: (state) => {
@@ -136,7 +136,7 @@ async function bootstrap(): Promise<void> {
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
       const { currencySymbol, currencyRate } = getCityDefinition(saveData.selectedCityId);
-      say('ruleFined', { why: text(settings.language, `rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString()}` });
+      say('ruleFined', { why: text(`rule_${offence}`), price: `${currencySymbol}${Math.round(fine * currencyRate).toLocaleString()}` });
     },
     onAccident: () => say('hitPerson'),
     onPoliceFine: (amount) => {
@@ -182,8 +182,8 @@ async function bootstrap(): Promise<void> {
     document.body.dataset.state = 'title';
     loader.behind();
   }
-  if (repaired) ui.notifyToast(text(settings.language, 'freeRepair'), 8000);
-  if (refund) ui.notifyToast(text(settings.language, 'rickshawRefund', { price: ui.money(refund) }), 9000);
+  if (repaired) ui.notifyToast(text('freeRepair'), 8000);
+  if (refund) ui.notifyToast(text('rickshawRefund', { price: ui.money(refund) }), 9000);
   const code = loadGame();
   code.catch(() => {});
   // What the city needs first comes beside the code, not after it

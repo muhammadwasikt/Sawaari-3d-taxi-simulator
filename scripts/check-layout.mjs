@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
  * Opens every screen of the game at many screen sizes and reports controls that
- * overlap, leave the screen, are cut off, scroll or are too small.
+ * overlap, leave the screen, are cut off, scroll or are too small, and any letter that is not English.
  *
- * Usage: node scripts/check-layout.mjs <url of a running build> [picture-dir] [lang,lang] [WxH,WxH]
+ * Usage: node scripts/check-layout.mjs <url of a running build> [picture-dir] [WxH,WxH]
  * Needs playwright. Exits with 1 when something is wrong.
  */
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [, , url, pictures = '', langs = 'en,fr,es,ar,ja', only = ''] = process.argv;
+const [, , url, pictures = '', only = ''] = process.argv;
 const ALL = '568x320 640x360 667x375 740x360 800x360 844x390 915x412 568x300 1024x768 1280x720 1920x1080 2560x1080';
 /** width, height, touch, notch, turned (the phone is held upright) */
 const views = (only || ALL.split(' ').join(',')).split(',').flatMap((s) => {
@@ -22,12 +22,11 @@ const views = (only || ALL.split(' ').join(',')).split(',').flatMap((s) => {
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 /** Runs in the page: brings one screen up. */
-function show([name, lang]) {
+function show(name) {
   const e = window.__sawariEngine;
   const ui = window.__sawariUi;
-  const street = 'Boulevard de la Constitución Norte / Rue Saint-Germain-des-Prés';
+  const street = 'Boulevard of the New Constitution / Upper Saint Martins Lane';
   const far = 'Inokashira-dori Street';
-  ui.settings.language = lang;
   ui.settings.steeringMode = /wheel$/.test(name) ? 'wheel' : /tilt$/.test(name) ? 'tilt' : 'buttons';
   document.querySelector('.hint')?.remove();
   ui.firstRide.el = null;
@@ -155,6 +154,11 @@ function inspect({ driving, turned }) {
       if (Math.min(a.r, zone.r) - Math.max(a.l, zone.l) > 1 && Math.min(a.b, zone.b) - Math.max(a.t, zone.t) > 1) out.push(`COVERS ROAD ${label(el)}`);
     }
   }
+  for (const el of all) {
+    const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).concat(['aria-label', 'title', 'placeholder', 'alt'].map((a) => el.getAttribute(a) ?? '')).join(' ');
+    const odd = words.match(/[^\p{ASCII}\P{L}]/gu);
+    if (odd) out.push(`NOT ENGLISH ${label(el)} ${[...new Set(odd)].join('')}`);
+  }
   return [...new Set(out)];
 }
 
@@ -192,18 +196,16 @@ for (const touch of [true, false]) {
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: n, leftMax: n, right: n, rightMax: n, bottom: n ? 21 : 0, bottomMax: n ? 21 : 0, top: 0, topMax: 0 } }).catch(() => {});
     await page.evaluate(() => window.dispatchEvent(new Event('resize')));
     const name = `${v.w}x${v.h}${v.turned ? ' turned' : ''}${v.notch ? ' notch' : ''}`;
-    for (const lang of langs.split(',')) {
-      for (const screen of SCREENS) {
-        await page.evaluate(show, [screen, lang]);
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
-        const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast', 'inside', 'insidewheel'].includes(screen), turned: Boolean(v.turned) });
-        checked++;
-        for (const f of found) console.log(`${name} ${lang} ${screen}: ${f}`);
-        bad += found.length;
-        if (pictures) await page.screenshot({ path: path.join(pictures, `${name.replace(/ /g, '_')}_${lang}_${screen.replace(':', '-')}.png`) });
-      }
-    }
+    for (const screen of SCREENS) {
+      await page.evaluate(show, screen);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+      const found = await page.evaluate(inspect, { driving: ['drive', 'offer', 'trip', 'hint', 'wheel', 'tilt', 'toast', 'inside', 'insidewheel'].includes(screen), turned: Boolean(v.turned) });
+      checked++;
+      for (const f of found) console.log(`${name} ${screen}: ${f}`);
+      bad += found.length;
+      if (pictures) await page.screenshot({ path: path.join(pictures, `${name.replace(/ /g, '_')}_${screen.replace(':', '-')}.png`) });
   }
+}
   await context.close();
 }
 console.log(`${checked} screens checked, ${bad} problems`);

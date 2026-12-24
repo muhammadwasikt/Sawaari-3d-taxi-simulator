@@ -37,13 +37,11 @@
     #loader .ld-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 60%; opacity: 0; transition: opacity 0.4s; }
     /* Only as dark as the words need */
     #loader::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
-    #loader[dir='rtl']::before { background: linear-gradient(transparent 70%, rgb(8 10 13 / 0.8) 90%), linear-gradient(-75deg, rgb(8 10 13 / 0.84) 12%, transparent 52%); }
     #loader .ld-in, #loader .ld-foot { position: relative; z-index: 2; padding: 0 max(20px, var(--r)) 0 max(20px, var(--l)); }
     #loader .ld-logo { display: block; width: clamp(150px, 24cqw, 340px); height: auto; margin-bottom: clamp(10px, 2.4cqh, 22px); }
     #loader .ld-bar { width: min(560px, 48cqw); height: 9px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / 0.24); }
     /* Moved by the compositor, so it goes on while the game is being built */
     #loader .ld-bar i { display: block; height: 100%; background: #ffb21a; transform-origin: 0 0; transform: scaleX(0.02); animation: ld-start 45s ease-out forwards; }
-    #loader[dir='rtl'] .ld-bar i { transform-origin: 100% 0; }
     /* Quick at first, then on and on for a slow connection */
     @keyframes ld-start { 18% { transform: scaleX(0.22); } to { transform: scaleX(0.4); } }
     #loader p, #loader h1 { margin: 0; text-shadow: 0 1px 3px rgb(8 10 13 / 0.9); }
@@ -104,7 +102,7 @@
       <p class="ld-step">Loading</p>
       <p class="ld-tip"></p>
     </div>
-    <footer class="ld-foot" dir="ltr">
+    <footer class="ld-foot">
       <!-- introduction -->
       <nav aria-label="About the game"><a href="/guide.html">Guide</a> <a href="/how-to-play.html">How to play</a> <a href="/cities.html">Cities</a> <a href="/vehicles.html">Vehicles</a> <a href="/tuk-tuk.html">Tuk-tuk</a> <a href="/earn-more.html">Fares</a> <a href="/traffic-rules.html">Traffic rules</a> <a href="/controls.html">Controls</a> <a href="/phones-and-offline.html">Offline play</a> <a href="/faq.html">FAQ</a> <a href="/about.html">About</a> <a href="/contact.html">Contact</a> <a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a></nav>
       <noscript><p>The game needs JavaScript.</p></noscript>
@@ -117,17 +115,7 @@
   <script>
     // Where 3D cannot start, a page to read takes the place of the loading screen
     (() => {
-      const WORDS = {
-        en: ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.', 'The connection is weak, trying again'],
-        es: ['El juego 3D no funciona en este navegador', 'El juego 3D no pudo iniciarse', 'Está tardando mucho. Puedes esperar o volver a cargar la página.', 'La conexión es débil, reintentando'],
-        fr: ['Le jeu 3D ne fonctionne pas dans ce navigateur', 'Le jeu 3D n’a pas pu démarrer', 'C’est long. Vous pouvez attendre ou recharger la page.', 'Connexion faible, nouvel essai'],
-        ar: ['لا يمكن تشغيل اللعبة ثلاثية الأبعاد في هذا المتصفح', 'تعذر بدء اللعبة ثلاثية الأبعاد', 'يستغرق التحميل وقتًا طويلًا. يمكنك الانتظار أو إعادة تحميل الصفحة.', 'الاتصال ضعيف، نحاول مرة أخرى'],
-        ja: ['このブラウザーでは3Dゲームを実行できません', '3Dゲームを開始できませんでした', '時間がかかっています。このまま待つか、ページを再読み込みしてください。', '接続が不安定です。再試行しています'],
-      };
-      let words = WORDS.en;
-      try {
-        words = WORDS[JSON.parse(localStorage.getItem('sawari_settings_v1')).language] ?? words;
-      } catch {}
+      const words = ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.', 'The connection is weak, trying again'];
       const loader = document.getElementById('loader');
       window.sawariPlain = (no3d, reason) => {
         const page = document.getElementById('plain');
@@ -143,7 +131,6 @@
           document.body.replaceChildren(page.content.cloneNode(true));
           const why = document.getElementById('plain-why');
           why.textContent = words[no3d ? 0 : 1];
-          why.dir = 'auto';
           // So that a screenshot tells what happened
           if (reason) document.querySelector('.notice').append(Object.assign(document.createElement('p'), { className: 'meta', textContent: reason }));
         };
@@ -213,33 +200,18 @@
     (() => {
       const host = document.getElementById('pages');
       const PAGES = /^\/(?!index)[a-z][a-z0-9-]*\.html$/;
-      const WORDS = {
-        en: ['Back', 'This page could not be loaded. Please try again with a connection.'],
-        es: ['Atrás', 'No se pudo cargar la página. Inténtalo de nuevo con conexión.'],
-        fr: ['Retour', 'La page n’a pas pu être chargée. Réessayez avec une connexion.'],
-        ar: ['رجوع', 'تعذر تحميل الصفحة. حاول مرة أخرى عند توفر الاتصال.'],
-        ja: ['戻る', 'ページを読み込めませんでした。接続してもう一度お試しください。'],
-      };
+      const [back, failed] = ['Back', 'This page could not be loaded. Please try again with a connection.'];
       const behind = () => [document.getElementById('ui-fit'), document.getElementById('loader')];
       const trail = [];
       let opener = null;
 
-      const language = () => {
-        try {
-          const l = JSON.parse(localStorage.getItem('sawari_settings_v1')).language;
-          return WORDS[l] ? l : 'en';
-        } catch {
-          return 'en';
-        }
-      };
       const body = () => host.querySelector('.page-body');
 
       async function show() {
         const page = trail[trail.length - 1];
-        const [back, failed] = WORDS[language()];
-        host.innerHTML = `<section class="page-sheet${host.hidden ? ' fresh' : ''}" role="dialog" aria-modal="true" dir="${language() === 'ar' ? 'rtl' : 'ltr'}">
+        host.innerHTML = `<section class="page-sheet${host.hidden ? ' fresh' : ''}" role="dialog" aria-modal="true">
           <header class="page-top"><button type="button" aria-label="${back}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><h2></h2></header>
-          <div class="page-body" dir="ltr" tabindex="0"></div></section>`;
+          <div class="page-body" tabindex="0"></div></section>`;
         host.hidden = false;
         for (const el of behind()) el.inert = true;
         const title = host.querySelector('h2');

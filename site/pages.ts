@@ -68,7 +68,7 @@ export const FAQ: [string, string][] = [
   ['What happens after an accident?', 'The car is damaged and drives worse until you repair it. If somebody is hurt, an ambulance comes, and the police stop you and take a fine from your play money.'],
   ['Can I play offline?', 'Yes, after a first visit with a connection. New York and the city you start in, Tokyo, are stored by themselves; London and Cairo have to be downloaded once under Cities.'],
   ['Where is my progress saved?', 'In your browser on this device. Clearing the browser’s data for this site deletes it, and it does not move to another device.'],
-  ['Which languages are there?', 'The game itself speaks English, Spanish, French, Arabic and Japanese. These information pages are in English only.'],
+  ['Which languages are there?', 'English, in the game and on these pages. The shop signs in each city are in the language of the place, as in the street.'],
   ['Can I drive a tuk-tuk?', 'Yes. The Sawari Metro Tuk-Tuk costs 400 credits, less than any other vehicle, and needs no level. <a href="/tuk-tuk.html">Driving the tuk-tuk</a> says what it can do.'],
   ['Can I use a gamepad or a real steering wheel?', 'Not for driving. A gamepad works in the menus; you drive with keys, or on a phone with arrows, a touch wheel or tilt.'],
   ['Is there advertising?', 'Never while you drive, and not in the menus of the game. Information pages may show one marked advertisement below the text.'],
