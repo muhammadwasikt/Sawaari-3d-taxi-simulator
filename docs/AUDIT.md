@@ -564,6 +564,21 @@ On 24 December 2026 the game did not start on the owner's Android phone. What th
 - Phones with 4 GB or less and older chips begin on "lowest".
 - The page with the reason has a code, chip, memory, system and browser at the top. The same goes to Tag Manager as `game_started` or `game_start_failed`; the container needs a trigger for these before Analytics shows them.
 
+Memory in MB, New York after ten seconds of driving, imitated phone of 800x360 with ratio 2.625 (`scripts/measure-memory.mjs`):
+
+| Build | low: graphics | low: all | lowest: graphics | lowest: all |
+|---|---|---|---|---|
+| 5481266, first release | 145 | 227 | 110 | 208 |
+| d71224b | 145 | 221 | 106 | 196 |
+| 7dc1fbb, mirrors | 157 | 241 | 121 | 219 |
+| a8b132e, before this work | 158 | 247 | 121 | 229 |
+| now | 92 | 173 | 49 | 157 |
+| now, light start | | | 37 | 112 |
+
+"Graphics" are pictures, shadow map, reflections, shapes and the canvas, reckoned with four samples; "all" adds the physics engine and JavaScript. It is counted from what the game asks WebGL for; no real driver was measured. Graphics are at 58 and 41 percent, everything together only at 70 and 69: JavaScript still holds 70 to 100 MB, for the most part the shapes of the vehicles, which are needed again when a phone takes the graphics away and gives them back.
+
+What gave way: the standing shadows keep no colour and half the depth, and on lowest a quarter of the area, so that tree shadows are fainter there; reflections in half the size; the largest pictures halved on low, all of them on lowest; lowest is drawn with at most 1.25 times the points of the stage in place of 1.5.
+
 `scripts/check-start-hard.mjs` imitates 41 cases. It drives in all but those that refuse for ever. The refusals are made up in the browser; no real phone was tried.
 
 ## Portal build

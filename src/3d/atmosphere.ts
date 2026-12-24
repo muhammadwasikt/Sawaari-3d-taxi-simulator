@@ -249,7 +249,9 @@ export class Atmosphere {
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
   private sky = safeSky();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
-  private pmrem: THREE.PMREMGenerator;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  /** Reflections in half the size, with nothing kept for the next ones. */
+  small = false;
   private environment: THREE.WebGLRenderTarget | null = null;
   private environmentFor = '';
   /** Set when this device's reflections came out as nonsense; the plain light takes over for good. */
@@ -260,7 +262,6 @@ export class Atmosphere {
     private renderer: THREE.WebGLRenderer,
     private scene: THREE.Scene
   ) {
-    this.pmrem = new THREE.PMREMGenerator(renderer);
     this.sky.scale.setScalar(1800);
     this.sky.frustumCulled = false;
     this.dome = new THREE.Mesh(
@@ -371,7 +372,12 @@ export class Atmosphere {
     probe.add(ground);
     const disc = this.sky.material.uniforms.showSunDisc;
     disc.value = 0;
-    const next = this.pmrem.fromScene(probe, 0.01, 1, 2000);
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    const next = this.pmrem.fromScene(probe, 0.01, 1, 2000, { size: this.small ? 128 : 256 });
+    if (this.small) {
+      this.pmrem.dispose();
+      this.pmrem = null;
+    }
     disc.value = 1;
     home?.add(source);
     source.position.copy(homePosition);
@@ -452,7 +458,7 @@ export class Atmosphere {
     this.dome.material.map?.dispose();
     this.dome.material.dispose();
     this.environment?.dispose();
-    this.pmrem.dispose();
+    this.pmrem?.dispose();
     this.sun.dispose();
   }
 }

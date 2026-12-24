@@ -1,3 +1,4 @@
+import { slimTextures } from '../3d/slimTextures';
 import { graphicsChip, isSoftware, letGo, openGraphics, type Graphics } from '../start/graphics';
 import { isLight } from '../start/light';
 import type { View } from './nearby';
@@ -238,6 +239,8 @@ export class SawariGameEngine {
   mapSource: () => HTMLCanvasElement | null = () => null;
   private adaptive!: AdaptiveQuality;
   private smallTextures = false;
+  /** Most pixels in one picture, for devices with little memory. */
+  private pictureLimit = Infinity;
   private contextLost = false;
   private contextsLost = 0;
   readonly watch = new FrameWatch();
@@ -276,6 +279,7 @@ export class SawariGameEngine {
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
+    this.pictureLimit = this.tier === 'lowest' ? 2 ** 17 : this.tier === 'low' ? 2 ** 19 : Infinity;
 
     // SwiftShader, llvmpipe, headless Chromium
     this.isSoftwareGl = isSoftware(graphicsChip());
@@ -370,6 +374,7 @@ export class SawariGameEngine {
     await nextPaint();
     await this.loadCity(cityId, geoOverride);
 
+    slimTextures(this.scene, this.pictureLimit, Object.values(this.textures!));
     this.callbacks.onLoadStep('light');
     await nextPaint();
     if (!this.isSoftwareGl) {
@@ -457,6 +462,7 @@ export class SawariGameEngine {
   /** Gets a new model's shaders and pictures ready before it is shown, one model per frame at most. */
   private prepareModel = async (root: THREE.Object3D): Promise<void> => {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+    slimTextures(root, this.pictureLimit);
     if (this.disposed || this.isSoftwareGl || this.contextLost) return;
     await this.renderer.compileAsync(root, this.camera, this.scene);
   };
@@ -537,7 +543,7 @@ export class SawariGameEngine {
    */
   private setShadowKind(standing: boolean): void {
     const { sun } = this.atmosphere;
-    const size = this.isSoftwareGl ? 512 : standing ? 2048 : this.isMobileHardware || this.lightTier !== 'high' ? 1024 : 2048;
+    const size = this.isSoftwareGl ? 512 : standing ? (this.lightTier === 'lowest' ? 1024 : 2048) : this.isMobileHardware || this.lightTier !== 'high' ? 1024 : 2048;
     const half = standing ? (this.currentCity ? this.cityHalf : 600) : SHADOW_HALF_M;
     const { shadow } = sun;
     if (this.standingShade === standing && shadow.mapSize.x === size && shadow.camera.right === half) return;
@@ -545,6 +551,11 @@ export class SawariGameEngine {
     shadow.mapSize.set(size, size);
     shadow.map?.dispose();
     shadow.map = null;
+    if (standing) {
+      // As three.js makes it, but with a third of the memory: nothing reads its colours, and this depth is fine enough
+      shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedShortType) });
+      Object.assign(shadow.map.depthTexture!, { name: 'standing.shadowMap', format: THREE.DepthFormat, compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    }
     Object.assign(shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 5, far: standing ? half * 3 + 200 : 340 });
     shadow.camera.updateProjectionMatrix();
     shadow.bias = standing ? -0.0002 : -0.0005;
@@ -658,6 +669,7 @@ export class SawariGameEngine {
 
   private setupSceneLightsAndPools(): void {
     this.atmosphere = new Atmosphere(this.renderer, this.scene);
+    this.atmosphere.small = this.smallTextures;
     this.nightLights = new NightLights(this.scene);
     this.atmosphere.onBroken = () => this.applyAtmosphere();
     const sun = this.atmosphere.sun;
@@ -1155,7 +1167,9 @@ export class SawariGameEngine {
     const rawDpr = window.devicePixelRatio || 1;
     const q = this.tier;
     const base =
-      q === 'low' || q === 'lowest'
+      q === 'lowest'
+        ? Math.min(rawDpr, 1.25)
+        : q === 'low'
         ? Math.min(rawDpr, 1.5)
         : q === 'medium'
           ? Math.min(rawDpr, 1.75)

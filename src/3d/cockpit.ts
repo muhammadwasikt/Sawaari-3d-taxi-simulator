@@ -94,6 +94,8 @@ const canvasOf = (w: number, h: number) => {
 };
 const pictureOf = (ctx: CanvasRenderingContext2D) => {
   const tex = new THREE.CanvasTexture(ctx.canvas);
+  // Drawn into again and again
+  tex.userData.live = true;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;

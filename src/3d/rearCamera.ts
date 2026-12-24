@@ -56,6 +56,7 @@ export class RearCamera {
     this.ctx.font = `600 22px ${font}`;
     this.font = font;
     this.lines = keep(new THREE.CanvasTexture(canvas));
+    this.lines.userData.live = true;
     this.lines.colorSpace = THREE.SRGBColorSpace;
     const [w, h] = [1, H / W];
     const frame = new THREE.Mesh(keep(new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.035)), keep(new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.35 })));
