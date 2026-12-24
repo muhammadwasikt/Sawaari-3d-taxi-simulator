@@ -162,6 +162,7 @@ export class Rescue {
 
   /** Counts the jumps in time, each of which needs a new picture. */
   cuts = 0;
+  private atCab = false;
 
   /** The part of the scene, each with a place of its own for the camera. */
   get phase(): 'arrive' | 'care' | 'back' | 'doors' | 'cab' {
@@ -193,7 +194,7 @@ export class Rescue {
     }
     // Behind the open doors and slightly beside them, on the side where the driver works
     const { rear, m } = ward;
-    if (phase === 'cab') return { people: [at(this.g(m * 1.5, 0.2), 1.6, 0.9), at(this.g(m * 1.45, 1.4), 1.6, 0.9)], from: heading + m * 2.3 };
+    if (phase === 'cab') return { people: [at(this.g(m * 1.5, this.seat.step[1] - 1.6), 1.6, 0.9), at(this.g(m * 1.45, this.seat.step[1]), 1.6, 0.9)], from: heading + m * 2.3 };
     return { people: [at(this.g(-m * 0.45, rear - 0.6), 1.65, 0.9), at(this.g(m * 0.5, rear - 1.2), 1.65, 0.9), at(this.g(m * 0.2, rear - 0.35), 1.15, 0.8)], from: heading + Math.PI - m * 0.5 };
   }
 
@@ -225,9 +226,11 @@ export class Rescue {
         stand(b, this.s(0, 0, 1.47, _v), this.ward.frame.heading);
         stand(a, this.s(this.ward.m * 0.62, 0, -0.35, _v), this.ward.frame.heading);
       }
-    } else if (t.is('cab') && this.stepS > 1.3) {
-      t.skip();
-      this.ward.frame.swing(this.ward.frame.driverDoor, 0);
+    } else if (t.is('cab') && !this.atCab) {
+      this.atCab = true;
+      const { frame, m } = this.ward;
+      stand(b, this.g(m * (frame.halfW + 0.62), this.seat.step[1] - 2.4, _v), frame.heading);
+      this.walkB = new CarWalk(frame, b.position, this.seat.step, 1.5);
     }
   }
 

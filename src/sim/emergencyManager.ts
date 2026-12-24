@@ -152,7 +152,6 @@ export class EmergencyManager {
   private yieldS = 0;
   /** Since the rescue is over. */
   private aloneS = 0;
-  private backedAt = -9;
   private ambulanceTries = 0;
   private failed: Place[] = [];
   private lostS = 0;
@@ -282,6 +281,9 @@ export class EmergencyManager {
       return { x: v.x, z: v.z, head: 1.6, body: 1.05 };
     });
   }
+
+  /** Counts how often the police car was set down for the scene: the picture has to cut then. */
+  moved = 0;
 
   /** Changes when the picture has to move from the police car to the taxi or back. */
   get scenePlace(): string {
@@ -464,7 +466,6 @@ export class EmergencyManager {
     this.tries = 0;
     this.policeState = 'stop_sequence';
     this.stopTimer = 0;
-    this.backedAt = -9;
     this.aloneS = 0;
     this.rescueShown = false;
   }
@@ -660,6 +661,7 @@ export class EmergencyManager {
       // Better a little further off than set down before the player's eyes
       if (reach === 17 && stage.seen(place.box.x, place.box.z) && choosePlaces(stage.streets, stage.taxi, 32, unit.way.size, others, (p) => (stage.seen(p.box.x, p.box.z) ? null : Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z))).length > 0) continue;
       this.makeshift.police++;
+      this.moved++;
       this.setDown(unit, place, stage);
       return;
     }
@@ -709,9 +711,12 @@ export class EmergencyManager {
       return false;
     }
     if (++this.tries === 2) unit.way.backUp(9);
-    if (this.tries < 7 || !places.length) return false;
+    if (this.tries < 7 || stage.seen(unit.way.x, unit.way.z)) return false;
+    // Never before the player's eyes; if there is no such place the scene begins with a cut
+    const hidden = places.find((p) => !stage.seen(p.box.x, p.box.z));
+    if (!hidden) return false;
     this.makeshift.police++;
-    unit.way.putAt(streets, places[0]);
+    unit.way.putAt(streets, hidden);
     return true;
   }
 
@@ -893,6 +898,7 @@ export class EmergencyManager {
           this.plan = null;
           this.sendOff(a, stage);
           this.ambulanceState = 'departing';
+          a.way.keepM = 2;
           if (rescuedIdx >= 0) callbacks.onAmbulanceRescued(rescuedIdx);
           if (this.policeState !== 'stop_sequence') callbacks.onNotice('rescued');
         }
@@ -1025,12 +1031,6 @@ export class EmergencyManager {
       const lets = this.yieldS <= 0 && unit.way.enters(this.ambulanceLane);
       if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
       this.aloneS = this.helping ? 0 : this.aloneS + dt;
-      // Standing too close to the taxi or the ambulance: back a little
-      const tight = unit.way.speedMs < 0.05 && [stage.taxi, ...(this.ambulance ? [this.ambulance.way.box] : [])].some((o) => gapBetween(o, unit.way.box) < 1.55);
-      if (tight && this.stopTimer > 3 && this.stopTimer - this.backedAt > 4) {
-        this.backedAt = this.stopTimer;
-        unit.way.backUp(2.5);
-      }
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
       if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
       this.rescueShown = true;

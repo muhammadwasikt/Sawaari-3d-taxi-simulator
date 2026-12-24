@@ -87,12 +87,14 @@ export async function prepareAccidents(page) {
       e.handlePedestrianAccidentResponse(i, px, pz, at.x, at.z, at.heading);
       // The officer and the paramedics come over the network, much slower than time runs here
       for (let k = 0; k < 200 && !(e.emergency.officer && e.emergency.medics); k++) await new Promise((d) => setTimeout(d, 25));
-      const r = { n, ...at, frames: 0, house: {}, overlaps: {}, jumps: {}, close: {}, people: 0, seen: 0, dark: {}, patientIn: 0, seconds: 0, scenes: {}, came: {}, traffic: 0, shots: 0, steps: [] };
+      const r = { n, ...at, frames: 0, house: {}, overlaps: {}, jumps: {}, setDown: {}, close: {}, people: 0, seen: 0, dark: {}, patientIn: 0, seconds: 0, scenes: {}, came: {}, traffic: 0, shots: 0, steps: [] };
       const last = {};
       const add = (o, k, v = 1) => (o[k] = (o[k] ?? 0) + v);
       let lastShot = null;
+      let before = null;
       let quiet = 0;
       for (let f = 0; f < 30 * 200; f++) {
+        before = e.shot;
         window.__step(false);
         r.frames++;
         if (f % 90 === 0) await new Promise((d) => setTimeout(d, 0));
@@ -106,7 +108,12 @@ export async function prepareAccidents(page) {
           const b = u.way.box;
           r.came[k] = true;
           if (inHouse(b)) add(r.house, k);
-          if (last[k]?.u === u && Math.hypot(b.x - last[k].x, b.z - last[k].z) > 1.4) add(r.jumps, k);
+          if (last[k]?.u === u && Math.hypot(b.x - last[k].x, b.z - last[k].z) > 1.4) {
+            // In a cut between two pictures, or where nobody looks, it is no jump
+            const cut = e.shot && e.shot !== before;
+            if (cut || !(e.seenByPlayer(b.x, b.z) || e.seenByPlayer(last[k].x, last[k].z))) add(r.setDown, k);
+            else add(r.jumps, k);
+          }
           last[k] = { u, x: b.x, z: b.z };
           if (overlap(b, taxi)) add(r.overlaps, `${k}/taxi`);
           for (const c of cars) if (Math.hypot(c.x - b.x, c.z - b.z) < 14 && overlap(b, c)) { add(r.overlaps, `${k}/traffic`); r.hits ??= []; if (r.hits.length < 3) r.hits.push([+(f / 30).toFixed(1), k, +u.way.speedMs.toFixed(1), +c.x.toFixed(1), +c.z.toFixed(1), +b.x.toFixed(1), +b.z.toFixed(1)]); }

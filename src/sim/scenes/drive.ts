@@ -127,7 +127,16 @@ export function follow(ground: Ground, path: RoadPath, from: number, to: number,
       const box = { ...p, ...size };
       return (p.s < 0.5 && tight) || (ground.fits(box, 0.03) && others.every((b, k) => keeps(box, b, gaps[k] * 0.8)));
     });
-    if (ok) return drive;
+    // Where it turns sharply a corner of the car may touch a wall between two poses
+    const swings = drive.poses.some((p, i) => {
+      const q = drive.poses[i + 1];
+      if (!q || Math.cos(q.headingRad - p.headingRad) > 0.99) return false;
+      return [0.25, 0.5, 0.75].some((t) => {
+        const box = { ...poseOn(drive, p.s + (q.s - p.s) * t), ...size };
+        return !(p.s < 0.5 && tight) && !ground.fits(box, 0);
+      });
+    });
+    if (ok && !swings) return drive;
   }
   return null;
 }

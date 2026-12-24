@@ -1923,7 +1923,10 @@ export class SawariGameEngine {
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     // Whoever waits at an accident sees the rescue; touching the pedals gives the road back
     if (!this.emergency.atWork) this.turnedAway = false;
-    const waits = !this.turnedAway && phys.speedKmh < 4 && input.throttle < 0.05 && input.brake < 0.05 && this.emergency.atWork;
+    // A foot that has stayed on the brake since the taxi stopped does not count
+    else if (input.throttle > 0.05 || (this.shot?.kind === 'rescue' && input.brake > 0.05 && !this.braked)) this.turnedAway = true;
+    this.braked = input.brake > 0.05;
+    const waits = !this.turnedAway && phys.speedKmh < 4 && this.emergency.atWork;
     const kind = stopping ? this.emergency.showing : passengerSync.busy || this.farewell ? 'kerb' : waits ? 'rescue' : null;
     if (!this.updateSceneCamera(dt, kind)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
     // After the camera has its place: what is left out must fit this picture, not the last one
@@ -2422,7 +2425,7 @@ export class SawariGameEngine {
       this.shot = null;
       return false;
     }
-    let pick = this.shot?.kind !== kind || (this.shotPlace !== this.emergency.scenePlace) || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
+    let pick = this.shot?.kind !== kind || this.shotPlace !== this.emergency.scenePlace || this.shotMoved !== this.emergency.moved || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
     if (!pick && this.shot && now.length) {
       this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
       pick = this.shotDark > 0.5 && this.shotAge > 1.6;
@@ -2443,6 +2446,7 @@ export class SawariGameEngine {
       }
       this.shotTaxi = { x, z };
       this.shotPlace = this.emergency.scenePlace;
+      this.shotMoved = this.emergency.moved;
       this.cutTo(kind, new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(aim.x, aim.y, aim.z), fov, true);
     }
     return this.holdShot(dt);
@@ -2468,6 +2472,8 @@ export class SawariGameEngine {
   private shotCuts = 0;
   /** The player has gone back to the road and does not want to see the rescue. */
   private turnedAway = false;
+  private shotMoved = 0;
+  private braked = false;
   private shotPlace = 'taxi';
 
   private dropCockpit(): void {

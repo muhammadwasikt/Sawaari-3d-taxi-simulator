@@ -48,6 +48,9 @@ export class Responder {
     return this.place ? { ...this.place.box, height: 2.4 } : this.box;
   }
 
+  /** The room it leaves when it has to wait behind something. */
+  keepM = 1.4;
+
   get arrived(): boolean {
     return this.drive === null || this.s >= this.drive.length - 0.06;
   }
@@ -236,7 +239,7 @@ export class Responder {
       for (const c of cars) {
         if (c.soft) continue;
         if (Math.hypot(c.x - box.x, c.z - box.z) > c.halfL + this.size.halfL + 1 || gapBetween(c, box) >= 0.3) continue;
-        limit = Math.min(limit, Math.sqrt(2 * 4.2 * Math.max(0, d - 1.4)));
+        limit = Math.min(limit, Math.sqrt(2 * 4.2 * Math.max(0, d - this.keepM)));
         blocked = true;
         this.blocker = c;
         break;
