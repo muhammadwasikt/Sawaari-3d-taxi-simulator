@@ -854,6 +854,7 @@ export class SawariGameEngine {
     const level = { low: 0.6, normal: 1, busy: 1.4 }[this.settings.traffic];
     this.traffic.build(this.currentCity, this.roadGraph, this.textures, this.physics, level * this.settings.trafficDensity * this.currentCity.trafficDensityFactor, this.isSoftwareGl, this.prepareModel);
     this.pedestrians.build(this.currentCity, this.roadGraph, this.textures, level * this.settings.pedestrianDensity * this.currentCity.pedestrianDensityFactor, this.physics, this.prepareModel);
+    this.emergency.preloadStaff(this.textures);
   }
 
   async spawnPlayerAtStart(rebuildModel = false): Promise<void> {
@@ -1464,7 +1465,7 @@ export class SawariGameEngine {
   private advanceFrame(nowMs: number): void {
     const rawDt = Math.max(0.001, (nowMs - this.lastTimeMs) / 1000);
     this.lastTimeMs = nowMs;
-    const dt = Math.min(rawDt, 0.125);
+    const dt = Math.min(rawDt, 0.05);
     this.fpsEstimate = THREE.MathUtils.lerp(this.fpsEstimate, 1 / rawDt, 0.08);
     this.stepSimulation(dt, nowMs);
   }
@@ -1695,7 +1696,7 @@ export class SawariGameEngine {
         }
         this.trauma = Math.min(1, this.trauma + Math.min(0.85, imp.intensity / 18));
         if (imp.intensity > 6.5) {
-          this.hitstopTimer = 0.045;
+          this.hitstopTimer = 0.02;
         }
         this.callbacks.onDamageChanged(updatedDamage, imp.intensity);
       }
@@ -1720,6 +1721,7 @@ export class SawariGameEngine {
 
     this.traffic.quiet = this.emergency.place;
     this.traffic.view = this.pedestrians.view = { x: phys.position.x, z: phys.position.z, headingRad: playerHeading, seen: this.seenByPlayer };
+    const playerBox = this.taxiBox(phys.position.x, phys.position.z, playerHeading);
     this.traffic.update(
       dt,
       this.roadGraph,
@@ -1729,7 +1731,8 @@ export class SawariGameEngine {
       this.lightsOn,
       [...this.pedestrians.getWalkers(), ...this.emergency.staff()],
       this.emergency.sirens,
-      this.emergency.keepOut
+      this.emergency.keepOut,
+      playerBox
     );
     this.watchRules(dt, phys.position.x, phys.position.z, playerHeading, phys.speedKmh, phys.forwardSpeedMs);
     this.pedestrians.bystanders = [
@@ -1786,7 +1789,7 @@ export class SawariGameEngine {
       this.sound.playCollision(pedIntensity);
       this.spawnCollisionParticles(overlapHit.worldPoint, 10);
       this.trauma = Math.min(1, this.trauma + 0.42);
-      this.hitstopTimer = 0.03;
+      this.hitstopTimer = 0.015;
       this.callbacks.onDamageChanged(updatedDamage, pedIntensity);
       this.callbacks.onAccident?.('Accident! Pedestrian hit.');
       this.handlePedestrianAccidentResponse(
@@ -1806,7 +1809,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: this.taxiBox(phys.position.x, phys.position.z, playerHeading), cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), watches: this.shot?.kind === 'rescue', car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: playerBox, cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, freeDoor: this.freeDriverDoor, clearAway: (box) => this.traffic.clearAway(box, this.roadGraph), takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), watches: this.shot?.kind === 'rescue', car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -2257,9 +2260,9 @@ export class SawariGameEngine {
       this.farewell.left = 0;
       return true;
     }
-    if (!this.sceneBusy && this.shot?.kind === 'rescue') {
+    if (this.shot?.kind === 'rescue') {
       this.turnedAway = true;
-      return true;
+      if (!this.sceneBusy) return true;
     }
     if (!this.sceneBusy) return false;
     this.pedestrians.skipScene();
@@ -2409,11 +2412,13 @@ export class SawariGameEngine {
   }
 
   private cutTo(kind: SceneKind, from: THREE.Vector3, to: THREE.Vector3, fov?: number, hard = false): void {
-    const cut = hard || this.shot !== null;
+    const prev = this.shot;
+    const sameScene = prev?.kind === kind && prev.from.distanceTo(from) < 18;
+    const cut = !sameScene && (hard || prev !== null);
     this.shot = { kind, from, to, fov };
     this.shotDark = 0;
     this.shotAge = 0;
-    // From one scene to the next it is a cut: a glide would pass through cars and walls
+    // Glide smoothly within the same scene; only hard-cut across distinct scenes or far jumps
     if (!cut) return;
     this.camPos.copy(from);
     this.camTarget.copy(to);
@@ -2441,10 +2446,10 @@ export class SawariGameEngine {
       this.shot = null;
       return false;
     }
-    let pick = this.shot?.kind !== kind || this.shotPlace !== this.emergency.scenePlace || this.shotMoved !== this.emergency.moved || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 1.2);
+    let pick = this.shot?.kind !== kind || this.shotPlace !== this.emergency.scenePlace || this.shotMoved !== this.emergency.moved || (kind === 'police' && Math.hypot(x - this.shotTaxi.x, z - this.shotTaxi.z) > 2.5);
     if (!pick && this.shot && now.length) {
       this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, now, aspect, world) < 0.7 ? this.shotDark + dt : 0;
-      pick = this.shotDark > 0.5 && this.shotAge > 1.6;
+      pick = this.shotDark > 0.8 && this.shotAge > 2.2;
     }
     if (pick) {
       const planned = this.emergency.cast(kind, car);
@@ -2478,7 +2483,7 @@ export class SawariGameEngine {
     // Nearer places need a wider view
     const wanted = this.shot!.fov ?? THREE.MathUtils.clamp(170 / Math.max(2.5, this.shot!.from.distanceTo(this.shot!.to)), 38, 62);
     const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, k);
-    if (Math.abs(fov - this.camera.fov) > 0.01) {
+    if (Math.abs(fov - this.camera.fov) > 0.08) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
@@ -2959,8 +2964,8 @@ export class SawariGameEngine {
     }
 
     if (this.gameState !== 'playing') return;
-    // A key still held or tapped from braking is not meant for the scene
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.sceneTime > 1.5 && this.skipScene()) {
+    // A brief guard ignores a key still held at braking while keeping Skip responsive
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.sceneTime > 0.45 && this.skipScene()) {
       e.preventDefault();
       return;
     }

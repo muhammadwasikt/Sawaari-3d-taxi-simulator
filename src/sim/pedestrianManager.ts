@@ -761,6 +761,7 @@ export class PedestrianManager {
     actor.rig.root.visible = true;
 
     if (job.state === 'EN_ROUTE_PICKUP') {
+      this.skipPending = false;
       // A new ride does not take the last passenger off the pavement
       if (this.passengerFor !== job.id && this.alighting && !this.alighting.update(dt)) return result;
       if (this.passengerFor !== job.id) this.waitAtKerb(job, actor, playerPos, floor);
@@ -778,8 +779,16 @@ export class PedestrianManager {
       result.busy = true;
       // The last one may still be walking away when the next is reached
       if (this.passengerFor !== job.id) this.waitAtKerb(job, actor, playerPos, floor);
+      if (this.skipPending && !this.boarding) {
+        this.skipPending = false;
+        this.rollsS = 0;
+        actor.seatLegs(car.legTuck);
+        car.seat(actor, car.rearSeat);
+        result.boardingDone = true;
+        return result;
+      }
       // Nobody walks to a door that is still rolling past
-      if (!this.boarding && stage.speedMs > 0.2 && (this.rollsS += dt) < 2) {
+      if (!this.boarding && stage.speedMs > 0.2 && (this.rollsS += dt) < 1.5) {
         actor.play({ idle: 1 });
         actor.update(dt);
         return result;
@@ -789,6 +798,7 @@ export class PedestrianManager {
       result.boardingDone = this.boarding.update(dt);
       if (result.boardingDone) this.boarding = null;
     } else if (job.state === 'EN_ROUTE_DROPOFF') {
+      this.skipPending = false;
       if (this.boarding) {
         this.boarding.skip();
         this.boarding = null;
@@ -796,7 +806,13 @@ export class PedestrianManager {
       this.ridePassenger(actor, car, dt, stage);
     } else if (job.state === 'EXITING') {
       result.busy = true;
-      if (!this.alighting && stage.speedMs > 0.2 && (this.rollsS += dt) < 2) {
+      if (this.skipPending && !this.alighting) {
+        this.skipPending = false;
+        this.rollsS = 0;
+        result.exitingDone = true;
+        return result;
+      }
+      if (!this.alighting && stage.speedMs > 0.2 && (this.rollsS += dt) < 1.5) {
         this.ridePassenger(actor, car, dt, stage);
         return result;
       }
@@ -807,6 +823,7 @@ export class PedestrianManager {
       }
       this.alighting.update(dt);
       result.exitingDone = this.alighting.paid;
+      if (result.exitingDone) this.skipPending = false;
     }
     return result;
   }
@@ -901,7 +918,10 @@ export class PedestrianManager {
     this.alighting.skip();
   }
 
+  private skipPending = false;
+
   skipScene(): void {
+    this.skipPending = true;
     this.boarding?.skip();
     this.alighting?.skip();
   }
@@ -1280,9 +1300,9 @@ export class PedestrianManager {
         }
 
         if (w.rig.root.visible && distToPlayer < 75) {
-          // Further away every second or third frame is enough
-          const far = distToPlayer * this.haste;
-          const every = far < 25 || w.fallTimer > 0 ? 1 : far < 45 ? 2 : far < 90 ? 3 : 4;
+          // Keep nearby pedestrians animating smoothly every frame even on lower quality settings
+          const far = distToPlayer * Math.min(this.haste, 1.45);
+          const every = far < 32 || w.fallTimer > 0 ? 1 : far < 55 ? 2 : 3;
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const animState: HumanAnimState =

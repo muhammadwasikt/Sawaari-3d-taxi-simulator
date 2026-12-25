@@ -25,6 +25,9 @@ const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _ahead = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _qHeading = new THREE.Quaternion();
+const _tmp = new THREE.Vector3();
 const WALK_MS = 1.75;
 
 /** Places on and around the player's car, in its own axes: x to the car's left, z ahead. */
@@ -39,6 +42,8 @@ export class CarFrame {
   readonly driverDoor: Door | null;
   readonly driverSeat: THREE.Vector3;
   readonly rearSeat: THREE.Vector3;
+  /** Seated leg extension (0..1) so feet stay inside low cabins instead of poking under the road. */
+  readonly legTuck: number;
 
   /** What stands round the car, so that people on foot find a way past it. */
   around: { ground: Ground; others: () => Box[] } | null = null;
@@ -56,8 +61,13 @@ export class CarFrame {
     const [front, rear = front - 0.85] = c.seats;
     // The hips of the sitting clip are 0.32 above its feet; tall people must fit under the roof
     const y = (roof: number) => Math.min(c.seatY - 0.15, roof - 1.235);
-    this.driverSeat = new THREE.Vector3(this.driverSide * c.seatX, y(c.roof), front - 0.17);
-    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), y(c.roof), rear - 0.1);
+    const seatRootY = y(c.roof);
+    this.driverSeat = new THREE.Vector3(this.driverSide * c.seatX, seatRootY, front - 0.17);
+    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), seatRootY, rear - 0.1);
+    // Seated soles hang ~0.14m below root; lift legs forward so soles stay safely above chassis floorpan (min ~0.24m)
+    const floorClearY = Math.max(0.24, c.seatY - 0.22);
+    const deficit = floorClearY - (seatRootY - 0.14);
+    this.legTuck = spec.vehicleClass === 'tuk_tuk' ? Math.max(0.15, THREE.MathUtils.clamp(deficit / 0.34, 0, 0.7)) : THREE.MathUtils.clamp(deficit / 0.34, 0.2, 1);
   }
 
   private readDoor(pivot: THREE.Object3D): Door | null {
@@ -102,7 +112,7 @@ export class CarFrame {
   }
 
   /** Seats somebody, moving and leaning with the car. `turn` is the way they face: 0 is ahead. */
-  seat(actor: Actor, at: THREE.Vector3, turn = 0): void {
+  seat(actor: Actor, at: THREE.Vector3, turn = 0, tuckScale = 1): void {
     this.model.chassisGroup.updateWorldMatrix(true, false);
     this.model.chassisGroup.matrixWorld.decompose(_v, _q, _s);
     const p = this.world(at.x, at.y, at.z, _w);
@@ -110,7 +120,8 @@ export class CarFrame {
     actor.position.copy(p);
     actor.yaw = heading + turn;
     // What is left of the car's attitude once its heading is taken out
-    actor.tilt.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading));
+    actor.tilt.copy(_q).multiply(_qHeading.setFromAxisAngle(_up, -heading));
+    actor.seatLegs(this.legTuck * tuckScale);
   }
 
   /** On the ground beside the car. */
@@ -120,6 +131,7 @@ export class CarFrame {
     actor.position.set(p.x, floor(p.x, p.z), p.z);
     actor.turnTo(yaw, dt);
     actor.tilt.identity();
+    actor.seatLegs(0);
   }
 }
 
@@ -202,16 +214,17 @@ export class SeatMove {
   legs(k: number): void {
     const { car, actor, at } = this;
     const x = THREE.MathUtils.lerp(at.x, this.edge, k);
-    car.seat(actor, new THREE.Vector3(x, at.y, at.z + 0.1 * k), this.outward * k);
+    car.seat(actor, _tmp.set(x, at.y, at.z + 0.1 * k), this.outward * k, Math.max(0, 1 - k * 1.4));
     actor.play({ sit: 1 }).bend(0.2 * Math.sin(k * Math.PI));
   }
 
   /** Sitting on the edge (0) to standing beside the car (1). */
   rise(k: number, dt: number, floor: (x: number, z: number) => number): void {
     const { car, actor, at, step } = this;
-    const p = car.world(THREE.MathUtils.lerp(this.edge, step[0], k), at.y, THREE.MathUtils.lerp(at.z + 0.1, step[1], k), new THREE.Vector3());
+    const p = car.world(THREE.MathUtils.lerp(this.edge, step[0], k), at.y, THREE.MathUtils.lerp(at.z + 0.1, step[1], k), _tmp);
     actor.position.set(p.x, THREE.MathUtils.lerp(p.y, floor(p.x, p.z), k), p.z);
     actor.tilt.identity();
+    actor.seatLegs(0);
     actor.turnTo(car.heading + this.outward, dt);
     actor.play(k > 0.1 ? { idle: 1 } : { sit: 1 }).bend(0.5 * Math.sin(k * Math.PI));
   }

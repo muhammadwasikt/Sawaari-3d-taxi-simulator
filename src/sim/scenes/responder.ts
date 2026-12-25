@@ -9,7 +9,7 @@ export interface Streets {
 }
 
 /** Metres it starts away from where it is needed. */
-const FROM_AFAR = [75, 90, 60, 105, 48, 125, 36, 26, 17];
+const FROM_AFAR = [48, 60, 36, 75, 90, 26, 17, 105, 125];
 
 /** A police car or ambulance that comes along the streets, stops where there is room and drives off again. */
 export class Responder {
@@ -36,6 +36,8 @@ export class Responder {
   private trail: { x: number; z: number; headingRad: number }[] = [];
   /** Backs up a little before it leaves. */
   private backsUp = false;
+  private nudgeX = 0;
+  private nudgeZ = 0;
 
   constructor(readonly size: Size) {}
 
@@ -188,7 +190,15 @@ export class Responder {
   /** Stands at a place at once, when no way leads there. */
   putAt(streets: Streets, place: Place): void {
     const { path, starts } = chain(streets.graph, [place.edge]);
-    Object.assign(this, { edges: [place.edge], path, starts, drive: null, s: 0, speedMs: 0, reversing: false, place, trail: [], x: place.box.x, z: place.box.z, headingRad: place.box.headingRad });
+    Object.assign(this, { edges: [place.edge], path, starts, drive: null, s: 0, speedMs: 0, reversing: false, place, trail: [], x: place.box.x, z: place.box.z, headingRad: place.box.headingRad, nudgeX: 0, nudgeZ: 0 });
+  }
+
+  /** Shifts position slightly after a solid collision so vehicles do not overlap. */
+  nudge(dx: number, dz: number): void {
+    this.nudgeX = Math.max(-1.6, Math.min(1.6, this.nudgeX + dx));
+    this.nudgeZ = Math.max(-1.6, Math.min(1.6, this.nudgeZ + dz));
+    this.x += dx;
+    this.z += dz;
   }
 
   /** Stays where it is, and calls that its place. */
@@ -257,6 +267,11 @@ export class Responder {
       }
     }
     this.s += step;
+    if (step > 0.001) {
+      const decay = Math.exp(-3.2 * dt);
+      this.nudgeX *= decay;
+      this.nudgeZ *= decay;
+    }
     this.pose();
     if (!blocked) this.blocker = null;
     this.waitedS = this.speedMs < 0.8 ? this.waitedS + dt : Math.max(0, this.waitedS - dt * 2);
@@ -285,7 +300,10 @@ export class Responder {
 
   private pose(): void {
     if (!this.drive) return;
-    Object.assign(this, poseOn(this.drive, this.s));
+    const p = poseOn(this.drive, this.s);
+    this.x = p.x + this.nudgeX;
+    this.z = p.z + this.nudgeZ;
+    this.headingRad = p.headingRad;
     const last = this.trail[this.trail.length - 1];
     if (this.reversing) {
       while (this.trail.length > 1 && this.ahead(this.trail[this.trail.length - 1]) > 0) this.trail.pop();

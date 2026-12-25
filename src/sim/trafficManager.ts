@@ -923,7 +923,9 @@ export class TrafficManager {
     walkers: readonly { worldX: number; worldZ: number; headingRad?: number; waits?: boolean }[] = [],
     sirens: readonly { x: number; z: number; headingRad: number }[] = [],
     /** Vehicles and ground of an accident: nobody drives into them. */
-    keepOut: readonly Box[] = []
+    keepOut: readonly Box[] = [],
+    /** Player's oriented bounding box for accurate vehicle spacing. */
+    playerBox?: Box
   ): void {
     this.signals.update(step);
     const [first, second] = [this.signals.colour(true), this.signals.colour(false)];
@@ -1039,7 +1041,17 @@ export class TrafficManager {
         const gap = ahead - nose - reach - a.followDistM * 0.28;
         limit = Math.min(limit, brakingSpeed(gap, Math.max(0, speed)));
       };
-      holdFor(playerPos.x, playerPos.z, 2.4, 1.15, 0);
+      if (playerBox) {
+        const pFx = Math.sin(playerBox.headingRad);
+        const pFz = Math.cos(playerBox.headingRad);
+        const pRx = Math.cos(playerBox.headingRad);
+        const pRz = -Math.sin(playerBox.headingRad);
+        const reach = Math.abs(pFx * fwdX + pFz * fwdZ) * playerBox.halfL + Math.abs(pRx * fwdX + pRz * fwdZ) * playerBox.halfW;
+        const pSide = Math.abs(pFx * fwdZ - pFz * fwdX) * playerBox.halfL + Math.abs(pRx * fwdZ - pRz * fwdX) * playerBox.halfW;
+        holdFor(playerBox.x, playerBox.z, reach + 0.25, pSide + 0.1, 0);
+      } else {
+        holdFor(playerPos.x, playerPos.z, 2.4, 1.15, 0);
+      }
       for (const other of this.agents) {
         if (other === a || other.resting || Math.abs(other.x - a.x) > 60 || Math.abs(other.z - a.z) > 60) continue;
         const onRoute = aheadOnRoute(a, other);
@@ -1057,18 +1069,16 @@ export class TrafficManager {
         if (aheadOnRoute(other, a) !== null) continue;
         const sameWay = Math.sin(other.headingRad) * fwdX + Math.cos(other.headingRad) * fwdZ;
         // Two crossing cars must not both wait: the later one in the list yields
-        if (sameWay < 0.5 && (a.pushThroughSec > 0 || a.index < other.index)) continue;
-        const reach = sameWay > 0.5 ? other.spec.chassisLength / 2 : 2;
+        if (sameWay < 0.5 && a.index < other.index) continue;
+        const reach = sameWay > 0.5 ? other.spec.chassisLength / 2 : other.spec.chassisWidth / 2 + 0.6;
         holdFor(other.x, other.z, reach, other.spec.chassisWidth / 2 + 0.2, sameWay > 0.5 ? other.speedMs : 0);
       }
-      if (a.pushThroughSec <= 0) {
-        for (const w of walkers) {
-          if (Math.abs(w.worldX - a.x) > 36 || Math.abs(w.worldZ - a.z) > 36) continue;
-          holdFor(w.worldX, w.worldZ, 0.6, 0.35, 0);
-          // Somebody at the kerb who is about to cross goes first; before a car that stands already
-          // neither would move
-          if (w.headingRad !== undefined && !w.waits && a.speedMs > 0.6) holdFor(w.worldX + Math.sin(w.headingRad) * 1.8, w.worldZ + Math.cos(w.headingRad) * 1.8, 0.9, 0.2, 0);
-        }
+      for (const w of walkers) {
+        if (Math.abs(w.worldX - a.x) > 36 || Math.abs(w.worldZ - a.z) > 36) continue;
+        holdFor(w.worldX, w.worldZ, 0.6, 0.35, 0);
+        // Somebody at the kerb who is about to cross goes first; before a car that stands already
+        // neither would move
+        if (w.headingRad !== undefined && !w.waits && a.speedMs > 0.6) holdFor(w.worldX + Math.sin(w.headingRad) * 1.8, w.worldZ + Math.cos(w.headingRad) * 1.8, 0.9, 0.2, 0);
       }
 
       // An accident ahead: looked for along the way it will really take
@@ -1091,11 +1101,10 @@ export class TrafficManager {
       a.pushThroughSec = Math.max(0, a.pushThroughSec - dt);
       if (a.speedMs > 3) a.jams = 0;
       a.stuckSec = a.speedMs < 0.3 && !waitingAtLight && !held ? a.stuckSec + dt : 0;
-      if (a.stuckSec > 9) {
+      if (a.stuckSec > 7) {
         a.stuckSec = 0;
-        a.pushThroughSec = 4;
-        // Never before the player's eyes: whoever waits for him close by goes on waiting
-        if (++a.jams >= 3 && ((a.jams > 6 && pDist > 75) || this.hides(a)) && this.settle(a, graph)) a.jams = 0;
+        // Recycle jammed traffic off-screen instead of driving through cars and pedestrians
+        if (++a.jams >= 2 && (pDist > 55 || this.hides(a)) && this.settle(a, graph)) a.jams = 0;
       }
 
       a.braking = limit < a.speedMs - 0.4 || limit < 0.3;
