@@ -4,6 +4,7 @@
  * inside each other, with their real outlines rather than the distance of their middles.
  *
  * Usage: node scripts/check-traffic.mjs <url of a running build> [minutes] [-v] [--dense]. Needs playwright.
+ * The same start gives the same minutes again: SKEW=1, 2, 3 … lets some uneven steps go first, for others.
  * `--dense` fills the streets far beyond what the game itself does.
  */
 import { createRequire } from 'node:module';
@@ -21,7 +22,7 @@ await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nil
   if (dense) await page.addInitScript(() => localStorage.setItem('sawari_settings_v1', JSON.stringify({ graphicsQuality: 'high', trafficDensity: 1.6 })));
   await page.goto(`${process.argv[2]}?debug=1&autostart=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 90000 });
-  const r = await page.evaluate((minutes) => {
+  const r = await page.evaluate(([minutes, skew]) => {
     const e = window.__sawariEngine;
     e.stopSoftwareGlLoop();
     const T = e.traffic;
@@ -49,6 +50,10 @@ await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nil
     let near = 0;
     const travelled = T.agents.map(() => 0);
     let moved = 0;
+    for (let f = 0; f < skew * 40; f++) {
+      T.update(1 / (31 + ((f * skew) % 29)), e.roadGraph, e.physics, [], pos, false, P.getWalkers());
+      P.updateSidewalkWalkers(1 / 40, e.roadGraph, pos, 0, e.physics, T.getTrafficColliders());
+    }
     for (let f = 0; f < minutes * 3600; f++) {
       const before = T.agents.map((a) => [a.x, a.z]);
       T.update(dt, e.roadGraph, e.physics, [], pos, false, P.getWalkers());
@@ -74,7 +79,7 @@ await Promise.all(['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nil
       });
     }
     return { vehicles: T.agents.length, overlapFrames: frames, overlaps: events.size, closeButClear: near, median: Math.round(travelled.sort((x, y) => x - y)[travelled.length >> 1]), moved, events: [...events.values()].sort((x, y) => y.last - y.first - x.last + x.first).slice(0, 14).map((v) => `${v.way} ${v.a} ${v.b} ${((v.last - v.first) / 60).toFixed(1)}s ${v.depth.toFixed(1)}m turn ${v.turn} push ${v.push} v ${v.speed} seen ${v.seen}`) };
-  }, minutes);
+  }, [minutes, Number(process.env.SKEW ?? 0)]);
   bad += r.overlaps;
   // Standing traffic cannot collide and proves nothing
   if (!(r.median > 0)) bad++;

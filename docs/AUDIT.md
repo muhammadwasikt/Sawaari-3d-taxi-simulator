@@ -760,3 +760,5 @@ Found and left as it is:
 - Same places before (upper row of each city, 831e6bc) and after: `docs/audit/street-high.jpg`, `docs/audit/street-low.jpg`.
 - Against 831e6bc in New York, three runs each, mean: memory low 177.8 against 177.7 MB, lowest 161.6 against 162.6 MB. Draw calls and triangles on low and lowest differ by 2 at most and by under 3 %; on high up to 14 more calls and 27,000 more triangles at the starting place. Code to load: about 10 kB more, compressed. FPS was not measured.
 - The road of Cairo is asphalt grey under the dust instead of brown. City cards, loading picture, shared picture and the screenshots of the install dialogue show the new light.
+- Goods outside the shops of Cairo stand apart, on the ground, with the way to the door free.
+- Left as it was: in 120 minutes of traffic with different starts 5 pairs of vehicles touched, in the version before 4, mostly the corner of a lorry in a turn for a fraction of a second; once two taxis stood in each other for 22 s, in both versions alike.
