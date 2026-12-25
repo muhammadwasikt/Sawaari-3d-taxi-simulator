@@ -65,6 +65,8 @@ export interface ParkedCar {
   x: number;
   z: number;
   headingRad: number;
+  /** Leans, with the wheels of one side up on the pavement. */
+  lean?: number;
 }
 
 export interface CityWorldResult {

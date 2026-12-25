@@ -502,6 +502,8 @@ export class EmergencyManager {
   private get helping(): boolean {
     // Until the doors are shut there is only one thing to look at
     if (this.rescue) return !this.rescue.timeline.past('shut');
+    // An ambulance that cannot get out of a dead end does not keep the player waiting
+    if (this.ambulanceState === 'departing' && (this.ambulance?.timer ?? 0) > 14) return false;
     if (this.inSight && (this.ambulanceNear || this.ambulanceState === 'en_route')) return true;
     return Boolean(this.ambulance && this.police && gapBetween(this.ambulance.way.box, this.police.way.box) < 6);
   }
@@ -616,6 +618,11 @@ export class EmergencyManager {
   private setDown(unit: EmergencyUnit, place: Place, stage: EmergencyStage): void {
     for (const c of stage.cars) if (gapBetween(c, place.box) < 0.8) stage.clearAway(c);
     unit.way.putAt(stage.streets, place);
+    if (!unit.model) return;
+    // At once, not with the next picture: the camera asks this very moment where doors and people are
+    unit.model.root.position.set(unit.way.x, unit.model.root.position.y, unit.way.z);
+    unit.model.root.rotation.set(0, unit.way.headingRad, 0);
+    unit.model.root.updateMatrixWorld(true);
   }
 
   /** The injured person, moved out from under a car or out of a wall if need be. */
@@ -1050,7 +1057,7 @@ export class EmergencyManager {
       if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
       this.aloneS = this.helping ? 0 : this.aloneS + dt;
       if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
-      if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 25) return;
+      if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 16) return;
       this.rescueShown = true;
       // Nobody walks half a street to the taxi: a car that found no way near is put where it should
       // stand. If the way on foot is free the officer rather walks a little further.
@@ -1069,6 +1076,7 @@ export class EmergencyManager {
         this.stop = new PoliceStop(car, driver, this.officer.actor, this.officerFrom, this.patrolOf(unit), floor, pay, this.about);
         this.stop.holdWheel = stage.holdWheel;
         this.group.add(this.stop.props);
+        this.stop.update(0);
       } else if (this.aloneS > 28) {
         // Nobody could be loaded, so the fine is settled without a scene
         pay();

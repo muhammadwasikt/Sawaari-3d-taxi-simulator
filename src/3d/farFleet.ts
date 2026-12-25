@@ -96,7 +96,7 @@ export class FarFleet {
   }
 
   /** Shows these cars at the kerb, and no others. The nearest should come first. */
-  park(cars: readonly { id: string; paint: string; x: number; z: number; headingRad: number }[]): void {
+  park(cars: readonly { id: string; paint: string; x: number; z: number; headingRad: number; lean?: number }[]): void {
     if (!this.shade) return;
     let i = 0;
     for (const car of cars) {
@@ -107,14 +107,14 @@ export class FarFleet {
         if (this.paint.instanceCount >= MOST.paint || this.trim.instanceCount >= MOST.trim || this.shade.instanceCount >= MOST.shade) break;
         p = this.places[i] = { paint: [this.paint.addInstance(kind.paint[0])], trim: [this.trim.addInstance(kind.trim[0])], shade: this.shade.addInstance(this.square), on: false };
       }
-      _spot.makeRotationFromEuler(_euler.set(0, car.headingRad, 0)).setPosition(car.x, 0.02, car.z);
+      _spot.makeRotationFromEuler(_euler.set(0, car.headingRad, car.lean ?? 0)).setPosition(car.x, car.lean ? 0.09 : 0.02, car.z);
       for (const batch of ['paint', 'trim'] as const) {
         this[batch].setGeometryIdAt(p[batch][0], kind[batch][0]);
         this[batch].setMatrixAt(p[batch][0], _spot);
         this[batch].setVisibleAt(p[batch][0], true);
       }
       this.paint.setColorAt(p.paint[0], _colour.set(car.paint));
-      this.shade.setMatrixAt(p.shade, _matrix.copy(_spot).scale(_scale.set(kind.size[0], 1, kind.size[1])).setPosition(car.x, 0.055, car.z));
+      this.shade.setMatrixAt(p.shade, _matrix.copy(_spot).scale(_scale.set(kind.size[0], 1, kind.size[1])).setPosition(car.x, car.lean ? 0.125 : 0.055, car.z));
       this.shade.setVisibleAt(p.shade, true);
       p.on = true;
       i++;

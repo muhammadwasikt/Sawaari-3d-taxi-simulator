@@ -173,6 +173,10 @@ const FOOTPRINT: Record<string, [number, number, number, number]> = {
 
 /** From this width on a lane stays free beside parked cars, also for a bus. */
 const PARK_FROM_M = 9.4;
+/** In London and Cairo they also stand half on the pavement where the street is narrower than that. */
+const HALF_UP_FROM_M = 6.4;
+const HALF_UP = new Set(['london_thames', 'cairo_nile']);
+const OVER_KERB_M = 0.85;
 /** What stands at the kerb, with its colour: only kinds that drive in the city anyway, so that nothing more is loaded. */
 const PARKED: Record<string, [id: string, paint: string][]> = {
   metro_central: [['classic_sedan', '#3c4652'], ['urban_suv', '#1d2023'], ['compact_hatch', '#8f2f2a'], ['urban_suv', '#c9ccce'], ['classic_sedan', '#7a8188'], ['city_van', '#e4e5e3'], ['utility_pickup', '#39536b'], ['compact_hatch', '#dfe0dc']],
@@ -722,7 +726,8 @@ export async function buildMappedCity(
   const parked: ParkedCar[] = [];
   const kinds = PARKED[city.id] ?? PARKED.metro_central;
   for (const segment of graph.segments) {
-    if (!segment.oneWay || segment.width < PARK_FROM_M) continue;
+    const up = segment.width < PARK_FROM_M;
+    if (!segment.oneWay || (up && (!HALF_UP.has(city.id) || segment.width < HALF_UP_FROM_M))) continue;
     await rest();
     const edge = graph.adjacency.get(segment.from)!.find((e) => e.segment === segment)!;
     const { path } = edge;
@@ -738,16 +743,20 @@ export async function buildMappedCity(
       const long = spec.chassisLength + 0.9 + dice * 0.7;
       if (gap === 0) {
         const at = path.poseAt(d + spec.chassisLength / 2);
-        const off = -(segment.width / 2 - spec.chassisWidth / 2 - 0.22 - dice * 0.1) * side;
+        const off = -(segment.width / 2 - spec.chassisWidth / 2 + (up ? OVER_KERB_M : -0.22) - dice * 0.1) * side;
         const box: Box = { x: at.x - at.dirZ * off, z: at.z + at.dirX * off, headingRad: Math.atan2(at.dirX, at.dirZ) + (dice - 0.5) * 0.02, halfW: spec.chassisWidth / 2, halfL: spec.chassisLength / 2, height: spec.chassisHeight };
         // Wholly on the road: the kerb of a bend or a side street may cut the place short
         const [sin, cos] = [Math.sin(box.headingRad), Math.cos(box.headingRad)];
-        const fits = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].every(([u, v]) => roads.has(box.x + cos * box.halfW * u + sin * box.halfL * v, box.z - sin * box.halfW * u + cos * box.halfL * v));
+        const fits = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].every(([u, v]) => {
+          const [cx, cz] = [box.x + cos * box.halfW * u + sin * box.halfL * v, box.z - sin * box.halfW * u + cos * box.halfL * v];
+          // The side away from the road is up on the pavement, clear of lamps and trees
+          return up && u * side > 0 ? free(cx, cz) : roads.has(cx, cz);
+        }) && !(up && postsNear.some(box.x, box.z, 3.5, (c) => c.kind === 'cylinder' && toBox(box, c.x, c.z) < (c.radius ?? 0.2) + 0.15));
         // Beside a pavement, not beside the other half of an avenue
-        const beyond = (segment.width / 2 + 1) * -side;
+        const beyond = (segment.width / 2 + (up ? 1.6 : 1)) * -side;
         const kerb = [-1, 0, 1].every((k) => free(at.x - at.dirZ * beyond + at.dirX * k * box.halfL, at.z + at.dirX * beyond + at.dirZ * k * box.halfL));
         if (fits && kerb) {
-          parked.push({ id, paint, x: box.x, z: box.z, headingRad: box.headingRad });
+          parked.push({ id, paint, x: box.x, z: box.z, headingRad: box.headingRad, lean: up ? Math.sign(-off) * 0.093 : undefined });
           furniture.push(box);
           staticColliders.push({ kind: 'box', x: box.x, y: 0.7, z: box.z, hx: box.halfW, hy: 0.7, hz: box.halfL, rotY: box.headingRad, friction: 0.3, restitution: 0.12, parked: true });
         }
@@ -775,7 +784,7 @@ export async function buildMappedCity(
         const z = p.z + p.dirX * off * s;
         const reach = shelter ? 2.6 : 1.2;
         const clear = [-reach, 0, reach].every((k) => free(x + p.dirX * k, z + p.dirZ * k) && free(x + p.dirX * k - p.dirZ * s * 1.6, z + p.dirZ * k + p.dirX * s * 1.6));
-        if (!clear || spotsNear.some(x, z, 4.5, (o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
+        if (!clear || parked.some((c) => c.lean && Math.hypot(c.x - x, c.z - z) < reach + 2.6) || spotsNear.some(x, z, 4.5, (o) => !o.far && Math.hypot(o.x - x, o.z - z) < (shelter || o.part === 'shelter' ? 4.5 : 2.4))) continue;
         if (postsNear.some(x, z, reach + 0.5, (c) => (c.kind === 'cylinder' || c.small === true) && Math.hypot(c.x - x, c.z - z) < reach + 0.5 + (c.radius ?? 0))) continue;
         // Turned to the walkers, except for the bus stop and the bench
         const toRoad = Math.atan2(p.dirZ * s, -p.dirX * s);

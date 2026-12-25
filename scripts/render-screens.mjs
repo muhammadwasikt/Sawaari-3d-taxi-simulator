@@ -51,15 +51,21 @@ const portrait = (page, [angle, distance, height, fov, aside, up = 1.55]) => pag
   e.renderer.render(e.scene, e.camera);
 }, [angle, distance, height, fov, aside, up]);
 
+/** The sun on the taxi's face, and nobody parked between it and the camera. */
+const sunOnTaxi = async (page) => {
+  await page.evaluate(() => {
+    const e = window.__sawariEngine;
+    e.atmosphere.sunAzimuth = e.getPlayerHeadingRad() + 0.95 * (e.currentCity.drivingSide === 'left' ? -1 : 1);
+    e.applyAtmosphere();
+    e.traffic.fleet?.park([]);
+  });
+  await page.waitForTimeout(1500);
+};
+
 /** The picture and the logo of the loading screen: broad daylight, the sun on the taxi's face. */
 if (wanted('loading')) {
   const page = await open('metro_central', { w: 2400, h: 1200, graphicsQuality: 'ultra', timeOfDay: 'day' });
-  await page.evaluate(() => {
-    const e = window.__sawariEngine;
-    e.atmosphere.sunAzimuth = e.getPlayerHeadingRad() + 0.95;
-    e.applyAtmosphere();
-  });
-  await page.waitForTimeout(1500);
+  await sunOnTaxi(page);
   await portrait(page, [0.3, 6.2, 1.05, 54, -1.7, 2.1]);
   const shot = await page.screenshot();
   for (const [name, width, quality] of [['large', 2200, 62], ['small', 1200, 66]]) await sharp(shot).resize(width).webp({ quality, effort: 6 }).toFile(`${out}/assets/ui/loading-${name}.webp`);
@@ -83,7 +89,8 @@ if (wanted('loading')) {
 
 const VIEW = [0.5, 6.4, 1.5, 52, 0.6];
 for (const city of wanted('cards') ? ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'] : []) {
-  const page = await open(city, { timeOfDay: 'sunset' });
+  const page = await open(city, { timeOfDay: 'day' });
+  await sunOnTaxi(page);
   await portrait(page, VIEW);
   await sharp(await page.screenshot()).resize(960, 540).webp({ quality: 80 }).toFile(`${out}/assets/ui/cities/${city}.webp`);
   await page.close();

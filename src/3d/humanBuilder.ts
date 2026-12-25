@@ -6,6 +6,7 @@ import type { TextureBundle } from './textures';
 
 export type HumanAnimState =
   | 'idle'
+  | 'talking'
   | 'walking'
   | 'running'
   | 'hailing'
@@ -80,6 +81,58 @@ export async function loadAndBuildHumanRig(seed: number, textures: TextureBundle
   return buildHumanRigFromGLTF(await assetLoader.loadHumanGLB(seed), seed, textures);
 }
 
+/** About how long somebody talks and then listens; the other one is half of it behind. */
+export const TALK_S = 9;
+const talks = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+
+/** Standing and telling something: the idle clip, with the hands and the head of somebody who talks. */
+function talkOf(idle: THREE.AnimationClip): THREE.AnimationClip {
+  const known = talks.get(idle);
+  if (known) return known;
+  // Whole rounds of the idle clip, so that it closes without a jerk
+  const SECONDS = idle.duration * Math.max(1, Math.round(TALK_S / idle.duration));
+  const STEPS = 54;
+  const [q, turn, rest, e] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Euler()];
+  const deg = Math.PI / 180;
+  // Talks for the first five seconds, then listens and nods
+  const talking = (t: number) => THREE.MathUtils.smoothstep(t, 0.2, 0.9) * (1 - THREE.MathUtils.smoothstep(t, 4.6, 5.4));
+  const beat = (t: number, k: number, shift = 0) => Math.sin((t / SECONDS) * Math.PI * 2 * k + shift);
+  const restOf = (bone: string) => {
+    const track = idle.tracks.find((k) => k.name === `${bone}.quaternion`);
+    return track ? new THREE.Quaternion().fromArray(track.values) : null;
+  };
+  const extra: Record<string, (t: number) => [x: number, y: number, z: number]> = {
+    arm_r: (t) => [-(16 + beat(t, 7) * 7) * talking(t), 0, -beat(t, 4) * 4 * talking(t)],
+    forearm_r: (t) => [-(62 + beat(t, 7, 0.8) * 16) * talking(t), 0, 0],
+    arm_l: (t) => [-(8 + beat(t, 5, 1) * 6) * talking(t), 0, 0],
+    forearm_l: (t) => [-(34 + beat(t, 5, 1.7) * 18) * talking(t), 0, 0],
+    head: (t) => [(1 - talking(t)) * Math.max(0, beat(t, 9)) * 7 + beat(t, 6) * 2 * talking(t), beat(t, 3) * 5, 0],
+  };
+  const tracks = idle.tracks.map((track) => {
+    const name = track.name.replace('.quaternion', '');
+    const add = track.name.endsWith('.quaternion') ? extra[name] : undefined;
+    const from = add && restOf(name);
+    if (!add || !from) return track;
+    const sample = track.InterpolantFactoryMethodLinear(new Float32Array(4)) as THREE.Interpolant;
+    const upper = name.startsWith('forearm') ? restOf(name.replace('forearm', 'arm')) : null;
+    const [times, values] = [[] as number[], [] as number[]];
+    for (let i = 0; i <= STEPS; i++) {
+      const t = (i / STEPS) * SECONDS;
+      times.push(t);
+      q.fromArray(sample.evaluate(t % idle.duration) as unknown as number[]);
+      const [x, y, z] = add(t);
+      turn.setFromEuler(e.set(x * deg, y * deg, z * deg));
+      // The elbow bends about the axis of the body, seen from the hanging arm
+      if (upper) turn.premultiply(rest.copy(upper).invert()).multiply(upper);
+      q.premultiply(turn).toArray(values, i * 4);
+    }
+    return new THREE.QuaternionKeyframeTrack(track.name, times, values);
+  });
+  const talk = new THREE.AnimationClip('talk', SECONDS, tracks);
+  talks.set(idle, talk);
+  return talk;
+}
+
 function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
   const root = new THREE.Group();
   const body = SkeletonUtils.clone(gltf.scene);
@@ -118,6 +171,8 @@ function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle
   const mixer = new THREE.AnimationMixer(body);
   const actions: Record<string, THREE.AnimationAction> = {};
   for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+  const idle = gltf.animations.find((c) => c.name === 'idle');
+  if (idle) actions.talk = mixer.clipAction(talkOf(idle));
   actions.idle?.play();
 
   const rig: HumanRig = {
@@ -149,7 +204,7 @@ function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle
 export function animateHumanRig(
   rig: HumanRig,
   state: HumanAnimState,
-  _phase: number,
+  phase: number,
   dt: number,
   groundSpeed = 0
 ): void {
@@ -159,6 +214,7 @@ export function animateHumanRig(
     running: 'run',
     panicking: 'run',
     hailing: 'hail',
+    talking: 'talk',
     seated: 'sit',
     lying: 'lie',
     kneeling: 'kneel',
@@ -179,6 +235,9 @@ export function animateHumanRig(
     }
     rig.currentClipName = desiredClip;
   }
+
+  // Two who talk keep to the same clock: one tells, the other listens
+  if (state === 'talking' && nextAction) nextAction.time = phase % nextAction.getClip().duration;
 
   // Match the stride to the speed over ground, so feet do not slide
   if (groundSpeed > 0) {

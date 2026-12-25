@@ -474,10 +474,16 @@ function buildFacadeTextures(
   const winH = style === 1 ? 72 : style === 2 ? 96 : 74;
   for (let row = 0; row < FACADE_TILE_FLOORS; row++) {
     const top = row * bay;
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(0, top + bay - 4, width, 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(0, top + bay - 7, width, 3);
+    // A ledge between the floors: lit on top, its shadow fading out on the wall below
+    const under = ctx.createLinearGradient(0, top, 0, top + 13);
+    under.addColorStop(0, 'rgba(0,0,0,0.4)');
+    under.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = under;
+    ctx.fillRect(0, top, width, 13);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(0, top + bay - 8, width, 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.fillRect(0, top + bay - 5.5, width, 5.5);
     for (let col = 0; col < FACADE_TILE_BAYS; col++) {
       const x = col * bay + (bay - winW) / 2;
       const y = top + (bay - winH) / 2 - 4;
@@ -502,6 +508,23 @@ function buildFacadeTextures(
       ctx.fillStyle = style === 1 ? '#4a5058' : '#c9ccce';
       ctx.fillRect(x + winW / 2 - 1.5, y, 3, winH);
       if (style === 0) ctx.fillRect(x, y + winH * 0.32, winW, 2.5);
+      // The wall is thick: its edge throws a shadow on frame and glass, and the far jamb catches the light
+      const deep = ctx.createLinearGradient(0, y - 5, 0, y + 15);
+      deep.addColorStop(0, 'rgba(0,0,0,0.72)');
+      deep.addColorStop(0.55, 'rgba(0,0,0,0.5)');
+      deep.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = deep;
+      ctx.fillRect(x - 4, y - 5, winW + 8, 20);
+      const beside = ctx.createLinearGradient(x - 4, 0, x + 8, 0);
+      beside.addColorStop(0, 'rgba(0,0,0,0.6)');
+      beside.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = beside;
+      ctx.fillRect(x - 4, y - 5, 12, winH + 8);
+      ctx.fillStyle = `rgba(${Math.min(255, r * 1.15)},${Math.min(255, g * 1.15)},${Math.min(255, b * 1.15)},0.85)`;
+      ctx.fillRect(x + winW + 1, y + 4, 4, winH - 2);
+      // The sill throws a shadow as well
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x - 3, y + winH + 5, winW + 10, 5);
       // Sill with a rain streak below it
       ctx.fillStyle = 'rgba(225,225,220,0.7)';
       ctx.fillRect(x - 5, y + winH + 1, winW + 10, 4);

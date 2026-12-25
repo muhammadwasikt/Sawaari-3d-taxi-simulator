@@ -7,7 +7,7 @@ import type { Patient } from './scenes/rescue';
 import { AlightingScene, BoardingScene } from './scenes/rideScenes';
 import { skipWhenHidden } from '../3d/skipHidden';
 import {
-  animateHumanRig,
+  TALK_S, animateHumanRig,
   buildHumanRig,
   loadAndBuildHumanRig,
   type HumanAnimState,
@@ -157,6 +157,8 @@ export class PedestrianManager {
   private spots: PavementSpot[] = [];
   private dice = new Dice(5);
   private flowTimer = 0;
+  /** Clock of those who talk. */
+  private talkS = 0;
   private lastSeat = { x: 0, z: 0 };
   /** An accident that people nearby stop to look at. */
   attention: { x: number; z: number } | null = null;
@@ -625,6 +627,7 @@ export class PedestrianManager {
       const w = this.walkers[i];
       w.hidden = Math.hypot(w.worldX - view.x, w.worldZ - view.z) > DRAW_RANGE_M || !view.seen(w.worldX, w.worldZ, DRAW_RANGE_M);
     }
+    this.talkS += dt;
     this.flowTimer -= dt;
     if (this.flowTimer > 0 && !jumped) return;
     this.flowTimer = 0.25;
@@ -1286,10 +1289,10 @@ export class PedestrianManager {
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const animState: HumanAnimState =
-              w.stay?.seat ? 'seated' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
+              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
             const animDt = dt * every;
             const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
-            animateHumanRig(w.rig, animState, w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
+            animateHumanRig(w.rig, animState, animState === 'talking' ? this.talkS + (this.walkers.indexOf(w.stay!.with!) < i ? TALK_S / 2 : 0) : w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
             if (w.carried?.straight) stretchOut(w.rig.root, w.carried.straight);
           }
         }

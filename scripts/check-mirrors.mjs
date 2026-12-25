@@ -67,7 +67,7 @@ await Promise.all([['tokyo_shibuya', 'low'], ['metro_central', 'lowest']].filter
           for (const el of cards) {
             const b = el.getBoundingClientRect();
             const part = (Math.max(0, Math.min(q.r, b.right) - Math.max(q.l, b.left)) * Math.max(0, Math.min(q.b, b.bottom) - Math.max(q.t, b.top))) / area;
-            if (part > most) [most, by] = [part, el.className || el.id];
+            if (part > most) [most, by] = [part, `${el.className || el.id} (${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}, ${[b.left, b.top, b.right, b.bottom].map(Math.round)})`];
           }
           return { part: Math.round(most * 100), by };
         };
