@@ -177,7 +177,9 @@ export class CityKit {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const name = mesh.name || mesh.parent!.name;
-      parts.set(name, plain(mesh));
+      const part = plain(mesh);
+      if (rules.doorway && /^shop\d/.test(name)) clearDoorway(part, rules.doorway);
+      parts.set(name, part);
     });
     parts.set('boxes', deliveryBoxes());
     const standing = new Set(['escape', 'shop0', 'shop1', 'shop3', 'entry', 'win2', 'win2b', ...spots.map((s) => s.part)]);
@@ -365,6 +367,26 @@ export class CityKit {
 }
 
 /** Unpacks one part into plain numbers in metres. */
+/** Takes away what stands on the pavement before the door of a shop. The awning above and the step stay. */
+function clearDoorway(shop: THREE.BufferGeometry, [from, to]: [number, number]): void {
+  const at = shop.getAttribute('position');
+  const index = shop.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const mid = (get: (v: number) => number) => corners.reduce((sum, v) => sum + get(v), 0) / 3;
+    const [x, y, z] = [mid((v) => at.getX(v)), mid((v) => at.getY(v)), mid((v) => at.getZ(v))];
+    if (x > from && x < to && y < 0.8 && z > 0.36) continue;
+    kept.push(...corners);
+  }
+  shop.setIndex(new THREE.BufferAttribute(Uint32Array.from(kept), 1));
+  // The two steps of a stand reach down to the ground; seen from the side the upper one hung in the air
+  for (let v = 0; v < at.count; v++) {
+    const y = at.getY(v);
+    if (at.getZ(v) > 0.36 && (Math.abs(y - 0.1) < 0.03 || Math.abs(y - 0.4) < 0.03)) at.setY(v, 0.005);
+  }
+}
+
 function plain(mesh: THREE.Mesh): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   const { position, normal, uv, color } = mesh.geometry.attributes;

@@ -539,7 +539,7 @@ export class EmergencyManager {
     // One that is on patrol right here sees it and switches its lights on
     const near = this.respawns === 0 ? stage.takePolice() : null;
     if (near) {
-      const [place] = choosePlaces(streets, near, 8, size, [taxi, ...stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5)], (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
+      const [place] = choosePlaces(streets, near, 8, size, [{ ...taxi, halfW: taxi.halfW + 1.6, halfL: taxi.halfL + 1.6 }, ...stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5)], (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
       if (place) {
         const unit = this.makeUnit('police');
         unit.way = new Responder(size);
