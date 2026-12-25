@@ -177,12 +177,13 @@ const PARK_FROM_M = 9.4;
 const HALF_UP_FROM_M = 6.4;
 const HALF_UP = new Set(['london_thames', 'cairo_nile']);
 const OVER_KERB_M = 0.85;
-/** What stands at the kerb, with its colour: only kinds that drive in the city anyway, so that nothing more is loaded. */
+/** What stands at the kerb, with its colour: only kinds that drive in the city anyway, so that nothing more is loaded.
+ * No vans: parked cars are the distant models, and the back of that one shows a dark corner when seen close by. */
 const PARKED: Record<string, [id: string, paint: string][]> = {
-  metro_central: [['classic_sedan', '#3c4652'], ['urban_suv', '#1d2023'], ['compact_hatch', '#8f2f2a'], ['urban_suv', '#c9ccce'], ['classic_sedan', '#7a8188'], ['city_van', '#e4e5e3'], ['utility_pickup', '#39536b'], ['compact_hatch', '#dfe0dc']],
-  london_thames: [['compact_hatch', '#23364d'], ['classic_sedan', '#5b6166'], ['compact_hatch', '#7c2226'], ['urban_suv', '#2a2d30'], ['compact_hatch', '#d9dad6'], ['city_van', '#e9eaea'], ['classic_sedan', '#1f4234'], ['compact_hatch', '#8d9499']],
-  tokyo_shibuya: [['compact_hatch', '#eceae4'], ['city_van', '#d7dadb'], ['compact_hatch', '#6d8fa6'], ['urban_suv', '#25282b'], ['compact_hatch', '#b9b3a4'], ['classic_sedan', '#15181c'], ['compact_hatch', '#a33a34']],
-  cairo_nile: [['classic_sedan', '#c9bd9c'], ['compact_hatch', '#8c9aa0'], ['classic_sedan', '#6b2a26'], ['compact_hatch', '#e0ddd2'], ['city_van', '#e6e4dc'], ['classic_sedan', '#7f96a3'], ['utility_pickup', '#b9b4a6']],
+  metro_central: [['classic_sedan', '#3c4652'], ['urban_suv', '#1d2023'], ['compact_hatch', '#8f2f2a'], ['urban_suv', '#c9ccce'], ['classic_sedan', '#7a8188'], ['compact_hatch', '#e4e5e3'], ['utility_pickup', '#39536b'], ['compact_hatch', '#dfe0dc']],
+  london_thames: [['compact_hatch', '#23364d'], ['classic_sedan', '#5b6166'], ['compact_hatch', '#7c2226'], ['urban_suv', '#2a2d30'], ['compact_hatch', '#d9dad6'], ['compact_hatch', '#e9eaea'], ['classic_sedan', '#1f4234'], ['compact_hatch', '#8d9499']],
+  tokyo_shibuya: [['compact_hatch', '#eceae4'], ['compact_hatch', '#d7dadb'], ['compact_hatch', '#6d8fa6'], ['urban_suv', '#25282b'], ['compact_hatch', '#b9b3a4'], ['classic_sedan', '#15181c'], ['compact_hatch', '#a33a34']],
+  cairo_nile: [['classic_sedan', '#c9bd9c'], ['compact_hatch', '#8c9aa0'], ['classic_sedan', '#6b2a26'], ['compact_hatch', '#e0ddd2'], ['compact_hatch', '#e6e4dc'], ['classic_sedan', '#7f96a3'], ['utility_pickup', '#b9b4a6']],
 };
 
 /** Builds a city from real footprints, roads, water and parks. */
