@@ -750,12 +750,13 @@ Found and left as it is:
 
 ## Street life (December 2026)
 
-- Cars parked at the kerb, solid, only in one-way streets of at least 9.4 m, beside a pavement and well away from junctions. London and Cairo have few such streets: in the low picture 25 and 31 places, against 171 in New York and 57 in Tokyo.
-- People sit on benches and at small tables, and stand talking in pairs. They get up or jump aside when a car comes. They do not move their lips, and there is no gesture made for talking.
-- Cartons in front of shops, cables over the streets of Cairo (Tokyo had them), and on the plain far walls air units, flower boxes, washing and half-drawn blinds. The far ones are painted on, not modelled.
+- Cars parked at the kerb, solid, only in one-way streets of at least 9.4 m, beside a pavement and well away from junctions. In London and Cairo they also stand half on the pavement of one-way streets from 6.4 m, leaning, clear of lamps and trees. Places on the low step: New York 171, Cairo 126, Tokyo 57, London 37; most wide roads of London are halves of avenues or have traffic both ways, and there nothing is parked.
+- People sit on benches and at small tables, and stand talking in pairs. They get up or jump aside when a car comes. One tells with the hands while the other listens and nods, in turns; the clip is made from the standing one when the game starts, nothing is loaded for it. They do not move their lips.
+- Cartons in front of shops, cables over the streets of Cairo (Tokyo had them), and on the plain far walls air units, flower boxes, washing and half-drawn blinds. The far ones are painted on, not modelled; the painted windows and ledges have shadows that make the wall look thick.
 - The same shop no longer comes twice next to each other.
 - The plainest quality step shows no benches, so nobody sits there.
-- Accidents: an ambulance could start inside another car, and could be moved while the player looked. Both faults were older than this work. The first is repaired; the second now waits until nobody looks, and only after a minute happens anyway.
+- Accidents: an ambulance could start inside another car, and could be moved while the player looked. Both faults were older than this work. The first is repaired; the second now waits until nobody looks, and only after 48 seconds happens anyway. A police car that is set down nearer now moves together with the cut of the picture, and nobody waits for the police longer than about half a minute because an ambulance cannot get out of a dead end.
 - Pictures: `docs/audit/street-life.jpg` (upper two rows high, lower two low).
 - Same places before (upper row of each city, 831e6bc) and after: `docs/audit/street-high.jpg`, `docs/audit/street-low.jpg`.
 - Against 831e6bc in New York, three runs each, mean: memory low 177.8 against 177.7 MB, lowest 161.6 against 162.6 MB. Draw calls and triangles on low and lowest differ by 2 at most and by under 3 %; on high up to 14 more calls and 27,000 more triangles at the starting place. Code to load: about 10 kB more, compressed. FPS was not measured.
+- The road of Cairo is asphalt grey under the dust instead of brown. City cards, loading picture, shared picture and the screenshots of the install dialogue show the new light.

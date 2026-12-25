@@ -28,9 +28,13 @@ await Promise.all([['tokyo_shibuya', 'low'], ['metro_central', 'lowest']].filter
   await page.evaluate(autodrive);
   // A passenger on board
   await page.evaluate(() => { const e = window.__sawariEngine; window.__run(1); e.acceptDispatchOffer(); window.__sawariTestWarp(); window.__run(25, 0, () => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); window.__run(1); });
+  // Every car is looked at on the same level piece of road; left on a kerb by the one before, it leans and so does the view
+  await page.evaluate(() => { const e = window.__sawariEngine; const { x, z } = e.playerModel.root.position; window.__level = [x, z, e.getPlayerHeadingRad()]; });
   for (const car of CARS) {
     await page.evaluate((car) => {
       const e = window.__sawariEngine;
+      const q = e.playerModel.root.quaternion;
+      window.__left = [q.x, q.z].map((v) => Math.round((v * 360) / Math.PI));
       const s = e.saveData;
       // The old car stays until the new one is there
       window.__before = s.selectedVehicleId === car ? null : e.playerModel;
@@ -44,6 +48,8 @@ await Promise.all([['tokyo_shibuya', 'low'], ['metro_central', 'lowest']].filter
       if (await page.evaluate((car) => { window.__step(false, 0); const { cockpit, playerModel } = window.__sawariEngine; return cockpit?.shown && playerModel !== window.__before && cockpit.model === playerModel && cockpit.isTuk === (car === 'city_tuk_tuk'); }, car)) break;
       await page.waitForTimeout(250);
     }
+    const left = await page.evaluate(() => { window.__sawariEngine.physics.resetVehicleUpright(...window.__level); for (let i = 0; i < 40; i++) window.__step(false, 0, 1 / 30, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); return window.__left; });
+    if (left.some((v) => Math.abs(v) > 1)) console.log(`the car before ${car} stood at a slant: ${left} degrees`);
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(250);
