@@ -33,6 +33,8 @@ export interface EmergencyCallbacks {
   onNotice: (message: string) => void;
   /** Where the injured person lies; null when nobody is there any more. */
   patientAt: (pedestrianIndex: number) => Patient | null;
+  /** The line through the injured person's body, see `PedestrianManager.bodyOf`. */
+  bodyOf: (pedestrianIndex: number) => { v: number; y: number }[] | null;
   /** Moves the injured person along with the stretcher. */
   carry: (pedestrianIndex: number, patient: Patient) => void;
   /** Lays the injured person where there is room. */
@@ -111,7 +113,9 @@ const sizeOf = (spec: VehicleSpec) => ({ halfW: spec.chassisWidth / 2, halfL: sp
 /** After the hit the taxi comes to a stop; the scene begins at the latest now, or the player has driven on. */
 const DECIDE_S = 1.2;
 /** Seconds in which the ambulance drives off in the last picture of the rescue. */
-const AWAY_S = 1.5;
+const AWAY_S = 1.4;
+/** The last stretch on which a vehicle is seen to come: at most this long. */
+const COME_M = 17;
 /** Without helpers: how long the hurt person is shown, and when the fine is named. */
 const BARE_S = 4.8;
 const BARE_FINE_S = 2.4;
@@ -123,6 +127,14 @@ interface Show {
   time: number;
   /** Counts the parts, each of which has a picture of its own. */
   number: number;
+}
+
+/** Where a vehicle is `d` metres before the place where it stops, if it comes from `aside` metres to its left. */
+function onTheWayIn({ x, z, headingRad: h }: { x: number; z: number; headingRad: number }, d: number, aside: number): { x: number; z: number; headingRad: number } {
+  const over = (at: number) => aside * THREE.MathUtils.smoothstep(at, 2.5, 11);
+  const [sin, cos] = [Math.sin(h), Math.cos(h)];
+  const turn = Math.atan2(over(d) - over(d + 0.2), 0.2);
+  return { x: x - sin * d + cos * over(d), z: z - cos * d - sin * over(d), headingRad: h + turn };
 }
 
 export class EmergencyManager {
@@ -145,6 +157,9 @@ export class EmergencyManager {
   private paid = false;
   /** The rescue of this accident is part of what is shown. */
   private whole = false;
+  /** The last stretch before the place where a vehicle stands in the scene. */
+  private coming: { unit: EmergencyUnit; x: number; z: number; far: number; aside: number } | null = null;
+  private policeAt = { x: 0, z: 0 };
   private awayFrom: { x: number; z: number; headingRad: number } | null = null;
   private officer: { actor: Actor; undress: () => void } | null = null;
   private medics: [Actor, Actor] | null = null;
@@ -267,7 +282,20 @@ export class EmergencyManager {
 
   /** The places they are on their way to. */
   get claims(): Box[] {
-    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : [])).concat([...this.ambulanceLane, ...this.awayLane].map((b) => ({ ...b, soft: true, height: 2.6 })));
+    return [this.police, this.ambulance].flatMap((u) => (u?.way.place ? [{ ...u.way.claim, height: u.spec.chassisHeight }] : [])).concat([...this.ambulanceLane, ...this.awayLane, ...this.comingLane].map((b) => ({ ...b, soft: true, height: 2.6 })));
+  }
+
+  /** Where a vehicle rolls in: no place for a camera either. */
+  private get comingLane(): Box[] {
+    if (!this.coming) return [];
+    const { unit, x, z, far, aside } = this.coming;
+    const at = { x, z, headingRad: this.comingHeading };
+    return Array.from({ length: Math.ceil(far / 2) + 1 }, (_, i) => ({ ...onTheWayIn(at, i * 2, aside), halfW: unit.way.size.halfW + 0.3, halfL: unit.way.size.halfL }));
+  }
+
+  /** A vehicle is rolling in: whom it hides for a moment is seen again when it has passed. */
+  get rollsIn(): boolean {
+    return this.coming !== null;
   }
 
   /** Where the ambulance will pass when it drives off: no place for a camera. */
@@ -304,7 +332,7 @@ export class EmergencyManager {
   get picture(): { people: Watched[]; from: number; near: number; far: number } | null {
     const { show } = this;
     if (!show) return null;
-    if (show.part === 'police') return this.stop && { ...this.stop.frame, near: 3.2, far: 5 };
+    if (show.part === 'police') return this.stop && (this.stop.outside && this.police ? { ...this.stop.arriving(this.policeAt), near: 5, far: 9 } : { ...this.stop.frame, near: 3.2, far: 5 });
     if (show.part === 'bare') return { people: [{ x: this.accidentX, z: this.accidentZ, head: 0.5, body: 0.3 }], from: Math.atan2(this.taxiAt.x - this.accidentX, this.taxiAt.z - this.accidentZ) + 0.9, near: 3.6, far: 6 };
     if (show.part === 'away' && this.awayFrom) {
       // Beside the street and a little behind, so that it drives out of the picture and not into it
@@ -312,17 +340,19 @@ export class EmergencyManager {
       const at = (d: number, weight: number): Watched => ({ x: x + Math.sin(h) * d, z: z + Math.cos(h) * d, head: 2.7, body: 1.2, weight });
       return { people: [at(-1, 1), at(4, 0.6)], from: h + Math.PI - 0.8, near: 7, far: 13 };
     }
-    return this.rescue && { ...this.rescue.frameOf(this.rescue.phase), near: 3.9, far: 6.8 };
+    if (!this.rescue) return null;
+    const { phase } = this.rescue;
+    return { ...this.rescue.frameOf(phase), near: phase === 'cabs' ? 4.6 : 3.9, far: phase === 'come' ? 11 : phase === 'cabs' ? 8 : phase === 'rear' ? 6 : 6.8 };
   }
 
   /** The talk at the window, seen from over the bonnet. */
   get close(): Close | null {
-    return this.show?.part === 'police' ? (this.stop?.picture ?? null) : null;
+    return this.show?.part === 'police' && !this.stop?.outside ? (this.stop?.picture ?? null) : null;
   }
 
   /** Changes whenever the picture has to cut. */
   get scenePlace(): string {
-    return this.show ? `${this.show.number} ${this.show.part} ${this.rescue?.phase ?? ''}` : '';
+    return this.show ? `${this.show.number} ${this.show.part} ${this.rescue?.phase ?? ''}${this.stop?.outside ? 'comes' : ''}` : '';
   }
 
   /** People and both vehicles, ready before anybody needs them. */
@@ -553,6 +583,7 @@ export class EmergencyManager {
     this.ambulanceState = 'rescuing';
     if (this.stretcher.group.parent !== this.group) this.group.add(this.stretcher.group, this.stretcher.bag);
     this.stretcher.group.visible = this.stretcher.bag.visible = true;
+    this.lastStretch(unit, stage, [patient]);
     this.rescue.update(0);
     callbacks.carry(this.injuredPedIndex, lies);
     this.show = { part: 'rescue', time: 0, number: 1 };
@@ -580,20 +611,66 @@ export class EmergencyManager {
     const [ox, oz] = [car.driverSide * (car.halfW + 0.5), car.driverSeat.z + 0.62];
     const [os, oc] = [Math.sin(stage.taxi.headingRad), Math.cos(stage.taxi.headingRad)];
     const spot = { x: stage.taxi.x + oc * ox + os * oz, z: stage.taxi.z - os * ox + oc * oz, headingRad: 0, halfW: 0.25, halfL: 0.25 };
-    for (const c of stage.cars) if (gapBetween(c, spot) < 0.35) stage.clearForCut(c);
+    // Nor on the way from the police car behind to the window
+    const lane = { x: stage.taxi.x + oc * (ox + car.driverSide * 0.3) - os * 1.6, z: stage.taxi.z - os * (ox + car.driverSide * 0.3) - oc * 1.6, headingRad: stage.taxi.headingRad, halfW: 0.55, halfL: 3.4 };
+    for (const c of stage.cars) if (gapBetween(c, spot) < 0.35 || gapBetween(c, lane) < 0.1) stage.clearForCut(c);
     // Behind the taxi if there is room, never where the officer stands
-    const [place] = choosePlaces(stage.streets, stage.taxi, 24, unit.way.size, others.map((b) => ({ ...b, halfW: b.halfW + 0.7, halfL: b.halfL + 1 })), (p) => Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) + (behind(p.box) > 0 ? 6 : 0));
+    const [place] = choosePlaces(stage.streets, stage.taxi, 24, unit.way.size, others.map((b) => ({ ...b, halfW: b.halfW + 0.7, halfL: b.halfL + 1 })), (p) => Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) + (behind(p.box) > 0 ? 6 : 0) + (Math.cos(p.box.headingRad - stage.taxi.headingRad) < 0.5 ? 9 : 0));
     if (place) this.setDown(unit, place, stage);
     else {
       this.removeUnit(this.police);
       this.police = null;
     }
     this.policeState = 'stop_sequence';
-    this.stop = new WindowStop(car, driver, officer.actor, stage.floor, () => this.pay(callbacks), this.about);
+    // Seen to come only where it can stop near the taxi, on the same side of the street
+    const unitNow = this.police;
+    const near = unitNow?.model && gapBetween(unitNow.way.box, stage.taxi) < 13 && Math.cos(unitNow.way.headingRad - stage.taxi.headingRad) > 0.5;
+    const patrol = near ? this.patrolOf(unitNow) : null;
+    if (patrol && unitNow) {
+      this.policeAt = { x: unitNow.way.x, z: unitNow.way.z };
+      this.lastStretch(unitNow, stage, []);
+    }
+    this.stop = new WindowStop(car, driver, officer.actor, stage.floor, () => this.pay(callbacks), this.about, patrol);
     this.stop.holdWheel = stage.holdWheel;
     this.group.add(this.stop.props);
     this.stop.update(0);
     this.show = { part: 'police', time: 0, number: (this.show?.number ?? 0) + 1 };
+  }
+
+  /** How much of the street behind its place is free, so that the vehicle can be seen to come and to stop. */
+  private lastStretch(unit: EmergencyUnit, stage: EmergencyStage, others: Box[]): void {
+    const { x, z, headingRad: h, size } = unit.way;
+    const from = { x, z, headingRad: h };
+    // Out of the next lane if the taxi or the hurt person is in the way
+    let best = { far: 0, aside: 0 };
+    for (const aside of [0, 2.2, -2.2, 3.2, -3.2]) {
+      const at = (d: number): Box => ({ ...onTheWayIn(from, d, aside), ...size });
+      let far = 0;
+      while (far < COME_M && stage.streets.ground.fits(at(far + 1), 0) && [stage.taxi, ...others].every((o) => gapBetween(o, at(far + 1)) > 0.2)) far++;
+      if (far > best.far + (best.far > 9 ? 3 : 0.5)) best = { far, aside };
+    }
+    const { far, aside } = best;
+    for (const c of stage.cars) for (let d = 0; d <= far; d += 2) if (gapBetween(c, { ...onTheWayIn(from, d, aside), ...size }) < 0.4) { stage.clearForCut(c); break; }
+    this.coming = far > 2 ? { unit, x, z, far, aside } : null;
+    this.comingHeading = h;
+  }
+  private comingHeading = 0;
+
+  /** Puts the vehicle where it is after a share `k` of the time: it rolls in fast and brakes evenly. */
+  private rollIn(k: number, seconds: number): void {
+    const { coming } = this;
+    if (!coming) return;
+    const { unit, x, z, far, aside } = coming;
+    const left = far * (1 - Math.min(1, k)) ** 2;
+    Object.assign(unit.way, k >= 1 ? { x, z, headingRad: this.comingHeading } : onTheWayIn({ x, z, headingRad: this.comingHeading }, left, aside));
+    unit.way.speedMs = k >= 1 ? 0 : (2 * far * (1 - k)) / seconds;
+    if (unit.model) {
+      unit.model.root.position.x = unit.way.x;
+      unit.model.root.position.z = unit.way.z;
+      unit.model.root.rotation.y = unit.way.headingRad;
+      unit.model.root.updateMatrixWorld(true);
+    }
+    if (k >= 1) this.coming = null;
   }
 
   private pay(callbacks: EmergencyCallbacks): void {
@@ -656,6 +733,7 @@ export class EmergencyManager {
       return;
     }
     if (show.part === 'police') {
+      if (this.stop && this.coming) this.rollIn(this.stop.arrival, 1.45);
       if (!this.stop || this.stop.update(dt)) this.finish(callbacks, stage);
       return;
     }
@@ -665,8 +743,10 @@ export class EmergencyManager {
       return;
     }
     a.way.speedMs = 0;
+    this.rollIn(this.rescue.arrival, 2.5);
     // Keeps them lying there for as long as it takes
     callbacks.patientAt(this.injuredPedIndex);
+    if (this.rescuePatient) this.rescuePatient.body = callbacks.bodyOf(this.injuredPedIndex) ?? undefined;
     const over = this.rescue.update(dt);
     callbacks.carry(this.injuredPedIndex, this.rescuePatient!);
     if (!over) return;
@@ -1049,7 +1129,7 @@ export class EmergencyManager {
     const policeChasing = this.policeState === 'chasing';
     const policeStopActive = this.show !== null || this.pending !== null;
     const ambulanceActive = this.ambulanceState === 'en_route' && !policeStopActive;
-    const ambulanceRuns = this.ambulanceState === 'en_route' || this.ambulanceState === 'departing';
+    const ambulanceRuns = this.ambulanceState === 'en_route' || this.ambulanceState === 'departing' || this.coming?.unit === this.ambulance;
     const sirenActive = policeChasing || ambulanceRuns;
     const closest = Math.min(
       policeChasing ? policeDist : 999,
@@ -1145,6 +1225,7 @@ export class EmergencyManager {
   }
 
   private endRescue(): void {
+    this.coming = null;
     this.rescue = null;
     this.rescuePatient = null;
   }

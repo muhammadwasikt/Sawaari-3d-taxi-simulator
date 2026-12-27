@@ -81,6 +81,58 @@ export function stretchOut(root: THREE.Object3D, k: number): void {
   }
 }
 
+const CARRIED = ['spine', 'chest', 'neck', 'head', ...['l', 'r'].flatMap((s) => ['clavicle', 'arm', 'forearm', 'hand', 'thigh', 'shin', 'foot'].map((b) => `${b}_${s}`))];
+const clips = new WeakMap<THREE.Object3D, Map<THREE.Object3D, THREE.Quaternion>>();
+/** The mixer writes a bone only when its clip moves it: what was added to the clip last time is taken off first. */
+export function handsOff(root: THREE.Object3D): void {
+  for (const [bone, q] of clips.get(root) ?? []) bone.quaternion.copy(q);
+}
+export function keepClip(root: THREE.Object3D): void {
+  let known = clips.get(root);
+  if (!known) clips.set(root, (known = new Map()));
+  for (const name of CARRIED) {
+    const bone = root.getObjectByName(name);
+    if (bone) known.set(bone, (known.get(bone) ?? new THREE.Quaternion()).copy(bone.quaternion));
+  }
+}
+
+/**
+ * Lying across somebody's forearms: the back a little rounded, legs hanging from the knees, one hand on the
+ * belly, the other arm (`limp`: 1 the left, -1 the right) hanging down. `k` from 0 to 1.
+ */
+export function cradle(root: THREE.Object3D, k: number, limp: 1 | -1): void {
+  if (k <= 0.001) return;
+  const bone = (name: string) => root.getObjectByName(name);
+  const d = Math.PI / 180;
+  const q = new THREE.Quaternion();
+  const turn = (name: string, x: number, y = 0, z = 0) => bone(name)?.quaternion.slerp(q.setFromEuler(new THREE.Euler(x * d, y * d, z * d, 'YXZ')), k);
+  turn('spine', 7);
+  turn('chest', 7);
+  turn('neck', 9);
+  turn('head', 7, -16 * limp);
+  for (const [side, s] of [['l', 1], ['r', -1]] as const) {
+    turn(`thigh_${side}`, -36, 0, -3 * s);
+    turn(`shin_${side}`, 74 + 5 * s);
+    turn(`foot_${side}`, 18);
+  }
+  root.updateWorldMatrix(true, true);
+  const [a, b, want, now] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const aim = (name: string, child: string, x: number, y: number, z: number) => {
+    const [from, to] = [bone(name), bone(child)];
+    if (!from?.parent || !to) return;
+    now.copy(to.getWorldPosition(b)).sub(from.getWorldPosition(a)).normalize();
+    want.set(x, y, z).transformDirection(root.matrixWorld).normalize();
+    const world = from.getWorldQuaternion(new THREE.Quaternion()).premultiply(q.setFromUnitVectors(now, want));
+    from.quaternion.slerp(from.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world), k);
+    from.updateWorldMatrix(false, true);
+  };
+  const [loose, lies] = limp > 0 ? ['l', 'r'] : ['r', 'l'];
+  aim(`arm_${loose}`, `forearm_${loose}`, limp * 0.42, -0.72, 0.5);
+  aim(`forearm_${loose}`, `hand_${loose}`, limp * 0.1, -0.95, 0.25);
+  aim(`arm_${lies}`, `forearm_${lies}`, -limp * 0.1, 0.34, 0.94);
+  aim(`forearm_${lies}`, `hand_${lies}`, limp * 0.86, 0.12, 0.3);
+}
+
 /** People on duty, loaded when an accident first needs them. */
 export async function loadAndBuildStaff(who: Staff, textures: TextureBundle): Promise<HumanRig> {
   return buildHumanRigFromGLTF(await assetLoader.loadStaffGLB(who), 5, textures);

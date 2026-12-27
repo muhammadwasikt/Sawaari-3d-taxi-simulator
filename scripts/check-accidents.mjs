@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Accidents all over the cities, on crossings, in narrow streets, before walls: does each one tell its
- * story within twenty seconds, can the people be seen, do the vehicles stand in nothing?
+ * story within half a minute, can the people be seen, do the vehicles stand in nothing?
  *
  * Usage: node scripts/check-accidents.mjs <url of a running build> [cities] [accidents per city] [ms per picture] [folder for pictures]
  */
@@ -63,7 +63,7 @@ for (const city of cities.split(',')) {
         if (part === 'rescue' || part === 'bare') {
           const how = window.__patient();
           // In the last step the doors shut behind the stretcher
-          if (how && how !== 'seen' && !(m.rescue?.timeline.past('strap') && !m.rescue.timeline.is('load'))) add(`patient ${how}`);
+          if (how && how !== 'seen' && m.rescue?.timeline.past('unload') && !(m.rescue?.timeline.past('strap') && !m.rescue.timeline.is('load'))) add(`patient ${how}`);
         }
         if (first === null && e.shot) first = t;
         const taxi = e.taxiBox(e.lastPlayerX, e.lastPlayerZ, e.getPlayerHeadingRad());
@@ -111,7 +111,7 @@ for (const city of cities.split(',')) {
     delete r.out;
     for (const [step, cm] of Object.entries(r.held)) away[step] = Math.max(away[step] ?? 0, cm);
     delete r.held;
-    const ok = r.first !== null && r.first <= 3 && r.total <= 20 && r.parts.rescue > 5 && r.parts.rescue + r.parts.away <= 12 && r.parts.police > 3 && r.seen > 0.8 && !Object.keys(r.faults).length && !Object.keys(r.inside).length && !r.fly;
+    const ok = r.first !== null && r.first <= 3 && r.total <= 31 && r.parts.rescue > 15 && r.parts.rescue + r.parts.away <= 22 && r.parts.police > 4 && r.seen > 0.8 && !Object.keys(r.faults).length && !Object.keys(r.inside).length && !r.fly;
     if (!ok) { faulty++; console.log(city, `#${k}`, JSON.stringify(r)); }
   }
   bad += faulty;

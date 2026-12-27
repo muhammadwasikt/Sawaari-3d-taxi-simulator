@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { Actor, Side } from '../../3d/actor';
-import { BED_HIGH, BED_LOW, type Stretcher } from '../../3d/stretcher';
+import { BED_HIGH, BED_MID as BED_LOW, type Stretcher } from '../../3d/stretcher';
 import { CarFrame, CarWalk, SeatMove } from './carFrame';
 import type { Floor } from './rideScenes';
 import { Timeline } from './timeline';
 
 export type RescueStep =
-  | 'out' | 'unload' | 'roll' | 'lower' | 'round' | 'care' | 'grip' | 'lift' | 'carry' | 'lay' | 'strap' | 'raise'
+  | 'come' | 'cabs' | 'open' | 'out' | 'unload' | 'roll' | 'lower' | 'round' | 'care' | 'grip' | 'lift' | 'carry' | 'lay' | 'strap' | 'raise'
   | 'back' | 'doors' | 'load' | 'climb' | 'shut' | 'cab' | 'enter';
 
 export interface Patient {
@@ -14,9 +14,14 @@ export interface Patient {
   yaw: number;
   /** From as they fell (0) to stretched out with the hands on the body (1). */
   straight?: number;
+  /** Lies in the arms of the two, from 0 to 1, and the side of the arm that hangs down: 1 the left. */
+  held?: number;
+  /** The line through the body: `v` towards the feet, `y` above `position`. */
+  body?: { v: number; y: number }[];
+  limp?: 1 | -1;
 }
 
-const STEPS: readonly RescueStep[] = ['out', 'unload', 'roll', 'lower', 'round', 'care', 'grip', 'lift', 'carry', 'lay', 'strap', 'raise', 'back', 'doors', 'load', 'climb', 'shut', 'cab', 'enter'];
+const STEPS: readonly RescueStep[] = ['come', 'cabs', 'open', 'out', 'unload', 'roll', 'lower', 'round', 'care', 'grip', 'lift', 'carry', 'lay', 'strap', 'raise', 'back', 'doors', 'load', 'climb', 'shut', 'cab', 'enter'];
 
 /** The room behind the cab, in the car's axes; as in `ward` of scripts/cars/classes.mjs. */
 const WARDS: Record<string, { floor: number; rear: number; half: number; hinge: number }> = {
@@ -30,6 +35,17 @@ const RAILS_X = 0.28;
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
+/** How far the two kneel from the middle of the patient, and where along the body: at the shoulders and at the hips. */
+const AWAY = 0.52;
+const HEAD_V = -0.44;
+const HIPS_V = 0.22;
+/** The patient in their arms: height, and distance from their own middle. */
+const HELD_Y = 1.07;
+const HELD_U = 0.35;
+/** The middle of the bed beside the patient, and how far from it the two stand. */
+const BED_U = 1.15;
+const AT_BED = 0.6;
+
 const smooth = (k: number): number => {
   const c = Math.min(1, Math.max(0, k));
   return c * c * (3 - 2 * c);
@@ -68,7 +84,8 @@ export class Ward {
     this.open = Math.max(first, other);
     for (const [name, k] of [['rear_door_l', first], ['rear_door_r', other]] as const) {
       const door = this.frame.model.chassisGroup.getObjectByName(name);
-      if (door) door.rotation.y = Math.sign(door.position.x) * k * DOOR_OPEN;
+      // Outwards: the free edge goes to the rear and round to the side of the car
+      if (door) door.rotation.y = -Math.sign(door.position.x) * k * DOOR_OPEN;
     }
   }
 
@@ -110,6 +127,11 @@ export class Rescue {
   /** Towards the stretcher from the patient, in the patient's axes. */
   private side: 1 | -1;
   private seat: SeatMove;
+  /** The other one gets out on the side of the kerb. */
+  private seatA: SeatMove;
+  private sideA: THREE.Vector3;
+  /** Where the ambulance comes to stand; in the first picture it is still on its way. */
+  private standsAt: { x: number; z: number };
   private walkB: CarWalk | null = null;
   private routes = new Map<Actor, [number, number][]>();
   private stepS = 0;
@@ -139,11 +161,14 @@ export class Rescue {
     this.side = (beside.x - patient.position.x) * Math.cos(patient.yaw) - (beside.z - patient.position.z) * Math.sin(patient.yaw) > 0 ? 1 : -1;
     this.yaw = frame.heading + Math.PI;
     this.seat = new SeatMove(frame, medics[1], frame.driverDoor, frame.driverSeat, ward.m);
+    this.sideA = frame.driverSeat.clone().setX(-frame.driverSeat.x);
+    this.seatA = new SeatMove(frame, medics[0], frame.rearDoor, this.sideA, -ward.m as 1 | -1);
+    this.standsAt = { x: frame.model.root.position.x, z: frame.model.root.position.z };
     const far = way.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - way[i].x, p.z - way[i].z), 0);
     const takes = takesPatient ? 1 : 0;
     const [a, b] = medics;
     // Every step is still entered, most of them for no time at all
-    const quick: Partial<Record<RescueStep, number>> = { care: 1.9, grip: 0.3, lift: 0.8, carry: 0.8, lay: 0.7, strap: 0.9, doors: 1.7, load: 1.3, shut: 1.8 };
+    const quick: Partial<Record<RescueStep, number>> = { come: 3, cabs: 2, open: 1.7, unload: 1.2, care: 1.7, grip: 0.7, lift: 1.4, carry: 0.8, lay: 1.2, strap: 1.2, raise: 0.5, load: 1.3, climb: 1.4, shut: 1.7 };
     this.timeline = new Timeline<RescueStep>(short ? STEPS.map((name) => ({ name, seconds: quick[name] ?? 0 })) : [
       { name: 'out', seconds: 9, until: () => this.stepS > 2.7 && (this.walkB?.arrived ?? false) },
       { name: 'unload', seconds: 1.7 },
@@ -171,9 +196,18 @@ export class Rescue {
   cuts = 0;
   private atCab = false;
 
-  /** The part of the scene, each with a place of its own for the camera. */
-  get phase(): 'arrive' | 'care' | 'back' | 'open' | 'doors' | 'cab' {
+  /** How much of the way in the ambulance has behind it, from 0 to 1; it stands for a moment before the doors open. */
+  get arrival(): number {
     const { timeline: t } = this;
+    return t.is('come') || t.step === null ? Math.min(1, t.k / 0.84) : 1;
+  }
+
+  /** The part of the scene, each with a place of its own for the camera. */
+  get phase(): 'come' | 'cabs' | 'rear' | 'arrive' | 'care' | 'back' | 'open' | 'doors' | 'cab' {
+    const { timeline: t } = this;
+    if (t.is('come') || t.step === null) return 'come';
+    if (t.is('cabs')) return 'cabs';
+    if (t.is('open') || (this.short && t.is('unload'))) return 'rear';
     if (t.is('out', 'unload')) return 'arrive';
     if (t.is('roll')) return this.cuts > 0 ? 'care' : 'arrive';
     if (t.is('back')) return this.cuts > 1 ? 'doors' : 'back';
@@ -187,6 +221,19 @@ export class Rescue {
     const { ward, start } = this;
     const heading = ward.frame.heading;
     const at = (p: THREE.Vector3, head: number, body: number, weight = 1) => ({ x: p.x, z: p.z, head, body, weight });
+    if (phase === 'come') {
+      // Over the hurt person towards the street where the ambulance comes to a stop
+      const car = this.standsAt;
+      const nose = this.nose(ward.frame.halfL * 0.6);
+      return {
+        people: [at(start.position, 0.4, 0.2), { x: car.x, z: car.z, head: 2.2, body: 1.1 }, { x: nose.x, z: nose.z, head: 1.7, body: 0.9, weight: 0.7 }],
+        from: Math.atan2(start.position.x - car.x, start.position.z - car.z),
+      };
+    }
+    if (phase === 'cabs') {
+      const z = this.seat.step[1];
+      return { people: [at(this.g(ward.m * 1.5, z), 1.65, 0.9), at(this.g(-ward.m * 1.5, z), 1.65, 1.5, 0.45), at(this.g(0, ward.frame.halfL), 1.2, 0.8, 0.3)], from: heading + ward.m * 0.42 };
+    }
     if (phase === 'care') {
       // From the side of the stretcher, a little from the feet: faces and hands, not backs
       return {
@@ -202,6 +249,7 @@ export class Rescue {
     }
     // Behind the open doors and slightly beside them, on the side where the driver works
     const { rear, m } = ward;
+    if (phase === 'rear') return { people: [at(this.g(m * 0.8, rear - 0.6), 1.65, 1), at(this.g(-m * 0.8, rear - 0.6), 1.65, 1), at(this.g(0, rear - 1.1), 1.0, 0.6), at(this.g(0, rear + 0.3), 2.1, 0.8, 0.6)], from: heading + Math.PI - m * 0.42 };
     if (phase === 'open') return { people: [at(this.g(m * 0.35, rear - 0.75), 1.65, 1), at(this.g(-m * 0.35, rear - 0.75), 1.65, 1), at(this.g(0, rear + 0.7), 1.8, 1.1, 0.6)], from: heading + Math.PI - m * 0.55 };
     if (phase === 'cab') return { people: [at(this.g(m * 1.5, this.seat.step[1] - 1.6), 1.6, 0.9), at(this.g(m * 1.45, this.seat.step[1]), 1.6, 0.9)], from: heading + m * 2.3 };
     return { people: [at(this.g(-m * 0.45, rear - 0.6), 1.65, 0.9), at(this.g(m * 0.5, rear - 1.2), 1.65, 0.9), at(this.g(m * 0.2, rear - 0.35), 1.15, 0.8)], from: heading + Math.PI - m * 0.5 };
@@ -249,6 +297,12 @@ export class Rescue {
     return this.takesPatient && this.timeline.past('lay');
   }
 
+  /** A point `ahead` metres before the middle of the ambulance where it will stand. */
+  private nose(ahead: number): { x: number; z: number } {
+    const h = this.ward.frame.heading;
+    return { x: this.standsAt.x + Math.sin(h) * ahead, z: this.standsAt.z + Math.cos(h) * ahead };
+  }
+
   /** From the ambulance's axes to the ground. */
   private g(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     const { x: ax, z: az } = this.ward.frame.model.root.position;
@@ -289,32 +343,28 @@ export class Rescue {
       who.tilt.identity();
       this.last.delete(who);
     };
-    if (name === 'care') {
+    if (name === 'open') {
+      ward.swing(0);
+      for (const door of [frame.driverDoor, frame.rearDoor]) frame.swing(door, 0);
+      stand(b, this.g(-m * 0.1, ward.rear - 0.62), frame.heading, 'idle');
+      stand(a, this.g(-m * 1.25, ward.rear - 1.25), frame.heading + m * 0.5, 'idle');
+    } else if (name === 'care') {
       const p = way[way.length - 1];
       this.pos.set(p.x, this.floor(p.x, p.z), p.z);
       this.yaw = start.yaw;
       this.bed = BED_LOW;
-      ward.swing(this.short ? 0 : 1);
-      frame.swing(frame.driverDoor, 0);
+      ward.swing(1);
+      for (const door of [frame.driverDoor, frame.rearDoor]) frame.swing(door, 0);
       const across = start.yaw + this.side * (Math.PI / 2);
-      stand(a, this.p(-0.47, -0.46), across, 'kneel');
-      stand(b, this.p(-0.47, 0.46), across, 'kneel');
+      stand(a, this.p(-AWAY, HEAD_V), across, 'idle');
+      stand(b, this.p(-AWAY, HIPS_V), across, 'idle');
       stretcher.group.position.set(this.pos.x, this.pos.y + BED_LOW, this.pos.z);
-    } else if (name === 'doors') {
-      // The bed waits a few steps behind the ambulance while he opens it
-      this.pos.copy(this.g(-m * 0.75, ward.rear - 3.1));
-      this.yaw = frame.heading + Math.PI;
-      this.bed = BED_HIGH;
-      stretcher.group.position.set(this.pos.x, this.pos.y + BED_HIGH, this.pos.z);
-      ward.swing(0);
-      stand(a, this.s(m * 0.64, 0, -0.35, _v), frame.heading, 'idle');
-      stand(b, this.g(-m * 0.1, ward.rear - 0.62), frame.heading, 'idle');
     } else if (name === 'load') {
       ward.swing(1);
       this.pos.copy(this.g(0, ward.rear - 1.36));
       this.yaw = frame.heading + Math.PI;
       this.bed = BED_HIGH;
-      stand(a, this.g(0, ward.rear), frame.heading, 'sit');
+      stand(a, this.g(-m * 0.95, ward.rear - 1.5), frame.heading, 'idle');
       stand(b, this.g(m * 0.2, ward.rear - 2.8), frame.heading, 'idle');
     }
   }
@@ -404,17 +454,17 @@ export class Rescue {
     if (t.done) return true;
     const heading = frame.heading;
     for (const m of [a, b]) {
-      m.reach('l', null).reach('r', null).lookAt(null).bend(0).palm('l', 0).palm('r', 0).speak(false);
+      m.reach('l', null).reach('r', null).lookAt(null).bend(0).palm('l', 0).palm('r', 0).speak(false).rise(null).seatLegs(0);
       m.rig.root.visible = true;
       m.rig.shadowDisc.visible = true;
     }
-    const clips = new Map<Actor, 'kneel' | 'sit' | null>();
+    const clips = new Map<Actor, 'kneel' | 'sit' | 'stand' | null>();
     /** Across the bed, away from the side where the patient lay. */
     const across = this.start.yaw + this.side * (Math.PI / 2);
-    const inside = t.is('out') || this.timeline.past('back');
+    const inside = t.is('come', 'cabs', 'open', 'out') || this.timeline.past('back');
 
     // ---- The stretcher
-    if (t.is('out')) ward.hold(stretcher);
+    if (t.is('come', 'cabs', 'open', 'out')) ward.hold(stretcher);
     else if (t.is('unload', 'load') || this.timeline.past('load')) {
       const k = t.is('unload') ? t.ease : t.is('load') ? 1 - t.ease : 0;
       const z = THREE.MathUtils.lerp(ward.bedInside, ward.rear - 1.36, k);
@@ -450,7 +500,13 @@ export class Rescue {
     stretcher.cover(this.takesPatient ? this.cover : 0);
 
     // ---- The two
-    if (t.is('out')) this.getOut(dt, clips);
+    if (t.is('come')) this.rideIn(clips);
+    else if (t.is('cabs')) this.leaveCabs(dt, clips);
+    else if (t.is('open')) {
+      this.openUp(dt);
+      this.walk(a, this.g(-hand * 1.45, ward.rear - 1.35, _v), dt, heading + hand * 0.7);
+      a.lookAt(this.g(0, ward.rear, _v).setY(1.2));
+    } else if (t.is('out')) this.getOut(dt, clips);
     else if (t.is('unload', 'load')) {
       const feet = stretcher.group.position.clone();
       const z = -(Math.cos(heading) * (feet.z - frame.model.root.position.z) + Math.sin(heading) * (feet.x - frame.model.root.position.x));
@@ -459,11 +515,7 @@ export class Rescue {
       this.walk(a, this.g(-hand * 0.48, Math.min(-z + (t.is('load') ? 0.1 : -0.55), ward.rear - 0.5), _v), dt, heading + hand * 0.25);
       this.holdEnd(b, 1);
       b.bend(z < -ward.rear + 0.6 ? 0.42 : 0.12);
-      if (this.short) {
-        // She is in her seat already when the bed comes in
-        ward.sit(a);
-        clips.set(a, null);
-      } else this.holdSide(a, THREE.MathUtils.clamp(0.4, -0.8, 0.9));
+      this.holdSide(a, THREE.MathUtils.clamp(0.4, -0.8, 0.9));
     } else if (t.is('doors')) {
       this.openUp(dt);
       this.holdSide(a, -0.35);
@@ -489,7 +541,10 @@ export class Rescue {
 
     // ---- The patient
     if (this.takesPatient) {
-      patient.straight = t.is('lay') ? t.ease : this.laden ? 1 : 0;
+      patient.straight = t.is('lay') ? smooth((t.k - 0.3) / 0.6) : this.laden ? 1 : 0;
+      patient.limp = this.side;
+      // An arm under the knees lifts them first
+      patient.held = t.is('grip') ? 0.4 * smooth((t.k - 0.35) / 0.65) : t.is('lift') ? 0.4 + 0.6 * smooth(t.k / 0.5) : t.is('carry') ? 1 : t.is('lay') ? 1 - smooth((t.k - 0.25) / 0.5) : 0;
       const lies = (out: THREE.Vector3) => this.s(0, -0.07, 0.03, out);
       if (this.laden) {
         if (inside) {
@@ -498,12 +553,14 @@ export class Rescue {
         } else lies(patient.position);
         patient.yaw = stretcher.group.rotation.y;
       } else if (t.is('lift', 'carry', 'lay')) {
-        const up = start.position.y + 0.8;
-        const over = lies(_w);
-        const k = t.is('lift') ? 0 : t.is('carry') ? t.ease : 1;
-        patient.position.x = THREE.MathUtils.lerp(start.position.x, over.x, k);
-        patient.position.z = THREE.MathUtils.lerp(start.position.z, over.z, k);
-        patient.position.y = t.is('lift') ? THREE.MathUtils.lerp(start.position.y, up, t.ease) : t.is('lay') ? THREE.MathUtils.lerp(up, over.y, t.ease) : up;
+        const over = lies(_w).clone();
+        const at = this.liftAt;
+        const p = this.p(at.u, 0, _v);
+        // Over the bed before it goes down, and then onto its very middle
+        const k = t.is('lay') ? smooth(t.k / 0.55) : 0;
+        patient.position.x = THREE.MathUtils.lerp(p.x, over.x, k);
+        patient.position.z = THREE.MathUtils.lerp(p.z, over.z, k);
+        patient.position.y = t.is('lay') ? THREE.MathUtils.lerp(start.position.y + (this.heldY || HELD_Y), over.y, smooth((t.k - 0.18) / 0.6)) : start.position.y + at.y;
         patient.yaw = start.yaw + wrap(this.yaw - start.yaw) * k;
       }
     }
@@ -528,7 +585,7 @@ export class Rescue {
       const clip = clips.get(m);
       if (clip !== null) {
         const w = clip ? 0 : Math.min(1, moved / 0.7);
-        m.play(clip ? { [clip]: 1 } : { walk: w, idle: 1 - w });
+        m.play(clip === 'stand' ? { idle: 1 } : clip ? { [clip]: 1 } : { walk: w, idle: 1 - w }, clip === 'stand' && this.stepS < 0.001);
       }
       m.update(dt, Math.min(2.6, moved));
     }
@@ -660,59 +717,151 @@ export class Rescue {
     m.reach(left ? 'l' : 'r', p, 12, true);
   }
 
-  /** First care, the lift on a common count, the way over, and the straps. */
-  private tend(dt: number, across: number, clips: Map<Actor, 'kneel' | 'sit' | null>): void {
-    const { timeline: t, medics: [a, b], patient } = this;
-    // On the knees at the ground, and again at the low bed
-    // They stay down until the patient is as high as their arms are then
-    const above = patient.position.y - this.start.position.y;
-    const down = t.is('care', 'grip', 'strap') || (t.is('lift') && above < 0.42) || (t.is('lay') && above < 0.64);
-    const over = t.is('carry') ? t.ease * 1.02 : this.timeline.past('carry') ? 1.02 : 0;
+  private heldY = 0;
+  /** Mean height of the four shoulders over the ground on which the patient lay. */
+  private get shoulders(): number {
+    let sum = 0;
+    for (const m of this.medics) for (const s of ['arm_l', 'arm_r']) sum += m.bone(s)?.getWorldPosition(_v).y ?? 1.4;
+    return sum / 4 - this.start.position.y;
+  }
+
+  /** How high the patient is in their arms, how far they have got up, and where across the ground both are. */
+  private get liftAt(): { y: number; rise: number; u: number; m: number } {
+    const { timeline: t } = this;
+    if (t.is('care', 'grip')) return { y: 0, rise: 0, u: 0, m: -AWAY };
+    if (t.is('lift')) {
+      // The back straightens first and brings the patient to their chests, then the legs push up
+      const plan = 0.3 * smooth(t.k / 0.5) + (HELD_Y - 0.3) * smooth((t.k - 0.26) / 0.74);
+      // They hold no higher and no lower than arms are long: a forearm lies level at the height of the elbow
+      const arms = this.shoulders - 0.33;
+      const y = Math.max(this.heldY > 0 && t.k > 0.5 ? this.heldY : 0, THREE.MathUtils.lerp(plan, Math.max(0, arms), smooth((t.k - 0.1) / 0.45)));
+      this.heldY = y;
+      return { y, rise: smooth((t.k - 0.24) / 0.76), u: 0, m: THREE.MathUtils.lerp(-AWAY, -HELD_U, smooth(t.k)) };
+    }
+    const stand = BED_U - AT_BED;
+    const go = t.is('carry') ? smooth(t.k) : 1;
+    const m = THREE.MathUtils.lerp(-HELD_U, stand, go);
+    return { y: this.heldY || HELD_Y, rise: 1, u: m + HELD_U, m };
+  }
+
+  /** Height over `patient.position` at which an arm lies right under the body, `v` metres towards the feet. */
+  private under(v: number): number {
+    const line = this.patient.body;
+    if (!line || line.length < 2) return 0;
+    let i = 0;
+    while (i < line.length - 2 && line[i + 1].v < v) i++;
+    const [a, b] = [line[i], line[i + 1]];
+    const k = THREE.MathUtils.clamp((v - a.v) / Math.max(0.01, b.v - a.v), 0, 1);
+    // Half the thickness of a chest, and of a thigh, and of the arm itself
+    return a.y + (b.y - a.y) * k - THREE.MathUtils.lerp(0.105, 0.065, smooth((v - 0.02) / 0.2)) - 0.025;
+  }
+
+  /** First care, arms under the patient, up together, a few steps, down on the bed, and the straps. */
+  private tend(dt: number, across: number, clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
+    const { timeline: t, medics: [a, b], patient, liftAt: at } = this;
+    const left = -this.side;
+    // Knees and back give way as the patient goes down on the bed, and straighten again
+    const low = t.is('lay') ? smooth((t.k - 0.1) / 0.55) * (1 - smooth((t.k - 0.82) / 0.18) * 0.5) : t.is('strap') ? 0.5 - 0.2 * t.ease : 0;
     for (const [m, end] of [[a, -1], [b, 1]] as const) {
-      this.walk(m, this.p(-0.47 + over, end * 0.46, _v), dt, across, 1.5);
-      if (down) clips.set(m, 'kneel');
-      const reachU = (u: number) => (this.timeline.past('carry') || t.is('carry') ? THREE.MathUtils.lerp(0, 1.15, t.is('carry') ? t.ease : 1) + u : u);
-      const touch = (s: Side, u: number, v: number, y: number) => {
-        const p = this.p(reachU(u), v, _w);
-        m.reach(s, p.setY(y), 12, true);
-      };
-      // Facing across, the left hand is towards the head on one side and towards the feet on the other
-      const left = -this.side;
+      const v0 = end < 0 ? HEAD_V : HIPS_V;
+      this.walk(m, this.p(at.m, v0, _v), dt, across, 2.4);
+      const walks = t.is('carry') && t.k > 0.08 && t.k < 0.92;
+      if (!walks) {
+        m.rise(at.rise, low * 0.8);
+        clips.set(m, 'stand');
+      }
+      const touch = (s: Side, u: number, v: number, y: number, rate = 14) => m.reach(s, this.p(u, v, _w).setY(y), rate, true);
+      const near: Side = left > 0 ? 'r' : 'l';
+      const far: Side = near === 'l' ? 'r' : 'l';
+      const y = patient.position.y;
+      const head = this.p(at.u, -0.74, _v).setY(y + 0.2).clone();
       if (t.is('care')) {
-        m.lookAt(this.p(0, end < 0 ? -0.72 : -0.1, _v).setY(patient.position.y + 0.2)).bend(0.95);
+        m.lookAt(head).bend(0.95);
         if (end < 0) {
-          touch('l', -0.06, -0.58 + left * -0.07, patient.position.y + 0.17);
-          touch('r', -0.1, -0.58 + left * 0.07, patient.position.y + 0.17);
-          m.speak(t.k > 0.2 && t.k < 0.75);
+          // A hand on the shoulder, and a word
+          touch(near, -0.17, -0.5, y + 0.2);
+          m.reach(far, this.p(-0.36, -0.2, _w).setY(y + 0.42 + Math.sin(t.k * 11) * 0.03), 9).palm(far, 0.7);
+          m.speak(t.k > 0.15 && t.k < 0.85);
         } else {
-          const press = Math.sin(t.k * 9) * 0.015;
-          touch(this.side > 0 ? 'l' : 'r', -0.1, 0.1, patient.position.y + 0.24 + press);
-          touch(this.side > 0 ? 'r' : 'l', -0.18, 0.34, patient.position.y + 0.14);
+          touch(near, -0.13, 0.0, y + 0.27 + Math.sin(t.k * 9) * 0.008);
+          touch(far, -0.2, 0.2, y + 0.3);
         }
         continue;
       }
-      const y = patient.position.y;
       if (t.is('strap')) {
         // One draws the blanket up, the other closes the straps
-        const go = end > 0 ? THREE.MathUtils.lerp(0.7, 0.1, Math.min(1, t.k * 1.5)) : -0.28;
-        touch('l', -0.2, go - left * 0.13, y + 0.32);
-        touch('r', -0.2, go + left * 0.13, y + 0.32);
-        m.bend(0.5).lookAt(this.p(1.15, go, _v).setY(y + 0.2));
+        const go = end > 0 ? THREE.MathUtils.lerp(0.66, 0.12, smooth(t.k * 1.3)) : THREE.MathUtils.lerp(-0.3, -0.18, t.ease);
+        touch(near, BED_U - 0.2, go - 0.1, y + 0.23);
+        touch(far, BED_U - 0.2, go + 0.12, y + 0.23);
+        m.bend(0.5).lookAt(this.p(BED_U, go, _v).setY(y + 0.2));
         continue;
       }
-      // Under shoulders and back, under hips and knees
-      const [v0, v1] = end < 0 ? [-0.56, -0.28] : [0.26, 0.56];
-      touch(left > 0 ? 'r' : 'l', -0.17, v0, y + 0.06);
-      touch(left > 0 ? 'l' : 'r', -0.17, v1, y + 0.06);
-      const high = THREE.MathUtils.clamp((y - this.start.position.y) / 0.8, 0, 1);
-      m.palm('l', 1).palm('r', 1).bend(t.is('lay') && down ? 1.05 : down ? 1.15 - 1.35 * high : 0.95 - 0.55 * high);
-      m.lookAt(this.p(reachU(0), end * 0.3, _v).setY(y + 0.15));
+      // Under shoulders and back, under hips and knees: from the side, and out again the same way
+      const under = t.is('grip') ? smooth(t.k * 1.15) : t.is('lay') ? 1 - smooth((t.k - 0.6) / 0.25) : 1;
+      // From the ground only the hands get under; the higher they are, the further the arms lie under the body
+      const deep = t.is('grip') ? -0.13 : t.is('lift') ? THREE.MathUtils.lerp(-0.13, 0.03, smooth((t.k - 0.35) / 0.55)) : t.is('lay') ? THREE.MathUtils.lerp(0.03, -0.15, smooth((t.k - 0.15) / 0.4)) : 0.03;
+      const u = THREE.MathUtils.lerp(-0.3, deep, under) + (t.is('lay') ? THREE.MathUtils.lerp(at.u, BED_U, smooth(t.k / 0.55)) : at.u);
+      const held = patient.held ?? 0;
+      const [p0, p1] = end < 0 ? [[-0.44, this.under(-0.44)], [-0.22, this.under(-0.22)]] : [[0.02, this.under(0.02)], [0.24, this.under(0.24)]];
+      const ground = t.is('grip') ? 0.05 : t.is('lift') ? 0.05 * (1 - smooth(t.k * 3)) : t.is('lay') ? 0.05 * smooth((t.k - 0.4) / 0.35) : 0;
+      touch(near, u, p0[0], y + p0[1] + ground);
+      // Under the knees only once they are up
+      touch(far, end > 0 && held < 1 && !t.is('carry') ? u - 0.12 * (1 - held) : u, p1[0], y + p1[1] + ground);
+      m.palm('l', 1).palm('r', 1);
+      const nod = t.is('grip') ? Math.sin(smooth((t.k - 0.45) / 0.5) * Math.PI) * 0.12 : 0;
+      m.bend((t.is('lift') ? THREE.MathUtils.lerp(0.95, -0.06, smooth(t.k / 0.7)) : t.is('grip') ? THREE.MathUtils.lerp(0.75, 0.95, t.ease) : -0.06 + low * 1.15) + nod);
+      if (t.is('grip')) m.lookAt((end < 0 ? b : a).bone('head')?.getWorldPosition(_v) ?? null);
+      else m.lookAt(head);
       if (end < 0 && t.is('grip')) m.speak(true);
     }
   }
 
+  /** On the way: one drives, the other sits beside; both look at the road and then at who lies there. */
+  private rideIn(clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
+    const { ward: { frame }, medics: [a, b] } = this;
+    for (const [who, at] of [[a, this.sideA], [b, frame.driverSeat]] as const) {
+      frame.seat(who, at);
+      who.play({ sit: 1 }, this.stepS < 0.1).lookAt(this.timeline.k > 0.6 ? _v.copy(this.start.position).setY(0.4) : null);
+      who.rig.shadowDisc.visible = false;
+      clips.set(who, null);
+    }
+    const pivot = frame.model.steeringWheelPivot;
+    if (!pivot) return;
+    pivot.updateWorldMatrix(true, false);
+    for (const s of ['l', 'r'] as const) b.reach(s, pivot.localToWorld(_w.set(s === 'l' ? 0.17 : -0.17, 0.03, -0.02)), 14);
+  }
+
+  /** Both front doors open, and both are out and on their way to the rear. */
+  private leaveCabs(dt: number, clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
+    const { ward, medics: [a, b], floor } = this;
+    const { frame, m } = ward;
+    for (const [who, seat, door, s, late] of [[b, this.seat, frame.driverDoor, m, 0], [a, this.seatA, frame.rearDoor, -m, 0.12]] as const) {
+      const at = this.stepS - late;
+      frame.swing(door, smooth(at / 0.5));
+      if (at < 1.35) clips.set(who, null);
+      if (at < 0.4) {
+        seat.legs(0);
+        if (door) who.reach(s > 0 ? 'l' : 'r', frame.inside(door, _w), 16, true);
+      } else if (at < 0.85) seat.legs(smooth((at - 0.4) / 0.45));
+      else if (at < 1.35) seat.rise(smooth((at - 0.85) / 0.5), dt, floor);
+      else {
+        // Round the open door, not through it
+        const out = frame.halfW + 0.95;
+        const z = this.local2(who);
+        this.walk(who, this.g(s * out, z > seat.step[1] - 0.5 && Math.abs(z - seat.step[1]) < 0.2 ? z - 0.3 : ward.rear, _v), dt, null, 2.6);
+      }
+    }
+  }
+
+  /** Along the ambulance: how far before its middle somebody stands. */
+  private local2(who: Actor): number {
+    const p = this.ward.frame.model.root.position;
+    const h = this.ward.frame.heading;
+    return (who.position.x - p.x) * Math.sin(h) + (who.position.z - p.z) * Math.cos(h);
+  }
+
   /** At first: she opens the rear doors from inside and steps down, he comes round from the cab. */
-  private getOut(dt: number, clips: Map<Actor, 'kneel' | 'sit' | null>): void {
+  private getOut(dt: number, clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
     const { medics: [a, b], ward, seat, stepS: s } = this;
     const { frame, m } = ward;
     const door = frame.driverDoor;
@@ -778,12 +927,13 @@ export class Rescue {
     who.position.set(p.x, y, p.z);
     who.yaw = ward.frame.heading + turn;
     who.tilt.identity();
-    who.bend(0.45 * smooth(k * 1.6));
+    // One leg after the other gives way and pushes: nobody floats up
+    who.bend(0.75 * smooth(k * 1.6));
     who.reach(x > 0 ? 'l' : 'r', null);
   }
 
   /** She climbs in after the bed and sits down beside it. */
-  private climbIn(dt: number, clips: Map<Actor, 'kneel' | 'sit' | null>): void {
+  private climbIn(dt: number, clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
     const { timeline: t, medics: [a], ward } = this;
     const { m } = ward;
     if (!t.is('climb')) {
@@ -805,7 +955,7 @@ export class Rescue {
     }
     if (t.k < 0.85) {
       this.inside(a, aisle, THREE.MathUtils.lerp(inZ, bz, smooth((t.k - 0.55) / 0.3)), 0);
-      a.bend(0.55);
+      a.bend(0.85);
       return;
     }
     const k = smooth((t.k - 0.85) / 0.15);
@@ -840,7 +990,7 @@ export class Rescue {
   }
 
   /** He shuts one rear door after the other by its edge, walks round to the cab and gets in. */
-  private closeUp(dt: number, clips: Map<Actor, 'kneel' | 'sit' | null>): void {
+  private closeUp(dt: number, clips: Map<Actor, 'kneel' | 'sit' | 'stand' | null>): void {
     const { timeline: t, medics: [, b], ward, seat } = this;
     const { frame, m } = ward;
     const h = frame.heading;

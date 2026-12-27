@@ -65,13 +65,15 @@ export class Actor {
   private legTuck = 0;
   private legTuckWanted = 0;
   private isNew = true;
+  private stance: { hip: number; knee: number; out: number; toe: number } | null = null;
+  private hipsAt: THREE.Vector3 | null = null;
   /** Where the feet rest while sitting: height of the floor and how far ahead of the hips, in the body's axes. */
   private footFloor = 0;
   private footAhead = 0.5;
 
   constructor(readonly rig: HumanRig, clip: Clip = 'idle') {
     rig.root.traverse((o) => {
-      if ((o as THREE.Bone).isBone || /^(hips|spine|chest|neck|head|clavicle|arm|forearm|hand|thigh|shin|foot)/.test(o.name)) this.bones[o.name] ??= o;
+      if ((o as THREE.Bone).isBone || /^(hips|spine|chest|neck|head|clavicle|arm|forearm|hand|thigh|shin|foot|toe)/.test(o.name)) this.bones[o.name] ??= o;
     });
     for (const name of ['spine', 'chest', 'neck', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'thigh_l', 'thigh_r', 'shin_l', 'shin_r', 'foot_l', 'foot_r']) {
       const bone = this.bones[name];
@@ -121,6 +123,48 @@ export class Actor {
     this.footFloor = floor;
     this.footAhead = ahead;
     return this;
+  }
+
+  /**
+   * On both knees (0), over a crouch, to standing (1), with the feet or knees always on the ground.
+   * `dip` bends the knees of somebody who stands, for whoever puts down something heavy. Null: as in the clip.
+   */
+  rise(k: number | null, dip = 0): this {
+    if (k === null) this.stance = null;
+    else {
+      const s = THREE.MathUtils.smoothstep;
+      const [up, stand] = [s(k, 0, 0.45), s(k, 0.4, 1)];
+      const d = dip * stand;
+      this.stance = {
+        hip: -2 + 56 * up * (1 - stand) + 2 * stand + 34 * d,
+        knee: 92 + 6 * up * (1 - stand) - 89 * stand + 52 * d,
+        out: 13 * up * (1 - stand) + 7 * d,
+        toe: 1 - s(k, 0.12, 0.42),
+      };
+    }
+    return this;
+  }
+
+  /** Legs of a stance, and the hips as high as these legs are long. */
+  private plant(): void {
+    const { stance: p, bones } = this;
+    if (!p) return;
+    const rad = Math.PI / 180;
+    for (const side of ['l', 'r'] as const) {
+      const s = side === 'l' ? 1 : -1;
+      bones[`thigh_${side}`]?.quaternion.premultiply(_q.setFromEuler(_euler.set(-p.hip * rad, 0, p.out * s * rad)));
+      bones[`shin_${side}`]?.quaternion.premultiply(_q.setFromEuler(_euler.set(p.knee * rad, 0, 0)));
+      // Flat on the ground as far as an ankle bends, on the toes beyond, stretched back on the knees
+      const flat = Math.max(-32, Math.min(38, p.knee - p.hip));
+      bones[`foot_${side}`]?.quaternion.premultiply(_q.setFromEuler(_euler.set((-flat * (1 - p.toe) + 30 * p.toe) * rad, 0, -p.out * s * rad)));
+    }
+    this.rig.root.updateWorldMatrix(true, true);
+    let low = Infinity;
+    for (const side of ['l', 'r'] as const) for (const [name, above] of [[`foot_${side}`, 0.085], [`toe_${side}`, 0.025], [`shin_${side}`, 0.055]] as const) {
+      const bone = bones[name];
+      if (bone) low = Math.min(low, bone.getWorldPosition(_a).y - this.position.y - above);
+    }
+    if (Number.isFinite(low) && bones.hips) bones.hips.position.y -= low;
   }
 
   /** Puts a hand on a point in the world. Without a point the arm goes back to the clip. */
@@ -199,7 +243,9 @@ export class Actor {
     }
     // The mixer writes a bone only when its clip moves it, so what was added last time is taken off first
     for (const [bone, q] of this.clean) bone.quaternion.copy(q);
+    if (this.hipsAt && this.bones.hips) this.bones.hips.position.copy(this.hipsAt);
     this.rig.mixer.update(dt);
+    if (this.bones.hips) this.hipsAt = (this.hipsAt ?? new THREE.Vector3()).copy(this.bones.hips.position);
     for (const [bone, q] of this.clean) q.copy(bone.quaternion);
     const { root } = this.rig;
     root.position.copy(this.position);
@@ -217,6 +263,7 @@ export class Actor {
       this.bones.spine?.quaternion.multiply(_q);
       this.bones.chest?.quaternion.multiply(_q);
     }
+    this.plant();
     // Somebody who has just come is sitting already
     this.legTuck += (this.legTuckWanted - this.legTuck) * (this.isNew ? 1 : ease);
     this.isNew = false;

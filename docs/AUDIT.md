@@ -790,3 +790,9 @@ A sample for one block of New York, not the game's look. Pictures now and sample
 - Low, imitated phone: 93 to 100 draw calls (before 87 to 117), 112,000 to 194,000 triangles (before 103,000 to 184,000), memory as counted by `scripts/measure-memory.mjs` 231 MB against 200 MB. The canvas alone takes 36 MB more: that is the price of the pixels.
 - Speed was not measured on any device. The sample draws 2.25 times as many pixels on low.
 - Not done: only the hatchback is new, the other vehicles, houses, kerbs, street furniture and flowers are the old ones; hands and sleeves seen from the driver's seat are still those of the old figure; no sharpening filter; the sample was looked at in New York only.
+
+## The accident told in full (27 December 2026)
+
+- About 30 seconds, Skip at any time: the ambulance drives in and stops, both get out of the cab, the rear doors swing outwards (they swung inwards before), the stretcher comes out, both kneel, put their arms under the hurt person, rise together, carry them over, lay them down, blanket, straps, into the ambulance, doors, away. Then the police car comes to a stop, the officer gets out and walks to the window.
+- The cap is measured to the head that wears it. The van's two front doors open now.
+- `scripts/check-bodies.mjs` holds limbs as capsules against each other in every picture. It still reports faults: arms that carry are up to 7 cm in the body or up to 11 cm away from it for moments while the two rise, because arms and bodies do not give way as real ones do. Torso, head and legs of the two are at most 1 cm in the hurt person and nowhere in the bed (sample look, New York and London).

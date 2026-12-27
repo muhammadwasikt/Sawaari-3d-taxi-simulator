@@ -340,7 +340,7 @@ function buildCar(file, c) {
       node(name, 'chassis', [s * (c.lid.w - 0.01), 0, rearZ + 0.03]);
       const leaf = cut(rearSkin, (p) => -p.x * s)[0];
       put(name, 'paint_body', leaf);
-      trim(name, 'cabin', flip(offset(leaf, -0.04)));
+      trim(name, c.ambulance ? 'white' : 'cabin', flip(offset(leaf, -0.04)));
       trim(name, 'blackMatte', rim(leaf, 0.04, true));
     }
   }
@@ -489,7 +489,9 @@ function buildCar(file, c) {
       }
       trim(target, 'blackGloss', surround);
       // Pillars and frames have an inner side as well
-      trim(target, 'cabin', flip(offset(surround, -0.014)));
+      trim(target, c.ambulance && target.startsWith('rear_') ? 'white' : 'cabin', flip(offset(surround, -0.014)));
+      // A leaf that opens has a frame round its pane that one sees from behind and from the side
+      if (c.ambulance && target.startsWith('rear_')) trim(target, 'white', rim(offset(fixed, 0.004), 0.035, true));
     }
     return rest;
   };
@@ -502,7 +504,7 @@ function buildCar(file, c) {
   if (rearTop) for (const [name, s] of [['rear_door_l', 1], ['rear_door_r', -1]]) {
     const leaf = cut(cut(rearTop, (p) => -p.x * s)[0], (p) => 0.0045 - Math.abs(p.x))[0];
     put(name, 'paint_body', glaze(leaf, name));
-    trim(name, 'cabin', flip(offset(cut(leaf, rearGlass)[1], -0.03)));
+    trim(name, c.ambulance ? 'white' : 'cabin', flip(offset(cut(leaf, rearGlass)[1], -0.03)));
   }
   for (const { name, top } of hinged) {
     const frame = glaze(top, name);

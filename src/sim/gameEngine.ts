@@ -2139,6 +2139,7 @@ export class SawariGameEngine {
       onAmbulanceRescued: (pedestrianIndex) => {
         this.pedestrians.evacuatePedestrianToAmbulance(pedestrianIndex, this.roadGraph);
       },
+      bodyOf: (index) => this.pedestrians.bodyOf(index),
       patientAt: (index) => {
         // Nobody gets up while help is on its way, however long that takes
         this.pedestrians.holdInjuredPedestrian(index);
@@ -2435,7 +2436,7 @@ export class SawariGameEngine {
     let pick = !this.shot || this.shotPlace !== place;
     if (!pick && this.shot) {
       // A car that has driven in between: another place, not a wait
-      this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, picture.people, aspect, world) < 0.5 ? this.shotDark + dt : 0;
+      this.shotDark = shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, picture.people, aspect, world) < 0.5 && !this.emergency.rollsIn ? this.shotDark + dt : 0;
       pick = this.shotDark > 0.6 && this.shotAge > 1.4;
     }
     if (pick) {

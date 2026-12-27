@@ -8,11 +8,13 @@ const WHEEL = 0.055;
 /** Bed above the ground: for the patient on the road, and high enough to roll straight into the ambulance. */
 export const BED_LOW = 0.36;
 export const BED_HIGH = 0.99;
+/** Where two people who stand can lay somebody down without going on their knees. */
+export const BED_MID = 0.6;
 
 /** Height of what lies under the blanket, from the chest (-0.6) to the feet (0.6). */
 function lying(z: number): number {
   const s = THREE.MathUtils.smoothstep;
-  return 0.225 - 0.035 * s(z, -0.45, -0.1) - 0.05 * s(z, 0, 0.35) + 0.05 * s(z, 0.36, 0.5) - 0.19 * s(z, 0.52, 0.6);
+  return 0.225 - 0.035 * s(z, -0.45, -0.1) - 0.05 * s(z, 0, 0.35) + 0.13 * s(z, 0.36, 0.46) - 0.26 * s(z, 0.56, 0.66);
 }
 
 /** A cloth over a lying person, from `z0` to `z1`: it follows body and legs, hangs over the edges and has folds. */
@@ -81,7 +83,7 @@ export class Stretcher {
     }
     // Over the legs and up to the chest, bulging where somebody lies
     // Falls flat over chest and legs to both edges of the bed
-    this.blanket = mesh(draped(-0.6, 0.6, 34), blanketStuff, 0, 0, 0.41);
+    this.blanket = mesh(draped(-0.6, 0.66, 36), blanketStuff, 0, 0, 0.41);
     for (const z of [0.02, 0.62]) {
       const strap = mesh(draped(z - 0.41 - 0.027, z - 0.41 + 0.027, 2, 0.006), orange, 0, 0, 0.41);
       this.straps.push(strap);

@@ -12,7 +12,7 @@ import {
   buildHumanRig,
   loadAndBuildHumanRig,
   type HumanAnimState,
-  type HumanRig, stretchOut } from '../3d/humanBuilder';
+  type HumanRig, cradle, handsOff, keepClip, stretchOut } from '../3d/humanBuilder';
 import type { TextureBundle } from '../3d/textures';
 import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '../game/navigation';
 import { junctionRadius, RoadPath } from '../game/roadPath';
@@ -1106,6 +1106,27 @@ export class PedestrianManager {
     return w && w.fallTimer > 0.6 ? { position: new THREE.Vector3(w.worldX, this.floor(w.worldX, w.worldZ), w.worldZ), yaw: w.headingRad } : null;
   }
 
+  /** The line through the body of somebody who lies, from the neck to the knees: `v` towards the feet, `y` over the ground they lie on. */
+  bodyOf(index: number): { v: number; y: number }[] | null {
+    const root = (index === this.walkers.length ? this.passenger?.rig : this.walkers[index]?.rig)?.root;
+    if (!root) return null;
+    root.updateWorldMatrix(true, true);
+    const at = new THREE.Vector3();
+    const line = ['neck', 'chest', 'spine', 'hips'].flatMap((name) => {
+      const bone = root.getObjectByName(name);
+      if (!bone) return [];
+      root.worldToLocal(bone.getWorldPosition(at));
+      return [{ v: at.z, y: at.y }];
+    });
+    const knees = ['shin_l', 'shin_r'].flatMap((name) => {
+      const bone = root.getObjectByName(name);
+      return bone ? [root.worldToLocal(bone.getWorldPosition(new THREE.Vector3()))] : [];
+    }).sort((a, b) => a.y - b.y);
+    // The lower knee decides how far an arm gets under both
+    if (knees[0]) line.push({ v: knees[0].z, y: knees[0].y });
+    return line.sort((a, b) => a.v - b.v);
+  }
+
   /** Lays an injured person at a place where there is room. */
   settle(index: number, x: number, z: number): void {
     if (index === this.walkers.length) {
@@ -1383,8 +1404,11 @@ export class PedestrianManager {
               w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 || hurries ? 'running' : 'walking';
             const animDt = dt * every;
             const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : hurries ? 1.7 : 1);
+            if (w.carried) handsOff(w.rig.root);
             animateHumanRig(w.rig, animState, animState === 'talking' ? this.talkS + (this.walkers.indexOf(w.stay!.with!) < i ? TALK_S / 2 : 0) : w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
+            if (w.carried) keepClip(w.rig.root);
             if (w.carried?.straight) stretchOut(w.rig.root, w.carried.straight);
+            if (w.carried?.held) cradle(w.rig.root, w.carried.held, w.carried.limp ?? 1);
           }
         }
         // Each reacts in a moment of their own, and shuts it again when it is dry
