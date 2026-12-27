@@ -1,3 +1,4 @@
+import { skipWhenHidden } from './skipHidden';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -24,6 +25,14 @@ export interface HumanRig {
   currentClipName: string;
   /** Marks where the soft shadow at the feet lies; all of them are drawn at once by `FootShadows`. */
   shadowDisc: THREE.Object3D;
+  /** What moves; the simpler shape for a distance; whether that one is shown now. */
+  body: THREE.Object3D;
+  far: THREE.SkinnedMesh | null;
+  simple: boolean;
+  /** Seconds until one movement has passed into the next. */
+  fadeS: number;
+  /** Drawn together with others, see `Crowd`. */
+  inCrowd: boolean;
   /** Chooses the detail level for the current viewing distance. */
   setDistance: (metres: number) => void;
   dispose: () => void;
@@ -283,8 +292,14 @@ function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanR
     actions,
     currentClipName: 'idle',
     shadowDisc,
+    body,
+    far,
+    simple: false,
+    fadeS: 0,
+    inCrowd: false,
     setDistance(metres) {
       const simple = metres > (look.hd && look.lean ? 14 : FAR_DETAIL_M);
+      rig.simple = simple && far !== null;
       if (near) near.visible = !simple;
       if (far) far.visible = simple;
       shadowDisc.visible = metres < 45;
@@ -300,6 +315,7 @@ function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanR
   // Bones draw nothing: the list of what is to be drawn need not go through them
   const hips = body.getObjectByName('hips');
   if (hips) hips.visible = false;
+  skipWhenHidden(body);
   return rig;
 }
 
@@ -337,6 +353,7 @@ export function animateHumanRig(
     if (prevAction && prevAction !== nextAction) {
       const fadeSec = desiredClip === 'sit' || rig.currentClipName === 'sit' ? 0.04 : 0.2;
       prevAction.crossFadeTo(nextAction, fadeSec, true);
+      rig.fadeS = fadeSec + 0.05;
     }
     rig.currentClipName = desiredClip;
   }
@@ -351,5 +368,12 @@ export function animateHumanRig(
   }
 
   rig.shadowDisc.visible = state !== 'seated';
-  rig.mixer.update(Math.min(0.08, Math.max(0.001, dt)));
+  const step = Math.min(0.08, Math.max(0.001, dt));
+  rig.fadeS = Math.max(0, rig.fadeS - step);
+  if (rig.inCrowd && nextAction && rig.fadeS <= 0) {
+    // Only the clock goes on; the bones are not needed for a picture that is written down already
+    nextAction.time = (nextAction.time + step * nextAction.getEffectiveTimeScale()) % nextAction.getClip().duration;
+    return;
+  }
+  rig.mixer.update(step);
 }

@@ -1,3 +1,4 @@
+import { Crowd } from '../3d/crowd';
 import { ClosedCar } from '../3d/closedCar';
 import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
@@ -584,6 +585,7 @@ export class SawariGameEngine {
 
   /** Whoever is near, and those who come to an accident, are built while the bar still runs; on a slow line no longer than this. */
   private async waitForStreets(): Promise<void> {
+    await this.closedCar?.ready();
     const wait = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => {}), new Promise((go) => window.setTimeout(go, ms))]);
     await wait(Promise.all([this.emergencyReady, this.pedestrians.ready, ...(this.traffic.onlyFar ? [] : [this.traffic.ready])]), 6000);
   }
@@ -772,6 +774,7 @@ export class SawariGameEngine {
     bendOn();
     this.closedCar?.update(!this.cockpit?.shown && !(this.playerModel && isBending(this.playerModel)));
     this.footShadows?.update();
+    this.crowd?.update(this.camera, Boolean(this.cockpit?.shown));
     this.drawStandingShade();
     if (this.post) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
@@ -887,6 +890,10 @@ export class SawariGameEngine {
     this.footShadows?.dispose();
     this.footShadows = new FootShadows(this.textures.contactShadowMap);
     this.scene.add(this.footShadows.mesh);
+    this.crowd?.dispose();
+    this.crowd = null;
+    if (this.smallTextures) this.pedestrians.group.add((this.crowd = new Crowd()).group);
+    this.pedestrians.crowdOf = this.crowd;
     await breathe();
     if (this.disposed) return;
 
@@ -2365,6 +2372,7 @@ export class SawariGameEngine {
   private readonly onlyParts = new URLSearchParams(location.search).has('parts');
   private closedCar: ClosedCar | null = null;
   private footShadows: FootShadows | null = null;
+  private crowd: Crowd | null = null;
 
   private async manCar(): Promise<void> {
     const model = this.playerModel;

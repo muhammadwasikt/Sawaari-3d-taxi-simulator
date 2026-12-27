@@ -1,3 +1,4 @@
+import type { Crowd } from '../3d/crowd';
 import { slice } from '../3d/pace';
 import { look } from '../3d/look';
 import { assetLoader } from '../3d/assetLoader';
@@ -364,6 +365,12 @@ export class PedestrianManager {
         searchWait: 0,
       };
       this.walkers.push(walker);
+      if (i >= Math.round(count * this.crowd)) {
+        // More than this device is to draw: they wait until there is room
+        walker.resting = true;
+        walker.worldX = walker.worldZ = 1e5;
+        continue;
+      }
       for (let k = 0; k < 6 && !this.place(walker, graph, true); k++);
 
     }
@@ -390,6 +397,9 @@ export class PedestrianManager {
         rig.dispose();
         return;
       }
+      // Before anybody moves these bones
+      await this.crowdOf?.learn(rig);
+      if (this.buildEpoch !== epoch) return rig.dispose();
       // One who was hit before may have borrowed a figure already
       const owner = walker.rig ? (this.walkers.find((w) => !w.rig) ?? walker) : walker;
       owner.rig = rig;
@@ -400,6 +410,9 @@ export class PedestrianManager {
       this.group.add(rig.root);
     }
   }
+
+  /** Draws those further off together; only on weak devices. */
+  crowdOf: Crowd | null = null;
 
   /** Hides those further away than `metres` for a small picture, and returns them. */
   hideBeyond(metres: number, x: number, z: number): THREE.Object3D[] {
@@ -1448,6 +1461,7 @@ export class PedestrianManager {
             if (w.carried?.held) cradle(w.rig.root, w.carried.held, w.carried.limp ?? 1);
           }
         }
+        this.crowdOf?.join(w.rig, w.rig.simple && w.rig.root.visible && w.fallTimer <= 0 && !w.carried && !w.stay?.seat && w.cover <= 0.02 && !(this.raining && coverOf(i) !== 'none') && this.crowdOf.takes(w.rig));
         // Each reacts in a moment of their own, and shuts it again when it is dry
         const wants = this.raining && w.fallTimer <= 0 && !w.carried && !w.stay?.seat;
         if (this.weatherS > 0.4 + ((i * 0.37) % 2.6) || w.fallTimer > 0) w.cover += THREE.MathUtils.clamp((wants ? 1 : 0) - w.cover, -dt * 2.2, dt * 1.8);
@@ -1619,6 +1633,7 @@ export class PedestrianManager {
     this.buildEpoch++;
     for (const w of this.walkers) {
       if (w.rig) {
+        this.crowdOf?.join(w.rig, false);
         this.group.remove(w.rig.root);
         w.rig.dispose();
       }

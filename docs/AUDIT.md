@@ -815,3 +815,19 @@ were not measured. Six times these numbers stand for a phone six times slower.
 - Not reached: 60 draw calls and 60 000 triangles on the lowest step. It has about 82 to 100 calls and 160 000 to 190 000 triangles.
 - Not run: the five minutes of driving in each city.
 - `check-accidents` in Tokyo, HD: 2 of 20 accidents have one camera cut of 1.6 m. `check-bodies` still fails: arms up to 7.5 cm deep.
+
+### Checked again at the same places, with everything built (`scripts/check-budget.mjs`)
+
+The table above compared drives in which the older build had not yet built its cars and people, and differences of a few percent are
+within chance. Compared fairly, 84711bd was not faster than 16e093a: 19.4 against 18.7 ms for drawing, and 9 % more triangles.
+The same drive through New York, processor six times slower, medians of single runs, before (16e093a) and after this change:
+
+| Step | runs | drawing ms | simulation ms | draw calls | thousand triangles |
+| --- | --- | --- | --- | --- | --- |
+| lowest, HD | 3 + 3 | 16.9, 18.4, 19.9 -> 13.7, 14.0, 16.0 | 13.5, 14.2, 15.1 -> 12.2, 13.0, 14.0 | 121 -> 58 | 150 -> 151 |
+| low, HD | 2 + 2 | 18.7, 17.8 -> 17.6, 16.9 | 14.0, 14.6 -> 13.9, 14.5 | 112 -> 65 | 177 -> 189 |
+
+With fewer people from the start the lowest step has 133 000 triangles (one run). Only New York by day from behind the car was measured.
+Still open: 60 000 triangles; the view from the seat; `check-smooth` finds people 3.3 % uneven in one of ten patterns (limit 3);
+`check-pops` in Tokyo sees one person jump at 46 m (two in the older build); `check-windows` fails for the police part in both builds,
+since the check is older than the scene; `check-accidents` in London, HD: 2 of 20 with a camera cut.
