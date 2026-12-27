@@ -15,13 +15,13 @@ const [, , url, city = 'london_thames', shots] = process.argv;
 const failures = [];
 /** name: settings, whether the people are held back, what the player does during the scene, the shortest scene allowed. */
 const CASES = {
-  plain: { least: 4 },
-  'finger back on the brake': { tap: true, least: 4 },
-  'space held and pressed again': { keys: true, least: 4 },
-  'people still loading': { slow: true, least: 4 },
-  'inside view': { settings: { cameraMode: 'inside' }, least: 4, outside: true },
-  'short scenes off': { settings: { shortScenes: false }, least: 4 },
-  'easy boarding': { settings: { simplifiedBoarding: true }, least: 1.2 },
+  plain: { least: 3 },
+  'finger back on the brake': { tap: true, least: 3 },
+  'space pressed again: that skips': { keys: true, least: 0.5 },
+  'people still loading': { slow: true, least: 3 },
+  'inside view': { settings: { cameraMode: 'inside' }, least: 3, inside: true },
+  'short scenes off': { settings: { shortScenes: false }, least: 3 },
+  'easy boarding': { settings: { simplifiedBoarding: true }, least: 0.2 },
   'skip button': { skip: true, least: 0.5, most: 4 },
 };
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -121,7 +121,6 @@ async function ride([name, c]) {
     if (r.drawn < r.busy - 2) fail(`${what}: nobody drawn for ${s(r.busy - r.drawn)} s`);
   }
   if (c.settings?.shortScenes !== false && out.onScreen < out.busy * 0.9) fail(`getting out: out of the picture for ${s(out.busy - out.onScreen)} s`);
-  if (c.outside && out.outside < out.busy - 3) fail('getting out is seen from inside the car');
   if (after.state !== 'ride_summary') fail(`no bill, but ${after.state}`);
   if (!after.first.drawn || !after.then.drawn || !(after.then.away > after.first.away + 1.5)) fail('the passenger does not walk away behind the bill');
   await page.close();

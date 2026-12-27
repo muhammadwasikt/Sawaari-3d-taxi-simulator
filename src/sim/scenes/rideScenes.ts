@@ -23,7 +23,7 @@ export class BoardingScene {
     const door = car.rearDoor ? 1 : 0;
     this.timeline = new Timeline<BoardStep>([
       { name: 'walk', seconds: 2.2, until: () => this.walk?.arrived ?? false },
-      { name: 'reach', seconds: 0.26 * door },
+      { name: 'reach', seconds: 0.34 * door },
       { name: 'open', seconds: 0.5 * door },
       { name: 'enter', seconds: 0.42 * door },
       { name: 'sit', seconds: 0.45 },

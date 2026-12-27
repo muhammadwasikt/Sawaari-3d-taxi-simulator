@@ -47,7 +47,7 @@ export class HandOver {
   meet(out: THREE.Vector3): THREE.Vector3 {
     const { car, side } = this;
     const own = side === car.driverSide;
-    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), car.cabin.base + 0.17, car.driverSeat.z + (own ? 0.28 : 0.3), out);
+    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), car.cabin.base + (own ? 0.17 : 0.23), car.driverSeat.z + (own ? 0.28 : 0.3), out);
   }
 
   /** The driver leans to the window as far as the arm needs, `k` from 0 to 1, and holds out the hand. */
