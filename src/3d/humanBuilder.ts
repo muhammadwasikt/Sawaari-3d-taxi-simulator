@@ -3,6 +3,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { look } from './look';
+import { timed } from './pace';
 import type { TextureBundle } from './textures';
 
 export type HumanAnimState =
@@ -195,6 +196,10 @@ function talkOf(idle: THREE.AnimationClip): THREE.AnimationClip {
 }
 
 function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
+  return timed('person', () => makeHumanRig(gltf, seed, textures));
+}
+
+function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
   const root = new THREE.Group();
   const body = SkeletonUtils.clone(gltf.scene);
   let near: THREE.Object3D | null = null;

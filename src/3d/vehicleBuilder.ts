@@ -1,3 +1,4 @@
+import { timed } from './pace';
 import * as THREE from 'three';
 import { skipWhenHidden } from './skipHidden';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -153,7 +154,7 @@ export async function loadAndBuildVehicleModel(
   options: BuildVehicleOptions
 ): Promise<VehicleModelInstance> {
   const gltf = forDriverSide(await assetLoader.loadVehicleGLB(spec.model ?? spec.vehicleClass), spec.vehicleClass);
-  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient);
+  return timed(spec.vehicleClass, () => mergeVehicleParts(buildVehicleModelFromGLTF(spec, gltf, options), options.ambient));
 }
 
 export function buildVehicleModelFromCached(
@@ -162,7 +163,7 @@ export function buildVehicleModelFromCached(
 ): VehicleModelInstance | null {
   const gltf = assetLoader.getCachedVehicleGLB(spec.model ?? spec.vehicleClass);
   if (!gltf) return null;
-  return mergeVehicleParts(buildVehicleModelFromGLTF(spec, forDriverSide(gltf, spec.vehicleClass), options), options.ambient);
+  return timed(spec.vehicleClass, () => mergeVehicleParts(buildVehicleModelFromGLTF(spec, forDriverSide(gltf, spec.vehicleClass), options), options.ambient));
 }
 
 /**

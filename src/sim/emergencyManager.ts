@@ -1,3 +1,4 @@
+import { timed } from '../3d/pace';
 import { Stance } from '../3d/vehicles/stance';
 import * as THREE from 'three';
 import { Actor } from '../3d/actor';
@@ -417,7 +418,7 @@ export class EmergencyManager {
       this.officer = { actor, undress: dressOfficer(actor) };
       this.medics = [make(a), make(b)];
       this.medics.forEach((m) => wearGloves(m.rig.root));
-      this.stretcher = new Stretcher();
+      this.stretcher = timed('stretcher', () => new Stretcher());
     } catch (err) {
       console.warn('Accident scene without people:', err);
       this.staffEpoch = 0;

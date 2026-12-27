@@ -34,6 +34,18 @@ export async function rest(): Promise<void> {
   if (performance.now() - since > piece) await breathe();
 }
 
+/** What was built since the last picture, for `?fps=1`. */
+const built: string[] = [];
+/** Does a piece of work and remembers its name when it took long enough to be felt. */
+export function timed<T>(name: string, work: () => T): T {
+  const from = performance.now();
+  const out = work();
+  const ms = performance.now() - from;
+  if (ms > 1.5 && built.length < 12) built.push(`${name} ${Math.round(ms)}`);
+  return out;
+}
+export const takeBuilt = (): string => built.splice(0).join(', ');
+
 /** Finds things near a place in a list that keeps growing, without looking at all of them. */
 export class Nearby<T> {
   private cells = new Map<number, T[]>();

@@ -25,7 +25,7 @@ import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { breathe, rest } from '../3d/pace';
+import { breathe, rest, takeBuilt } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
@@ -471,6 +471,7 @@ export class SawariGameEngine {
     this.advanceFrame(now);
     const worked = performance.now();
     this.drawScene();
+    if (this.showsPace) this.noteWorst(frameMs, now, worked - started, performance.now() - worked);
     const { times } = this.pace;
     times[this.pace.at] = frameMs;
     this.pace.at = (this.pace.at + 1) % times.length;
@@ -487,7 +488,37 @@ export class SawariGameEngine {
   /** The last pictures and what they cost, for the small box that `?fps=1` shows. */
   private readonly pace = { times: new Float32Array(90), at: 0, simMs: 0, drawMs: 0 };
 
+  private showsPace = false;
+  /** The slowest picture of each of the last ten seconds, and what went on in it. */
+  private worsts: { sec: number; at: number; ms: number; text: string }[] = [];
+  private held = { textures: 0, geometries: 0, programs: 0 };
+  /** The work of the picture before: a long wait before this one was caused there or between the two. */
+  private before = { sim: 0, draw: 0, text: '' };
+
+  private noteWorst(frameMs: number, now: number, sim: number, draw: number): void {
+    const { memory, programs } = this.renderer.info;
+    const is = { textures: memory.textures, geometries: memory.geometries, programs: programs?.length ?? 0 };
+    const more = (['programs', 'textures', 'geometries'] as const).flatMap((k) => (is[k] > this.held[k] ? [`+${is[k] - this.held[k]} ${k}`] : []));
+    this.held = is;
+    const text = [...more, takeBuilt()].filter(Boolean).join(', ');
+    const sec = Math.floor(now / 1000);
+    if (frameMs < 2000) {
+      const { before } = this;
+      const other = Math.max(0, frameMs - before.sim - before.draw);
+      const entry = { sec, at: now, ms: frameMs, text: `game ${before.sim.toFixed(0)}, picture ${before.draw.toFixed(0)}, else ${other.toFixed(0)}${before.text || text ? ` | ${[before.text, text].filter(Boolean).join(', ')}` : ''}` };
+      const last = this.worsts.at(-1);
+      if (last?.sec !== sec) this.worsts.push(entry);
+      else if (last.ms < frameMs) this.worsts[this.worsts.length - 1] = entry;
+      while (this.worsts[0] && this.worsts[0].sec < sec - 10) this.worsts.shift();
+    }
+    this.before = { sim, draw, text };
+  }
+
   paceLines(): string[] {
+    this.showsPace = true;
+    const slow = [...this.worsts].sort((a, b) => b.ms - a.ms).slice(0, 3);
+    const sorted = [...this.pace.times].filter((t) => t > 0 && t < 2000).sort((a, b) => a - b);
+    const part = (k: number) => Math.round(sorted[Math.floor((sorted.length - 1) * k)] ?? 0);
     const { times, simMs, drawMs } = this.pace;
     let [sum, worst, n] = [0, 0, 0];
     for (const t of times) if (t > 0 && t < 2000) {
@@ -501,10 +532,13 @@ export class SawariGameEngine {
     const { calls, triangles } = this.renderer.info.render;
     const { width, height } = this.renderer.domElement;
     return [
-      `${n ? Math.round((1000 * n) / sum) : 0} fps${this.thirty ? ' (30)' : ''}   slowest ${Math.round(worst)} ms`,
-      `game ${simMs.toFixed(1)} ms   picture ${drawMs.toFixed(1)} ms`,
-      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}   ${width}x${height}`,
-      `${calls} calls   ${Math.round(triangles / 1000)}k triangles`,
+      `${n ? Math.round((1000 * n) / sum) : 0} fps${this.thirty ? ' (30)' : ''}   middle ${part(0.5)}  95% ${part(0.95)}  slowest ${Math.round(worst)} ms`,
+      `game ${simMs.toFixed(1)} ms   picture ${drawMs.toFixed(1)} ms   (processor)`,
+      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}   ${width}x${height}   ratio ${this.renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`,
+      `${calls} calls   ${Math.round(triangles / 1000)}k triangles   ${this.renderer.info.programs?.length ?? 0} programs   ${this.renderer.info.memory.textures} textures`,
+      ...this.adaptive.history.slice(-2),
+      'slowest of the last 10 s:',
+      ...slow.map((w) => ` ${Math.round(w.ms)} ms, ${((performance.now() - w.at) / 1000).toFixed(0)} s ago: ${w.text}`.slice(0, 110)),
       String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 60),
     ];
   }
@@ -1256,9 +1290,8 @@ export class SawariGameEngine {
     const rawDpr = window.devicePixelRatio || 1;
     const q = this.tier;
     if (look.hd) {
-      // Pixels first: cars, distance and shadows give way before them
       const most = q === 'lowest' ? 1.75 : q === 'low' ? 2 : q === 'medium' ? 2.25 : 2.5;
-      return Math.max(Math.min(1, rawDpr), Math.min(rawDpr, most) * Math.max(0.8, this.quality.scale));
+      return Math.max(Math.min(q === 'lowest' ? 1 : 1.25, rawDpr), Math.min(rawDpr, most) * this.quality.scale);
     }
     const base =
       q === 'lowest'
