@@ -1,3 +1,4 @@
+import { slice } from '../3d/pace';
 import { look } from '../3d/look';
 import { assetLoader } from '../3d/assetLoader';
 import type { Seat } from '../3d/worldBuilder';
@@ -366,11 +367,14 @@ export class PedestrianManager {
       for (let k = 0; k < 6 && !this.place(walker, graph, true); k++);
 
     }
-    void this.attachRigs(textures, prepare, epoch);
+    this.ready = this.attachRigs(textures, prepare, epoch);
 
     // Reserve one extra collider slot for the active waiting passenger
     physics?.registerPedestrianColliders(count + 1);
   }
+
+  /** Done when everybody has a figure. */
+  ready: Promise<void> = Promise.resolve();
 
   private async attachRigs(
     textures: TextureBundle,
@@ -378,6 +382,7 @@ export class PedestrianManager {
     epoch: number
   ): Promise<void> {
     for (const [i, walker] of [...this.walkers].entries()) {
+      await slice();
       const rig = buildHumanRig(i, textures) ?? (await loadAndBuildHumanRig(i, textures));
       if (this.buildEpoch === epoch) await prepare(rig.root);
       if (this.buildEpoch !== epoch) {

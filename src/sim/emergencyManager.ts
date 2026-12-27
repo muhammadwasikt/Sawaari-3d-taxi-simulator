@@ -358,13 +358,13 @@ export class EmergencyManager {
   }
 
   /** People and both vehicles, ready before anybody needs them. */
-  preload(args: Pick<TriggerAccidentArgs, 'city' | 'textures' | 'isSoftwareGl'>, prepare: (root: THREE.Object3D) => Promise<void>): void {
+  preload(args: Pick<TriggerAccidentArgs, 'city' | 'textures' | 'isSoftwareGl'>, prepare: (root: THREE.Object3D) => Promise<void>): Promise<unknown> {
     this.textures = args.textures;
     const epoch = this.buildEpoch;
-    void this.callStaff().then(async () => {
+    const staff = this.callStaff().then(async () => {
       for (const who of [this.officer?.actor, ...(this.medics ?? [])]) if (who) await prepare(who.rig.root);
     });
-    void (async () => {
+    const cars = (async () => {
       for (const kind of ['ambulance', 'police'] as const) {
         const model = await loadAndBuildVehicleModel(this.specOf(kind, args.city.id), this.optionsFor(kind, args));
         if (this.buildEpoch !== epoch || this.stock[kind]) return model.dispose();
@@ -373,6 +373,7 @@ export class EmergencyManager {
         this.stock[kind] = model;
       }
     })();
+    return Promise.allSettled([staff, cars]);
   }
 
   /** Vehicles that wait to be used, so that nothing is built at the moment of an accident. */

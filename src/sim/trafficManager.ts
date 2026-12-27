@@ -1,3 +1,4 @@
+import { isBeforeDriving } from '../3d/pace';
 import * as THREE from 'three';
 import type { TextureBundle } from '../3d/textures';
 import { seatPeople } from '../3d/riders';
@@ -372,7 +373,7 @@ export class TrafficManager {
     }
 
     // Models join one by one, so the drive can start at once
-    void this.attachModels(textures, isSoftwareGl, prepare, epoch);
+    this.ready = this.attachModels(textures, isSoftwareGl, prepare, epoch);
 
 
     physics.registerTrafficColliders(colliderSpecs);
@@ -403,6 +404,9 @@ export class TrafficManager {
     const near = this.parked.map((car) => ({ car, d: Math.hypot(car.x - at.x, car.z - at.z) })).filter((c) => c.d < PARKED_RANGE_M).sort((a, b) => a.d - b.d);
     this.fleet?.park(near.slice(0, this.parkedMost).map((c) => c.car));
   }
+
+  /** Done when every car has its whole model. */
+  ready: Promise<void> = Promise.resolve();
 
   private async attachModels(
     textures: TextureBundle,
@@ -448,7 +452,8 @@ export class TrafficManager {
       if (agent.damage.overallCondition < 100) applyVehicleDamageVisuals(model, agent.damage, spec);
       this.group.add(model.root);
       if (model.farModel && this.fleet?.has(agent)) this.fleet.relieve(model.farModel);
-      void seatPeople(model, agent.index, textures);
+      const seats = seatPeople(model, agent.index, textures);
+      if (isBeforeDriving()) await seats;
     }
   }
 

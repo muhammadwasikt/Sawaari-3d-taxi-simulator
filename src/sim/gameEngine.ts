@@ -26,7 +26,7 @@ import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { breathe, rest, takeBuilt } from '../3d/pace';
+import { breathe, rest, takeBuilt, beforeDriving, isBeforeDriving } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
@@ -393,15 +393,19 @@ export class SawariGameEngine {
     await nextPaint();
     this.callbacks.onLoadStep('streets');
     await nextPaint();
+    beforeDriving(true);
     await this.loadCity(cityId, geoOverride);
 
     slimTextures(this.scene, this.pictureLimit, Object.values(this.textures!));
     this.callbacks.onLoadStep('light');
     await nextPaint();
     if (!this.isSoftwareGl) {
+      await this.compilePeople();
+      await this.waitForStreets();
       await this.renderer.compileAsync(this.scene, this.camera);
       await this.warmUp();
     }
+    beforeDriving(false);
 
     this.lastTimeMs = performance.now();
     if (this.isSoftwareGl) {
@@ -554,8 +558,36 @@ export class SawariGameEngine {
   }
 
   /** Gets a new model's shaders and pictures ready before it is shown, one model per frame at most. */
+  /**
+   * Walkers bend at their bones, drivers of other cars are one stiff shape: two shaders for the same surface.
+   * Both are made before the first picture; the second would otherwise come when the first car is near, with a jolt.
+   */
+  private async compilePeople(): Promise<void> {
+    const rig = await loadAndBuildHumanRig(0, this.textures!).catch(() => null);
+    if (!rig || this.disposed) return rig?.dispose();
+    const both = new THREE.Group();
+    both.add(rig.root);
+    rig.root.traverse((o) => {
+      const skin = o as THREE.SkinnedMesh;
+      if (!skin.isSkinnedMesh) return;
+      const stiff = new THREE.Mesh(skin.geometry, skin.material);
+      stiff.castShadow = stiff.receiveShadow = true;
+      both.add(stiff);
+    });
+    await this.renderer.compileAsync(both, this.camera, this.scene);
+    rig.dispose();
+  }
+
+  private emergencyReady: Promise<unknown> = Promise.resolve();
+
+  /** Whoever is near, and those who come to an accident, are built while the bar still runs; on a slow line no longer than this. */
+  private async waitForStreets(): Promise<void> {
+    const wait = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => {}), new Promise((go) => window.setTimeout(go, ms))]);
+    await wait(Promise.all([this.emergencyReady, this.pedestrians.ready, ...(this.traffic.onlyFar ? [] : [this.traffic.ready])]), 6000);
+  }
+
   private prepareModel = async (root: THREE.Object3D): Promise<void> => {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+    if (!isBeforeDriving()) await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
     slimTextures(root, this.pictureLimit);
     if (this.disposed || this.isSoftwareGl || this.contextLost) return;
     await this.renderer.compileAsync(root, this.camera, this.scene);
@@ -921,7 +953,7 @@ export class SawariGameEngine {
     this.sceneClock = 0;
     this.pedestrians.live = false;
     this.emergency.clear();
-    this.emergency.preload({ city: this.currentCity, textures: this.textures!, isSoftwareGl: this.isSoftwareGl }, this.prepareModel);
+    this.emergencyReady = this.emergency.preload({ city: this.currentCity, textures: this.textures!, isSoftwareGl: this.isSoftwareGl }, this.prepareModel);
     this.fillStreets({ x: start.x, z: start.z, headingRad: start.headingRad, seen: () => false });
 
     this.lastEmergencyStatus = undefined;

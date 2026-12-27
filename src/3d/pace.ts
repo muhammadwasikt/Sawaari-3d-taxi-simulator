@@ -37,7 +37,15 @@ export async function rest(): Promise<void> {
 /** While somebody drives: at most this long at a stretch, and then only after the next picture. */
 const SLICE_MS = 3;
 let sliceFrom = 0;
+/** Before the first picture of the road nobody waits for a smooth one: the same work goes through at full speed. */
+let loading = false;
+export const beforeDriving = (on: boolean): void => {
+  loading = on;
+};
+export const isBeforeDriving = (): boolean => loading;
+
 export async function slice(): Promise<void> {
+  if (loading) return rest();
   if (performance.now() - sliceFrom < SLICE_MS || typeof requestAnimationFrame === 'undefined') return;
   // A page in the background draws nothing and hurries nowhere either
   await new Promise<void>((go) => {

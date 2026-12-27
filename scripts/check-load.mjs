@@ -3,6 +3,10 @@
  * What the processor has to do for a picture while driving, with the browser slowed down like a weak phone:
  * simulation and drawing commands, middle, 95 and 99 of 100, and the worst. Drawing itself is not in it.
  *
+ * The browser is slowed down by being halted again and again, which by itself makes single pictures two or three
+ * times as long. Whether something really hitches is told by a run at 1: there the worst times six are the truth.
+ * `slow` lists the eight longest pictures as [number, simulation, drawing].
+ *
  * Usage: [LOOK=hd] node scripts/check-load.mjs <url of a running build> [cities] [seconds of driving] [times slower] [quality] [profile]
  */
 import fs from 'node:fs';
@@ -43,14 +47,14 @@ for (const city of cities.split(',')) {
       own.call(e);
       draw = clock() - b;
       sim.push(b - a); pic.push(draw); all.push(b - a + draw);
-      if (b - a + draw > 80) built.push([i, Math.round(b - a), Math.round(draw)]);
+      built.push([i, +(b - a).toFixed(1), +draw.toFixed(1)]);
       // The software chip is let to catch up outside the measurement, and what loads in the background gets its turn
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       await new Promise((go) => setTimeout(go, 0));
     }
     const part = (list) => { const s = [...list].sort((x, y) => x - y); return [0.5, 0.95, 0.99, 1].map((k) => +s[Math.floor((s.length - 1) * k)].toFixed(1)); };
     const { calls, triangles } = e.renderer.info.render;
-    return { sim: part(sim), draw: part(pic), all: part(all), calls, triangles, programs: e.renderer.info.programs.length, slow: built.slice(0, 8) };
+    return { sim: part(sim), draw: part(pic), all: part(all), calls, triangles, programs: e.renderer.info.programs.length, slow: built.sort((x, y) => y[1] + y[2] - x[1] - x[2]).slice(0, 8) };
   }, Number(seconds));
   console.log(city, quality, `x${slower}`, JSON.stringify(r));
   if (profile) {
