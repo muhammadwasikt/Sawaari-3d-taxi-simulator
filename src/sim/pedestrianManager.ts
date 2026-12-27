@@ -1089,6 +1089,21 @@ export class PedestrianManager {
     return false;
   }
 
+  /** Only shaken: up again and on the way. */
+  getsUp(index: number): void {
+    if (index === this.walkers.length) {
+      this.passengerCarried = null;
+      this.passengerFallTimer = 0.9;
+      this.passengerHitCooldown = 3;
+      return;
+    }
+    const w = this.walkers[index];
+    if (!w) return;
+    w.carried = null;
+    w.fallTimer = 1.1;
+    w.hitCooldown = 3;
+  }
+
   /** Keep the injured pedestrian lying down until the ambulance arrives to rescue them. */
   holdInjuredPedestrian(pedestrianIndex: number): void {
     if (pedestrianIndex === this.walkers.length) {

@@ -16,6 +16,8 @@ export interface Patient {
   straight?: number;
 }
 
+const STEPS: readonly RescueStep[] = ['out', 'unload', 'roll', 'lower', 'round', 'care', 'grip', 'lift', 'carry', 'lay', 'strap', 'raise', 'back', 'load', 'climb', 'shut', 'cab', 'enter'];
+
 /** The room behind the cab, in the car's axes; as in `ward` of scripts/cars/classes.mjs. */
 const WARDS: Record<string, { floor: number; rear: number; half: number; hinge: number }> = {
   ambulance: { floor: 0.7, rear: -2.72, half: 0.9, hinge: 0.83 },
@@ -127,7 +129,9 @@ export class Rescue {
     /** From behind the ambulance to the patient's side. */
     private way: readonly { x: number; z: number }[],
     private alongside: boolean,
-    private clear: (x: number, z: number) => boolean
+    private clear: (x: number, z: number) => boolean,
+    /** For the screen: they kneel at the patient already, and what comes between is a cut. */
+    private short = false
   ) {
     const { frame } = ward;
     this.start = { position: patient.position.clone(), yaw: patient.yaw };
@@ -138,7 +142,9 @@ export class Rescue {
     const far = way.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - way[i].x, p.z - way[i].z), 0);
     const takes = takesPatient ? 1 : 0;
     const [a, b] = medics;
-    this.timeline = new Timeline<RescueStep>([
+    // Every step is still entered, most of them for no time at all
+    const quick: Partial<Record<RescueStep, number>> = { care: 1.9, grip: 0.3, lift: 0.8, carry: 0.8, lay: 0.7, strap: 0.9, load: 1.4, shut: 1.3 };
+    this.timeline = new Timeline<RescueStep>(short ? STEPS.map((name) => ({ name, seconds: quick[name] ?? 0 })) : [
       { name: 'out', seconds: 9, until: () => this.stepS > 2.7 && (this.walkB?.arrived ?? false) },
       { name: 'unload', seconds: 1.7 },
       { name: 'roll', seconds: far / 1.2 + 9, until: () => this.next >= way.length },
@@ -271,8 +277,38 @@ export class Rescue {
     return [(dx * Math.cos(yaw) - dz * Math.sin(yaw)) * this.side, dx * Math.sin(yaw) + dz * Math.cos(yaw)];
   }
 
+  /** Puts everybody where a part of the short telling begins. */
+  private stage(name: RescueStep): void {
+    const { ward, way, start, stretcher, medics: [a, b] } = this;
+    const { frame, m } = ward;
+    const stand = (who: Actor, p: THREE.Vector3, yaw: number, clip: 'kneel' | 'idle' | 'sit') => {
+      who.place(p.x, this.floor(p.x, p.z), p.z, yaw).play({ [clip]: 1 }, true);
+      who.tilt.identity();
+      this.last.delete(who);
+    };
+    if (name === 'care') {
+      const p = way[way.length - 1];
+      this.pos.set(p.x, this.floor(p.x, p.z), p.z);
+      this.yaw = start.yaw;
+      this.bed = BED_LOW;
+      ward.swing(1);
+      frame.swing(frame.driverDoor, 0);
+      const across = start.yaw + this.side * (Math.PI / 2);
+      stand(a, this.p(-0.58, -0.46), across, 'kneel');
+      stand(b, this.p(-0.58, 0.46), across, 'kneel');
+      stretcher.group.position.set(this.pos.x, this.pos.y + BED_LOW, this.pos.z);
+    } else if (name === 'load') {
+      this.pos.copy(this.g(0, ward.rear - 1.36));
+      this.yaw = frame.heading + Math.PI;
+      this.bed = BED_HIGH;
+      stand(a, this.g(0, ward.rear), frame.heading, 'sit');
+      stand(b, this.g(m * 0.2, ward.rear - 2.8), frame.heading, 'idle');
+    }
+  }
+
   private enter(name: RescueStep): void {
     this.stepS = 0;
+    if (this.short) return this.stage(name);
     const { ward, way, medics: [a, b] } = this;
     const { frame } = ward;
     if (name === 'unload') this.next = 1;
@@ -410,7 +446,11 @@ export class Rescue {
       this.walk(a, this.g(-hand * 0.48, Math.min(-z + (t.is('load') ? 0.1 : -0.55), ward.rear - 0.5), _v), dt, heading + hand * 0.25);
       this.holdEnd(b, 1);
       b.bend(z < -ward.rear + 0.6 ? 0.42 : 0.12);
-      this.holdSide(a, THREE.MathUtils.clamp(0.4, -0.8, 0.9));
+      if (this.short) {
+        // She is in her seat already when the bed comes in
+        ward.sit(a);
+        clips.set(a, null);
+      } else this.holdSide(a, THREE.MathUtils.clamp(0.4, -0.8, 0.9));
     } else if (t.is('roll', 'lower')) this.escort(a, -1, b, dt);
     else if (t.is('back')) this.escort(b, 1, a, dt);
     else if (t.is('round')) {

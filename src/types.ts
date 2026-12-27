@@ -411,7 +411,7 @@ export interface EmergencyStatus {
   policeDistanceM: number;
   fineAmount: number;
   policeStopActive?: boolean;
-  /** Text key of what is being said. */
+  /** Text key of what is being said, or of what is going on. */
   policeStopCaption?: string;
   ambulanceActive: boolean;
   ambulanceState: 'idle' | 'en_route' | 'rescuing' | 'departing';
@@ -444,5 +444,7 @@ export interface TelemetrySnapshot {
   fpsEstimate: number;
   /** A short scene is playing that a tap can end. */
   scene: boolean;
+  /** Something is going on that the Skip button ends. */
+  skippable: boolean;
   emergencyStatus?: EmergencyStatus;
 }

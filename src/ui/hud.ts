@@ -111,6 +111,7 @@ export class Hud {
     this.updateOffer(t.activeJob ? null : t.pendingDispatchOffer, Boolean(t.activeJob));
     this.updateAlerts(t.emergencyStatus);
     this.root.classList.toggle('scene', t.scene);
+    this.root.classList.toggle('can-skip', t.skippable);
     document.body.classList.toggle('in-scene', t.scene);
     this.drawMap(t);
   }
@@ -205,6 +206,7 @@ export class Hud {
     const words = line ? text(line as TextKey, { price: this.ctx().money(status!.fineAmount) }) : '';
     if (caption.textContent !== words) caption.textContent = words;
     caption.hidden = !words;
+    caption.classList.toggle('big', line === 'fineIs');
     document.body.classList.toggle('speaking', words !== '');
   }
 

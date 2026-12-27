@@ -24,15 +24,22 @@ export class BoardingScene {
     this.near = this.side < 0 ? 'r' : 'l';
     const slow = car.rearDoor ? 1 : 0.4;
     this.timeline = new Timeline<BoardStep>([
-      { name: 'walk', seconds: 6, until: () => this.walk?.arrived ?? false },
-      { name: 'reach', seconds: 0.35 * slow },
-      { name: 'open', seconds: 0.55 * slow },
-      { name: 'enter', seconds: 0.6 },
-      { name: 'sit', seconds: 0.65 },
-      { name: 'swing', seconds: 0.6 },
-      { name: 'close', seconds: car.rearDoor ? 0.5 : 0.01 },
+      { name: 'walk', seconds: 2.2, until: () => this.walk?.arrived ?? false },
+      { name: 'reach', seconds: 0.2 * slow },
+      { name: 'open', seconds: 0.35 * slow },
+      { name: 'enter', seconds: 0.35 },
+      { name: 'sit', seconds: 0.4 },
+      { name: 'swing', seconds: 0.3 },
+      { name: 'close', seconds: car.rearDoor ? 0.3 : 0.01 },
     ]);
     actor.reach('l', null).reach('r', null).lookAt(null);
+  }
+
+  /** Whoever waits a little further off hurries. */
+  private pace(): number {
+    const [x, z] = this.waitAt;
+    const p = this.car.local(this.actor.position, new THREE.Vector3());
+    return THREE.MathUtils.clamp((Math.hypot(p.x - x, p.z - z) * 1.25) / 1.5, 1.8, 4.5);
   }
 
   /** Beside the rear edge of the door, clear of its swing. */
@@ -54,7 +61,7 @@ export class BoardingScene {
     const inward = car.heading - side * (Math.PI / 2);
     let stride = 0;
     if (t.is('walk')) {
-      this.walk ??= new CarWalk(car, actor.position, this.waitAt);
+      this.walk ??= new CarWalk(car, actor.position, this.waitAt, this.pace());
       stride = this.walk.update(dt, car, actor, floor);
       actor.play({ walk: 1 });
       car.swing(door, 0);
@@ -153,20 +160,20 @@ export class AlightingScene {
     this.note.visible = false;
     this.timeline = new Timeline<AlightStep>(
       [
-        { name: 'open', seconds: 0.5 * slow },
-        { name: 'swing', seconds: 0.55 },
-        { name: 'stand', seconds: 0.65 },
-        { name: 'aside', seconds: 0.5 },
-        { name: 'close', seconds: 0.5 * slow },
-        { name: 'window', seconds: 4, until: () => this.walk?.arrived ?? false },
-        { name: 'offer', seconds: 0.8 },
-        { name: 'pay', seconds: 0.9 },
+        { name: 'open', seconds: 0.3 * slow },
+        { name: 'swing', seconds: 0.3 },
+        { name: 'stand', seconds: 0.4 },
+        { name: 'aside', seconds: 0.3 },
+        { name: 'close', seconds: 0.3 * slow },
+        { name: 'window', seconds: 1.2, until: () => this.walk?.arrived ?? false },
+        { name: 'offer', seconds: 0.4 },
+        { name: 'pay', seconds: 0.45 },
         { name: 'thanks', seconds: 1.7 },
         { name: 'leave', seconds: 14, until: () => this.away.length === 0 },
       ],
       (name) => {
         if (name === 'thanks') onPaid();
-        if (name === 'window') this.walk = new CarWalk(car, actor.position, this.windowAt, 1.5);
+        if (name === 'window') this.walk = new CarWalk(car, actor.position, this.windowAt, 2.4);
         if (name === 'leave') this.away = this.leaveBy();
       }
     );

@@ -641,10 +641,12 @@ body[data-view='inside'][data-state='playing'] #ui-fit:not(.small) #hud-minimap 
 
 /* Short scenes: only the ride card, the words and a way to go on */
 /* Away from the pedals, where a finger still rests from braking */
-.skip-scene { display: none; position: absolute; right: var(--sr); top: var(--st); min-width: 88px; min-height: calc(46px / var(--fit, 1)); align-items: center; justify-content: center; gap: 8px; padding: 0 12px 0 16px; border: 0; border-radius: 4px; background: rgb(14 17 22 / 0.78); color: inherit; font: 700 20px/1 var(--display); }
+.skip-scene { display: none; position: absolute; right: var(--sr); top: var(--st); min-width: calc(96px / var(--fit, 1)); min-height: calc(52px / var(--fit, 1)); z-index: 5; align-items: center; justify-content: center; gap: 8px; padding: 0 12px 0 16px; border: 0; border-radius: 4px; background: rgb(14 17 22 / 0.78); color: inherit; font: 700 20px/1 var(--display); }
 .ui .g.hud > .skip-scene { pointer-events: auto; }
-.scene .skip-scene { display: inline-flex; }
+.scene .skip-scene, .can-skip .skip-scene { display: inline-flex; }
+.can-skip .hud-right { visibility: hidden; }
 .scene .hud-left, .scene .alerts, .scene .hud-right, .scene .dash, .scene .offer { visibility: hidden; }
+.caption.big { font: 800 34px/1.1 var(--display); padding: 12px 26px; }
 .scene .caption { bottom: calc(var(--sb) + 4%); }
 /* One message at a time: a spoken line comes before a notice */
 body.speaking[data-state='playing'] .toast { visibility: hidden; }
