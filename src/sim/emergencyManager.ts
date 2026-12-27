@@ -12,6 +12,7 @@ import { choosePlaces, Responder, type Streets } from './scenes/responder';
 import type { Watched } from './scenes/shot';
 import { citySpec } from './trafficManager';
 import { dressOfficer } from './scenes/uniform';
+import type { Close } from './scenes/handOver';
 import { WindowStop } from './scenes/windowStop';
 import { Rescue, Ward, type Patient } from './scenes/rescue';
 import type { TextureBundle } from '../3d/textures';
@@ -306,6 +307,11 @@ export class EmergencyManager {
       return { people: [at(-1, 1), at(4, 0.6)], from: h + Math.PI - 0.8, near: 7, far: 13 };
     }
     return this.rescue && { ...this.rescue.frameOf(this.rescue.phase), near: 3.9, far: 6.8 };
+  }
+
+  /** The talk at the window, seen from over the bonnet. */
+  get close(): Close | null {
+    return this.show?.part === 'police' ? (this.stop?.picture ?? null) : null;
   }
 
   /** Changes whenever the picture has to cut. */

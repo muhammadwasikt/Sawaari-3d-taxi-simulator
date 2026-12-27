@@ -1,27 +1,30 @@
 import * as THREE from 'three';
 import type { Actor } from '../../3d/actor';
 import type { CarFrame } from './carFrame';
+import { HandOver, type Close } from './handOver';
 import type { Floor } from './rideScenes';
 import { Timeline } from './timeline';
 import type { Watched } from './shot';
 
-type Step = 'say' | 'fine' | 'done';
+type Step = 'say' | 'fine' | 'take' | 'nod';
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
-/** The officer stands at the window, says one sentence and names the fine. The driver stays in the seat. */
+/** The officer stands at the open window, says one sentence and names the fine; the driver pays from the seat. */
 export class WindowStop {
   readonly timeline: Timeline<Step>;
-  private pad: THREE.Mesh;
   readonly props = new THREE.Group();
+  private deal: HandOver;
+  private pane = 0;
   /** Lets the owner of the driver keep the hands on the wheel. */
   holdWheel?: (driver: Actor) => void;
 
   constructor(private car: CarFrame, private driver: Actor, private officer: Actor, private floor: Floor, onPaid: () => void, private about: 'person' | 'rules') {
-    this.pad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.17), new THREE.MeshStandardMaterial({ color: 0xe9e4d2, roughness: 0.85 }));
-    this.props.add(this.pad);
-    this.timeline = new Timeline<Step>([{ name: 'say', seconds: 2.4 }, { name: 'fine', seconds: 3 }, { name: 'done', seconds: 0.4 }], (name) => {
+    const side = car.driverSide;
+    this.deal = new HandOver(car, driver, officer, side, side > 0 ? 'l' : 'r');
+    this.props.add(this.deal.note);
+    this.timeline = new Timeline<Step>([{ name: 'say', seconds: 2.4 }, { name: 'fine', seconds: 1.5 }, { name: 'take', seconds: 0.8 }, { name: 'nod', seconds: 1.3 }], (name) => {
       if (name === 'fine') onPaid();
     });
     const [x, z] = this.spot;
@@ -33,55 +36,77 @@ export class WindowStop {
   }
 
   private get spot(): [number, number] {
-    return [this.car.driverSide * (this.car.halfW + 0.52), this.car.driverSeat.z + 0.62];
+    // Steps back when it is done
+    const back = this.timeline?.is('nod') ? this.timeline.ease * 0.22 : 0;
+    return [this.car.driverSide * (this.car.halfW + 0.5 + back), this.car.driverSeat.z + 0.62];
   }
   private get facing(): number {
     // In front of the window, turned back to the driver: his face is towards the street behind
-    return this.car.heading - this.car.driverSide * (Math.PI - 0.55);
+    return this.car.heading - this.car.driverSide * (Math.PI - 0.75);
   }
 
   get line(): string {
     return this.timeline.is('say') ? (this.about === 'rules' ? 'sayRules' : 'sayHit') : 'fineIs';
   }
 
+  get picture(): Close {
+    return this.deal.picture;
+  }
+
   /** From behind and beside the car: his face, the window and the driver are in the picture. */
   get frame(): { people: Watched[]; from: number } {
-    const p = this.car.model.root.localToWorld(_v.set(this.spot[0], 0, this.spot[1]));
-    return { people: [{ x: p.x, z: p.z, head: 1.6, body: 1.05 }], from: this.car.heading + this.car.driverSide * (Math.PI - 0.6) };
+    const { car } = this;
+    const at = (x: number, z: number) => car.model.root.localToWorld(_v.set(car.driverSide * x, 0, z));
+    const p = at(car.halfW + 0.5, car.driverSeat.z + 0.62);
+    const officer = { x: p.x, z: p.z, head: 1.65, body: 1.1 };
+    const q = at(car.halfW + 0.05, car.driverSeat.z + 0.25);
+    return { people: [officer, { x: q.x, z: q.z, head: 1.25, body: 0.95, weight: 0.8 }], from: car.heading + car.driverSide * (Math.PI - 0.75) };
   }
 
   update(dt: number): boolean {
-    const { car, driver, officer, timeline: t } = this;
+    const { car, driver, officer, timeline: t, deal } = this;
     t.update(dt);
     const side = car.driverSide;
+    this.pane = Math.min(1, this.pane + dt / 0.5);
+    car.window('driver', this.pane);
     car.stand(officer, this.spot[0], this.spot[1], this.facing, dt, this.floor);
-    // Turned round, the hand next to the car is the other one than when he looks ahead
+    // The hand next to the car takes the money, the other one speaks along
     const near = side > 0 ? 'l' : 'r';
     const other = side > 0 ? 'r' : 'l';
-    officer.play({ idle: 1 }).bend(0.22).speak(t.is('say') || (t.is('fine') && t.k < 0.5)).lookAt(driver.bone('head')?.getWorldPosition(_v) ?? null);
-    // The hand next to the car rests on the belt: on the door it would go through the glass
-    const [sin, cos] = [Math.sin(this.facing), Math.cos(this.facing)];
-    const s = near === 'l' ? 1 : -1;
-    officer.reach(near, _w.set(officer.position.x + cos * s * 0.24 + sin * 0.1, officer.position.y + 1.0, officer.position.z - sin * s * 0.24 + cos * 0.1));
-    this.pad.visible = t.is('fine');
-    if (this.pad.visible) officer.palm(other, 1).reach(other, car.world(side * (car.halfW + 0.55), 1.12, car.driverSeat.z + 0.28, _w));
-    else officer.palm(other, 0.8).reach(other, car.world(side * (car.halfW + 0.7), 1.12 + Math.sin(t.k * 12) * 0.05, car.driverSeat.z + 0.24, _w));
+    const [sin, cos] = [Math.sin(officer.yaw), Math.cos(officer.yaw)];
+    const by = (hand: 'l' | 'r', out: number, y: number, ahead: number) => {
+      const s = hand === 'l' ? 1 : -1;
+      return _w.set(officer.position.x + cos * s * out + sin * ahead, officer.position.y + y, officer.position.z - sin * s * out + cos * ahead);
+    };
+    const nod = t.is('nod') ? Math.sin(Math.min(1, t.k * 2.2) * Math.PI) * 0.16 : 0;
+    officer.play({ idle: 1 }).speak(t.is('say')).lookAt(driver.bone('head')?.getWorldPosition(_v) ?? null);
+    officer.palm(other, 0.8).reach(other, t.is('say') ? by(other, 0.3, 1.12 + Math.sin(t.k * 12) * 0.05, 0.3) : by(other, 0.22, 1.0, 0.08));
+    const deals = (t.is('fine') && t.k > 0.45) || t.is('take');
+    officer.bend(deals ? 0.55 : 0.14 + nod);
+    if (deals) deal.otherReaches();
+    else officer.reach(near, by(near, 0.24, t.is('nod') ? 1.12 : 1.0, t.is('nod') ? 0.24 : 0.1));
     officer.rig.shadowDisc.visible = true;
     officer.update(dt, 0);
-    if (this.pad.visible) officer.grip(other, this.pad, -0.03);
-    car.seat(driver, car.driverSeat);
-    driver.play({ sit: 1 }).bend(0).lookAt(officer.bone('head')?.getWorldPosition(_v) ?? null);
+    // The driver takes the notes out and holds them out of the window; the other hand stays on the wheel
     this.holdWheel?.(driver);
+    const out = t.is('fine') ? THREE.MathUtils.smoothstep(t.k, 0.3, 0.75) : t.is('take') ? 1 : 0;
+    deal.driverReaches(out, out > 0);
+    if (t.is('fine') && t.k < 0.3) driver.reach(deal.driverHand, car.world(car.driverSeat.x + side * 0.06, car.driverSeat.y + 0.5, car.driverSeat.z + 0.2, _w), 12);
+    driver.lookAt(officer.bone('head')?.getWorldPosition(_v) ?? null);
     driver.update(dt);
+    if (t.is('fine') && t.k > 0.22) deal.carry('driver');
+    else if (t.is('take')) deal.carry(t.k < 0.25 ? 'driver' : t.k < 0.7 ? 'both' : 'other');
+    else if (t.is('nod') && t.k < 0.6) deal.carry('other');
+    else deal.note.visible = false;
     return t.done;
   }
 
   dispose(): void {
+    this.car.window('driver', 0);
     this.officer.speak(false).lookAt(null).bend(0).palm('l', 0).palm('r', 0).reach('l', null).reach('r', null);
     this.officer.rig.root.visible = false;
-    this.driver.lookAt(null);
+    this.driver.lookAt(null).lean(0).palm('l', 0).palm('r', 0);
     this.props.removeFromParent();
-    this.pad.geometry.dispose();
-    (this.pad.material as THREE.Material).dispose();
+    this.deal.dispose();
   }
 }

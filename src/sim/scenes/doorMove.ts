@@ -88,7 +88,7 @@ export class DoorMove {
     car.stand(actor, x, z, yaw, dt, floor);
     if (!this.door) return;
     actor.bend(holds ? mix(0.72, 0.5, k) + Math.max(0, 0.78 - this.door.closed.y) * 3.2 : 0).lean(0);
-    if (holds) actor.reach(near, p, 22).lookAt(p);
+    if (holds) actor.reach(near, p, 22, true).lookAt(p);
     else actor.reach(near, null).lookAt(null);
   }
 
@@ -181,7 +181,7 @@ export class DoorMove {
     const ahead = this.door ? car.model.chassisGroup.worldToLocal(car.inside(this.door, _w)).z - mix(z, seat.z, k) : 0;
     actor.play({ sit: 1 }).bend(holds ? THREE.MathUtils.clamp((ahead - 0.22) * 2.6, 0.2, 1.1) : 0);
     actor.lean(this.door && holds ? side * 0.5 * open : 0);
-    if (this.door && holds) actor.reach(near, car.inside(this.door, _w), 22).lookAt(_w);
+    if (this.door && holds) actor.reach(near, car.inside(this.door, _w), 22, true).lookAt(_w);
     else actor.reach(near, null).lookAt(null);
   }
 }

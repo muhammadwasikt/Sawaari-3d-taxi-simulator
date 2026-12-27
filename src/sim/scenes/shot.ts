@@ -101,14 +101,14 @@ function inTheWay(shot: { eye: Point3; aim: Point3; fov: number }, r: number, as
   let out = 0;
   for (const p of ground.postsNear((eye.x + aim.x) / 2, (eye.z + aim.z) / 2, r / 2 + 1)) {
     const d = Math.hypot(p.x - eye.x, p.z - eye.z);
-    if (d < r && Math.abs(anglesTo(eye, aim, { x: p.x, y: aim.y, z: p.z })[0]) < half) out += Math.min(0.3, (p.radius / Math.max(0.3, d)) * 2.4);
+    if (d < r && Math.abs(anglesTo(eye, aim, { x: p.x, y: aim.y, z: p.z })[0]) < half) out += Math.min(0.55, (p.radius / Math.max(0.3, d)) * 5);
   }
   // Neither does a bin or a box right in front of it
   for (const b of ground.thingsNear((eye.x + aim.x) / 2, (eye.z + aim.z) / 2, r / 2 + 1)) {
     const d = Math.hypot(b.x - eye.x, b.z - eye.z);
     if ((b.height ?? 0) > 0.45 && d < r * 0.75 && eye.y < 3 && Math.abs(anglesTo(eye, aim, { x: b.x, y: aim.y, z: b.z })[0]) < half + 0.2) out += Math.min(0.3, 0.7 / Math.max(0.5, d));
   }
-  return Math.min(0.5, out);
+  return Math.min(0.75, out);
 }
 
 export interface ShotWish {

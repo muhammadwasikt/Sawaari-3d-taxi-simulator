@@ -389,6 +389,11 @@ export class PedestrianManager {
     return this.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < reach).map((w) => ({ x: w.worldX, z: w.worldZ, headingRad: 0, halfW: 0.12, halfL: 0.12, height: w.fallTimer > 0 ? 0.35 : 1.8 }));
   }
 
+  /** The payment at the window, which has a picture of its own. */
+  get window(): AlightingScene | null {
+    return this.alighting;
+  }
+
   /** The passenger on foot. */
   get rider(): { x: number; z: number } | null {
     return this.passenger?.rig.root.visible && !this.riding ? { x: this.passenger.position.x, z: this.passenger.position.z } : null;
@@ -834,7 +839,7 @@ export class PedestrianManager {
       this.rollsS = 0;
       if (!this.alighting) {
         this.alighting = new AlightingScene(car, actor, stage.driver, floor, job.satisfaction >= 60, () => this.wayFrom(job, car), () => {});
-        this.group.add(this.alighting.note);
+        this.group.add(this.alighting.deal.note);
       }
       this.alighting.update(dt);
       result.exitingDone = this.alighting.paid;
@@ -929,7 +934,7 @@ export class PedestrianManager {
     this.dropScenes();
     this.passenger.rig.root.visible = true;
     this.alighting = new AlightingScene(stage.car, this.passenger, stage.driver, stage.floor, true, () => this.wayFrom(job, stage.car!), () => {});
-    this.group.add(this.alighting.note);
+    this.group.add(this.alighting.deal.note);
     this.alighting.skip();
   }
 

@@ -75,7 +75,7 @@ import type {
 
 const _raycaster = new THREE.Raycaster();
 
-type SceneKind = 'police' | 'rescue';
+type SceneKind = 'police' | 'rescue' | 'window';
 
 export interface EngineCallbacks {
   onStateChange: (state: GameState) => void;
@@ -1964,7 +1964,7 @@ export class SawariGameEngine {
     const stopping = this.emergency.isStopSequenceActive();
     this.sceneBusy = passengerSync.busy || stopping;
     this.sceneTime = this.sceneBusy || this.farewell ? this.sceneTime + dt : 0;
-    this.updateDriver(dt, stopping && this.emergency.actsDriver);
+    this.updateDriver(dt, (stopping && this.emergency.actsDriver) || Boolean(this.pedestrians.window?.actsDriver));
 
     this.jobs.cleanDrive = this.rules.clean;
     const jobProgress = this.jobs.updateProgress({
@@ -2004,8 +2004,10 @@ export class SawariGameEngine {
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     this.kerbView = passengerSync.busy || this.farewell !== null;
+    const mode = this.settings.cameraMode;
     this.cameraDt += dt;
-    if (this.updateSceneCamera(dt, this.emergency.filming)) this.cameraDt = 0;
+    const atWindow = passengerSync.busy && this.pedestrians.window?.picture && mode !== 'inside' && mode !== 'hood';
+    if (this.updateSceneCamera(dt, this.emergency.filming ?? (atWindow ? 'window' : null))) this.cameraDt = 0;
     else if (this.lastStep) {
       this.updateDrivingCamera(this.cameraDt, phys.position, phys.quaternion, phys.speedKmh, spec);
       this.cameraDt = 0;
@@ -2271,6 +2273,7 @@ export class SawariGameEngine {
     if (!model || !this.textures) return;
     this.shot = null;
     this.carFrame = new CarFrame(model, this.getVehicleSpec(this.saveData.selectedVehicleId), this.currentCity.drivingSide);
+    this.carFrame.onWindow = () => this.sound.playWindow();
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
@@ -2382,7 +2385,19 @@ export class SawariGameEngine {
 
   /** The picture of an accident, one place for each part of it. Between them it cuts and never flies. */
   private updateSceneCamera(dt: number, kind: SceneKind | null): boolean {
-    const picture = kind && this.settings.shortScenes && this.streets && this.carFrame ? this.emergency.picture : null;
+    const picture = kind && this.settings.shortScenes && this.streets && this.carFrame && kind !== 'window' ? this.emergency.picture : null;
+    // Behind a cut nobody sees the glass change
+    this.carFrame?.clearGlass(kind === 'window' || kind === 'police');
+    const fixed = !this.settings.shortScenes ? null : kind === 'window' ? this.pedestrians.window?.picture : kind === 'police' ? this.emergency.close : null;
+    if (fixed) {
+      if (!this.shot || this.shotPlace !== kind) this.cutTo(kind!, fixed.eye, fixed.aim, fixed.fov);
+      this.shotPlace = kind!;
+      this.shotAge += dt;
+      this.updateInsideCamera(dt, false);
+      this.camera.position.copy(this.camPos.copy(fixed.eye));
+      this.camera.lookAt(this.camTarget.copy(fixed.aim));
+      return true;
+    }
     if (!kind || !picture) {
       if (this.shot) this.snapChase = true;
       this.shot = null;
@@ -2465,7 +2480,9 @@ export class SawariGameEngine {
     const side = Math.sign(cockpit.eye.x) || 1;
     if (look.held < 0) {
       const ease = 1 - Math.exp(-5 * dt);
-      look.yaw += (0 - look.yaw) * ease;
+      // Whoever stands at a window is looked at, without the player's doing
+      const at = this.emergency.actsDriver ? this.carFrame?.driverSide : this.pedestrians.window?.actsDriver ? this.carFrame?.kerb : 0;
+      look.yaw += ((at ?? 0) * (at === this.carFrame?.driverSide ? 0.95 : 1.05) - look.yaw) * ease;
       look.pitch += (0 - look.pitch) * ease;
     }
     // Portrait windows need a taller view; very wide ones a flatter one

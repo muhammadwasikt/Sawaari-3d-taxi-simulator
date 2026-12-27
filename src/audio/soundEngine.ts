@@ -233,6 +233,29 @@ export class SoundEngine {
   }
 
   /** Splintering lamps and windows. */
+  /** The motor of a side window, half a second long. */
+  playWindow(): void {
+    if (!this.ctx || !this.outside || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const soft = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.linearRampToValueAtTime(104, t + 0.5);
+    soft.type = 'lowpass';
+    soft.frequency.value = 520;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.028 * this.settings.sfxVolume, t + 0.05);
+    gain.gain.setValueAtTime(0.028 * this.settings.sfxVolume, t + 0.44);
+    gain.gain.linearRampToValueAtTime(0.0001, t + 0.54);
+    osc.connect(soft);
+    soft.connect(gain);
+    gain.connect(this.outside);
+    osc.start(t);
+    osc.stop(t + 0.56);
+  }
+
   playGlass(intensity: number): void {
     if (!this.ctx || !this.outside || this.muted) return;
     const t = this.ctx.currentTime;

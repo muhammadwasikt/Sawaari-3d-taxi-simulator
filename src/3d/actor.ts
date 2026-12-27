@@ -11,6 +11,8 @@ interface Reach {
   wanted: number;
   /** How fast the hand gets there, a second. */
   rate: number;
+  /** The palm itself has to be there, for whoever holds something. */
+  exact: boolean;
 }
 
 const _a = new THREE.Vector3();
@@ -23,6 +25,8 @@ const _p = new THREE.Quaternion();
 const _s = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _p1 = new THREE.Vector3();
+const _goal = new THREE.Vector3();
+const _palm = new THREE.Vector3();
 const _level = new THREE.Quaternion();
 const DOWN = new THREE.Vector3(0, -1, 0);
 /** From the sole of a shoe to the joint above it. */
@@ -42,8 +46,8 @@ export class Actor {
   private mix = new Map<Clip, { weight: number; wanted: number }>();
   private bones: Record<string, THREE.Object3D> = {};
   private reaches: Record<Side, Reach> = {
-    l: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10 },
-    r: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10 },
+    l: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false },
+    r: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false },
   };
   private look: { target: THREE.Vector3; weight: number; wanted: number } = { target: new THREE.Vector3(), weight: 0, wanted: 0 };
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -118,8 +122,9 @@ export class Actor {
   }
 
   /** Puts a hand on a point in the world. Without a point the arm goes back to the clip. */
-  reach(side: Side, target: THREE.Vector3 | null, rate = 10): this {
+  reach(side: Side, target: THREE.Vector3 | null, rate = 10, exact = false): this {
     const r = this.reaches[side];
+    r.exact = exact;
     r.rate = rate;
     r.wanted = target ? 1 : 0;
     if (target) r.target.copy(target);
@@ -225,8 +230,12 @@ export class Actor {
     root.updateWorldMatrix(true, true);
     if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.legTuck);
     if (this.look.weight > 0.01) this.turnHead();
-    if (rL.weight > 0.01) this.bendArm('l', rL.target, rL.weight);
-    if (rR.weight > 0.01) this.bendArm('r', rR.target, rR.weight);
+    for (const [side, r] of [['l', rL], ['r', rR]] as const) {
+      if (r.weight <= 0.01) continue;
+      this.bendArm(side, r.target, r.weight);
+      // The palm is not in line with the arm: what it missed by is added to the goal
+      if (r.exact && r.weight > 0.5) for (let i = 0; i < 2; i++) this.bendArm(side, _goal.copy(i ? _goal : r.target).add(r.target).sub(this.hand(side, _palm)), r.weight);
+    }
   }
 
   /** Bends hip and knee so that the foot stands on the floor before the seat, level as it was. */

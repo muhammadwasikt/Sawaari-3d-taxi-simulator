@@ -115,12 +115,31 @@ export class CarFrame {
     return door.pivot.localToWorld(out.copy(door.pull));
   }
 
+  /** Clear panes while somebody looks at the people behind them, tinted ones on the road. */
+  clearGlass(on: boolean): void {
+    if (this.glassClear === on) return;
+    this.glassClear = on;
+    this.model.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+      if (m?.name !== 'glass_tinted') return;
+      m.userData.tint ??= m.opacity;
+      m.opacity = on ? 0.16 : (m.userData.tint as number);
+    });
+  }
+  private glassClear = false;
+
+  /** A window begins to move. */
+  onWindow?: () => void;
+
   /** Lets the front window of a side down into the door (1), or shuts it (0). */
   window(which: 'driver' | 'kerb', open: number): void {
     const pane = this.model.root.getObjectByName(which === 'driver' ? 'pane_drv' : 'pane_kerb');
     if (!pane) return;
     const { slide, lean, home } = pane.userData as { slide: number; lean: number; home?: number };
     pane.userData.home ??= pane.position.y;
+    const was = (pane.userData.open as number | undefined) ?? 0;
+    if ((was === 0 && open > 0) || (was === 1 && open < 1)) this.onWindow?.();
+    pane.userData.open = open;
     pane.position.y = (home ?? pane.position.y) - open * slide;
     // Upright inside the door, leaning in above it
     pane.rotation.z = -Math.sign(pane.position.x || 1) * lean * open * -1;
