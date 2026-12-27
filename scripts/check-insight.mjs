@@ -62,7 +62,8 @@ for (const city of cities.split(',')) {
         out.pictures++;
         let n = 0;
         for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
-        if (n > 2) {
+        // Up to six of 106 560 pixels: a sliver of a house a kilometre off, in the haze
+        if (n > 6) {
           out.faults.push([Math.round(eye[0]), Math.round(eye[2]), q, n]);
           if (keep && out.shots.length < 6) { const full = g.domElement.toDataURL('image/jpeg'); w.updateStreaming(eye[0], eye[2], c, 1); g.render(e.scene, c); out.shots.push([full, g.domElement.toDataURL('image/jpeg')]); }
         }

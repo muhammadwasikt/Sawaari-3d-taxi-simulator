@@ -30,7 +30,8 @@ const only = process.argv.slice(2);
 for (const id of ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile']) {
   if (only.length && !only.includes(id)) continue;
   const file = JSON.parse(fs.readFileSync(new URL(`${id}.json`, DIR)));
-  const half = file.half + 60;
+  // Houses reach over the edge of the map, and they are seen there
+  const half = Math.ceil(Math.max(file.half + 60, ...file.buildings.flatMap((b) => b[5].map((v) => Math.abs(v) / 10))) + 20);
   const size = Math.ceil((half * 2) / GRID_M);
   /** Whose houses stand on a metre of ground, and how high: parts of one house may belong to several pieces. */
   const sets = [[]];
@@ -122,7 +123,7 @@ for (const id of ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile
   };
   const places = {};
   let [n, sum] = [0, 0];
-  const reach = Math.floor(half / PLACE_M);
+  const reach = Math.floor((file.half + 60) / PLACE_M);
   const started = Date.now();
   for (let px = -reach - 1; px <= reach; px++) for (let pz = -reach - 1; pz <= reach; pz++) {
     const seen = new Uint8Array(side * side);
@@ -136,10 +137,19 @@ for (const id of ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile
     }
     if (stood < 3) continue;
     const bits = Buffer.alloc(Math.ceil((side * side) / 8));
-    seen.forEach((on, p) => { if (on) [bits[p >> 3], sum] = [bits[p >> 3] | (1 << (p & 7)), sum + 1]; });
-    places[`${px},${pz}`] = bits.toString('base64').replace(/=+$/, '');
+    seen.forEach((on, p) => { if (on) bits[p >> 3] |= 1 << (p & 7); });
+    places[`${px},${pz}`] = bits;
     n++;
   }
-  fs.writeFileSync(new URL(`seen/${id}.json`, DIR), JSON.stringify({ from, side, places }));
+  // What is seen from the places all round counts as well, for the thinnest gaps
+  const out = {};
+  for (const key of Object.keys(places)) {
+    const [px, pz] = key.split(',').map(Number);
+    const all = Buffer.from(places[key]);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) places[`${px + dx},${pz + dz}`]?.forEach((v, i) => { all[i] |= v; });
+    for (const v of all) for (let b = v; b; b &= b - 1) sum++;
+    out[key] = all.toString('base64').replace(/=+$/, '');
+  }
+  fs.writeFileSync(new URL(`seen/${id}.json`, DIR), JSON.stringify({ from, side, places: out }));
   console.log(id, `${n} places, ${(sum / n).toFixed(0)} of ${side * side} pieces seen from each, ${Math.round((Date.now() - started) / 1000)} s, ${Math.round(fs.statSync(new URL(`seen/${id}.json`, DIR)).size / 1024)} KB`);
 }

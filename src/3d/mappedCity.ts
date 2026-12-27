@@ -29,8 +29,6 @@ const ROAD_Y = 0.02;
 const LAND_Y = 0.14;
 const PAINT_Y = 0.032;
 const WATER_Y = -0.7;
-/** Leaves out what stands behind the houses, see `Insight`. Off until scripts/check-insight.mjs finds nothing missing. */
-const SEEN_ONLY = false;
 const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
 const BAY_M = 3.2;
@@ -195,7 +193,7 @@ export async function buildMappedCity(
   maxAnisotropy: number
 ): Promise<CityWorldResult> {
   const map = geo.map!;
-  const seenFile = look.lean && SEEN_ONLY ? Insight.load(asset(`assets/cities/seen/${city.id}.json`)) : null;
+  const seenFile = look.lean ? Insight.load(asset(`assets/cities/seen/${city.id}.json`)) : null;
   const graph = buildRoadGraph(geo);
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {

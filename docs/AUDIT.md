@@ -831,3 +831,13 @@ With fewer people from the start the lowest step has 133 000 triangles (one run)
 Still open: 60 000 triangles; the view from the seat; `check-smooth` finds people 3.3 % uneven in one of ten patterns (limit 3);
 `check-pops` in Tokyo sees one person jump at 46 m (two in the older build); `check-windows` fails for the police part in both builds,
 since the check is older than the scene; `check-accidents` in London, HD: 2 of 20 with a camera cut.
+
+### First numbers from a real phone (PowerVR Rogue GE8100, ac9ea98, Tokyo, standing)
+
+232 ms a picture: game 130, drawing commands 34, the rest (68) not explained. The game took up to five steps of the whole world for one
+slow picture, so slow pictures made slower ones. Since 55ed1d3 it is one step. `scripts/check-step.mjs`, lowest step, Tokyo, median
+milliseconds of the game on this computer for a picture of 33 / 66 / 100 / 232 ms: before 1.2 / 1.9 / 2.0 / 4.2, after 0.7 / 0.8 / 0.9 / 1.4.
+How fast it now is on that phone has not been measured.
+
+Weak devices no longer draw pieces of the city that no place nearby can see (`scripts/build-insight.mjs`). Compared with the whole city in
+1428 pictures of four cities, one had more than six pixels missing: 18, a hazy roof line far off in Tokyo.
