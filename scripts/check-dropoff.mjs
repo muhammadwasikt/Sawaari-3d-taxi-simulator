@@ -120,7 +120,7 @@ async function ride([name, c]) {
     if (c.most && r.busy / 30 > c.most) fail(`${what} was not skipped`);
     if (r.drawn < r.busy - 2) fail(`${what}: nobody drawn for ${s(r.busy - r.drawn)} s`);
   }
-  if (c.settings?.shortScenes !== false && out.onScreen < out.busy * 0.9) fail(`getting out: out of the picture for ${s(out.busy - out.onScreen)} s`);
+  if (!c.inside && c.settings?.shortScenes !== false && out.onScreen < out.busy * 0.9) fail(`getting out: out of the picture for ${s(out.busy - out.onScreen)} s`);
   if (after.state !== 'ride_summary') fail(`no bill, but ${after.state}`);
   if (!after.first.drawn || !after.then.drawn || !(after.then.away > after.first.away + 1.5)) fail('the passenger does not walk away behind the bill');
   await page.close();

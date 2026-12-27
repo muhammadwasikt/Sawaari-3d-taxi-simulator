@@ -762,3 +762,20 @@ Found and left as it is:
 - The road of Cairo is asphalt grey under the dust instead of brown. City cards, loading picture, shared picture and the screenshots of the install dialogue show the new light.
 - Goods outside the shops of Cairo stand apart, on the ground, with the way to the door free.
 - Left as it was: in 120 minutes of traffic with different starts 5 pairs of vehicles touched, in the version before 4, mostly the corner of a lorry in a turn for a fraction of a second; once two taxis stood in each other for 22 s, in both versions alike.
+
+## Smooth, whole and seen (December 2026)
+
+The owner tried the live game (5561a5b) on many phones: it hangs, things vanish, scenes of police and ambulance are not seen, cars are half missing. What was found, and what is measured now. All of it was measured in a browser without a graphics chip; **no real phone was used and FPS was not measured.**
+
+- Even motion. The camera was eased towards the taxi in a way that depended on the length of each picture, so the taxi trembled before it. With uneven pictures (40 to 85 ms) speed seen from picture to picture changed by 35 percent on the live game; now by 0.1 percent, and the distance from camera to taxi by at most 0.4 cm. Cars and people too. `scripts/check-smooth.mjs`, five patterns.
+- Cost of a picture on low, starting place of New York: 285 to 87 draw calls, 212,000 to 133,000 triangles (Cairo 239,000 to 125,000). The wish was 120,000. One step of the game with the processor slowed six times: 18.8 to 11.6 ms in Cairo; the physics holds 345 bodies near the taxi instead of 3,860.
+- Nothing appears or vanishes nearer than 80 m. `scripts/check-pops.mjs` drives five minutes through each city and compares every two pictures. Once in a while (once in twenty minutes) somebody on foot still moves by more than two metres at once.
+- Accidents, told in 18.5 seconds with hard cuts, at 33, 50 and 100 ms a picture alike: first aid, the lift, blanket and straps; both rear doors opened by hand and shut again; the ambulance drives off; the officer at the window. 25 places in each city: `scripts/check-accidents.mjs`. Hands reach what they hold within 1 to 10 cm; under the patient during the lift up to 28 cm are missing, the arms are too short for it.
+- If the helpers are not loaded yet, the hurt person, the words and the fine are shown for five seconds. Before, there was nothing.
+- Nothing of a scene stays behind; Skip ends it within one picture.
+- Every car has an inner side now: walls, pillars, sill, floor, door linings with handle and armrest, a bench with belts, glass that is seen from inside. The live game drew these surfaces from outside only, so that one looked through an open door out through the other side. `scripts/check-panels.mjs` looks from 48 places, doors shut and open. Two-wheelers and the bus still show the back of a mudguard or window frame in 3 to 4 percent of their picture from the worst place.
+- The passenger opens the door with a hand on the handle, walks round its edge, sits down, lifts the legs over the sill and pulls the door shut. `scripts/check-limbs.mjs` holds eleven parts of the body against door and body thirty times a second. It is not perfect: in some cars an arm brushes the door for one or two pictures, up to 6 cm deep. In the coupe the guest sits in front, and its doors have no window frame.
+- Legs of driver and passenger stand on the cabin floor and no longer hang under the car.
+- The front side windows go down. The fare goes from hand to hand, then a small wave; the fine likewise. For this the picture cuts to a place over the bonnet, from which both faces are seen.
+- Rims are grey metal; they mirrored the blue sky.
+- The word POLICE stands whole on the front door.

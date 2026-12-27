@@ -55,7 +55,7 @@ export class HandOver {
     const { car, driver, side } = this;
     const own = side === car.driverSide;
     const need = own ? car.halfW + 0.05 - car.cabin.seatX - 0.16 - ARM_M + 0.06 : car.halfW - 0.3 + car.cabin.seatX - 0.16 - ARM_M;
-    const shift = Math.min(own ? 0.08 : car.frameless ? 0.4 : 0.28, need * 0.5);
+    const shift = Math.min(own ? 0.08 : car.frameless ? 0.46 : 0.36, need * (own ? 0.5 : 0.68));
     car.seat(driver, _v.copy(car.driverSeat).setX(car.driverSeat.x + side * shift * k));
     driver.play({ sit: 1 }).bend(0.1 * k).lean(side * Math.asin(THREE.MathUtils.clamp((need - shift) / 0.4, 0, own ? 0.5 : 0.99)) * k);
     if (hold && k > 0.05) driver.reach(this.driverHand, this.meet(_a).addScaledVector(this.across(_b), -0.05), 14, true).palm(this.driverHand, 1);

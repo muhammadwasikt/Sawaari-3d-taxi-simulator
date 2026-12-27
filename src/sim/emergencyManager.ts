@@ -570,6 +570,11 @@ export class EmergencyManager {
     const unit = this.police ?? this.makeUnit('police');
     const others = [stage.taxi, ...stage.cars.filter((c) => gapBetween(c, stage.taxi) < 30), ...(this.ambulance ? [this.ambulance.way.box, this.ambulance.way.claim] : [])];
     const behind = (b: Box) => (b.x - stage.taxi.x) * Math.sin(stage.taxi.headingRad) + (b.z - stage.taxi.z) * Math.cos(stage.taxi.headingRad);
+    // Nor does anybody stand where the officer will stand
+    const [ox, oz] = [car.driverSide * (car.halfW + 0.5), car.driverSeat.z + 0.62];
+    const [os, oc] = [Math.sin(stage.taxi.headingRad), Math.cos(stage.taxi.headingRad)];
+    const spot = { x: stage.taxi.x + oc * ox + os * oz, z: stage.taxi.z - os * ox + oc * oz, headingRad: 0, halfW: 0.25, halfL: 0.25 };
+    for (const c of stage.cars) if (gapBetween(c, spot) < 0.35) stage.clearForCut(c);
     // Behind the taxi if there is room, never where the officer stands
     const [place] = choosePlaces(stage.streets, stage.taxi, 24, unit.way.size, others.map((b) => ({ ...b, halfW: b.halfW + 0.7, halfL: b.halfL + 1 })), (p) => Math.hypot(p.box.x - stage.taxi.x, p.box.z - stage.taxi.z) + (behind(p.box) > 0 ? 6 : 0));
     if (place) this.setDown(unit, place, stage);

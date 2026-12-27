@@ -28,7 +28,7 @@ function witness() {
     const out = P.walkers.filter((w) => !w.resting && w.fallTimer <= 0 && Math.hypot(w.worldX - e.lastPlayerX, w.worldZ - e.lastPlayerZ) < 95).map((w, i) => ({ who: 'walker', id: i, w, x: w.worldX, z: w.worldZ, road: true }));
     const job = e.jobs.activeJob?.state;
     const step = P.boarding?.timeline.step ?? P.alighting?.timeline.step;
-    const seated = (!step && /BOARDING|EXITING/.test(job ?? '')) || job === 'EN_ROUTE_DROPOFF' || ['enter', 'sit', 'swing', 'close', 'open', 'stand', 'aside'].includes(step);
+    const seated = (!step && /BOARDING|EXITING/.test(job ?? '')) || job === 'EN_ROUTE_DROPOFF' || ['enter', 'sit', 'swing', 'grasp', 'close', 'open', 'stand', 'aside'].includes(step);
     if (P.passenger?.rig.root.visible && !seated && P.passengerFallTimer <= 0) out.push({ who: `passenger ${job ?? ''} ${step ?? ''}`, x: P.passenger.position.x, z: P.passenger.position.z });
     for (const s of e.emergency.staff()) out.push({ who: 'staff', x: s.worldX, z: s.worldZ });
     return out;

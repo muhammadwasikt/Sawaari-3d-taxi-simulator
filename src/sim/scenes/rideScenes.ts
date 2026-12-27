@@ -189,7 +189,8 @@ export class AlightingScene {
         actor.play({ idle: 1 });
         const free = near;
         if (t.is('offer', 'pay')) {
-          actor.bend(0.92);
+          // Down to the window: less so beside a high car, or the arm would lie in the sill
+          actor.bend(THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp((car.cabin.base + 0.265 - 0.89) / 0.43, 0.3, 0.99)), 0.6, 0.95));
           deal.otherReaches();
         } else {
           // The empty hand comes back open; then a small wave to whoever looks

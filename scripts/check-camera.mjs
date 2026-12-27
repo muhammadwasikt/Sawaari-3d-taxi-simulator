@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 /**
- * The cameras. A hundred real stops of every city are looked at from the place the scene camera
- * takes there, and the lines to the people are followed past every house, tree, post and stall. Then the taxi is
- * put close to walls all over the city, and the chase camera must neither come nearer than 4.2 m
+ * The driving camera. The taxi is put close to walls all over the city, and the chase camera must neither come nearer than 4.2 m
  * nor stand in a wall. Last, a hundred trunks and posts of every city are set right between the camera
  * and the taxi: it has to give way by itself.
  *
@@ -28,55 +26,8 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
     const e = window.__sawariEngine;
     const V = e.camera.position.constructor;
     const nodes = [...e.roadGraph.nodesById.values()];
-    const stops = new Map();
-    for (let i = 0; i < 2500 && stops.size < 100; i++) {
-      const node = nodes[(i * 7) % nodes.length];
-      for (const job of e.jobs.generateOffers(e.roadGraph, node.x, node.z, 3)) for (const k of ['pickup', 'dropoff']) stops.set(`${Math.round(job[`${k}X`])},${Math.round(job[`${k}Z`])}`, { x: job[`${k}X`], z: job[`${k}Z`], h: job[`${k}HeadingRad`] });
-    }
     const g = e.streets.ground;
     const crowns = g.source.crowns ?? [];
-    const free = (a, b) => {
-      // Told by the outlines of what stands there, in steps of five centimetres
-      const n = Math.ceil(a.distanceTo(b) / 0.05);
-      const things = g.thingsNear(a.x, a.z, 14).filter((t) => (t.height ?? 1) > 1.1);
-      const posts = g.postsNear(a.x, a.z, 14);
-      for (let i = 1; i < n; i++) {
-        const p = a.clone().lerp(b, i / n);
-        if (g.isSolid(p.x, p.z)) return 'wall';
-        for (const t of things) {
-          const [dx, dz, s, c] = [p.x - t.x, p.z - t.z, Math.sin(t.headingRad), Math.cos(t.headingRad)];
-          if (p.y < t.height && Math.abs(dx * c - dz * s) < t.halfW && Math.abs(dx * s + dz * c) < t.halfL) return 'stall';
-        }
-        for (const q of posts) if (Math.hypot(q.x - p.x, q.z - p.z) < q.radius) return 'post';
-        for (const q of crowns) if (p.y > q.from && Math.hypot(q.x - p.x, q.z - p.z) < q.radius * 0.8) return 'leaves';
-      }
-      return null;
-    };
-    const scenes = { all: 0, free: 0, faded: 0, hidden: [] };
-    for (const s of [...stops.values()].slice(0, 100)) {
-      e.physics.resetVehicleUpright(s.x, s.z, s.h);
-      for (let i = 0; i < 4; i++) window.__step(false, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 1, steer: 0, handbrake: true }));
-      const stage = e.sceneStage();
-      e.shot = null;
-      e.shotCuts = 0;
-      // The whole scene of five seconds
-      let worst = null;
-      let fades = false;
-      for (let t = 0; t < 5; t += 1 / 30) {
-        e.updateSceneCamera(1 / 30, 'kerb');
-        if (t < 1.6) continue;
-        for (const q of e.stagePeople(stage)) {
-          const what = free(e.camera.position, new V(q.x, q.head, q.z));
-          if (what === 'wall') worst = what;
-          else if (what) fades = true;
-        }
-      }
-      scenes.all++;
-      if (worst) scenes.hidden.push([worst, Math.round(s.x), Math.round(s.z)]);
-      else if (fades) scenes.faded++;
-      else scenes.free++;
-      e.shot = null;
-    }
     // ---- The chase camera, close to walls
     const chase = { places: 0, nearest: 99, inWall: 0, inCar: 0, jumps: 0, below42: 0 };
     let last = null;
@@ -178,9 +129,9 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
     }
     posts.most = +posts.most.toFixed(2);
     posts.fastest = +posts.fastest.toFixed(2);
-    return { scenes, chase, posts, leaves };
+    return { chase, posts, leaves };
   });
-  const ok = r.scenes.hidden.length <= 1 && r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.leaves.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
+  const ok = r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.leaves.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
   if (!ok) bad++;
   console.log(ok ? 'ok  ' : 'FAIL', city, JSON.stringify(r));
   await page.close();

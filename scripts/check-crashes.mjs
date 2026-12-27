@@ -154,7 +154,6 @@ if (parts.includes('hurt')) { // ---- Two hurt, and the taxi drives on
     for (; t < 240 && taken.length < 2; t += 1 / 30) {
       if (t > 4 && hurt.length < 2) hit();
       if (document.body.dataset.state !== 'playing') e.setGameState('playing');
-      e.skipScene();
       window.__step(false, 9);
       far = Math.max(far, Math.hypot(e.lastPlayerX - e.emergency.accidentX, e.lastPlayerZ - e.emergency.accidentZ));
       if (Math.round(t * 30) % 60 === 0) await new Promise((go) => setTimeout(go, 15));
