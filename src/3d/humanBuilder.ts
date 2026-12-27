@@ -22,7 +22,8 @@ export interface HumanRig {
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
   currentClipName: string;
-  shadowDisc: THREE.Mesh;
+  /** Marks where the soft shadow at the feet lies; all of them are drawn at once by `FootShadows`. */
+  shadowDisc: THREE.Object3D;
   /** Chooses the detail level for the current viewing distance. */
   setDistance: (metres: number) => void;
   dispose: () => void;
@@ -199,6 +200,46 @@ function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle
   return timed('person', () => makeHumanRig(gltf, seed, textures));
 }
 
+const feet = new Set<HumanRig>();
+const MOST_FEET = 64;
+
+/** The soft contact shadows of everybody in one draw call. */
+export class FootShadows {
+  readonly mesh: THREE.InstancedMesh;
+
+  constructor(map: THREE.Texture) {
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
+      MOST_FEET
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+  }
+
+  /** Once a picture, when everybody stands where they are drawn. */
+  update(): void {
+    let n = 0;
+    for (const { root, shadowDisc } of feet) {
+      if (n >= MOST_FEET || !root.visible || !shadowDisc.visible || !root.parent?.visible) continue;
+      shadowDisc.updateWorldMatrix(true, false);
+      this.mesh.setMatrixAt(n++, shadowDisc.matrixWorld);
+    }
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+  }
+}
+
+const reach = new WeakMap<THREE.BufferGeometry, THREE.Sphere>();
+
 function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
   const root = new THREE.Group();
   const body = SkeletonUtils.clone(gltf.scene);
@@ -212,25 +253,20 @@ function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanR
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     // Animated bounds are not recomputed, so allow for raised arms and long strides
-    mesh.computeBoundingSphere();
-    mesh.boundingSphere!.radius *= 1.35;
+    // Reckoned once for everybody who wears this figure: it means bending every point by its bones
+    const known = reach.get(mesh.geometry);
+    if (known) mesh.boundingSphere = known.clone();
+    else {
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere!.radius *= 1.35;
+      reach.set(mesh.geometry, mesh.boundingSphere!.clone());
+    }
   });
   // People who share a model still differ in height
   body.scale.setScalar(0.95 + ((seed * 37) % 11) / 100);
   root.add(body);
 
-  // Soft contact shadow at the feet
-  const shadowGeo = new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2);
-  const shadowMat = new THREE.MeshBasicMaterial({
-    map: textures.contactShadowMap,
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -8,
-  });
-  const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
+  const shadowDisc = new THREE.Object3D();
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
@@ -256,11 +292,14 @@ function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanR
     dispose() {
       mixer.stopAllAction();
       mixer.uncacheRoot(body);
-      shadowGeo.dispose();
-      shadowMat.dispose();
+      feet.delete(rig);
     },
   };
   rig.setDistance(0);
+  feet.add(rig);
+  // Bones draw nothing: the list of what is to be drawn need not go through them
+  const hips = body.getObjectByName('hips');
+  if (hips) hips.visible = false;
   return rig;
 }
 

@@ -22,7 +22,7 @@ await Promise.all((process.env.CITIES ?? 'metro_central,london_thames').split(',
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await page.addInitScript(pretendGpu, { graphicsQuality: 'low', cameraMode: 'inside', trafficDensity: 0.1 });
   if (process.env.MAP) await page.addInitScript(() => { window.__map = true; });
-  await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
+  await page.goto(`${url}?debug=1&parts=1&autostart=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.view === 'inside' && document.body.dataset.state === 'playing', null, { timeout: 120000 });
   for (const car of CARS) {
     for (const front of (process.env.FRONT ?? '0,30,60,100').split(',').map(Number)) {

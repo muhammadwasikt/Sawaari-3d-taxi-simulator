@@ -1,3 +1,4 @@
+import { ClosedCar } from '../3d/closedCar';
 import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
@@ -29,7 +30,7 @@ import { breathe, rest, takeBuilt } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
-import { loadAndBuildHumanRig } from '../3d/humanBuilder';
+import { loadAndBuildHumanRig, FootShadows } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
 import { AdaptiveQuality, streetsOf, type QualityStep, type QualityTier } from './adaptiveQuality';
 import { lastStep, rememberQuality, startingQuality } from '../game/saveManager';
@@ -734,6 +735,8 @@ export class SawariGameEngine {
     const { sun } = this.atmosphere;
     if (this.cockpit?.shown && !this.isBare && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
     this.mendCamera();
+    this.closedCar?.update(!this.cockpit?.shown);
+    this.footShadows?.update();
     this.drawStandingShade();
     if (this.post) this.post.render(0);
     else this.renderer.render(this.scene, this.camera);
@@ -846,6 +849,9 @@ export class SawariGameEngine {
       photos,
       this.smallTextures
     );
+    this.footShadows?.dispose();
+    this.footShadows = new FootShadows(this.textures.contactShadowMap);
+    this.scene.add(this.footShadows.mesh);
     await breathe();
     if (this.disposed) return;
 
@@ -1548,7 +1554,8 @@ export class SawariGameEngine {
     // Real time also on a slow phone: a long picture is worked out in short steps, never stretched
     const dt = Math.min(rawDt, 0.25);
     this.fpsEstimate = THREE.MathUtils.lerp(this.fpsEstimate, 1 / rawDt, 0.08);
-    const steps = Math.max(1, Math.ceil(dt * 30 - 0.01));
+    // Up to a twentieth of a second in one: on a slow phone a second step would make the next picture later still
+    const steps = Math.max(1, Math.ceil(dt * 20 - 0.01));
     this.pictureDt = dt;
     for (let i = 1; i <= steps; i++) {
       this.lastStep = i === steps;
@@ -1717,7 +1724,7 @@ export class SawariGameEngine {
         hired: fare !== null,
         wheel: this.handWheel,
         horn: this.hornHeld,
-        headMotion: this.settings.headMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+        headMotion: this.settings.headMotion && !this.calm.matches,
         backing,
         behindM: backing ? this.lookBehind(dt, spec, phys.steerAngleRad) : null,
       };
@@ -2317,6 +2324,13 @@ export class SawariGameEngine {
   }
 
   /** Seats the driver and learns where the doors and seats of a new car are. */
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private driverDt = 0;
+  /** `?debug=1&parts=1`: always the parts themselves, for tests that move them and draw on their own. */
+  private readonly onlyParts = new URLSearchParams(location.search).has('parts');
+  private closedCar: ClosedCar | null = null;
+  private footShadows: FootShadows | null = null;
+
   private async manCar(): Promise<void> {
     const model = this.playerModel;
     if (!model || !this.textures) return;
@@ -2331,8 +2345,11 @@ export class SawariGameEngine {
       const { cabin, driverSide } = this.carFrame;
       if (rest) rest.visible = false;
       this.wipers = new Wipers(cabin.wipers, driverSide, Wipers.outside(model.chassisGroup, cabin), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.8, side: THREE.DoubleSide }));
+      this.wipers.group.name = 'wipers';
       model.chassisGroup.add(this.wipers.group);
     }
+    this.closedCar?.dispose();
+    this.closedCar = this.onlyParts ? null : new ClosedCar(model);
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
@@ -2370,13 +2387,21 @@ export class SawariGameEngine {
     driver.rig.setDistance(this.shot || this.camera.position.distanceTo(driver.position) < 5 ? 0 : 30);
     driver.rig.shadowDisc.visible = false;
     if (busy) return;
+    // Seen from behind through a pane: on a weak device every third step is enough for hands on a wheel
+    this.driverDt += dt;
+    if (this.smallTextures && !this.shot && !this.sceneBusy && this.driverDt < 0.09) {
+      carFrame.seat(driver, carFrame.driverSeat);
+      driver.follow();
+      return;
+    }
     if (!this.sceneBusy) {
       this.holdWheel(driver);
       driver.lookAt(null);
     }
     carFrame.seat(driver, carFrame.driverSeat);
     driver.play({ sit: 1 }).bend(0);
-    driver.update(dt);
+    driver.update(this.driverDt);
+    this.driverDt = 0;
   }
 
   private floorAt = (x: number, z: number): number => (this.cityWorld?.isRoad?.(x, z) ?? false ? 0.02 : 0.14);

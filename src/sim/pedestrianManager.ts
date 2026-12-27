@@ -1,3 +1,4 @@
+import { look } from '../3d/look';
 import { assetLoader } from '../3d/assetLoader';
 import type { Seat } from '../3d/worldBuilder';
 import * as THREE from 'three';
@@ -1396,7 +1397,7 @@ export class PedestrianManager {
         if (w.rig.root.visible && distToPlayer < 75) {
           // Keep nearby pedestrians animating smoothly every frame even on lower quality settings
           const far = distToPlayer * Math.min(this.haste, 1.45);
-          const every = far < 32 || w.fallTimer > 0 ? 1 : far < 55 ? 2 : 3;
+          const every = w.fallTimer > 0 ? 1 : look.lean ? (far < 16 ? 1 : far < 34 ? 2 : 4) : far < 32 ? 1 : far < 55 ? 2 : 3;
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
             const hurries = this.raining && coverOf(i) === 'none';

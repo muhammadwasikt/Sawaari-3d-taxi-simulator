@@ -24,7 +24,7 @@ await Promise.all([0, 1, 2].map(async () => {
   page.on('pageerror', (e) => { console.log('PAGE ERROR', e.message); bad++; });
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await page.addInitScript(pretendGpu, { graphicsQuality: 'low', cameraMode: 'hood', trafficDensity: 0, pedestrianDensity: 0 });
-  await page.goto(`${url}?debug=1&autostart=1&city=metro_central`);
+  await page.goto(`${url}?debug=1&parts=1&autostart=1&city=metro_central`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 120000 });
   for (let car = jobs.shift(); car; car = jobs.shift()) {
     const whole = {};

@@ -226,6 +226,13 @@ export class Actor {
     return this.bones[name];
   }
 
+  /** Goes along with the car in the pose it has. */
+  follow(): void {
+    const { root } = this.rig;
+    root.position.copy(this.position);
+    root.quaternion.setFromAxisAngle(_a.set(0, 1, 0), this.yaw).premultiply(this.tilt);
+  }
+
   update(dt: number, stride = 0): void {
     this.clock += dt;
     this.says += (this.saysWanted - this.says) * (1 - Math.exp(-12 * dt));

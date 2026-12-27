@@ -4,9 +4,8 @@ import { seatPeople } from '../3d/riders';
 import { aheadOnRoute, waysCross } from './junction';
 import {
   applyVehicleDamageVisuals,
-  buildVehicleModelFromCached,
+  buildAmbientVehicle,
   farColour,
-  loadAndBuildVehicleModel,
   loadFarShape,
   setVehicleDetail,
   pedal,
@@ -435,7 +434,7 @@ export class TrafficManager {
       const agent = waiting.pop()!;
       const { spec, paintHex, isTaxi, plateText } = agent;
       const options = { paintHex, isTaxi, plateText, textures, isSoftwareGl, ambient: true };
-      const model = buildVehicleModelFromCached(spec, options) ?? (await loadAndBuildVehicleModel(spec, options));
+      const model = await buildAmbientVehicle(spec, options);
       if (this.buildEpoch === epoch) await prepare(model.root);
       if (this.buildEpoch !== epoch) {
         model.dispose();

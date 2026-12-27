@@ -79,6 +79,9 @@ export function dressOfficer(officer: Actor): () => void {
     officer.bone(bone)?.add(mesh);
     parts.push(mesh);
   };
+  // Here something is to be drawn among the bones
+  const hips = officer.bone('hips');
+  if (hips) hips.visible = true;
   const h = fitHead(officer.rig.root) ?? { top: 0.19, band: 0.1, halfX: 0.085, front: 0.11, back: 0.09 };
   const mid = (h.front - h.back) / 2;
   const [a, b] = [h.halfX + 0.007, (h.front + h.back) / 2 + 0.007];

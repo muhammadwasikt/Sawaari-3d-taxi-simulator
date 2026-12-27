@@ -1,3 +1,4 @@
+import { slice, timed } from './pace';
 import * as THREE from 'three';
 import { loadAndBuildHumanRig, type HumanRig } from './humanBuilder';
 import type { TextureBundle } from './textures';
@@ -139,16 +140,16 @@ function bake(mesh: THREE.SkinnedMesh): THREE.BufferGeometry {
 }
 
 /** Puts real people in place of the plain figures that a model comes with. */
+const seated = new Map<string, THREE.BufferGeometry>();
+
 export async function seatPeople(model: VehicleModelInstance, seed: number, textures: TextureBundle): Promise<void> {
   const places: THREE.Object3D[] = [];
   model.chassisGroup.traverse((o) => o.userData.figure && places.push(o));
-  const baked: THREE.BufferGeometry[] = [];
   let gone = false;
   const dispose = model.dispose;
   model.dispose = () => {
     gone = true;
     dispose();
-    baked.forEach((g) => g.dispose());
   };
   for (const [i, place] of places.entries()) {
     const figure = place.userData.figure as Figure;
@@ -164,17 +165,28 @@ export async function seatPeople(model: VehicleModelInstance, seed: number, text
       foot.userData.level = foot.getWorldQuaternion(new THREE.Quaternion());
     }
     const head = pose(rig, figure, figure.crank ? 0 : null);
-    const person = new THREE.Mesh(bake(skin), skin.material);
-    baked.push(person.geometry);
+    // Everybody of this figure on this kind of seat sits alike: bent once, and the shape is kept
+    const kind = `${skin.geometry.uuid}:${JSON.stringify(figure)}:${place.matrix.elements.map((v) => v.toFixed(3)).join()}`;
+    const shape = async (step: string): Promise<THREE.BufferGeometry> => {
+      const known = seated.get(`${kind}:${step}`);
+      if (known) return known;
+      await slice();
+      const made = timed('rider', () => bake(skin));
+      seated.set(`${kind}:${step}`, made);
+      return made;
+    };
+    const person = new THREE.Mesh(await shape('sits'), skin.material);
+    if (gone) return rig.dispose();
     person.castShadow = person.receiveShadow = true;
     // Whoever sits on two wheels falls off when it is hit
     if (figure.hands) person.name = 'rider';
     if (figure.crank) {
-      const steps = Array.from({ length: PEDAL_STEPS }, (_, k) => {
-        pose(rig, figure, (k / PEDAL_STEPS) * Math.PI * 2);
-        return bake(skin);
-      });
-      baked.push(...steps);
+      const steps: THREE.BufferGeometry[] = [];
+      for (let k = 0; k < PEDAL_STEPS; k++) {
+        if (!seated.has(`${kind}:${k}`)) pose(rig, figure, (k / PEDAL_STEPS) * Math.PI * 2);
+        steps.push(await shape(String(k)));
+      }
+      if (gone) return rig.dispose();
       model.turnPedals = (angle) => {
         person.geometry = steps[(((Math.round((angle / (Math.PI * 2)) * PEDAL_STEPS) % PEDAL_STEPS) + PEDAL_STEPS) % PEDAL_STEPS)];
       };

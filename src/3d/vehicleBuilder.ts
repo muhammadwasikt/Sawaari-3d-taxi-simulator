@@ -1,10 +1,10 @@
-import { timed } from './pace';
+import { slice, timed } from './pace';
 import * as THREE from 'three';
 import { skipWhenHidden } from './skipHidden';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
 import { createLicensePlateTexture, type TextureBundle } from './textures';
-import { mergeStaticMeshes } from './mergeStatic';
+import { mergeInSteps, mergeStaticMeshes } from './mergeStatic';
 import { CRACK_FROM, crackShows } from './vehicles/crack';
 import {
   createGlass, createSeam,
@@ -172,7 +172,11 @@ export function buildVehicleModelFromCached(
  * so animation and damage work exactly as before.
  */
 function mergeVehicleParts(model: VehicleModelInstance, ambient = false): VehicleModelInstance {
-  if (ambient && model.farModel) return mergeAmbientVehicle(model);
+  if (ambient && model.farModel) {
+    const work = mergeAmbientVehicle(model);
+    while (!work.next().done);
+    return model;
+  }
   const moving = new Set<THREE.Object3D>([
     model.frontBumper,
     model.rearBumper,
@@ -229,7 +233,8 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
 
 const asDeformable = (mesh: THREE.Mesh): DeformableMeshRecord => ({
   mesh,
-  basePositions: Float32Array.from(mesh.geometry.getAttribute('position').array),
+  // Of a shape that others wear too nothing is written, see `applyVehicleDamageVisuals`
+  basePositions: mesh.geometry.userData.shared ? (mesh.geometry.getAttribute('position').array as Float32Array) : Float32Array.from(mesh.geometry.getAttribute('position').array),
 });
 
 /** The distant version of a car straight from its file, long before the whole model is built. */
@@ -243,15 +248,15 @@ export const farColour = (spec: VehicleSpec, paint: string) => (material: string
   material === 'far_paint' ? paint : spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paint)[material === 'canopy' ? 0 : 1];
 
 /** Traffic cars: one mesh per material, all of it dentable, plus the four wheels. */
-function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance {
+function* mergeAmbientVehicle(model: VehicleModelInstance, same: string | null = null): Generator<void> {
   const legs = PEDAL_PARTS.map((name) => model.chassisGroup.getObjectByName(name)).filter((o) => o !== undefined);
   // People and their helmets are set down later
   const figures: THREE.Object3D[] = [];
   model.chassisGroup.traverse((o) => (o.userData.figure || o.name === 'helmet') && figures.push(o));
-  const owned = mergeStaticMeshes(model.chassisGroup, new Set<THREE.Object3D>([model.windshieldCrackPlane, ...legs, ...figures]));
+  const owned = yield* mergeInSteps(model.chassisGroup, new Set<THREE.Object3D>([model.windshieldCrackPlane, ...legs, ...figures]), same);
   for (const f of figures) owned.push(...mergeStaticMeshes(f));
   if (legs.length === PEDAL_PARTS.length) model.pedals = legs;
-  for (const w of model.wheels) owned.push(...mergeStaticMeshes(w.spinMesh));
+  for (const [i, w] of model.wheels.entries()) owned.push(...(yield* mergeInSteps(w.spinMesh, undefined, same && `${same}:wheel${i}`)));
   model.deformableMeshes = [];
   for (const child of model.chassisGroup.children) {
     const mesh = child as THREE.Mesh;
@@ -265,7 +270,24 @@ function mergeAmbientVehicle(model: VehicleModelInstance): VehicleModelInstance 
   model.dispose = () => {
     dispose();
     owned.forEach((g) => g.dispose());
+    // Copies that were made for dents
+    for (const { mesh } of model.deformableMeshes) if (mesh.userData.dented && !mesh.geometry.userData.shared) mesh.geometry.dispose();
   };
+}
+
+/**
+ * A car for the traffic, built in small pieces between the pictures.
+ */
+export async function buildAmbientVehicle(spec: VehicleSpec, options: BuildVehicleOptions): Promise<VehicleModelInstance> {
+  const file = await assetLoader.loadVehicleGLB(spec.model ?? spec.vehicleClass);
+  await slice();
+  const gltf = forDriverSide(file, spec.vehicleClass);
+  await slice();
+  const model = timed(spec.vehicleClass, () => buildVehicleModelFromGLTF(spec, gltf, options));
+  if (!model.farModel) return mergeVehicleParts(model, options.ambient);
+  const work = mergeAmbientVehicle(model, `${spec.model ?? spec.vehicleClass}:${options.isTaxi ? 'taxi' : ''}:${driverSide}`);
+  do await slice();
+  while (!timed('car parts', () => work.next()).done);
   return model;
 }
 
@@ -848,6 +870,11 @@ export function applyVehicleDamageVisuals(
     // An undamaged panel keeps the smoother normals it was built with
     if (!dented && !rec.mesh.userData.dented) continue;
     rec.mesh.userData.dented = true;
+    if (rec.mesh.geometry.userData.shared) {
+      const own = rec.mesh.geometry.clone();
+      own.userData = {};
+      rec.mesh.geometry = own;
+    }
     const posAttr = rec.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
     const base = rec.basePositions;

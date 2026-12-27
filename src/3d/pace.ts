@@ -34,6 +34,22 @@ export async function rest(): Promise<void> {
   if (performance.now() - since > piece) await breathe();
 }
 
+/** While somebody drives: at most this long at a stretch, and then only after the next picture. */
+const SLICE_MS = 3;
+let sliceFrom = 0;
+export async function slice(): Promise<void> {
+  if (performance.now() - sliceFrom < SLICE_MS || typeof requestAnimationFrame === 'undefined') return;
+  // A page in the background draws nothing and hurries nowhere either
+  await new Promise<void>((go) => {
+    const wait = setTimeout(go, 200);
+    requestAnimationFrame(() => {
+      clearTimeout(wait);
+      setTimeout(go, 0);
+    });
+  });
+  sliceFrom = performance.now();
+}
+
 /** What was built since the last picture, for `?fps=1`. */
 const built: string[] = [];
 /** Does a piece of work and remembers its name when it took long enough to be felt. */
