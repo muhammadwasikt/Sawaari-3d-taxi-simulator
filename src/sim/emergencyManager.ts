@@ -119,6 +119,7 @@ export class EmergencyManager {
   private stopTimer = 0;
   /** The ambulance has had its turn on the screen, or was skipped. */
   private rescueShown = false;
+  private skipRequested = false;
   private officer: { actor: Actor; undress: () => void } | null = null;
   private medics: [Actor, Actor] | null = null;
   private stretcher: Stretcher | null = null;
@@ -326,9 +327,18 @@ export class EmergencyManager {
     return out;
   }
 
+  preloadStaff(textures: TextureBundle): void {
+    this.textures = textures;
+    void this.callStaff();
+  }
+
   skipStop(): void {
-    if (!this.stop && !this.rescueShown) this.rescueShown = true;
-    this.stop?.skip();
+    if (this.stop) {
+      this.stop.skip();
+      return;
+    }
+    this.rescueShown = true;
+    if (this.policeState === 'stop_sequence') this.skipRequested = true;
   }
 
   /** Loads the officer and the paramedics while their cars are still on the way. */
@@ -376,7 +386,7 @@ export class EmergencyManager {
         this.policeCloseTimer = 0;
         this.policeEvadeTimer = 0;
         // After the ambulance, whose way it must not block
-        this.policeWait = about === 'rules' ? 0.3 : 1;
+        this.policeWait = about === 'rules' ? 0.2 : 0.6;
         this.lostS = 0;
         this.respawns = 0;
         this.noWay = 0;
@@ -411,7 +421,7 @@ export class EmergencyManager {
     this.plan = null;
     this.ambulanceState = 'en_route';
     // Until the injured person lies still
-    this.ambulanceWait = 0.8;
+    this.ambulanceWait = 0.35;
     this.ambulanceTries = 0;
   }
 
@@ -484,6 +494,7 @@ export class EmergencyManager {
     this.stopTimer = 0;
     this.aloneS = 0;
     this.rescueShown = false;
+    this.skipRequested = false;
   }
 
   private endStop(): void {
@@ -530,9 +541,9 @@ export class EmergencyManager {
 
   private bringPolice(dt: number, stage: EmergencyStage): void {
     if ((this.policeWait -= dt) > 0 || !this.call) return;
-    this.policeWait = 0.6;
-    // Not in front of the ambulance: that one first finds its way
-    if (this.ambulanceState === 'en_route' && !this.ambulance && this.ambulanceTries < 3) return;
+    this.policeWait = 0.35;
+    // Brief head start for the ambulance so police do not block its initial route
+    if (this.ambulanceState === 'en_route' && !this.ambulance && this.ambulanceTries < 1) return;
     const { taxi, streets } = stage;
     const others = this.around('police', stage);
     const size = sizeOf(getSpec('police_sedan'));
@@ -577,16 +588,16 @@ export class EmergencyManager {
 
   private bringAmbulance(dt: number, callbacks: EmergencyCallbacks, stage: EmergencyStage): void {
     if ((this.ambulanceWait -= dt) > 0 || !this.call) return;
-    this.ambulanceWait = 1;
+    this.ambulanceWait = 0.45;
     const patient = this.layDown(callbacks, stage);
     if (!patient) return this.callOff(callbacks);
     const spec = citySpec(getSpec('ambulance'), this.call.city.id);
     // What failed a moment ago is not tried again at once
-    if (this.ambulanceTries % 4 === 0) this.failed = [];
+    if (this.ambulanceTries % 3 === 0) this.failed = [];
     const { failed } = this;
     const before = failed.length;
     // On full streets: whoever stands in the way unseen can be sent elsewhere, and in the end whoever is not right there
-    const cars = this.ambulanceTries < 6 ? stage.cars : stage.cars.filter((c) => (this.ambulanceTries < 11 ? stage.seen(c.x, c.z) : Math.hypot(c.x - patient.x, c.z - patient.z) < 13));
+    const cars = this.ambulanceTries < 3 ? stage.cars : stage.cars.filter((c) => (this.ambulanceTries < 6 ? stage.seen(c.x, c.z) : Math.hypot(c.x - patient.x, c.z - patient.z) < 13));
     const others = [...this.around('ambulance', stage, false, false), ...cars];
     for (const plan of rescuePlans(stage.streets, patient, sizeOf(spec), others, failed)) {
       const way = new Responder(sizeOf(spec));
@@ -598,14 +609,14 @@ export class EmergencyManager {
         return;
       }
       failed.push(plan.place);
-      if (failed.length > before + 7) break;
+      if (failed.length > before + 6) break;
     }
     // If only the police car leaves no room, the ambulance comes when that is gone
-    if (++this.ambulanceTries <= 12) return;
+    if (++this.ambulanceTries <= 6) return;
     // No street leads here just now. Somebody who is hurt never waits in vain: it stands there then, if possible where nobody is looking
     const plans = [...rescuePlans(stage.streets, patient, sizeOf(spec), [...this.around('ambulance', stage, false, false), ...stage.cars], [])];
     const plan = plans.find((p) => !stage.seen(p.place.box.x, p.place.box.z)) ?? plans[0] ?? [...rescuePlans(stage.streets, patient, sizeOf(spec), this.around('ambulance', stage, false, false), [])][0];
-    if (!plan && this.ambulanceTries < 60) return;
+    if (!plan && this.ambulanceTries < 12) return;
     this.makeshift.noAmbulance++;
     if (!plan) return this.callOff(callbacks);
     this.plan = plan;
@@ -888,22 +899,22 @@ export class EmergencyManager {
           this.ambulanceState = 'rescuing';
           a.timer = 0;
           this.layDown(callbacks, stage);
-        } else if (a.timer > 40 && this.plan && (a.timer > 48 || !(stage.seen(a.way.x, a.way.z) || stage.seen(this.plan.place.box.x, this.plan.place.box.z)))) {
+        } else if (a.timer > 18 && this.plan && (a.timer > 24 || !(stage.seen(a.way.x, a.way.z) || stage.seen(this.plan.place.box.x, this.plan.place.box.z)))) {
           // Stuck for good: the last stretch is left out, if possible while nobody looks
           this.makeshift.noAmbulance++;
           this.setDown(a, this.plan.place, stage);
           a.timer = 0;
-        } else if (a.timer > 70) this.callOff(callbacks);
+        } else if (a.timer > 40) this.callOff(callbacks);
       } else if (this.ambulanceState === 'rescuing') {
         a.way.speedMs = 0;
         const patient = callbacks.patientAt(this.injuredPedIndex);
-        if (!this.rescue && this.medics && this.wardOf(a) && patient && a.timer < 8 && a.timer > 0.4) {
+        if (!this.rescue && this.medics && this.wardOf(a) && patient && a.timer < 8 && a.timer > 0.15) {
           const stays = callbacks.staysHere(this.injuredPedIndex);
           const lies = lying(patient.position.x, patient.position.z, patient.yaw);
           const others = this.around('ambulance', stage, true, false);
           const found = stretcherWay(stage.streets.ground, a.way.box, lies, others);
           // Somebody in the way may move on in a moment
-          if (found || a.timer > 5) {
+          if (found || a.timer > 2) {
             const way = found ?? plainWay(a.way.box, lies, this.plan?.side ?? 1);
             this.plan = { place: a.way.place ?? this.plan!.place, ...way };
             const { ground } = stage.streets;
@@ -978,23 +989,23 @@ export class EmergencyManager {
   private letThrough(ambulance: EmergencyUnit, stage: EmergencyStage): void {
     const { police } = this;
     const { blocker, waitedS } = ambulance.way;
-    if (!police || this.stop || !blocker || waitedS < 1.8 || this.yieldS > 0 || gapBetween(blocker, police.way.box) > 0.1) return;
-    this.yieldS = 5;
-    if (waitedS < 9 && police.way.backUp(14)) return;
-    if (waitedS < 14 && stage.seen(police.way.x, police.way.z)) return;
+    if (!police || this.stop || !blocker || waitedS < 1.2 || this.yieldS > 0 || gapBetween(blocker, police.way.box) > 0.1) return;
+    this.yieldS = 3;
+    if (waitedS < 5 && police.way.backUp(14)) return;
+    if (waitedS < 8 && stage.seen(police.way.x, police.way.z)) return;
     this.removeUnit(this.police);
     this.police = null;
     this.policeState = 'chasing';
     this.policeCloseTimer = 0;
-    this.policeWait = 4;
+    this.policeWait = 2;
   }
 
   /** A car in the way that nobody looks at goes elsewhere soon, any other after a while. */
   private unblock(unit: EmergencyUnit, stage: EmergencyStage): void {
     const { blocker, waitedS } = unit.way;
     const hurries = unit === this.police && this.policeState === 'chasing';
-    if (!blocker || waitedS < (hurries ? 1.2 : 3)) return;
-    if (waitedS > (hurries ? 4 : 8) || !stage.seen(blocker.x, blocker.z)) stage.clearAway(blocker);
+    if (!blocker || waitedS < (hurries ? 0.8 : 1.8)) return;
+    if (waitedS > (hurries ? 2.5 : 4.5) || !stage.seen(blocker.x, blocker.z)) stage.clearAway(blocker);
   }
 
   /** Stuck in the street, but near enough: they walk from there. */
@@ -1044,6 +1055,13 @@ export class EmergencyManager {
   private updateStop(dt: number, unit: EmergencyUnit, callbacks: EmergencyCallbacks, stage: EmergencyStage): void {
     const { car, driver, floor } = stage;
     this.stopTimer += dt;
+    if (this.skipRequested && !this.stop) {
+      this.skipRequested = false;
+      this.offenseCount = Math.max(0, this.offenseCount - 1);
+      callbacks.onPoliceFine(this.currentFine);
+      this.leaveStop(unit, stage);
+      return;
+    }
     if (!this.stop) {
       const cars = [...this.around('police', stage), ...stage.cars];
       // First to a stop, then to a place where it can stay
@@ -1054,10 +1072,10 @@ export class EmergencyManager {
       this.unblock(unit, stage);
       this.yieldS = Math.max(0, this.yieldS - dt);
       const lets = this.yieldS <= 0 && unit.way.enters(this.ambulanceLane);
-      if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 9) unit.way.place = null;
+      if (!unit.way.advance(dt, lets ? 0 : 9, cars) && this.yieldS <= 0 && unit.way.goRound(stage.streets, cars) && this.stopTimer > 6) unit.way.place = null;
       this.aloneS = this.helping ? 0 : this.aloneS + dt;
-      if (this.stopTimer < 1.4 || (this.helping && !this.rescueShown && this.stopTimer < 70)) return;
-      if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 16) return;
+      if (this.stopTimer < 0.8 || (this.helping && !this.rescueShown && this.stopTimer < 28)) return;
+      if ((!unit.way.place || !unit.way.arrived) && this.aloneS < 10) return;
       this.rescueShown = true;
       // Nobody walks half a street to the taxi: a car that found no way near is put where it should
       // stand. If the way on foot is free the officer rather walks a little further.
@@ -1077,7 +1095,7 @@ export class EmergencyManager {
         this.stop.holdWheel = stage.holdWheel;
         this.group.add(this.stop.props);
         this.stop.update(0);
-      } else if (this.aloneS > 28) {
+      } else if (this.aloneS > 12) {
         // Nobody could be loaded, so the fine is settled without a scene
         pay();
         this.leaveStop(unit, stage);
@@ -1220,9 +1238,17 @@ export class EmergencyManager {
   ): void {
     for (const unit of [this.police, this.ambulance]) {
       if (!unit) continue;
-      // A taxi that stands is never pushed: the other one stops
+      // A taxi that stands is never pushed: the other one stops and separates cleanly if overlapping
       if (this.taxi && this.taxiKmh < 6) {
-        if (gapBetween(unit.way.box, this.taxi) < 0.3) unit.way.speedMs = 0;
+        const gap = gapBetween(unit.way.box, this.taxi);
+        if (gap < 0.3) unit.way.speedMs = 0;
+        if (gap < -0.02) {
+          const dx = unit.way.x - this.taxi.x;
+          const dz = unit.way.z - this.taxi.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const push = Math.min(0.45, -gap + 0.03);
+          unit.way.nudge((dx / len) * push, (dz / len) * push);
+        }
         continue;
       }
       const { x, z, headingRad, speedMs } = unit.way;
@@ -1236,6 +1262,7 @@ export class EmergencyManager {
         Math.cos(headingRad) * speedMs
       );
       if (!res.collided) continue;
+      unit.way.nudge(res.pushObsX, res.pushObsZ);
       unit.way.speedMs *= 0.35;
       onImpact?.(unit.kind, res.impactSpeed, res.contactX, res.contactZ);
     }
@@ -1276,6 +1303,8 @@ export class EmergencyManager {
     this.waiting = [];
     this.plan = null;
     this.call = null;
+    this.rescueShown = false;
+    this.skipRequested = false;
   }
 
   dispose(): void {

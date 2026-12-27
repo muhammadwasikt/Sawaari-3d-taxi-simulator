@@ -19,6 +19,8 @@ const _e = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _p = new THREE.Quaternion();
 const _s = new THREE.Quaternion();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p1 = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
 /** A sheet lies along the fingers, its face towards the palm. */
 const FLAT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
@@ -47,12 +49,14 @@ export class Actor {
   private clock = Math.random() * 9;
   private bow = 0;
   private bowWanted = 0;
+  private legTuck = 0;
+  private legTuckWanted = 0;
 
   constructor(readonly rig: HumanRig, clip: Clip = 'idle') {
     rig.root.traverse((o) => {
       if ((o as THREE.Bone).isBone || /^(hips|spine|chest|neck|head|clavicle|arm|forearm|hand|thigh|shin|foot)/.test(o.name)) this.bones[o.name] ??= o;
     });
-    for (const name of ['spine', 'chest', 'neck', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r']) {
+    for (const name of ['spine', 'chest', 'neck', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'thigh_l', 'thigh_r', 'shin_l', 'shin_r', 'foot_l', 'foot_r']) {
       const bone = this.bones[name];
       if (bone) this.clean.set(bone, bone.quaternion.clone());
     }
@@ -88,6 +92,12 @@ export class Actor {
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     this.yaw += d * Math.min(1, dt * rate);
+    return this;
+  }
+
+  /** Extends seated legs forward into a car footwell so soles stay above the floorpan. */
+  seatLegs(tuck: number): this {
+    this.legTuckWanted = THREE.MathUtils.clamp(tuck, 0, 1);
     return this;
   }
 
@@ -170,15 +180,56 @@ export class Actor {
       this.bones.spine?.quaternion.multiply(_q);
       this.bones.chest?.quaternion.multiply(_q);
     }
-    root.updateWorldMatrix(true, true);
+    this.legTuck += (this.legTuckWanted - this.legTuck) * ease;
+    const needsTuck = this.legTuck > 0.005;
     this.look.weight += (this.look.wanted - this.look.weight) * (1 - Math.exp(-5 * dt));
+    const rL = this.reaches.l;
+    const rR = this.reaches.r;
+    rL.weight += (rL.wanted - rL.weight) * (1 - Math.exp(-10 * dt));
+    rR.weight += (rR.wanted - rR.weight) * (1 - Math.exp(-10 * dt));
+    this.twists.l.now += (this.twists.l.wanted - this.twists.l.now) * (1 - Math.exp(-8 * dt));
+    this.twists.r.now += (this.twists.r.wanted - this.twists.r.now) * (1 - Math.exp(-8 * dt));
+    if (!needsTuck && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01) return;
+
+    root.updateWorldMatrix(true, true);
+    if (needsTuck) this.applyLegTuck(this.legTuck);
     if (this.look.weight > 0.01) this.turnHead();
+    if (rL.weight > 0.01) this.bendArm('l', rL.target, rL.weight);
+    if (rR.weight > 0.01) this.bendArm('r', rR.target, rR.weight);
+  }
+
+  /** Swings seated shins forward and raises knees slightly so feet clear low car floorpans. */
+  private applyLegTuck(tuck: number): void {
+    const { root } = this.rig;
+    const thighLift = -0.22 * tuck;
+    const shinForward = -0.98 * tuck;
+    const ankleLift = 0.35 * tuck;
+    _a.set(1, 0, 0).applyQuaternion(root.quaternion);
     for (const side of ['l', 'r'] as const) {
-      const r = this.reaches[side];
-      r.weight += (r.wanted - r.weight) * (1 - Math.exp(-10 * dt));
-      const w = this.twists[side];
-      w.now += (w.wanted - w.now) * (1 - Math.exp(-8 * dt));
-      if (r.weight > 0.01) this.bendArm(side, r.target, r.weight);
+      const thigh = this.bones[`thigh_${side}`];
+      const shin = this.bones[`shin_${side}`];
+      const foot = this.bones[`foot_${side}`];
+      if (thigh && thigh.parent) {
+        _q.setFromAxisAngle(_a, thighLift);
+        thigh.getWorldQuaternion(_p).premultiply(_q);
+        thigh.parent.getWorldQuaternion(_s).invert();
+        thigh.quaternion.copy(_s.multiply(_p));
+        thigh.updateWorldMatrix(false, true);
+      }
+      if (shin && shin.parent) {
+        _q.setFromAxisAngle(_a, shinForward);
+        shin.getWorldQuaternion(_p).premultiply(_q);
+        shin.parent.getWorldQuaternion(_s).invert();
+        shin.quaternion.copy(_s.multiply(_p));
+        shin.updateWorldMatrix(false, true);
+      }
+      if (foot && foot.parent) {
+        _q.setFromAxisAngle(_a, ankleLift);
+        foot.getWorldQuaternion(_p).premultiply(_q);
+        foot.parent.getWorldQuaternion(_s).invert();
+        foot.quaternion.copy(_s.multiply(_p));
+        foot.updateWorldMatrix(false, true);
+      }
     }
   }
 
@@ -193,7 +244,7 @@ export class Actor {
     const pitch = THREE.MathUtils.clamp(-Math.atan2(_b.y, Math.hypot(_b.x, _b.z)), -0.5, 0.6) * this.look.weight + this.says * (0.045 * Math.sin(this.clock * 4.1) + 0.03 * Math.sin(this.clock * 7.7));
     for (const [bone, share] of [[this.bones.neck, 0.35], [head, 0.65]] as const) {
       if (!bone) continue;
-      _q.setFromEuler(new THREE.Euler(pitch * share, yaw * share, this.says * 0.035 * Math.sin(this.clock * 2.3) * share, 'YXZ'));
+      _q.setFromEuler(_euler.set(pitch * share, yaw * share, this.says * 0.035 * Math.sin(this.clock * 2.3) * share, 'YXZ'));
       bone.quaternion.premultiply(_q);
     }
     this.bones.neck?.updateWorldMatrix(false, true);
@@ -253,4 +304,3 @@ export class Actor {
     this.rig.dispose();
   }
 }
-const _p1 = new THREE.Vector3();
