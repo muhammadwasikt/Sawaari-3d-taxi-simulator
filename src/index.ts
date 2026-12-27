@@ -303,6 +303,7 @@ async function bootstrap(): Promise<void> {
     // Not in automatic tests, whose pictures it would cover
     if (!navigator.webdriver || params.has('line')) showStatus(game, loader);
   }
+  if (params.get('fps') === '1') showPace(game);
   win.__sawariDebug = () => game.getDebugInfo();
   win.__sawariTestWarp = () => game.warpToActiveJobTargetForTest();
   win.__sawariAcceptDispatch = () => game.acceptDispatchOffer();
@@ -322,6 +323,15 @@ async function bootstrap(): Promise<void> {
   if (start.unavailableCityId) {
     say('cityFailed', { name: getCityDefinition(start.unavailableCityId).name });
   }
+}
+
+/** `?fps=1`: how fast it runs on this device, for a screenshot. */
+function showPace(engine: SawariGameEngine): void {
+  const box = document.createElement('pre');
+  box.id = 'pace';
+  box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 12px/1.35 monospace;white-space:pre;border-radius:4px';
+  (document.getElementById('stage') ?? document.body).append(box);
+  window.setInterval(() => (box.textContent = engine.paceLines().join('\n')), 400);
 }
 
 /** Small lines over the game, so that a screenshot from a phone tells what it was doing. */

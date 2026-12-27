@@ -146,9 +146,22 @@ export function verifyCityGeography(data: CityGeographyData | null | undefined):
 const QUALITY_KEY = 'sawari_auto_quality_v1';
 
 /** Automatic quality starts the next time where it settled, so a weak phone need not find out again. */
-export function rememberQuality(tier: string): void {
+const STEP_KEY = 'sawari_auto_step_v2';
+
+/** The number of the step it settled on, or -1. */
+export function lastStep(): number {
+  try {
+    const n = Number(localStorage.getItem(STEP_KEY) ?? -1);
+    return Number.isInteger(n) ? n : -1;
+  } catch {
+    return -1;
+  }
+}
+
+export function rememberQuality(tier: string, step: number): void {
   try {
     localStorage.setItem(QUALITY_KEY, tier);
+    localStorage.setItem(STEP_KEY, String(step));
   } catch {
     // Private windows may refuse; then it is measured again
   }

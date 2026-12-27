@@ -3,6 +3,8 @@ import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
+import { CityBatch, Field } from './cityBatches';
+import { layeredWalls, withColour, withLayer } from './layered';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { limitOnSign, usesMiles } from '../game/units';
 import { cityEdge } from './cityEdge';
@@ -21,14 +23,12 @@ import type { CityWorldResult, ParkedCar, Seat, StaticColliderSpec, TrafficLight
 import { VEHICLE_CATALOG } from '../constants';
 import { ASPHALT_TILE_M, FACADE_TILE_BAYS, FACADE_TILE_FLOORS, FLOOR_HEIGHT_M, PAVING_TILE_M } from './worldUv';
 
-const GROUP_M = 250;
 const ROAD_Y = 0.02;
 const LAND_Y = 0.14;
 const PAINT_Y = 0.032;
 const WATER_Y = -0.7;
 const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
-const DETAIL_RANGE = { near: 1, far: 2 };
 const BAY_M = 3.2;
 
 type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof';
@@ -43,12 +43,12 @@ interface Building {
   ring: THREE.Vector2[];
 }
 
+/** Side of the pieces the city is cut into. Only those in the picture are drawn. */
+const GROUP_M = 110;
+
 interface Group {
   gx: number;
   gz: number;
-  root: THREE.Group;
-  /** Street furniture; hidden when far away. */
-  detail: THREE.Group;
   buffers: Map<THREE.Material, MeshBuffer>;
 }
 
@@ -264,11 +264,7 @@ export async function buildMappedCity(
     const key = `${gx}_${gz}`;
     let g = groups.get(key);
     if (!g) {
-      const root = new THREE.Group();
-      const detailRoot = new THREE.Group();
-      root.add(detailRoot);
-      world.add(root);
-      g = { gx, gz, root, detail: detailRoot, buffers: new Map() };
+      g = { gx, gz, buffers: new Map() };
       groups.set(key, g);
     }
     return g;
@@ -1023,33 +1019,14 @@ export async function buildMappedCity(
   // The page stays alive between the parts
   await breathe();
   // ---- Instanced props, split by group so distant ones can be hidden ------
-  /** Trees change to a light version where nobody stands close to them. */
-  const swaps: { mesh: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; box: THREE.Box3 }[] = [];
-  /** Split finer than the ground, so that only the trees of this street are the detailed ones. */
-  const instanced = async (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadow: boolean, colors?: (i: number) => THREE.Color, simple?: THREE.BufferGeometry) => {
-    track(geometry);
-    if (simple) track(simple);
-    const perGroup = new Map<Group, number[]>();
-    matrices.forEach((m, i) => {
-      const g = groupAt(m.elements[12], m.elements[14]);
-      perGroup.set(g, [...(perGroup.get(g) ?? []), i]);
-    });
-    for (const [g, ids] of perGroup) {
-      await rest();
-      const mesh = track(new THREE.InstancedMesh(geometry, material, ids.length));
-      ids.forEach((id, i) => {
-        mesh.setMatrixAt(i, matrices[id]);
-        if (colors) mesh.setColorAt(i, colors(id));
-      });
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      g.detail.add(mesh);
-      if (simple) {
-        const box = new THREE.Box3().setFromPoints(ids.map((id) => new THREE.Vector3().setFromMatrixPosition(matrices[id])));
-        swaps.push({ mesh, near: geometry, far: simple, box });
-      }
-    }
+  /** Thin and small things end here; further off there is nothing to be seen of them on a small screen. */
+  const SMALL_M = look.lean ? 210 : 420;
+  const fields: Field[] = [];
+  const field = (material: THREE.Material, shapes: [geometry: THREE.BufferGeometry, upTo: number][], places: THREE.Matrix4[], shadow: boolean, radius: number, high: number, colours: THREE.Color[] | null = null) => {
+    if (places.length === 0) return;
+    const f = track(new Field(material, shapes.map(([geometry, upTo]) => ({ geometry, upTo })), places, colours, shadow, radius, high));
+    fields.push(f);
+    world.add(...f.meshes);
   };
   const merge = (parts: THREE.BufferGeometry[]) => {
     const merged = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
@@ -1057,38 +1034,18 @@ export async function buildMappedCity(
     return merged;
   };
   await rest();
-  await instanced(
-    merge([
-      new THREE.CylinderGeometry(0.06, 0.11, 6.3, 8).translate(0, 3.15, 0),
-      new THREE.CylinderGeometry(0.035, 0.045, 1.9, 6).rotateZ(Math.PI / 2).translate(0.9, 6.35, 0),
+  field(
+    steelMat,
+    [[merge([
+      new THREE.CylinderGeometry(0.06, 0.11, 6.3, look.lean ? 5 : 8, 1, true).translate(0, 3.15, 0),
+      new THREE.CylinderGeometry(0.035, 0.045, 1.9, look.lean ? 3 : 6, 1, true).rotateZ(Math.PI / 2).translate(0.9, 6.35, 0),
       new THREE.BoxGeometry(0.7, 0.1, 0.26).translate(1.75, 6.36, 0),
-    ]),
-    steelMat, lampPosts, true
+    ]), SMALL_M]],
+    lampPosts, true, 3.6, 3.2
   );
   await rest();
-  await instanced(new THREE.BoxGeometry(0.62, 0.04, 0.2).translate(1.75, 6.29, 0), surfaces.lampBulbs, lampPosts, false);
+  field(surfaces.lampBulbs, [[new THREE.BoxGeometry(0.62, 0.04, 0.2).translate(1.75, 6.29, 0), SMALL_M + 120]], lampPosts, false, 2, 6.3);
   await rest();
-  await instanced(
-    merge([
-      new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8).translate(0, 2.7, 0),
-      new THREE.BoxGeometry(1.7, 0.09, 0.09).translate(0.85 * side, 5.25, 0),
-      new THREE.BoxGeometry(1.15, 0.46, 0.3).translate(1.7 * side, 5, 0),
-    ]),
-    steelMat, signalPosts, true
-  );
-  await rest();
-  await instanced(new THREE.CylinderGeometry(0.03, 0.03, 2.75, 6).translate(0, 1.37, 0), steelMat, limitPosts, true);
-  await rest();
-  await instanced(new THREE.BoxGeometry(1, 1, 1), kerbMat, acUnits, false);
-  await rest();
-  await instanced(
-    merge([
-      new THREE.CylinderGeometry(0.13, 0.18, 9.2, 8).translate(0, 4.6, 0),
-      new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0),
-      new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10).translate(0.42, 7.2, 0),
-    ]),
-    poleMat, poles.map((p) => place(p.x, LAND_Y, p.z)), true
-  );
   for (const p of poles) staticColliders.push({ kind: 'cylinder', x: p.x, y: 3, z: p.z, radius: 0.2, halfHeight: 3, friction: 0.25, restitution: 0.2 });
 
   const barkMat = textures.barkMap
@@ -1100,13 +1057,20 @@ export async function buildMappedCity(
   const palms = city.id === 'cairo_nile';
   leafMat.vertexColors = !palms;
   await rest();
-  await instanced(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 8).translate(0, 3.2, 0) : treeWood(false), barkMat, trees, true, undefined, palms ? undefined : treeWood(true));
+  const lean = look.lean;
+  field(
+    barkMat,
+    palms ? [[new THREE.CylinderGeometry(0.16, 0.22, 6.4, lean ? 6 : 8, 1, true).translate(0, 3.2, 0), Infinity]] : lean ? [[treeWood(true), SMALL_M]] : [[treeWood(false), 60], [treeWood(true), Infinity]],
+    trees, true, 3.6, 3.2
+  );
   const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.5 : 1.7);
   if (look.next) foliage.offsetHSL(-0.015, -0.1, 0);
   await rest();
-  await instanced(palms ? palmCrown() : leafyCrown(14), leafMat, trees, true, (i) =>
-    foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012),
-    palms ? undefined : leafyCrown(4)
+  field(
+    leafMat,
+    palms ? [[palmCrown(lean ? 11 : 16, lean ? 3 : 5), lean ? 90 : Infinity], ...(lean ? [[palmCrown(8, 2), Infinity] as [THREE.BufferGeometry, number]] : [])] : lean ? [[leafyCrown(5), 50], [leafyCrown(3), 120], [leafyCrown(1), Infinity]] : [[leafyCrown(14), 70], [leafyCrown(4), Infinity]],
+    trees, true, 3.4, 4.6,
+    trees.map((_, i) => foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012))
   );
 
   // The page stays alive between the parts
@@ -1117,18 +1081,73 @@ export async function buildMappedCity(
     parts.forEach((p) => p.dispose());
     world.add(new THREE.Mesh(geometry, mat));
   }
-  const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, whitePaint, yellowPaint, kerbMat]);
+  // Few draw calls: walls of all kinds wear one material, and so does everything of one plain colour
+  // On weak devices the glass towers are one more kind of wall
+  const wallKinds = look.lean ? [...textures.buildingFacades, { map: detail.glass.map, lights: detail.glass.lights }] : textures.buildingFacades;
+  const wallMat = track(layeredWalls(wallKinds, surfaces.facades[0]));
+  const stone = track(new THREE.MeshStandardMaterial({ name: 'stone', vertexColors: true, roughness: 0.86 }));
+  const lines = track(new THREE.MeshStandardMaterial({ name: 'lines', vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const kerbStone = track(new THREE.MeshStandardMaterial({ name: 'kerbs', vertexColors: true, roughness: 0.85 }));
+  const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, lines, kerbStone]);
+  const upright = new Set<THREE.Material>([concreteMat, poleMat, roofMat, hoarding, band, red]);
+  /** Small things in small numbers become part of the houses round them. */
+  const baked = new Map<Group, THREE.BufferGeometry[]>();
+  const trifles = new Map<Group, THREE.BufferGeometry[]>();
+  const bake = (shape: THREE.BufferGeometry, colour: number, places: readonly THREE.Matrix4[], small = false) => {
+    const into = small ? trifles : baked;
+    const coloured = withColour(shape, new THREE.Color(colour));
+    for (const m of places) {
+      const g = groupAt(m.elements[12], m.elements[14]);
+      if (!into.has(g)) into.set(g, []);
+      into.get(g)!.push(coloured.clone().applyMatrix4(m));
+    }
+    coloured.dispose();
+  };
+  bake(new THREE.CylinderGeometry(0.03, 0.03, 2.75, 5, 1, true).translate(0, 1.37, 0), 0x6d7479, limitPosts);
+  bake(new THREE.BoxGeometry(1, 1, 1), 0x9b9a95, acUnits, true);
+  bake(new THREE.CylinderGeometry(0.07, 0.1, 5.4, 6, 1, true).translate(0, 2.7, 0), 0x6d7479, signalPosts);
+  bake(new THREE.BoxGeometry(1.7, 0.09, 0.09).translate(0.85 * side, 5.25, 0), 0x6d7479, signalPosts);
+  const polePlaces = poles.map((p) => place(p.x, LAND_Y, p.z));
+  bake(new THREE.CylinderGeometry(0.13, 0.18, 9.2, 7, 1, true).translate(0, 4.6, 0), 0x9c9a94, polePlaces);
+  bake(new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0), 0x9c9a94, polePlaces);
+  bake(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 8).translate(0.42, 7.2, 0), 0x9c9a94, polePlaces);
+  bake(new THREE.BoxGeometry(1.15, 0.46, 0.3).translate(1.7 * side, 5, 0), 0x6d7479, signalPosts);
+  /** Every piece of the city by the material it will wear. */
+  const pieces = new Map<THREE.Material, { geometry: THREE.BufferGeometry; x: number; z: number }[]>();
   for (const g of groups.values()) {
+    const [x, z] = [(g.gx + 0.5) * GROUP_M, (g.gz + 0.5) * GROUP_M];
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const add = (material: THREE.Material, geometry: THREE.BufferGeometry) => {
+      if (!parts.has(material)) parts.set(material, []);
+      parts.get(material)!.push(geometry);
+    };
     for (const [material, b] of g.buffers) {
       if (b.isEmpty) continue;
       await rest();
-      const mesh = new THREE.Mesh(track(b.build()), material);
-      mesh.receiveShadow = true;
-      mesh.castShadow = !flat.has(material);
-      const isPaint = material === whitePaint || material === yellowPaint;
-      (isPaint ? g.detail : g.root).add(mesh);
+      const layer = look.lean && material === glassMat ? surfaces.facades.length : surfaces.facades.indexOf(material as THREE.MeshStandardMaterial);
+      const { color } = material as THREE.MeshStandardMaterial;
+      if (layer >= 0) add(wallMat, withLayer(b.build(), layer));
+      else if (upright.has(material)) add(stone, withColour(b.build(), color));
+      else if (material === kerbMat) add(kerbStone, withColour(b.build(), color));
+      else if (material === whitePaint || material === yellowPaint) add(lines, withColour(b.build(), color));
+      else add(material, b.build());
     }
     g.buffers.clear();
+    for (const geometry of baked.get(g) ?? []) add(stone, geometry);
+    for (const geometry of trifles.get(g) ?? []) add(kerbStone, geometry);
+    for (const [material, list] of parts) {
+      const geometry = list.length > 1 ? mergeGeometries(list)! : list[0];
+      if (list.length > 1) list.forEach((p) => p.dispose());
+      if (!pieces.has(material)) pieces.set(material, []);
+      pieces.get(material)!.push({ geometry, x, z });
+    }
+  }
+  const batches: CityBatch[] = [];
+  for (const [material, list] of pieces) {
+    await rest();
+    const batch = track(new CityBatch(material, list, !flat.has(material), material === lines ? 330 : material === kerbStone ? (look.lean ? 280 : 600) : Infinity));
+    batches.push(batch);
+    world.add(batch.mesh);
   }
   for (const [m, friction, restitution] of [[landCollider, 0.4, 0.05], [solidCollider, 0.25, 0.15]] as const) {
     for (const b of m.values()) {
@@ -1137,9 +1156,7 @@ export async function buildMappedCity(
     }
   }
 
-  /** Trees and other things that stand about in numbers. */
-  const plants: THREE.Object3D[] = [];
-  world.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && plants.push(o));
+  let allRound = false;
   freeze(world);
   let kit: CityKit | null = null;
   let streetDetail: 0 | 1 | 2 | 3 = 0;
@@ -1160,6 +1177,7 @@ export async function buildMappedCity(
     },
     setAllRound(on) {
       if (kit) kit.allRound = on;
+      allRound = on;
     },
     worldGroup: world,
     buildingColliders: [],
@@ -1196,7 +1214,8 @@ export async function buildMappedCity(
       glassMat.emissiveIntensity = darkness * 0.7;
       signMat.emissiveIntensity = 0.08 + darkness * 1.15;
       kit?.material.setNight(darkness);
-      for (const p of [whitePaint, yellowPaint]) p.roughness = conditions.wet ? 0.3 : 0.7;
+      lines.roughness = conditions.wet ? 0.3 : 0.7;
+      wallMat.emissiveIntensity = darkness * 0.95;
     },
     whileThin(x, z, draw) {
       const hidden: THREE.Object3D[] = [];
@@ -1205,29 +1224,19 @@ export async function buildMappedCity(
         o.visible = false;
         hidden.push(o);
       };
-      for (const g of groups.values()) {
-        const away = Math.max(Math.abs((g.gx + 0.5) * GROUP_M - x), Math.abs((g.gz + 0.5) * GROUP_M - z)) - GROUP_M / 2;
-        if (away > 42) hide(g.root);
-        else if (away > 6) hide(g.detail);
-      }
-      for (const o of plants) hide(o);
+      for (const b of batches) b.update(x, z, 130);
+      for (const f of fields) for (const m of f.meshes) hide(m);
       draw();
       for (const o of hidden) o.visible = true;
+      for (const b of batches) b.update(x, z);
     },
-    updateStreaming(playerX, playerZ, camera, radius = DETAIL_RANGE.far) {
-      const range = radius <= 1 ? DETAIL_RANGE.near : DETAIL_RANGE.far;
+    wholeCity(on) {
+      for (const f of fields) f.showAll(on);
+    },
+    updateStreaming(playerX, playerZ, camera) {
       kit?.update(playerX, playerZ, camera);
-      for (const s of swaps) {
-        const away = Math.hypot(Math.max(s.box.min.x - playerX, 0, playerX - s.box.max.x), Math.max(s.box.min.z - playerZ, 0, playerZ - s.box.max.z));
-        s.mesh.geometry = away < (radius > 1 ? 35 : 5) ? s.near : s.far;
-      }
-      const gx = Math.floor(playerX / GROUP_M);
-      const gz = Math.floor(playerZ / GROUP_M);
-      for (const g of groups.values()) {
-        // Weak devices also skip the far skyline
-        g.root.visible = radius > 1 || Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= radius + 1;
-        g.detail.visible = Math.max(Math.abs(g.gx - gx), Math.abs(g.gz - gz)) <= range;
-      }
+      for (const b of batches) b.update(playerX, playerZ);
+      if (camera) for (const f of fields) f.update(camera, allRound, look.lean ? 0 : 75);
     },
     dispose() {
       disposed = true;
@@ -1309,15 +1318,15 @@ function leafyCrown(cards: number): THREE.BufferGeometry {
   return crown;
 }
 
-function palmCrown(): THREE.BufferGeometry {
+function palmCrown(leaves: number, joints: number): THREE.BufferGeometry {
   const b = new MeshBuffer();
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
+  for (let i = 0; i < leaves; i++) {
+    const a = (i / leaves) * Math.PI * 2;
     const [dx, dz] = [Math.cos(a), Math.sin(a)];
     const lift = i % 2 ? 0.9 : 0.35;
     let prev: [number, number] | null = null;
-    for (let s = 0; s <= 5; s++) {
-      const t = s / 5;
+    for (let s = 0; s <= joints; s++) {
+      const t = s / joints;
       const out = t * 2.7;
       const y = 6.3 + lift * Math.sin(t * Math.PI * 0.75) * 1.5 - t * t * 1.5;
       const w = 0.42 * Math.sin(Math.PI * (0.12 + t * 0.85));

@@ -29,7 +29,7 @@ import { Actor } from '../3d/actor';
 import { loadAndBuildHumanRig } from '../3d/humanBuilder';
 import { CarFrame } from './scenes/carFrame';
 import { AdaptiveQuality, streetsOf, type QualityStep, type QualityTier } from './adaptiveQuality';
-import { rememberQuality, startingQuality } from '../game/saveManager';
+import { lastStep, rememberQuality, startingQuality } from '../game/saveManager';
 import {
   setDriverSide,
   applyVehicleDamageVisuals,
@@ -289,7 +289,7 @@ export class SawariGameEngine {
     this.sound = sound;
     const start = startingQuality();
     this.jobs.clock = () => this.playMs;
-    this.adaptive = new AdaptiveQuality(start, this.light ? 'low' : start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high', this.light);
+    this.adaptive = new AdaptiveQuality(start, this.light ? 'low' : start === 'high' ? 'high' : this.isMobileHardware ? 'medium' : 'high', this.light, lastStep());
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
@@ -457,12 +457,49 @@ export class SawariGameEngine {
     if (this.disposed || this.contextLost || this.cityLoading || this.gameState === 'loading') return;
     const now = performance.now();
     // A little early is fine: the next screen refresh would be much too late
-    if (this.settings.limitFps && now - this.lastTimeMs < 1000 / 30 - 5) return;
-    this.measureFrame(now - this.lastTimeMs, now);
+    if (this.thirty && now - this.lastTimeMs < 1000 / 30 - 5) return;
+    const frameMs = now - this.lastTimeMs;
+    this.measureFrame(frameMs, now);
     this.advanceFrame(now);
+    const worked = performance.now();
     this.drawScene();
+    const { times } = this.pace;
+    times[this.pace.at] = frameMs;
+    this.pace.at = (this.pace.at + 1) % times.length;
+    this.pace.simMs += (worked - now - this.pace.simMs) * 0.05;
+    this.pace.drawMs += (performance.now() - worked - this.pace.drawMs) * 0.05;
     for (const done of this.afterPicture.splice(0)) done();
   };
+
+  /** Thirty pictures a second, by the player's wish or because more would come unevenly. */
+  private get thirty(): boolean {
+    return this.settings.limitFps || (this.settings.graphicsQuality === 'auto' && this.adaptive.steady);
+  }
+
+  /** The last pictures and what they cost, for the small box that `?fps=1` shows. */
+  private readonly pace = { times: new Float32Array(90), at: 0, simMs: 0, drawMs: 0 };
+
+  paceLines(): string[] {
+    const { times, simMs, drawMs } = this.pace;
+    let [sum, worst, n] = [0, 0, 0];
+    for (const t of times) if (t > 0 && t < 2000) {
+      sum += t;
+      n++;
+      worst = Math.max(worst, t);
+    }
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const { tier, scale, streets } = this.quality;
+    const { calls, triangles } = this.renderer.info.render;
+    const { width, height } = this.renderer.domElement;
+    return [
+      `${n ? Math.round((1000 * n) / sum) : 0} fps${this.thirty ? ' (30)' : ''}   slowest ${Math.round(worst)} ms`,
+      `game ${simMs.toFixed(1)} ms   picture ${drawMs.toFixed(1)} ms`,
+      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}   ${width}x${height}`,
+      `${calls} calls   ${Math.round(triangles / 1000)}k triangles`,
+      String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 60),
+    ];
+  }
 
   private afterPicture: (() => void)[] = [];
 
@@ -496,6 +533,7 @@ export class SawariGameEngine {
       if (!flat) this.flatMaterials.set(rich, (flat = new THREE.MeshLambertMaterial({ name: rich.name })));
       const { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity } = rich;
       Object.assign(flat, { map, emissiveMap, alphaTest, side, transparent, opacity, vertexColors, depthWrite, polygonOffset, polygonOffsetFactor, polygonOffsetUnits, alphaToCoverage, emissiveIntensity });
+      if (rich.userData.layered) [flat.onBeforeCompile, flat.customProgramCacheKey] = [rich.onBeforeCompile, rich.customProgramCacheKey];
       flat.color.copy(rich.color);
       flat.emissive.copy(rich.emissive);
       mesh.material = flat;
@@ -594,6 +632,7 @@ export class SawariGameEngine {
     });
     for (const o of hidden) o.visible = false;
     for (const o of shown) o.visible = true;
+    this.cityWorld.wholeCity?.(true);
     const speck = (this.speck ??= new THREE.WebGLRenderTarget(4, 4));
     sun.shadow.needsUpdate = true;
     this.renderer.setRenderTarget(speck);
@@ -604,6 +643,7 @@ export class SawariGameEngine {
     this.renderer.setRenderTarget(null);
     for (const o of hidden) o.visible = true;
     for (const o of shown) o.visible = false;
+    this.cityWorld.wholeCity?.(false);
   }
 
   /** The shadow area covers what the camera sees, with a little behind it for the mirrors. */
@@ -1269,8 +1309,8 @@ export class SawariGameEngine {
     }
     this.frameMsShown += (frameMs - this.frameMsShown) * 0.05;
     const before = this.tier;
-    if (!this.adaptive.sample(frameMs, nowMs, this.settings.limitFps)) return;
-    if (!this.light) rememberQuality(this.tier);
+    if (!this.adaptive.sample(frameMs, nowMs, this.thirty)) return;
+    if (!this.light) rememberQuality(this.tier, this.adaptive.number);
     if (this.tier === before) {
       this.renderer.setPixelRatio(this.getTargetPixelRatio());
       this.post?.resize(this.renderer);
@@ -1362,7 +1402,7 @@ export class SawariGameEngine {
     this.setPlainSurfaces(lowest);
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
-    this.traffic.parkedMost = lowest ? 16 : this.tier === 'low' ? 20 : 34;
+    this.traffic.parkedMost = lowest ? 10 : this.tier === 'low' ? 16 : 34;
     this.traffic.detailRangeM = lowest ? 11 : this.tier === 'low' ? 20 : 36;
     this.configureLamps();
     this.post?.setDarkness(darkness);

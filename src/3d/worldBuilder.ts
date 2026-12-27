@@ -104,6 +104,8 @@ export interface CityWorldResult {
   setStreetDetail?: (detail: 0 | 1 | 2 | 3) => void;
   /** The mirrors look behind the player too, so nothing may be left out there. */
   setAllRound?: (on: boolean) => void;
+  /** Everything there is, for the shadows that are drawn once. */
+  wholeCity?: (on: boolean) => void;
   dispose: () => void;
 }
 
