@@ -796,3 +796,22 @@ A sample for one block of New York, not the game's look. Pictures now and sample
 - About 30 seconds, Skip at any time: the ambulance drives in and stops, both get out of the cab, the rear doors swing outwards (they swung inwards before), the stretcher comes out, both kneel, put their arms under the hurt person, rise together, carry them over, lay them down, blanket, straps, into the ambulance, doors, away. Then the police car comes to a stop, the officer gets out and walks to the window.
 - The cap is measured to the head that wears it. The van's two front doors open now.
 - `scripts/check-bodies.mjs` holds limbs as capsules against each other in every picture. It still reports faults: arms that carry are up to 7 cm in the body or up to 11 cm away from it for moments while the two rise, because arms and bodies do not give way as real ones do. Torso, head and legs of the two are at most 1 cm in the hurt person and nowhere in the bed (sample look, New York and London).
+
+## Smoothness, 27 December 2026
+
+Processor time of one picture while driving, `scripts/check-load.mjs <url> <city> 25 1 low` (computer at full speed, 160x74
+pixels, software drawing). Milliseconds as median / 95 % / 99 % / worst. Not measured on a phone; frames a second
+were not measured. Six times these numbers stand for a phone six times slower.
+
+| City | before (6e6e8d3) | after (84711bd) | draw calls |
+| --- | --- | --- | --- |
+| New York | 5.6 / 7.4 / 8.7 / 25.4 | 5.1 / 6.7 / 8.1 / 29.3 | 133 -> 99 |
+| London | 5.2 / 7.0 / 9.2 / 21.4 | 4.8 / 6.5 / 9.0 / 25.5 | 120 -> 84 |
+| Tokyo | 5.8 / 8.0 / 10.4 / 59.6 | 5.4 / 7.2 / 9.0 / 31.7 | 143 -> 105 |
+| Cairo | 5.0 / 6.7 / 8.1 / 21.7 | 4.8 / 6.7 / 8.2 / 28.0 | 118 -> 86 |
+
+- The worst picture after the change is always one of the first three after the start; later ones stay at about 12 ms.
+- Times six the medians are 11 to 13 ms for the simulation (wanted: 12) and 17 to 19 ms for drawing (wanted: 18).
+- Not reached: 60 draw calls and 60 000 triangles on the lowest step. It has about 82 to 100 calls and 160 000 to 190 000 triangles.
+- Not run: the five minutes of driving in each city.
+- `check-accidents` in Tokyo, HD: 2 of 20 accidents have one camera cut of 1.6 m. `check-bodies` still fails: arms up to 7.5 cm deep.

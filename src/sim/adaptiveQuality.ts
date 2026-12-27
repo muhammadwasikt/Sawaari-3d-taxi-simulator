@@ -44,7 +44,7 @@ const CLIMB_AFTER_MS = 12000;
 const shaded = (s: QualityStep) => s.tier !== 'low' && s.tier !== 'lowest';
 
 /** Slowest acceptable median frame: rich pictures must earn their place, plain ones only have to hold 30 fps. */
-const limitMs = (tier: QualityTier) => (tier === 'high' || tier === 'medium' ? 27 : 37);
+const limitMs = (tier: QualityTier) => (tier === 'high' || tier === 'medium' ? 27 : 35);
 
 /** Chooses the picture quality from measured frame times: down within seconds, up only after a long calm. */
 export class AdaptiveQuality {

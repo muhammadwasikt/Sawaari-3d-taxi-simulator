@@ -1331,7 +1331,7 @@ export class SawariGameEngine {
     const rawDpr = window.devicePixelRatio || 1;
     const q = this.tier;
     if (look.hd) {
-      const most = q === 'lowest' ? 1.75 : q === 'low' ? 2 : q === 'medium' ? 2.25 : 2.5;
+      const most = q === 'lowest' ? 1.25 : q === 'low' ? 2 : q === 'medium' ? 2.25 : 2.5;
       return Math.max(Math.min(q === 'lowest' ? 1 : 1.25, rawDpr), Math.min(rawDpr, most) * this.quality.scale);
     }
     const base =
@@ -1436,9 +1436,9 @@ export class SawariGameEngine {
     const allowShadows = !this.isSoftwareGl;
     this.physics.hasFurniture = this.quality.streets > 0;
     this.pedestrians.seatsShown = this.quality.streets > 0;
-    this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.9 : 1) * (this.isBare ? 0.6 : 1);
+    this.traffic.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.6 : 1) * (this.isBare ? 0.6 : 1);
     this.traffic.onlyFar = this.isBare;
-    this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.45 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
+    this.pedestrians.crowd = (this.quality.crowd ?? 1) * (q === 'lowest' ? 0.38 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
     this.pedestrians.haste = q === 'lowest' ? 2.4 : q === 'low' ? 1.4 : 1;
     this.renderer.shadowMap.enabled = allowShadows;
     // Only this one: three.js no longer has the soft kind, and asking for it leaves streets undrawn, a white void
