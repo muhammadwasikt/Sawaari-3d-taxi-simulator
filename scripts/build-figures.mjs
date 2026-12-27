@@ -28,6 +28,10 @@ const FIGURES = [
   { id: 'woman_b', body: 'Female_Adult_07', face: 'Female_Adult_02', blend: 0.55, cell: 512, skin: [0.92, 0.85, 0.79] },
   { id: 'man_c', body: 'Male_Adult_02', face: 'Male_Adult_01', blend: 0.55, cell: 512, skin: [0.9, 0.82, 0.75] },
   { id: 'woman_c', body: 'Female_Adult_01', face: 'Female_Adult_13', blend: 0.5, cell: 512, skin: [0.98, 0.95, 0.92] },
+  // People on duty: plain adults in dyed clothes, so no real force or service is shown
+  { id: 'officer', body: 'Male_Adult_11', face: 'Male_Adult_16', blend: 0.5, cell: 512, skin: [0.95, 0.9, 0.85], dye: { hem: 0.94, top: [44, 62, 104], bottom: [26, 30, 44] } },
+  { id: 'medic', body: 'Female_Adult_07', face: 'Female_Adult_13', blend: 0.55, cell: 512, skin: [0.98, 0.94, 0.9], dye: { hem: 0.88, top: [196, 206, 40], bottom: [26, 66, 54], bands: true } },
+  { id: 'medic_b', body: 'Male_Adult_20', face: 'Male_Adult_04', blend: 0.45, cell: 512, skin: [0.8, 0.68, 0.6], dye: { hem: 0.93, top: [196, 206, 40], bottom: [26, 66, 54], bands: true } },
 ];
 
 // FBXLoader asks for pictures through the page; there is none here and none is wanted
@@ -217,21 +221,45 @@ async function mixFaces(a, b, share, size, skin) {
 }
 
 /** Hands and neck in the body picture take the tone of the new face; cloth keeps its own. */
-async function toneSkin(a, size, skin) {
+async function toneSkin(a, size, skin, dye) {
   const px = await a.picture('body').resize(size, size).removeAlpha().raw().toBuffer();
   const done = new Uint8Array(size * size);
+  const cloth = [];
   for (let i = 0; i < a.position.length; i += 3) {
     if (a.parts[i] !== 'body') continue;
     const bones = a.weights(i).filter(([, w]) => w > 0.4).map(([n]) => boneOf(n));
     const hand = bones.some((n) => n.startsWith('hand'));
-    fill(size, [0, 1, 2].map((k) => a.uv(i + k).map((c) => c * size)), (x, y) => {
+    fill(size, [0, 1, 2].map((k) => a.uv(i + k).map((c) => c * size)), (x, y, u, v, w) => {
       const o = y * size + x;
       if (done[o]) return;
       const [r, g, b] = px.subarray(o * 3, o * 3 + 3);
-      if (!hand && !(r > g * 1.18 && g > b * 1.05 && r - b > 55 && g > r * 0.52)) return;
+      if (!hand && !(r > g * 1.18 && g > b * 1.05 && r - b > 55 && g > r * 0.52)) {
+        if (dye) cloth.push([o, u, v, w, i]);
+        return;
+      }
       done[o] = 1;
       for (let c = 0; c < 3; c++) px[o * 3 + c] = Math.min(255, px[o * 3 + c] * skin[c]);
     });
+  }
+  if (dye) {
+    const floor = Math.min(...a.position.map((p) => p.y));
+    const lum = (o) => px[o * 3] * 0.3 + px[o * 3 + 1] * 0.59 + px[o * 3 + 2] * 0.11;
+    const spots = cloth.filter(([o]) => !done[o]).map(([o, u, v, w, i]) => [o, a.position[i].clone().multiplyScalar(u).addScaledVector(a.position[i + 1], v).addScaledVector(a.position[i + 2], w)]);
+    const zone = (p) => (p.y - floor > dye.hem || Math.abs(p.x) > 0.3 ? 'top' : p.y - floor > 0.11 ? 'bottom' : null);
+    const mean = { top: [0, 0], bottom: [0, 0] };
+    for (const [o, p] of spots) { const z = zone(p); if (z) { mean[z][0] += lum(o); mean[z][1]++; } }
+    for (const [o, p] of spots) {
+      const z = zone(p);
+      if (!z || done[o]) continue;
+      done[o] = 1;
+      const y = p.y - floor;
+      const elbow = Math.min(p.distanceTo(a.at.L_Forearm), p.distanceTo(a.at.R_Forearm));
+      const band = dye.bands && (z === 'bottom' ? y > 0.4 && y < 0.45 : Math.abs(p.x) < 0.24 ? (y > 1.08 && y < 1.13) || (y > 1.2 && y < 1.25) : elbow > 0.09 && elbow < 0.135);
+      // Folds and seams stay, only calmer than on the cloth they come from
+      const k = Math.min(1.7, 0.3 + 0.7 * (lum(o) / (mean[z][0] / Math.max(1, mean[z][1]))));
+      const to = band ? [206, 210, 214] : dye[z];
+      for (let c = 0; c < 3; c++) px[o * 3 + c] = Math.min(255, to[c] * k);
+    }
   }
   return sharp(px, { raw: { width: size, height: size, channels: 3 } });
 }
@@ -286,7 +314,7 @@ for (const f of FIGURES) {
   const joints = { hips: J('L_Thigh').add(J('R_Thigh')).multiplyScalar(0.5), spine: J('Spine'), chest: J('Spine1').lerp(J('Spine2'), 0.5), neck: J('Neck'), head: J('Head') };
   joints.hips.y += 0.03;
   for (const [s, S] of [['l', 'L'], ['r', 'R']]) for (const [k, n] of [['clavicle', 'Clavicle'], ['arm', 'UpperArm'], ['forearm', 'Forearm'], ['hand', 'Hand'], ['thigh', 'Thigh'], ['shin', 'Calf'], ['foot', 'Foot'], ['toe', 'Toe0']]) joints[`${k}_${s}`] = J(`${S}_${n}`);
-  const body = await (await toneSkin(a, cell, f.skin)).ensureAlpha().png().toBuffer();
+  const body = await (await toneSkin(a, cell, f.skin, f.dye)).ensureAlpha().png().toBuffer();
   const head = await picture.ensureAlpha().png().toBuffer();
   const layers = [{ input: body, left: 0, top: 0 }, { input: head, left: cell, top: 0 }];
   const cards = a.picture('opacity');

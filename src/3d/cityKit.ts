@@ -449,5 +449,10 @@ function plain(mesh: THREE.Mesh): THREE.BufferGeometry {
   out.setAttribute('color', read(color, 4));
   out.setIndex(new THREE.BufferAttribute(Uint32Array.from(mesh.geometry.index!.array), 1));
   out.applyMatrix4(mesh.matrixWorld);
+  // The modelled shrubs sink into their earth; photographed leaves grow there instead
+  if (look.hd && (mesh.name || mesh.parent!.name).startsWith('planter')) {
+    const at = out.getAttribute('position');
+    for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.57) at.setY(i, 0.5);
+  }
   return out;
 }

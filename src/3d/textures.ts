@@ -1,3 +1,4 @@
+import { look } from './look';
 import { breathe, rest } from './pace';
 import * as THREE from 'three';
 import { paintPhoto, type SurfacePhotos } from './surfacePhotos';
@@ -42,9 +43,11 @@ export async function createTextureBundle(
 ): Promise<TextureBundle> {
   const size = small ? 512 : 1024;
   // Photos cover the drawn pictures completely, so these are drawn only where the photos are missing
-  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, size, !photos);
+  // The ground right before the wheels keeps its grain; walls far away do not need it
+  const ground = look.hd ? 1024 : size;
+  const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, ground, !photos);
   await breathe();
-  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, size, !photos);
+  const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, ground, !photos);
   await breathe();
   if (photos) {
     // 4 m of photographed road per repeat; 2.4 m of paving

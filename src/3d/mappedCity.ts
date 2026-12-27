@@ -1066,6 +1066,8 @@ export async function buildMappedCity(
   );
   const foliage = new THREE.Color(city.palette.foliageColor).multiplyScalar(look.next ? 1.5 : 1.7);
   if (look.next) foliage.offsetHSL(-0.015, -0.1, 0);
+  // Photographed leaves bring their own green
+  if (detail.leaves.userData.photo) foliage.setRGB(0.74, 0.76, 0.66);
   await rest();
   field(
     leafMat,
@@ -1073,6 +1075,12 @@ export async function buildMappedCity(
     trees, true, 3.4, 4.6,
     trees.map((_, i) => foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012))
   );
+
+  if (detail.leaves.userData.photo && !palms) {
+    const beds = kitSpots.filter((s) => s.part === 'planter').map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.turn), new THREE.Vector3(1, 1, 1)));
+    await rest();
+    field(leafMat, [[shrubs(lean ? 16 : 34), 60], [shrubs(8), Infinity]], beds, true, 0.9, 0.8, beds.map((_, i) => new THREE.Color(0.62 + (i % 3) * 0.06, 0.68 + (i % 4) * 0.03, 0.56)));
+  }
 
   // The page stays alive between the parts
   await breathe();
@@ -1318,6 +1326,34 @@ function leafyCrown(cards: number): THREE.BufferGeometry {
   const crown = mergeGeometries(parts)!;
   parts.forEach((g) => g.dispose());
   return crown;
+}
+
+/** Low shrubs in a stone trough, 1.1 by 0.5 m. */
+function shrubs(cards: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const grow = Math.sqrt(34 / cards);
+  for (let i = 0; i < cards; i++) {
+    const [u, v, w] = [(i * 0.618) % 1, (i * 0.414 + 0.2) % 1, (i * 0.732) % 1];
+    const size = (0.34 + w * 0.12) * Math.min(1.5, grow);
+    const card = new THREE.PlaneGeometry(size, size);
+    card.rotateZ(i * 1.9);
+    card.rotateX(-0.35 - w * 0.9);
+    card.rotateY(i * 2.39996);
+    card.translate(-0.46 + u * 0.92, 0.66 + w * 0.24 - Math.abs(u - 0.5) * 0.12, -0.16 + v * 0.32);
+    const at = card.getAttribute('position');
+    const normal = card.getAttribute('normal') as THREE.BufferAttribute;
+    const shade = new Float32Array(at.count * 3);
+    for (let k = 0; k < at.count; k++) {
+      const n = new THREE.Vector3(at.getX(k) * 0.6, at.getY(k) - 0.45, at.getZ(k) * 1.6).normalize();
+      normal.setXYZ(k, n.x, n.y, n.z);
+      shade.fill(THREE.MathUtils.clamp(0.45 + (at.getY(k) - 0.55) * 1.5, 0.4, 1), k * 3, k * 3 + 3);
+    }
+    card.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+    parts.push(card);
+  }
+  const merged = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return merged;
 }
 
 function palmCrown(leaves: number, joints: number): THREE.BufferGeometry {

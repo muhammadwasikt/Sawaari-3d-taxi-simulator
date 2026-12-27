@@ -164,7 +164,12 @@ export async function writePerson({ id, out, joints, atlas, outDir, near = 9000,
   }
   for (let i = 0; i < position.length / 3; i++) {
     const s = sums.get(keyOf(i));
-    const l = Math.hypot(...s) || 1;
+    let l = Math.hypot(...s);
+    // The two sides of a lock of hair cancel each other out: there it faces away from the head
+    if (l < 0.35) {
+      s.splice(0, 3, position[i * 3] - joints.head.x, position[i * 3 + 1] - joints.head.y - 0.07, position[i * 3 + 2] - joints.head.z);
+      l = Math.hypot(...s) || 1;
+    }
     for (let c = 0; c < 3; c++) normal[i * 3 + c] = s[c] / l;
   }
   const attributes = new Float32Array((position.length / 3) * 5);

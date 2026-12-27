@@ -26,7 +26,7 @@ export const rod = (a, b, r0, r1 = r0, segments = 8) => {
 export function wheel(R, W, spokes, heavy, style = {}) {
   const h = W / 2;
   const rim0 = R * (style.size ?? (heavy ? 0.6 : 0.69));
-  const S = style.fine ? 44 : 24;
+  const S = style.fine ? 32 : 24;
   const tread = [];
   const groove = R * 0.018;
   for (const x of [-0.45, 0.45]) {

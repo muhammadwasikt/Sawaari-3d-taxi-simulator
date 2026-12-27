@@ -133,7 +133,7 @@ class SawariAssetLoader {
   }
 
   loadStaffGLB(who: 'officer' | 'medic' | 'medic_b'): Promise<GLTF> {
-    return this.loadGLTF(asset(`assets/people/${who}.glb`));
+    return this.loadGLTF(asset(`assets/people/${look.hd ? 'hd/' : ''}${who}.glb`));
   }
 
   loadHumanGLB(seed: number): Promise<GLTF> {

@@ -626,7 +626,7 @@ function buildCar(file, c) {
   const crease = lerp(lowEdge, c.top[Math.floor(c.top.length / 2)][1], 0.56);
   if (['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk'].includes(id)) {
     // Where the front door reaches over the wheel, the stripe ends before the arch: a piece of it there would stay behind
-    decal('taxi_stripe', c.door.rear + 0.06, Math.min(c.door.front - 0.04, axle - c.archRadius - 0.06), crease - 0.04, crease + 0.04);
+    decal('taxi_stripe', Math.max(c.door.rear + 0.06, c.archRadius + 0.06 - axle), Math.min(c.door.front - 0.04, axle - c.archRadius - 0.06), crease - 0.04, crease + 0.04);
     const y = cabin.roof(0.1) + g.crown + (c.rack ? 0.1 : 0);
     const z = lerp(g.header, g.rearHeader, 0.36);
     const n = node('taxi_sign_group', 'chassis', [0, 0, 0]);
@@ -636,7 +636,7 @@ function buildCar(file, c) {
     const [bu, bv] = swatch('blackMatte');
     n.meshes.set('trim', [{ mesh: join(box(0.56, 0.03, 0.2, 0.012, { at: [0, y + 0.008, z] })), uv: () => [bu, bv] }]);
   }
-  if (c.police) decal('livery', c.door.rear + 0.05, c.door.front - 0.03, lowEdge + 0.12, crease + 0.12, (c.door.front + c.door.split) / 2);
+  if (c.police) decal('livery', Math.max(c.door.rear + 0.05, c.archRadius + 0.06 - axle), Math.min(c.door.front - 0.03, axle - c.archRadius - 0.06), lowEdge + 0.12, crease + 0.12, (c.door.front + c.door.split) / 2);
   if (c.ambulance) decal('livery', -L + 0.35, c.door.split - 0.05, 0.5, 1.2);
   // Words on the bonnet, read from the front
   if (c.ambulance || c.module) {
@@ -994,7 +994,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0005 : 0.001) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0036 : name === 'bumper_front' ? 0.0032 : 0.0017) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

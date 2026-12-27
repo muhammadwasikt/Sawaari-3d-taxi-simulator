@@ -780,3 +780,13 @@ The owner tried the live game (5561a5b) on many phones: it hangs, things vanish,
 - Rims are grey metal; they mirrored the blue sky.
 - The word POLICE stands whole on the front door.
 - Rain. Two blades sweep together, worked out for each windscreen (`scripts/cars/wipers.mjs`): 87 to 92 percent of the glass, 99 to 100 before the driver, the upright blade of the rickshaw all of it; the black edge of the glass is left out. Drops vanish where the rubber has passed and nowhere else. Most people open an umbrella within 3.5 seconds, some put on a cape, a few run; benches empty; police and paramedics wear capes. Umbrellas of two people who pass may touch: in 1 of 100 looks. Streaks, splashes and spray are worked out by the graphics chip.
+
+## The sharper sample, `?look=hd` (27 December 2026)
+
+A sample for one block of New York, not the game's look. Pictures now and sample, at the size of a phone's screen: `docs/hd-sample/`.
+
+- More pixels: low draws 1899x877 instead of 1266x585 of a phone's 2532x1170, high 2110x975 instead of 1688x780. Neither draws all of them.
+- Light and reflection come from photographed skies. The hatchback has rolled panel edges, narrow joints, a shoulder line, tail lamps behind red glass and new mirrors. People are changed Rocketbox figures with faces blended from two. Leaves are photographed.
+- Low, imitated phone: 93 to 100 draw calls (before 87 to 117), 112,000 to 194,000 triangles (before 103,000 to 184,000), memory as counted by `scripts/measure-memory.mjs` 231 MB against 200 MB. The canvas alone takes 36 MB more: that is the price of the pixels.
+- Speed was not measured on any device. The sample draws 2.25 times as many pixels on low.
+- Not done: only the hatchback is new, the other vehicles, houses, kerbs, street furniture and flowers are the old ones; hands and sleeves seen from the driver's seat are still those of the old figure; no sharpening filter; the sample was looked at in New York only.

@@ -21,7 +21,7 @@ await Promise.all(cities.split(',').map(async (city) => {
   page.on('pageerror', (e) => { bad++; console.log('FAIL', city, e.message, (e.stack ?? '').split('\n')[1]); });
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await page.addInitScript(pretendGpu, { graphicsQuality: 'low', trafficDensity: 0, pedestrianDensity: 0.4 });
-  await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
+  await page.goto(`${url}?debug=1&autostart=1&city=${city}${process.env.LOOK ? `&look=${process.env.LOOK}` : ''}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing' && window.__sawariEngine.emergency.stock.police, null, { timeout: 180000 });
   await page.evaluate(autodrive);
   await page.evaluate(realTime);

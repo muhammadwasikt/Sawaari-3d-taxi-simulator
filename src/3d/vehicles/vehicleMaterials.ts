@@ -133,7 +133,8 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
     paint.metalness = 0.05;
     paint.roughness = 0.42;
     paint.clearcoat = 1;
-    paint.clearcoatRoughness = 0.03;
+    paint.clearcoatRoughness = 0.04;
+    paint.envMapIntensity = 0.72;
   }
   return paint;
 }

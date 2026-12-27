@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { asset } from '../config/paths';
+import { look } from './look';
 import { rest } from './pace';
 import { drawGoods, FRONT_H, FRONT_W, type Trade } from './shopGoods';
 
@@ -50,7 +52,7 @@ export interface CityDetailTextures {
   /** The strongest colour of each of them, for the light it throws. */
   signGlow: string[];
   glass: { map: THREE.CanvasTexture; lights: THREE.CanvasTexture };
-  leaves: THREE.CanvasTexture;
+  leaves: THREE.Texture;
   dispose(): void;
 }
 
@@ -283,6 +285,19 @@ function curtainWall(anisotropy: number, small: boolean): CityDetailTextures['gl
   return { map: toTexture(canvas, anisotropy), lights: toTexture(lightCanvas, anisotropy) };
 }
 
+/** Photographed leaves on a twig, from `scripts/light/leaf-card.py`; the drawn ones where they do not load. */
+async function photoLeaves(anisotropy: number): Promise<THREE.Texture> {
+  try {
+    const tex = await new THREE.TextureLoader().loadAsync(asset('assets/light/leaves.webp'));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, anisotropy);
+    tex.userData.photo = true;
+    return tex;
+  } catch {
+    return leafCluster();
+  }
+}
+
 function leafCluster(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 256);
   const rand = random(31);
@@ -320,7 +335,7 @@ export async function createCityDetailTextures(cityId: string, anisotropy: numbe
   await rest();
   const glass = curtainWall(anisotropy, small);
   await rest();
-  const leaves = leafCluster();
+  const leaves = look.hd ? await photoLeaves(anisotropy) : leafCluster();
   const shopGlow = style.signColors.map(([board]) => `#${new THREE.Color(board).lerp(new THREE.Color('#ffd49a'), 0.55).getHexString()}`);
   return {
     signGlow,

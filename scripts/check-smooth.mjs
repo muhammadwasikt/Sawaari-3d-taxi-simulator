@@ -21,7 +21,7 @@ await Promise.all(cities.split(',').map(async (city) => {
   page.on('pageerror', (e) => { bad++; console.log('FAIL', city, e.message); });
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await page.addInitScript(pretendGpu, { graphicsQuality: 'low' });
-  await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
+  await page.goto(`${url}?debug=1&autostart=1&city=${city}${process.env.LOOK ? `&look=${process.env.LOOK}` : ''}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 180000 });
   await page.waitForTimeout(4000);
   await page.evaluate(autodrive);

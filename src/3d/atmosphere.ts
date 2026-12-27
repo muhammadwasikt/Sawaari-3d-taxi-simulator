@@ -146,7 +146,7 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
 /** Light out of a photographed sky, 1 on average: little is left for the even light from above. */
 function photoLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLook {
   if (time === 'night') return { ...base, envIntensity: weather === 'rain' ? 0.3 : 0.22 };
-  if (weather === 'rain') return { ...base, hemiIntensity: 0.25, envIntensity: time === 'sunset' ? 0.42 : 0.72 };
+  if (weather === 'rain') return { ...base, hemiIntensity: 0.4, envIntensity: time === 'sunset' ? 0.46 : 0.95, exposure: time === 'sunset' ? base.exposure : 1.12 };
   if (time === 'sunset') return { ...base, hemiIntensity: 0.7, envIntensity: 0.62 };
   return { ...base, hemiIntensity: 0.55, envIntensity: 0.68 };
 }
