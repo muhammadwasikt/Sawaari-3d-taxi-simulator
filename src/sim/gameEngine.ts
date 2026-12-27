@@ -2405,7 +2405,7 @@ export class SawariGameEngine {
     const [x, z] = [this.lastPlayerX, this.lastPlayerZ];
     const car = this.carFrame;
     const taxi = car ? [{ x, z, headingRad: car.heading, halfW: car.halfW, halfL: car.halfL, height: car.cabin.roof }] : [];
-    return { ground: this.streets!.ground, boxes: [...taxi, ...this.emergency.boxes, ...this.carsNear(x, z)] };
+    return { ground: this.streets!.ground, boxes: [...taxi, ...this.emergency.boxes, ...this.carsNear(x, z), ...this.pedestrians.standing(x, z, 30).map((p) => ({ ...p, halfW: 0.25, halfL: 0.25 }))] };
   }
 
   private cutTo(kind: SceneKind, from: THREE.Vector3, to: THREE.Vector3, fov: number): void {

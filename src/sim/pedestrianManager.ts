@@ -384,7 +384,7 @@ export class PedestrianManager {
 
   /** People near a place, as small as they are. */
   standing(x: number, z: number, reach: number): Box[] {
-    return this.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < reach).map((w) => ({ x: w.worldX, z: w.worldZ, headingRad: 0, halfW: 0.12, halfL: 0.12 }));
+    return this.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < reach).map((w) => ({ x: w.worldX, z: w.worldZ, headingRad: 0, halfW: 0.12, halfL: 0.12, height: w.fallTimer > 0 ? 0.35 : 1.8 }));
   }
 
   /** The passenger on foot. */
