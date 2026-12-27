@@ -43,7 +43,12 @@ export function realTime() {
       if (Math.hypot(at.x - last.x, at.z - last.z) / (ms / 1000) > 6 + (e.speedKmh / 3.6) * 1.5 + (w.p ? Math.hypot(p.x - w.p.x, p.z - w.p.z) / (ms / 1000) : 0)) { w.fly++; w.jumps.push([at.place, +Math.hypot(at.x - last.x, at.z - last.z).toFixed(1), +e.shotAge.toFixed(2)]); }
     } else w.turned = 0;
     // Right after a cut nothing may still be on its way to its place
-    if (last && last.place !== at.place) w.sinceCut = 0;
+    if (last && last.place !== at.place) {
+      w.sinceCut = 0;
+      // A cut to nearly the same place is a jolt
+      const turn = Math.abs(Math.atan2(Math.sin(at.h - last.h), Math.cos(at.h - last.h)));
+      if (e.shot && last.place !== 'drive' && Math.hypot(at.x - last.x, at.z - last.z) < 2.6 && turn < 0.45 && Math.hypot(at.x - last.x, at.z - last.z) + turn > 0.05) (w.jolts ??= []).push([last.place, at.place, +Math.hypot(at.x - last.x, at.z - last.z).toFixed(1), Math.round(turn * 57)]);
+    }
     else if (w.sinceCut !== undefined && w.sinceCut < 1200 && last) {
       w.sinceCut += ms;
       w.glide = Math.max(w.glide ?? 0, Math.hypot(at.x - last.x, at.z - last.z) / (ms / 1000) - (e.speedKmh / 3.6) * 1.2);

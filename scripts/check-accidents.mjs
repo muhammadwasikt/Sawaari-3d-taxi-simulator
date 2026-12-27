@@ -98,6 +98,7 @@ for (const city of cities.split(',')) {
       // Nothing of it stays behind
       for (let i = 0; i < 2000 / ms; i++) window.__frame(ms);
       if ((window.__watch.glide ?? 0) > 1.5) add(`camera glides ${window.__watch.glide.toFixed(1)} m/s after a cut`);
+      if (window.__watch.jolts) add(`jolt ${JSON.stringify(window.__watch.jolts)}`);
       const m = e.emergency;
       if ((m.medics ?? []).some((a) => a.rig.root.visible) || m.stretcher?.group.visible || m.officer?.actor.rig.root.visible) add('people left behind');
       if (m.police || m.ambulance || m.policeState !== 'idle' || m.ambulanceState !== 'idle') add('vehicle left behind');

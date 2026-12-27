@@ -167,14 +167,15 @@ export function createGlass(inner = false): THREE.MeshPhysicalMaterial {
   });
 }
 
-export function createLens(): THREE.MeshPhysicalMaterial {
+/** `red` is the cover of a tail lamp: dark red glass, lit from within. */
+export function createLens(red = false): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     name: 'lens',
-    color: 0xe8f0f6,
+    color: red ? 0x4a0206 : 0xe8f0f6,
     roughness: 0.03,
     metalness: 0,
     transparent: true,
-    opacity: 0.14,
+    opacity: red ? 0.62 : 0.14,
     envMapIntensity: 1.4,
     depthWrite: false,
   });

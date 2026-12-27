@@ -73,6 +73,13 @@ const hatchback = vary(fit(sedan, { length: 3.96, width: 1.76, height: 1.46, whe
   fog: [0.79, 0.42, 0.062], bumperY: 0.645, plateFront: 0.57, lid: { w: 0.62, y: 0.64 }, plateRear: 0.72,
 });
 
+/** The hatchback of the sharper picture: a shoulder line, hollowed doors, rounded panel edges, lamps with depth. */
+const hatchbackHd = vary(hatchback, {
+  hd: true, crease: 0.016, flare: 0.022, flareWidth: 0.06, archRadius: 0.366, spokes: 10, rim: { size: 0.7, twoTone: true },
+  side: [[0, 0.06], [0.06, 0.03], [0.14, 0.008], [0.2, 0.006], [0.27, 0.022], [0.42, 0.03], [0.56, 0.022], [0.68, 0.004], [0.735, -0.004], [0.76, 0.001], [0.785, 0.013], [0.88, 0.019], [0.95, 0.024], [1, 0.034]],
+  edge: 0.05,
+});
+
 /** Electric fastback: closed nose, split lamps, black roof falling in one arc. */
 const taxi = vary(fit(sedan, { length: 4.64, width: 1.86, height: 1.46, wheelbase: 2.78 }), {
   planFront: 4.6, planRear: 6.4, spokes: 10, rim: { size: 0.775, twoTone: true }, archRadius: 0.382, calipers: true, crease: 0.026,
@@ -237,7 +244,7 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
 
 export const CLASSES = {
   tuk_tuk: RICKSHAW,
-  hatchback, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
+  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
   art_truck: lorry(7.4, 4.2, 2.8, 0.47, { box: 'art' }),

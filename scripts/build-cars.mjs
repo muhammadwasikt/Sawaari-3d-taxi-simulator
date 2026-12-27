@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import * as THREE from 'three';
 import { CLASSES, PAINT } from './cars/classes.mjs';
 import { createBody, createGreenhouse } from './cars/shell.mjs';
-import { both, clamp, curve, cut, empty, flip, join, lerp, offset, poly, refine, rim, rrect, shade, solid, take } from './cars/mesh.mjs';
+import { both, clamp, curve, cut, empty, flip, join, lerp, offset, poly, refine, rim, rolled, rrect, shade, solid, take } from './cars/mesh.mjs';
 import { BIKES, buildBike } from './cars/bikes.mjs';
 import { buildRickshaw } from './cars/rickshaw.mjs';
 import { ball, box, floorOf, interior, mirror, rod, steeringWheel, wheel } from './cars/parts.mjs';
@@ -40,7 +40,8 @@ const JOINT = 0.009;
 /** Parts seen only in shadow or through glass, which can be simplified harder. */
 const ROUGH = new Set(['underbody', 'cabin', 'headliner', 'seat', 'shirt', 'skin', 'hair', 'lampDark', 'tailHousing', 'blackMatte']);
 
-function buildCar(id, c) {
+function buildCar(file, c) {
+  const id = file.replace(/_hd$/, '');
   /** node name -> { at, parent, meshes: material -> [{mesh, uv}] } */
   const nodes = new Map();
   const node = (name, parent = 'chassis', at = [0, 0, 0]) => {
@@ -49,6 +50,7 @@ function buildCar(id, c) {
   };
   const put = (name, material, mesh, uv = null) => {
     if (!mesh || mesh.t.length === 0) return;
+    if (c.hd && material === 'paint_body') mesh = rolled(mesh);
     const m = node(name).meshes;
     if (!m.has(material)) m.set(material, []);
     m.get(material).push({ mesh, uv });
@@ -225,9 +227,9 @@ function buildCar(id, c) {
   const [t0, t1] = [Math.min(...ts), Math.max(...ts)];
   const [y0, y1] = [Math.min(...ty), Math.max(...ty)];
   const tall = y1 - y0 > t1 - t0;
-  put('body_lamps', 'lens', tailArea);
-  trim('body_lamps', 'tailHousing', offset(tailArea, -0.04));
-  trim('body_lamps', 'tailHousing', rim(tailArea, 0.04));
+  put('body_lamps', c.hd ? 'lens_red' : 'lens', tailArea);
+  trim('body_lamps', c.hd ? 'lampDark' : 'tailHousing', offset(tailArea, -0.04));
+  trim('body_lamps', c.hd ? 'lampDark' : 'tailHousing', rim(tailArea, 0.04));
   {
     const d = (p) => tailShape(tailS(p), p.y);
     const [ring, core] = cut(cut(refine(tailArea, 1), (p) => d(p) + 0.006)[0], (p) => -(d(p) + 0.025));
@@ -404,7 +406,8 @@ function buildCar(id, c) {
       const n = [0, -Math.sin(a), -Math.cos(a)];
       for (const [m, d0, d1] of [[lip, 0.001, 0.045], [tub, 0.045, 0.42]]) {
         m.v.push([(x - d0) * sign, y, z, ...n, 0, 0], [(x - d1) * sign, y, z, ...n, 0, 0]);
-        if (i < N) {
+        // The lip ends with the body; further down it would hang in the air
+        if (i < N && Math.min(y, c.wheelRadius + Math.sin(lerp(-0.42, Math.PI + 0.42, (i + 1) / N)) * c.archRadius) > (m === lip ? body.low(z) + 0.004 : 0)) {
           const k = i * 2;
           m.t.push(...(sign > 0 ? [[k, k + 1, k + 3], [k, k + 3, k + 2]] : [[k, k + 3, k + 1], [k, k + 2, k + 3]]));
         }
@@ -539,7 +542,7 @@ function buildCar(id, c) {
   // Mirrors sit at the foot of the windscreen pillar
   const mirrorCol = cabin.plan.points.find((p) => p.s > frontCorner + 0.12);
   const mirrorAt = cabin.wallAt(mirrorCol, body.topAt(0.8 * half, cabin.wallAt(mirrorCol, g.base + 0.1)[2]) + 0.05);
-  const m = mirror(mirrorAt, c.height > 1.9);
+  const m = mirror(mirrorAt, c.height > 1.9, c.hd);
   const mirrored = (mesh) => ({ v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [-x, y, z, -nx, ny, nz, s, h]), t: mesh.t.map(([a, b, d]) => [a, d, b]) });
   for (const [name, f] of [['left_side', (x) => x], ['right_side', mirrored]]) {
     if (c.blackMirrors) trim(name, 'blackGloss', f(m.paint));
@@ -622,7 +625,8 @@ function buildCar(id, c) {
   };
   const crease = lerp(lowEdge, c.top[Math.floor(c.top.length / 2)][1], 0.56);
   if (['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', 'jeep_4x4', 'sport_coupe', 'tuk_tuk'].includes(id)) {
-    decal('taxi_stripe', c.door.rear + 0.06, c.door.front - 0.04, crease - 0.04, crease + 0.04);
+    // Where the front door reaches over the wheel, the stripe ends before the arch: a piece of it there would stay behind
+    decal('taxi_stripe', c.door.rear + 0.06, Math.min(c.door.front - 0.04, axle - c.archRadius - 0.06), crease - 0.04, crease + 0.04);
     const y = cabin.roof(0.1) + g.crown + (c.rack ? 0.1 : 0);
     const z = lerp(g.header, g.rearHeader, 0.36);
     const n = node('taxi_sign_group', 'chassis', [0, 0, 0]);
@@ -735,7 +739,7 @@ function buildCar(id, c) {
     const z = L + 0.05;
     trim('bumper_front', 'blackMatte', join(rod([-0.5, 0.62, z], [-0.38, 0.98, z], 0.025), rod([0.5, 0.62, z], [0.38, 0.98, z], 0.025), rod([-0.38, 0.98, z], [0.38, 0.98, z], 0.025), rod([-0.5, 0.62, z], [0.5, 0.62, z], 0.025)));
   }
-  const wheelParts = wheel(c.wheelRadius, c.wheelWidth, c.spokes, c.height > 2.2, c.rim);
+  const wheelParts = wheel(c.wheelRadius, c.wheelWidth, c.spokes, c.height > 2.2, { ...c.rim, fine: c.hd });
   if (c.spare) {
     for (const [colour, mesh] of wheel(c.wheelRadius * 0.92, 0.22, c.spokes, false)) {
       const placed = { v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [z, y + 1.02, -L - 0.07 - x, nz, ny, -nx, s, h]), t: mesh.t };
@@ -864,7 +868,7 @@ function buildCar(id, c) {
       else if (material === 'canopy' || material === 'frame_paint') put('far', material, c.kind === 'auto' ? simplify(mesh, 0.03, material === 'canopy' ? 120 : 90) : simplify(mesh, 0.012));
       else if (material === 'livery' && (c.box === 'art' || c.cart)) put('far', 'livery', mesh, uv);
       else if (material === 'glass_tinted') far.trim.push(['farGlass', mesh]);
-      else if (material === 'lens') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
+      else if (material === 'lens' || material === 'lens_red') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
       else if (material === 'trim') {
         const colour = PALETTE[Math.floor(uv(mesh.v[0])[0] * PALETTE.length)];
         if (['blackGloss', 'plastic', 'white'].includes(colour) || (c.box === 'art' && colour === 'wood') || BIKES[id] || (c.kind === 'auto' && ['blackMatte', 'seat'].includes(colour))) far.trim.push([colour, mesh]);
@@ -920,6 +924,7 @@ const MATERIALS = {
   glass_tinted: { color: [0.02, 0.03, 0.04, 0.6], rough: 0.05 },
   glass_inner: { color: [0.02, 0.03, 0.04, 0.2], rough: 0.05 },
   lens: { color: [0.9, 0.95, 1, 0.16], rough: 0.04 },
+  lens_red: { color: [0.2, 0.005, 0.008, 0.6], rough: 0.04 },
   headlight_l: { color: [0.85, 0.87, 0.9, 1], glow: [1, 0.95, 0.86], rough: 0.15 },
   headlight_r: { color: [0.85, 0.87, 0.9, 1], glow: [1, 0.95, 0.86], rough: 0.15 },
   taillight: { color: [0.42, 0.01, 0.012, 1], glow: [1, 0.004, 0.003], rough: 0.2 },
@@ -989,7 +994,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0005 : 0.001) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

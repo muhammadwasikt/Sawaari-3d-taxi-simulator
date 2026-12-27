@@ -361,6 +361,8 @@ export function buildVehicleModelFromGLTF(
       mat = createSeam(paint);
     } else if (src.name === 'lens') {
       mat = createLens();
+    } else if (src.name === 'lens_red') {
+      mat = createLens(true);
     } else if (src.name === 'glass_tinted') {
       mat = createGlass();
     } else if (src.name === 'glass_inner') {

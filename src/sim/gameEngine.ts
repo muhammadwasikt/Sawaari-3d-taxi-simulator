@@ -1,4 +1,4 @@
-import { loadSkyPhoto } from '../3d/skyPhoto';
+import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
@@ -124,6 +124,9 @@ const nextPaint = () => new Promise<void>((done) => {
 
 /** The rear camera stays on for so long after the last movement backwards. */
 const BACKING_S = 3;
+
+/** Angle between two ways of looking, in radians. */
+const angleBetween = (eyeA: THREE.Vector3, aimA: THREE.Vector3, eyeB: THREE.Vector3, aimB: THREE.Vector3): number => aimA.clone().sub(eyeA).angleTo(aimB.clone().sub(eyeB));
 
 export class SawariGameEngine {
   private container: HTMLElement;
@@ -776,7 +779,12 @@ export class SawariGameEngine {
 
   private async buildCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
     const photos = await loadSurfacePhotos();
-    if (look.hd) await Promise.all((['day', 'dusk', 'rain', 'night'] as const).map(loadSkyPhoto));
+    if (look.hd) {
+      // The title and the first drive wait for theirs; the others come while one drives
+      const { weather, timeOfDay } = this.settings;
+      await Promise.all([loadSkyPhoto(skyKey(this.timeOfDayNow(), weather)), loadSkyPhoto(skyKey(timeOfDay, weather))]);
+      void Promise.all((['day', 'dusk', 'rain', 'night'] as const).map(loadSkyPhoto));
+    }
     if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.jobs.cityId = cityId;
@@ -2433,8 +2441,14 @@ export class SawariGameEngine {
     if (pick) {
       world.boxes = [...world.boxes, ...this.emergency.claims];
       const { eye, aim, fov } = pickShot(picture.people, aspect, world, picture);
+      const from = new THREE.Vector3(eye.x, eye.y, eye.z);
+      const to = new THREE.Vector3(aim.x, aim.y, aim.z);
+      // A cut to nearly the same place looks like a jolt: then the old picture stays, if it shows them all
+      const jolt = this.shot && this.shotPlace !== kind && from.distanceTo(this.camPos) < 4 && angleBetween(from, to, this.camPos, this.camTarget) < 0.52;
+      const stays = jolt && shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, picture.people, aspect, world) > 0.85;
       this.shotPlace = place;
-      this.cutTo(kind, new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(aim.x, aim.y, aim.z), fov);
+      if (stays) this.shotDark = 0;
+      else this.cutTo(kind, from, to, fov);
     }
     this.updateInsideCamera(dt, false);
     this.camera.position.copy(this.camPos);

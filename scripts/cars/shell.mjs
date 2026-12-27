@@ -108,7 +108,7 @@ export function createBody(c, step = 0.042) {
     const crease = c.crease * Math.exp(-((((1 - q) * p.x - 0.62) / 0.09) ** 2)) * smooth(0, 0.5, E[2] - c.cowl) * inland;
     return [E[0] * (1 - q), yt + crown(p.z) * across * inland + crease, E[2]];
   };
-  const rows = [0, 0.05, 0.1, 0.16, 0.22, 0.28, 0.34, 0.4, 0.46, 0.52, 0.58, 0.63, 0.68, 0.72, 0.76, 0.8, 0.84, 0.88, 0.915, 0.94, 0.96, 0.975, 0.988, 0.996, 1, 1.03, 1.06, 1.1, 1.16, 1.24, 1.32, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2];
+  const rows = c.hd ? [0, 0.03, 0.06, 0.1, 0.14, 0.17, 0.2, 0.235, 0.27, 0.32, 0.37, 0.42, 0.47, 0.52, 0.56, 0.6, 0.64, 0.68, 0.7, 0.72, 0.735, 0.75, 0.765, 0.785, 0.81, 0.84, 0.88, 0.915, 0.94, 0.96, 0.975, 0.988, 0.996, 1, 1.03, 1.06, 1.1, 1.14, 1.18, 1.22, 1.26, 1.3, 1.34, 1.38, 1.42, 1.5, 1.6, 1.7, 1.8, 1.9, 2] : [0, 0.05, 0.1, 0.16, 0.22, 0.28, 0.34, 0.4, 0.46, 0.52, 0.58, 0.63, 0.68, 0.72, 0.76, 0.8, 0.84, 0.88, 0.915, 0.94, 0.96, 0.975, 0.988, 0.996, 1, 1.03, 1.06, 1.1, 1.16, 1.24, 1.32, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2];
   const mesh = sweep(plan, rows, at);
   const nearest = (z) => {
     let best = plan.points[0], d = Infinity;
@@ -121,6 +121,8 @@ export function createBody(c, step = 0.042) {
   return {
     plan,
     mesh,
+    /** Height of the lower edge of the body at z. */
+    low: (z) => bottom(clamp(z / b, -1, 1)),
     /** Point on the left flank at a given z and y. */
     flank: (z, y) => wall(nearest(z), y),
     /** Point on the nose (or tail) at a distance s from the centre line. */

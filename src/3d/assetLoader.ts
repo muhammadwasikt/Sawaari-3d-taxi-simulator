@@ -1,6 +1,7 @@
 import { DamagedFile, isMemory } from '../start/failure';
 import { asset } from '../config/paths';
 import { PEOPLE } from '../data/people';
+import { look } from './look';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -11,8 +12,15 @@ import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } fr
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
 
+/** Vehicles that have a finer body for `?look=hd`. */
+const HD_MODELS = new Set(['hatchback']);
 const FIRST_PEOPLE = 1;
-const personUrl = (seed: number, count: number) => asset(`assets/people/${PEOPLE[seed % count]}.glb`);
+/** The figures of `?look=hd`; six of them stand in for the nine. */
+const HD_PEOPLE: Record<string, string> = { man_a: 'man_a', woman_a: 'woman_a', man_c: 'man_c', woman_c: 'woman_c', man_b: 'man_b', woman_b: 'woman_b', man_e: 'man_c', woman_d: 'woman_b', man_d: 'man_b' };
+const personUrl = (seed: number, count: number) => {
+  const who = PEOPLE[seed % count];
+  return asset(look.hd ? `assets/people/hd/${HD_PEOPLE[who]}.glb` : `assets/people/${who}.glb`);
+};
 
 /** Quarters the memory of large pictures. */
 function halveTextures(scene: THREE.Object3D): void {
@@ -86,7 +94,7 @@ class SawariAssetLoader {
   /** `body` is a vehicle class, or the name of another body for one. */
   getVehicleUrl(body: string): string {
     const external = EXTERNAL_VEHICLES[body as VehicleClass];
-    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${body}.glb`);
+    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${look.hd && HD_MODELS.has(body) ? `${body}_hd` : body}.glb`);
   }
 
   loadVehicleGLB(body: string): Promise<GLTF> {

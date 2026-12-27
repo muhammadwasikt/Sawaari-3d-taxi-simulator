@@ -158,6 +158,58 @@ export function rim(mesh, d, outward = false) {
   return out;
 }
 
+/** Rolls the open edges of a panel over into the joint, so that light catches them as on pressed steel. */
+export function rolled(mesh, w = 0.0028, d = 0.0035) {
+  const seen = new Map();
+  const key = (v) => `${Math.round(v[0] * 1e4)},${Math.round(v[1] * 1e4)},${Math.round(v[2] * 1e4)}`;
+  const ids = mesh.v.map(key);
+  for (const t of mesh.t) for (let i = 0; i < 3; i++) {
+    const [a, b] = [t[i], t[(i + 1) % 3]];
+    const id = ids[a] < ids[b] ? `${ids[a]}_${ids[b]}` : `${ids[b]}_${ids[a]}`;
+    seen.set(id, seen.has(id) ? null : [a, b]);
+  }
+  const edges = [...seen.values()].filter((e) => e && !(Math.abs(mesh.v[e[0]][0]) < 1e-5 && Math.abs(mesh.v[e[1]][0]) < 1e-5));
+  const out = new Map();
+  for (const e of edges) {
+    const [A, B] = e.map((i) => mesh.v[i]);
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const n = [u[1] * A[5] - u[2] * A[4], u[2] * A[3] - u[0] * A[5], u[0] * A[4] - u[1] * A[3]];
+    const l = Math.hypot(...n);
+    if (l < 1e-7) continue;
+    for (const i of e) {
+      const s = out.get(ids[i]) ?? [0, 0, 0];
+      n.forEach((c, k) => (s[k] += c / l));
+      out.set(ids[i], s);
+    }
+  }
+  const strip = empty();
+  const ring = (i) => {
+    const V = mesh.v[i];
+    const t = out.get(ids[i]) ?? [0, 0, 0];
+    const l = Math.hypot(...t) || 1;
+    const N = V.slice(3, 6);
+    return [[0, 0, 0], [0.7, 0.3, 1], [1, 1, 2.4]].map(([o, down, lean]) => {
+      const n = N.map((c, k) => c + (t[k] / l) * lean);
+      const m = Math.hypot(...n) || 1;
+      return [...[0, 1, 2].map((k) => V[k] + (t[k] / l) * w * o - N[k] * d * down), ...n.map((c) => c / m), V[6], V[7]];
+    });
+  };
+  for (const [a, b] of edges) {
+    const base = strip.v.length;
+    strip.v.push(...ring(a), ...ring(b));
+    for (const k of [0, 1]) strip.t.push([base + k, base + k + 1, base + 3 + k], [base + 3 + k, base + k + 1, base + 4 + k]);
+  }
+  // Wound like the panel it belongs to
+  const [i, j, k] = strip.t[0] ?? [];
+  if (i !== undefined) {
+    const [A, B, C] = [strip.v[i], strip.v[j], strip.v[k]];
+    const u = [0, 1, 2].map((q) => B[q] - A[q]), v = [0, 1, 2].map((q) => C[q] - A[q]);
+    const c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (c[0] * A[3] + c[1] * A[4] + c[2] * A[5] < 0) strip.t = strip.t.map(([p, q, r]) => [p, r, q]);
+  }
+  return join(mesh, strip);
+}
+
 /** A three.js geometry as a mesh, moved into place. */
 export function solid(geometry, { at = [0, 0, 0], turn = [0, 0, 0], scale = [1, 1, 1] } = {}) {
   const m = new THREE.Matrix4().compose(

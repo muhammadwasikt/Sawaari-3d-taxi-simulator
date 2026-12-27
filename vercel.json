@@ -76,12 +76,12 @@
     { "source": "/promo", "destination": "/gameplay.html", "permanent": true },
     { "source": "/promo.html", "destination": "/gameplay.html", "permanent": true },
     {
-      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|credits|privacy|terms)",
       "destination": "/:page.html",
       "permanent": true
     },
     {
-      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|privacy|terms)/",
+      "source": "/:page(guide|how-to-play|cities|city-new-york|city-london|city-tokyo|city-cairo|vehicles|earn-more|traffic-rules|tuk-tuk|taxi-rules|controls|phones-and-offline|about|making-of|changelog|gameplay|faq|contact|credits|privacy|terms)/",
       "destination": "/:page.html",
       "permanent": true
     }

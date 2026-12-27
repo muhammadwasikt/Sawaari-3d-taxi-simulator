@@ -26,7 +26,7 @@ export const rod = (a, b, r0, r1 = r0, segments = 8) => {
 export function wheel(R, W, spokes, heavy, style = {}) {
   const h = W / 2;
   const rim0 = R * (style.size ?? (heavy ? 0.6 : 0.69));
-  const S = 24;
+  const S = style.fine ? 44 : 24;
   const tread = [];
   const groove = R * 0.018;
   for (const x of [-0.45, 0.45]) {
@@ -184,7 +184,8 @@ export function steeringWheel() {
 }
 
 /** Door mirror for the left side, at the front corner of the window. */
-export function mirror(at, big) {
+export function mirror(at, big, hd = false) {
+  if (hd) return mirrorHd(at);
   const k = big ? 1.35 : 1;
   const c = [at[0] + 0.115 * k, at[1] + 0.075 * k, at[2] + 0.02];
   const shellGeo = new THREE.SphereGeometry(1, 16, 12);
@@ -196,6 +197,44 @@ export function mirror(at, big) {
     paint: housing,
     glass: solid(new THREE.CircleGeometry(1, 18), { at: [c[0], c[1], cutZ - 0.002], turn: [0, Math.PI, 0], scale: [0.086 * k, 0.058 * k, 1] }),
     arm: rod([at[0] - 0.02, at[1] - 0.005, at[2] + 0.01], [c[0] - 0.05, c[1] - 0.04, c[2] + 0.02], 0.024, 0.02),
+  };
+}
+
+/** A mirror as cars have it: a flat-backed shell that narrows towards the door, on a short foot. */
+function mirrorHd(at) {
+  const c = [at[0] + 0.125, at[1] + 0.085, at[2] + 0.015];
+  const [w, h, d] = [0.112, 0.074, 0.062];
+  const pow = (v, p) => Math.sign(v) * Math.abs(v) ** p;
+  const body = empty();
+  const [U, V] = [36, 18];
+  for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+    const a = (i / U) * Math.PI * 2, b = (j / V) * Math.PI / 2;
+    // A rounded rectangle at the back, rolled over to the front
+    const e = 0.55;
+    const [x, y] = [pow(Math.cos(a), e) * Math.cos(b) ** 0.62, pow(Math.sin(a), e) * Math.cos(b) ** 0.62];
+    const out = (x + 1) / 2;
+    const tall = 0.8 + 0.2 * out;
+    body.v.push([c[0] + x * w, c[1] + y * h * tall - (1 - out) * 0.008, c[2] - 0.022 + Math.sin(b) * d * (1 - 0.35 * out) - out * 0.012, 0, 0, 0, 0, 0]);
+  }
+  for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
+    const p = j * (U + 1) + i, q = p + U + 1;
+    body.t.push([p, p + 1, q + 1], [p, q + 1, q]);
+  }
+  shade(body);
+  const back = (k, z) => {
+    const m = empty();
+    m.v.push([c[0], c[1], c[2] - 0.022 - 0.006 - z, 0, 0, -1, 0, 0]);
+    for (let i = 0; i <= U; i++) {
+      const v = body.v[i];
+      m.v.push([c[0] + (v[0] - c[0]) * k, c[1] + (v[1] - c[1]) * k, v[2] - z, 0, 0, -1, 0, 0]);
+    }
+    for (let i = 0; i < U; i++) m.t.push([0, i + 2, i + 1]);
+    return m;
+  };
+  return {
+    paint: body,
+    glass: back(0.88, 0.002),
+    arm: join(back(1, 0), rod([at[0] - 0.02, at[1] - 0.01, at[2] + 0.015], [c[0] - 0.05, c[1] - 0.05, c[2] + 0.012], 0.03, 0.022, 14)),
   };
 }
 
