@@ -827,7 +827,7 @@ export class TrafficManager {
       rear: Math.min(100, a.damage.rear + (ahead < 0.4 ? dmg : 0)),
       overallCondition: Math.max(10, a.damage.overallCondition - Math.round(dmg * 0.6)),
     };
-    if (a.model) applyVehicleDamageVisuals(a.model, a.damage, a.spec);
+    if (a.model) applyVehicleDamageVisuals(a.model, a.damage, a.spec, true);
     // A touch stops it for a moment, a blow pushes it away
     if (closing < 1.5) {
       if (a.shockCooldown <= 0) [a.damagedTimer, a.shockCooldown, a.speedMs] = [3, 14, 0];

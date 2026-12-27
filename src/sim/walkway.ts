@@ -22,6 +22,15 @@ export interface Walkway {
  * the road. Where nothing gets past, it falls into pieces.
  */
 export function layWalkways(line: RoadPath, outward: 1 | -1, ground: Ground): Walkway[] {
+  const work = layInSteps(line, outward, ground);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** The same with a stop every few metres, so that a long street can be spread over several pictures. */
+export function* layInSteps(line: RoadPath, outward: 1 | -1, ground: Ground): Generator<void, Walkway[]> {
   const n = Math.floor(line.length / STEP_M);
   if (n < 4) return [];
   const poses = Array.from({ length: n + 1 }, (_, i) => line.poseAt((i * line.length) / n));
@@ -58,6 +67,7 @@ export function layWalkways(line: RoadPath, outward: 1 | -1, ground: Ground): Wa
     trail = [];
   };
   for (let i = 0; i <= n; i++) {
+    if (i % 8 === 7) yield;
     const next = new Map<number, { cost: number; from: number }>();
     // As long as the middle is free and nobody has stepped aside there is nothing to choose
     const onlyMiddle = trail.length > 0 && cost.size === 1 && cost.has(0) && free(i, 0) && (i + 4 > n || [1, 2, 3, 4].every((k) => free(i + k, 0)));

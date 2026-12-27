@@ -21,7 +21,7 @@ import { junctionRadius, RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, PassengerJob } from '../types';
 import { footpath, toBox, type Box, type Ground } from './scenes/ground';
-import { BODY_M, layWalkways, linkWays, type Walkway } from './walkway';
+import { BODY_M, layInSteps, layWalkways, linkWays, type Walkway } from './walkway';
 import { bearing, chooseSpot, Dice, type Spot, type View } from './nearby';
 
 export interface TrafficColliderBox {
@@ -368,6 +368,7 @@ export class PedestrianManager {
 
     }
     this.ready = this.attachRigs(textures, prepare, epoch);
+    void this.layAhead(graph, epoch);
 
     // Reserve one extra collider slot for the active waiting passenger
     physics?.registerPedestrianColliders(count + 1);
@@ -427,8 +428,36 @@ export class PedestrianManager {
   }
 
   /** The pavement of one side of a street, bent round what stands on it. */
+  private wayKey(edge: DirectedEdge, sideSign: number): string {
+    return `${edge.fromNodeId}>${edge.toNodeId}>${edge.segment.id}>${sideSign}`;
+  }
+
+  /** Works out the ways of the streets around the player before anybody is to walk there, a little in every picture. */
+  private async layAhead(graph: RoadGraph, epoch: number): Promise<void> {
+    while (this.buildEpoch === epoch) {
+      const { view, ground } = this;
+      let next: PavementSpot | null = null;
+      let best = 190;
+      if (view && ground) for (const s of this.spots) {
+        const far = Math.hypot(s.x - view.x, s.z - view.z);
+        if (far < best && !this.ways.has(this.wayKey(s.edge, s.sideSign))) [next, best] = [s, far];
+      }
+      if (!next || !ground) {
+        await new Promise((go) => setTimeout(go, 700));
+        continue;
+      }
+      const work = layInSteps(pavementPath(graph, next.edge, next.sideSign), next.sideSign > 0 ? 1 : -1, ground);
+      let step = work.next();
+      while (!step.done) {
+        await slice();
+        step = work.next();
+      }
+      if (this.buildEpoch === epoch && this.ground === ground) this.ways.set(this.wayKey(next.edge, next.sideSign), step.value);
+    }
+  }
+
   private waysOf(graph: RoadGraph, edge: DirectedEdge, sideSign: number): Walkway[] {
-    const key = `${edge.fromNodeId}>${edge.toNodeId}>${edge.segment.id}>${sideSign}`;
+    const key = this.wayKey(edge, sideSign);
     let ways = this.ways.get(key);
     if (!ways) {
       const line = pavementPath(graph, edge, sideSign);
@@ -545,6 +574,8 @@ export class PedestrianManager {
       12
     );
     if (!spot) return false;
+    // Its way is still being worked out: somewhere else, or a moment later
+    if (!anywhere && this.ground && !this.ways.has(this.wayKey(spot.edge, spot.sideSign))) return false;
     const way = this.waysOf(graph, spot.edge, spot.sideSign).find((k) => k.path.project(spot.x, spot.z, 3));
     if (!way) {
       // Nobody can walk there

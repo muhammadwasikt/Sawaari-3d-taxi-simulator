@@ -37,6 +37,8 @@ import { lastStep, rememberQuality, startingQuality } from '../game/saveManager'
 import {
   setDriverSide,
   applyVehicleDamageVisuals,
+  bendOn,
+  isBending,
   buildVehicleModelFromCached,
   loadAndBuildVehicleModel,
   updateVehicleLights,
@@ -767,7 +769,8 @@ export class SawariGameEngine {
     const { sun } = this.atmosphere;
     if (this.cockpit?.shown && !this.isBare && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
     this.mendCamera();
-    this.closedCar?.update(!this.cockpit?.shown);
+    bendOn();
+    this.closedCar?.update(!this.cockpit?.shown && !(this.playerModel && isBending(this.playerModel)));
     this.footShadows?.update();
     this.drawStandingShade();
     if (this.post) this.post.render(0);
@@ -1820,7 +1823,7 @@ export class SawariGameEngine {
         const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, imp);
         owned.damage = updatedDamage;
         if (this.playerModel) {
-          applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
+          applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec, true);
         }
         this.jobs.recordCollisionDuringRide(imp.intensity);
         this.sound.playCollision(imp.intensity);
@@ -1926,7 +1929,7 @@ export class SawariGameEngine {
       const updatedDamage = this.physics.applyDamageFromImpact(owned.damage, pedImpact);
       owned.damage = updatedDamage;
       if (this.playerModel) {
-        applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
+        applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec, true);
       }
       this.physics.applyPedestrianImpactDamping(0.76);
       this.jobs.recordCollisionDuringRide(pedIntensity);
@@ -1976,7 +1979,7 @@ export class SawariGameEngine {
         });
         owned.damage = updatedDamage;
         if (this.playerModel) {
-          applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec);
+          applyVehicleDamageVisuals(this.playerModel, updatedDamage, spec, true);
         }
         this.callbacks.onDamageChanged(updatedDamage, intensity);
       }

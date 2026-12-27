@@ -28,6 +28,8 @@ interface DeformableMeshRecord {
   mesh: THREE.Mesh;
   basePositions: Float32Array;
   baseNormals?: Float32Array;
+  /** Smallest and largest x and z. */
+  reach?: [number, number, number, number];
 }
 
 export interface VehicleModelInstance {
@@ -225,6 +227,7 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
   }
   const dispose = model.dispose;
   model.dispose = () => {
+    dents.delete(model);
     dispose();
     owned.forEach((g) => g.dispose());
   };
@@ -268,6 +271,7 @@ function* mergeAmbientVehicle(model: VehicleModelInstance, same: string | null =
   }
   const dispose = model.dispose;
   model.dispose = () => {
+    dents.delete(model);
     dispose();
     owned.forEach((g) => g.dispose());
     // Copies that were made for dents
@@ -809,6 +813,34 @@ function recomputeDentedNormals(rec: DeformableMeshRecord): void {
   }
 }
 
+function reachOf(at: Float32Array): [number, number, number, number] {
+  const out: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < at.length; i += 3) {
+    out[0] = Math.min(out[0], at[i]);
+    out[1] = Math.max(out[1], at[i]);
+    out[2] = Math.min(out[2], at[i + 2]);
+    out[3] = Math.max(out[3], at[i + 2]);
+  }
+  return out;
+}
+
+/** Panels that still have to be bent after a blow: all of them in one picture would be felt as a jolt. */
+const dents = new Map<VehicleModelInstance, (() => void)[]>();
+export const isBending = (model: VehicleModelInstance): boolean => dents.has(model);
+/** Once a picture: bends the next panels, for about two milliseconds. */
+export function bendOn(): void {
+  if (dents.size === 0) return;
+  const from = performance.now();
+  for (const [model, left] of dents) {
+    while (left.length > 0) {
+      left.shift()!();
+      if (performance.now() - from > 2) break;
+    }
+    if (left.length > 0) return;
+    dents.delete(model);
+  }
+}
+
 /**
  * Applies visible structural deformation (vertex indentation on hull/hood/roof, bumper sag,
  * hood buckling, panel inward cave-in, broken lights, paint dulling, and windshield cracks)
@@ -817,7 +849,9 @@ function recomputeDentedNormals(rec: DeformableMeshRecord): void {
 export function applyVehicleDamageVisuals(
   model: VehicleModelInstance,
   damage: DamageState,
-  spec: VehicleSpec
+  spec: VehicleSpec,
+  /** Over the next pictures, while somebody drives. */
+  later = false
 ): void {
   const key = `${damage.front}:${damage.rear}:${damage.left}:${damage.right}:${damage.windshield}`;
   if (model.lastDamageKey === key) return;
@@ -866,9 +900,16 @@ export function applyVehicleDamageVisuals(
   const { engineBay: bay } = model;
   if (bay) bay.scale.z = 1 - (frontRatio * 0.17) / Math.max(0.3, bay.userData.long as number);
   const dented = Math.max(frontRatio, rearRatio, leftRatio, rightRatio) > 0.05;
-  for (const rec of model.deformableMeshes) {
+  const reaches = (rec: DeformableMeshRecord): boolean => {
+    if (rec.mesh === model.hoodMesh) return true;
+    const [x0, x1, z0, z1] = (rec.reach ??= reachOf(rec.basePositions));
+    return (frontRatio > 0.05 && z1 > hl * 0.45) || (rearRatio > 0.05 && z0 < -hl * 0.45) || (leftRatio > 0.05 && x1 > hw * 0.55) || (rightRatio > 0.05 && x0 < -hw * 0.55);
+  };
+  const bend = (rec: DeformableMeshRecord): void => {
     // An undamaged panel keeps the smoother normals it was built with
-    if (!dented && !rec.mesh.userData.dented) continue;
+    if (!dented && !rec.mesh.userData.dented) return;
+    // Nor does one that this blow does not reach
+    if (!rec.mesh.userData.dented && !reaches(rec)) return;
     rec.mesh.userData.dented = true;
     if (rec.mesh.geometry.userData.shared) {
       const own = rec.mesh.geometry.clone();
@@ -929,6 +970,11 @@ export function applyVehicleDamageVisuals(
     }
     posAttr.needsUpdate = true;
     recomputeDentedNormals(rec);
+  };
+  if (later) dents.set(model, model.deformableMeshes.map((rec) => () => bend(rec)));
+  else {
+    dents.delete(model);
+    model.deformableMeshes.forEach(bend);
   }
 
   // Headlight failure on severe front impact
