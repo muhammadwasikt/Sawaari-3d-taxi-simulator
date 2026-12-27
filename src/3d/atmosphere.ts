@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { cloudDome, look as trial } from './look';
+import { skyKey, skyPhoto } from './skyPhoto';
 import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
 
 interface SkyLook {
@@ -138,7 +139,16 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const base = usualLook(time, weather, palette);
-  return trial.next ? naturalLook(time, weather, base, palette.air ?? 'clear') : base;
+  const natural = trial.next ? naturalLook(time, weather, base, palette.air ?? 'clear') : base;
+  return trial.hd && skyPhoto(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
+}
+
+/** Light out of a photographed sky, 1 on average: little is left for the even light from above. */
+function photoLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLook {
+  if (time === 'night') return { ...base, envIntensity: weather === 'rain' ? 0.3 : 0.22 };
+  if (weather === 'rain') return { ...base, hemiIntensity: 0.25, envIntensity: time === 'sunset' ? 0.42 : 0.72 };
+  if (time === 'sunset') return { ...base, hemiIntensity: 0.7, envIntensity: 0.62 };
+  return { ...base, hemiIntensity: 0.55, envIntensity: 0.68 };
 }
 
 function usualLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
@@ -375,7 +385,11 @@ export class Atmosphere {
     }
     const wanted = `${time}|${weather}|${palette.sidewalk}`;
     if (!this.plainLight && !this.reflectionsBroken && this.environmentFor !== wanted) {
-      this.captureReflections(palette, look.darkness);
+      const photo = trial.hd ? skyPhoto(skyKey(time, weather)) : null;
+      if (photo) this.reflectPhoto(photo);
+      else this.captureReflections(palette, look.darkness);
+      // The sun of the picture stands at +X; it goes where the sun of the game is
+      this.scene.environmentRotation.set(0, photo ? Math.atan2(this.sunDirection.x, this.sunDirection.z) - Math.PI / 2 : 0, 0);
       this.environmentFor = wanted;
     }
     // The picture is kept for the next time, so that no change of quality has to make it anew
@@ -414,6 +428,18 @@ export class Atmosphere {
   /** After a lost graphics context nothing drawn before is left. */
   forgetReflections(): void {
     this.environmentFor = '';
+  }
+
+  private reflectPhoto(photo: THREE.DataTexture): void {
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    const next = this.pmrem.fromEquirectangular(photo);
+    this.pmrem.dispose();
+    this.pmrem = null;
+    const old = this.environment;
+    this.scene.environment = next.texture;
+    this.environment = next;
+    old?.dispose();
+    void this.inspect(next);
   }
 
   /** Reflect the outdoor sky above and the street below, instead of an indoor studio. */

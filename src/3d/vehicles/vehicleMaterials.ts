@@ -100,8 +100,8 @@ float paintNoise(vec3 p) {
         '#include <color_fragment>',
         `#include <color_fragment>
 float flakeFade = 1.0 - smoothstep(2.0, 9.0, vViewPosition.z);
-diffuseColor.rgb *= 1.0 + (paintHash(floor(vPaintLocal * 420.0)) - 0.5) * 0.16 * flakeFade;
-float roadDirt = smoothstep(0.68, 0.16, vPaintHeight) * (0.35 + 0.65 * paintNoise(vPaintLocal * vec3(5.0, 9.0, 3.0))) * mix(0.42, 0.22, uWet);
+diffuseColor.rgb *= 1.0 + (paintHash(floor(vPaintLocal * 420.0)) - 0.5) * ${look.hd ? '0.0' : '0.16'} * flakeFade;
+float roadDirt = smoothstep(0.68, 0.16, vPaintHeight) * (0.35 + 0.65 * paintNoise(vPaintLocal * vec3(5.0, 9.0, 3.0))) * mix(${look.hd ? '0.2, 0.14' : '0.42, 0.22'}, uWet);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.1, 0.082), roadDirt);`
       )
       .replace(
@@ -129,6 +129,12 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
     paint.roughness = 0.3;
     paint.envMapIntensity = 1;
   }
+  if (look.hd) {
+    paint.metalness = 0.05;
+    paint.roughness = 0.42;
+    paint.clearcoat = 1;
+    paint.clearcoatRoughness = 0.03;
+  }
   return paint;
 }
 
@@ -155,7 +161,7 @@ export function createGlass(inner = false): THREE.MeshPhysicalMaterial {
     roughness: 0.04,
     metalness: 0,
     transparent: true,
-    opacity: inner ? 0.2 : 0.5,
+    opacity: inner ? 0.2 : look.hd ? 0.42 : 0.5,
     envMapIntensity: inner ? 1 : 1.5,
     depthWrite: false,
   });

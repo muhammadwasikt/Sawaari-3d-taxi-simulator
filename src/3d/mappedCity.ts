@@ -152,7 +152,7 @@ function limitPicture(value: number, cityId: string): THREE.CanvasTexture {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = look.hd ? 12 : 4;
   return texture;
 }
 

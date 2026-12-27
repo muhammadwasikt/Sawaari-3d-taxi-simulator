@@ -1,3 +1,4 @@
+import { loadSkyPhoto } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
@@ -775,6 +776,7 @@ export class SawariGameEngine {
 
   private async buildCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
     const photos = await loadSurfacePhotos();
+    if (look.hd) await Promise.all((['day', 'dusk', 'rain', 'night'] as const).map(loadSkyPhoto));
     if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.jobs.cityId = cityId;
@@ -1245,6 +1247,11 @@ export class SawariGameEngine {
     if (this.isSoftwareGl || this.light) return 1;
     const rawDpr = window.devicePixelRatio || 1;
     const q = this.tier;
+    if (look.hd) {
+      // Pixels first: cars, distance and shadows give way before them
+      const most = q === 'lowest' ? 1.75 : q === 'low' || q === 'medium' ? 2.25 : 2.5;
+      return Math.max(Math.min(1, rawDpr), Math.min(rawDpr, most) * Math.max(0.8, this.quality.scale));
+    }
     const base =
       q === 'lowest'
         ? Math.min(rawDpr, 1.25)

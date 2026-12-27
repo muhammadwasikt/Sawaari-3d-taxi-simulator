@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+import { asset } from '../config/paths';
+import type { TimeOfDay, WeatherMode } from '../types';
+
+export type SkyKey = 'day' | 'dusk' | 'rain' | 'night';
+export const skyKey = (time: TimeOfDay, weather: WeatherMode): SkyKey => (time === 'night' ? 'night' : weather === 'rain' ? 'rain' : time === 'sunset' ? 'dusk' : 'day');
+
+const skies = new Map<SkyKey, THREE.DataTexture>();
+
+/** Photographed skies for light and reflection, made by `scripts/light/bake-skies.py`. Null while one is missing. */
+export const skyPhoto = (key: SkyKey): THREE.DataTexture | null => skies.get(key) ?? null;
+
+/** Colour in the upper half of the picture, its power of two in the lower. The sun stands at +X. */
+export async function loadSkyPhoto(key: SkyKey): Promise<void> {
+  if (skies.has(key)) return;
+  try {
+    const blob = await (await fetch(asset(`assets/light/${key}.webp`))).blob();
+    const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const [w, h] = [image.width, image.height / 2];
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h * 2;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    const px = ctx.getImageData(0, 0, w, h * 2).data;
+    const out = new Uint16Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const from = (y * w + x) * 4;
+        const to = ((h - 1 - y) * w + x) * 4;
+        const scale = 2 ** (px[from + w * h * 4] - 128) / 255;
+        for (let c = 0; c < 3; c++) out[to + c] = THREE.DataUtils.toHalfFloat(Math.min(12, px[from + c] * scale));
+        out[to + 3] = 15360;
+      }
+    }
+    const texture = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType, THREE.EquirectangularReflectionMapping);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.needsUpdate = true;
+    skies.set(key, texture);
+  } catch (error) {
+    console.warn('No sky photograph; the calculated sky lights the street', error);
+  }
+}
