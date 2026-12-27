@@ -62,6 +62,12 @@ export function setVehicleConditions(wet: boolean, lampsOn: boolean): void {
   trimMaterials().far.emissiveIntensity = lampsOn ? 2.6 : 0.15;
 }
 
+/** Metal shows only what it mirrors; where nothing is mirrored rims and wing mirrors would be black. */
+export function setPlainMetal(plain: boolean): void {
+  const { near, far } = trimMaterials();
+  near.metalness = far.metalness = plain ? 0.35 : 1;
+}
+
 export const PAINT_ROUGHNESS = 0.4;
 
 /** Clear-coated paint with fine metal flake, road dirt low on the body and a wet film in rain. */

@@ -331,7 +331,7 @@ async function bootstrap(): Promise<void> {
 function showPace(engine: SawariGameEngine): void {
   const box = document.createElement('pre');
   box.id = 'pace';
-  box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 12px/1.35 monospace;white-space:pre;border-radius:4px';
+  box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 10px/1.3 monospace;direction:ltr;text-align:left;white-space:pre;border-radius:4px';
   (document.getElementById('stage') ?? document.body).append(box);
   window.setInterval(() => (box.textContent = engine.paceLines().join('\n')), 400);
 }

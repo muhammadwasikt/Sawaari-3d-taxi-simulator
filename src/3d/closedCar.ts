@@ -1,3 +1,4 @@
+import { look } from './look';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeInSteps } from './mergeStatic';
@@ -173,7 +174,9 @@ export class ClosedCar {
     const copy = new THREE.Group();
     for (const m of parts) {
       // Under the shut bonnet nobody sees anything
-      if ((m.material as THREE.Material).name === 'engine_bay') continue;
+      const { name } = m.material as THREE.Material;
+      // Under the shut bonnet nobody sees anything; a weak device spares the inner side of the panes, too
+      if (name === 'engine_bay' || (name === 'glass_inner' && look.lean)) continue;
       const twin = new THREE.Mesh(m.geometry, m.material);
       back.clone().multiply(m.matrixWorld).decompose(twin.position, twin.quaternion, twin.scale);
       [twin.castShadow, twin.receiveShadow, twin.renderOrder] = [m.castShadow, m.receiveShadow, m.renderOrder];

@@ -8,9 +8,11 @@ const _at = new THREE.Vector3();
 /** One material of the whole city as one draw call. The chip only gets the pieces that are in the picture. */
 export class CityBatch {
   readonly mesh: THREE.BatchedMesh;
-  private places: { x: number; z: number; on: boolean }[] = [];
+  private places: { x: number; z: number; on: boolean; piece: number }[] = [];
+  /** Whether anything of it may stand behind the houses, see `Insight`. */
+  hides = false;
 
-  constructor(material: THREE.Material, pieces: { geometry: THREE.BufferGeometry; x: number; z: number }[], shadow: boolean, /** Beyond this it is not drawn, in metres. */ private reach = Infinity) {
+  constructor(material: THREE.Material, pieces: { geometry: THREE.BufferGeometry; x: number; z: number; piece?: number }[], shadow: boolean, /** Beyond this it is not drawn, in metres. */ private reach = Infinity) {
     const sum = (f: (g: THREE.BufferGeometry) => number) => pieces.reduce((s, p) => s + f(p.geometry), 0);
     this.mesh = new THREE.BatchedMesh(pieces.length, sum((g) => g.getAttribute('position').count), sum((g) => g.index!.count), material);
     this.mesh.name = `city ${material.name}`;
@@ -18,20 +20,25 @@ export class CityBatch {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = true;
-    for (const { geometry, x, z } of pieces) {
+    for (const { geometry, x, z, piece = -1 } of pieces) {
       this.mesh.setMatrixAt(this.mesh.addInstance(this.mesh.addGeometry(geometry)), _matrix.identity());
       geometry.dispose();
-      this.places.push({ x, z, on: true });
+      this.places.push({ x, z, on: true, piece });
     }
   }
 
-  update(x: number, z: number, reach = this.reach): void {
-    if (reach === Infinity && this.reach === Infinity) return;
+  /** `seen` tells which pieces can be seen from there; without it all of them. */
+  update(x: number, z: number, reach = this.reach, seen: Uint8Array | null = null): void {
+    const all = !this.hides || !seen;
+    if (reach === Infinity && this.reach === Infinity && all && !this.thinned) return;
+    this.thinned = !all;
     this.places.forEach((p, i) => {
-      const on = Math.hypot(p.x - x, p.z - z) < reach;
+      const on = Math.hypot(p.x - x, p.z - z) < reach && (all || p.piece < 0 || seen![p.piece] === 1);
       if (on !== p.on) this.mesh.setVisibleAt(i, (p.on = on));
     });
   }
+
+  private thinned = false;
 
   dispose(): void {
     this.mesh.dispose();
@@ -49,6 +56,9 @@ export class Field {
   private lastFov = 0;
   private all = false;
   private spots: Float32Array;
+  /** The piece of the city in which each of them stands, see `Insight`. */
+  pieces: Int16Array | null = null;
+  private lastSeen: Uint8Array | null = null;
 
   constructor(
     material: THREE.Material,
@@ -83,18 +93,20 @@ export class Field {
   }
 
   /** `round` also takes what is behind, for mirrors; `near` is how far around everything is kept for shadows. */
-  update(camera: THREE.Camera, round: boolean, near: number): void {
+  update(camera: THREE.Camera, round: boolean, near: number, seen: Uint8Array | null = null): void {
     if (this.all) return;
     const { fov = 0 } = camera as THREE.PerspectiveCamera;
-    if (this.lastAt.distanceToSquared(camera.position) < 0.04 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99999 && Math.abs(fov - this.lastFov) < 0.5) return;
+    if (seen === this.lastSeen && this.lastAt.distanceToSquared(camera.position) < 0.04 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99999 && Math.abs(fov - this.lastFov) < 0.5) return;
     this.lastAt.copy(camera.position);
+    this.lastSeen = seen;
     this.lastTurn.copy(camera.quaternion);
     this.lastFov = fov;
     _frustum.setFromProjectionMatrix(_matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { x, z } = camera.position;
-    const { spots } = this;
+    const { spots, pieces } = this;
     this.fill((i) => {
       const d = Math.hypot(spots[i * 2] - x, spots[i * 2 + 1] - z);
+      if (seen && pieces && d > 30 && !seen[pieces[i]]) return -1;
       if (d > near && !(round && d < 140)) {
         _sphere.set(_at.set(spots[i * 2], this.high, spots[i * 2 + 1]), this.radius + 0.6);
         if (!_frustum.intersectsSphere(_sphere)) return -1;

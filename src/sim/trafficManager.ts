@@ -373,7 +373,7 @@ export class TrafficManager {
     }
 
     // Models join one by one, so the drive can start at once
-    this.ready = this.attachModels(textures, isSoftwareGl, prepare, epoch);
+    this.ready = new Promise((done) => void this.attachModels(textures, isSoftwareGl, prepare, epoch, done).then(done, done));
 
 
     physics.registerTrafficColliders(colliderSpecs);
@@ -408,11 +408,18 @@ export class TrafficManager {
   /** Done when every car has its whole model. */
   ready: Promise<void> = Promise.resolve();
 
+  /**
+   * The plainest step: only those who drive about get a whole model, and all of them before the first picture.
+   * Building one while somebody drives takes such a phone longer than a picture may last.
+   */
+  sparse = false;
+
   private async attachModels(
     textures: TextureBundle,
     isSoftwareGl: boolean,
     prepare: (root: THREE.Object3D) => Promise<unknown>,
-    epoch: number
+    epoch: number,
+    settled: () => void
   ): Promise<void> {
     // The nearest first: the streets fill from the player outwards
     const waiting = [...this.agents];
@@ -430,12 +437,15 @@ export class TrafficManager {
     await this.learnParked(epoch, textures);
     const far = (a: TrafficAgent) => (this.view ? Math.hypot(a.x - this.view.x, a.z - this.view.z) : 0);
     while (waiting.length > 0) {
-      while (this.onlyFar) {
+      while (this.onlyFar || (this.sparse && (!isBeforeDriving() || !waiting.some((a) => a.index < Math.round(this.wanted * SPARE))))) {
+        settled();
         await new Promise((go) => setTimeout(go, 1000));
         if (this.buildEpoch !== epoch) return;
       }
       waiting.sort((a, b) => far(b) - far(a));
-      const agent = waiting.pop()!;
+      let next = waiting.length - 1;
+      if (this.sparse) while (next > 0 && waiting[next].index >= Math.round(this.wanted * SPARE)) next--;
+      const [agent] = waiting.splice(next, 1);
       const { spec, paintHex, isTaxi, plateText } = agent;
       const options = { paintHex, isTaxi, plateText, textures, isSoftwareGl, ambient: true };
       const model = await buildAmbientVehicle(spec, options);

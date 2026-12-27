@@ -81,6 +81,9 @@ export interface CityWorldResult {
   /** Exact ground checks; only mapped cities provide them. */
   isRoad?: (x: number, z: number) => boolean;
   /** Draws something small, such as a mirror, with only the streets close by and without the trees. */
+  /** For tests: whether it is known what can be seen from here, and a picture with all the rest. */
+  knows?: (x: number, z: number) => boolean;
+  showBehind?: () => void;
   whileThin?: (x: number, z: number, draw: () => void) => void;
   isInsideBuilding?: (x: number, z: number) => boolean;
   /** Crowns of the trees: middle, radius, and the height they begin at. */

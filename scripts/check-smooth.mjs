@@ -61,9 +61,11 @@ await Promise.all(cities.split(',').map(async (city) => {
         return out.length ? +(100 * out[Math.floor(out.length * 0.95)]).toFixed(1) : 0;
       };
       const speeds = (get) => rows.slice(1).map((r, i) => { const [a, b] = [get(rows[i]), get(r)]; return a && b ? d(a, b) / r.s : null; });
+      /** On a corner the straight line between two pictures is shorter than the way: that is not a jerk. */
+      const turns = (get) => { const at = rows.map(get); return at.slice(1).map((b, i) => { const [a, z] = [at[i], at[i + 2]]; const w = at[i - 1]; const bend = (p, q, s) => p && q && s ? Math.abs(Math.atan2((q[0] - p[0]) * (s[1] - q[1]) - (q[1] - p[1]) * (s[0] - q[0]), (q[0] - p[0]) * (s[0] - q[0]) + (q[1] - p[1]) * (s[1] - q[1]))) : 0; return bend(a, b, z) > 0.12 || bend(w, a, b) > 0.12; }); };
       const many = (key) => {
         const ids = new Set(rows.flatMap((r) => [...r[key].keys()]));
-        return Math.max(0, ...[...ids].map((id) => uneven(speeds((r) => r[key].get(id)))).sort((a, b) => a - b).slice(0, Math.ceil(ids.size * 0.9)));
+        return Math.max(0, ...[...ids].map((id) => uneven(speeds((r) => r[key].get(id)).map((v, i, l) => (key === 'people' && turns((r) => r[key].get(id))[i] ? null : v)))).sort((a, b) => a - b).slice(0, Math.ceil(ids.size * 0.9)));
       };
       const gaps = rows.slice(1, -1).map((r, i) => Math.abs(r.gap - (rows[i].gap + rows[i + 2].gap) / 2)).sort((a, b) => a - b);
       const way = speeds((r) => r.car);

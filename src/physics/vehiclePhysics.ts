@@ -27,9 +27,14 @@ export interface CollisionImpactEvent {
 
 /** One physics step. Slow frames take several, up to the limit; below that rate the game itself slows. */
 const STEP_S = 1 / 60;
-const MAX_STEPS = 8;
+/** Weak devices take half as many. */
+const COARSE_STEP_S = 1 / 30;
+/** No picture is worked out for longer than this; the engine counts no longer ones either. */
+const MAX_S = 0.25;
+/** Walls of houses further off than this take no part. */
+const WALL_RANGE_M = 32;
 /** Posts, cars and people further from the taxi than this cannot touch it and are left out. */
-const ACTIVE_RANGE_M = 60;
+const ACTIVE_RANGE_M = 32;
 const CAR_RANGE_M = 36;
 const PERSON_RANGE_M = 24;
 /** Slower than this, about 5 km/h, a touch does no harm. */
@@ -107,6 +112,13 @@ export class PhysicsSimulation {
   private _localVel = new THREE.Vector3();
   private _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+  /** Short steps of the car in the last picture, for `?fps=1`. */
+  lastSteps = 0;
+  private stepS = STEP_S;
+  set coarse(on: boolean) {
+    this.stepS = on ? COARSE_STEP_S : STEP_S;
+  }
+
   async init(): Promise<void> {
     if (this.initialized) return;
     await RAPIER.init();
@@ -125,6 +137,7 @@ export class PhysicsSimulation {
       this.world.removeCollider(c, true);
     }
     this.staticColliders = [];
+    this.walls = [];
     for (const p of this.posts) if (p.collider) this.world.removeCollider(p.collider, true);
     this.posts = [];
     this.postsAt.set(Infinity, 0, 0);
@@ -166,7 +179,18 @@ export class PhysicsSimulation {
           }
         }
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
-        if (s.kind === 'trimesh') this.staticColliders.push(this.world.createCollider(desc));
+        if (s.kind === 'trimesh') {
+          const collider = this.world.createCollider(desc);
+          this.staticColliders.push(collider);
+          const wall = { collider, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+          for (let i = 0; i < s.vertices!.length; i += 3) {
+            wall.x0 = Math.min(wall.x0, s.vertices![i]);
+            wall.x1 = Math.max(wall.x1, s.vertices![i]);
+            wall.z0 = Math.min(wall.z0, s.vertices![i + 2]);
+            wall.z1 = Math.max(wall.z1, s.vertices![i + 2]);
+          }
+          this.walls.push(wall);
+        }
         // Thousands of things stand in a city. They exist for the physics only while the taxi is near
         else this.posts.push({ desc, collider: null, x: s.x, z: s.z, reach: ACTIVE_RANGE_M + Math.hypot(s.hx ?? 0, s.hz ?? 0), small: s.small });
       }
@@ -265,6 +289,7 @@ export class PhysicsSimulation {
   registerTrafficColliders(specs: VehicleSpec[]): void {
     for (const body of this.trafficBodies) {
       this.parked.delete(body);
+      this.leaving.delete(body);
       this.bound.delete(body);
       this.world.removeRigidBody(body);
     }
@@ -293,6 +318,7 @@ export class PhysicsSimulation {
   registerPedestrianColliders(count: number): void {
     for (const body of this.pedestrianBodies) {
       this.parked.delete(body);
+      this.leaving.delete(body);
       this.bound.delete(body);
       this.world.removeRigidBody(body);
     }
@@ -345,9 +371,17 @@ export class PhysicsSimulation {
   }
 
   /** A city has over a thousand posts and trees; only those around the taxi are worth checking. */
+  private walls: { collider: RAPIER.Collider; x0: number; x1: number; z0: number; z1: number }[] = [];
+
   private refreshPosts(): void {
     if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
     this.postsAt.copy(this._pos);
+    // Even one that is far off costs something in every step
+    const { x, z } = this._pos;
+    for (const w of this.walls) {
+      const near = Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1)) < WALL_RANGE_M;
+      if (w.collider.isEnabled() !== near) w.collider.setEnabled(near);
+    }
     for (const p of this.posts) {
       const near = !p.gone && (this.hasFurniture || !p.small) && Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < p.reach;
       if (near && !p.collider) p.collider = this.world.createCollider(p.desc);
@@ -460,14 +494,31 @@ export class PhysicsSimulation {
       return false;
     }
     // Placed directly: moving there within one step would hit everything on the way
-    if (this.parked.delete(body)) body.setTranslation({ x, y, z }, false);
+    if (this.parked.delete(body)) {
+      if (!body.isEnabled()) body.setEnabled(true);
+      this.leaving.delete(body);
+      body.setTranslation({ x, y, z }, false);
+    }
     return true;
   }
 
   /** Out of the way below ground, each in its own spot. A disabled body can leave its last contact behind. */
+  private leaving = new Map<RAPIER.RigidBody, number>();
+  /** Once a parked one has let go of whatever it touched it is taken out altogether. */
+  private sendOff(): void {
+    for (const [body, left] of this.leaving) {
+      if (left > 0) this.leaving.set(body, left - 1);
+      else {
+        body.setEnabled(false);
+        this.leaving.delete(body);
+      }
+    }
+  }
+
   private park(body: RAPIER.RigidBody): void {
     if (this.parked.has(body)) return;
     this.parked.add(body);
+    this.leaving.set(body, 3);
     this.bound.delete(body);
     body.setTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 }, false);
     body.setNextKinematicTranslation({ x: (body.handle % 97) * 8, y: -50, z: 0 });
@@ -638,10 +689,10 @@ export class PhysicsSimulation {
     const body = this.playerBody;
     const spec = this.spec;
     // The car always advances in equal steps, so it drives the same at any frame rate
-    this.stepDebt = Math.min(this.stepDebt + dt, STEP_S * MAX_STEPS);
-    const substeps = Math.floor(this.stepDebt / STEP_S + 1e-4);
-    this.stepDebt = Math.max(0, this.stepDebt - substeps * STEP_S);
-    const subDt = STEP_S;
+    this.stepDebt = Math.min(this.stepDebt + dt, MAX_S);
+    const substeps = (this.lastSteps = Math.floor(this.stepDebt / this.stepS + 1e-4));
+    this.stepDebt = Math.max(0, this.stepDebt - substeps * this.stepS);
+    const subDt = this.stepS;
     this.refreshPosts();
     this.world.timestep = subDt;
 
@@ -919,6 +970,7 @@ export class PhysicsSimulation {
       const goes = body.linvel();
       const turns = body.angvel();
       this.world.step(this.eventQueue);
+      if (this.leaving.size) this.sendOff();
       this.simS += subDt;
       this.wheelSpinRad += (vFwd / spec.wheelRadius) * subDt;
       const felt = this.feel(goes, turns);
@@ -1039,7 +1091,7 @@ export class PhysicsSimulation {
     }
 
     // Shown a fraction between the last two steps; a jump, such as a respawn, is shown at once
-    const part = this.stepDebt / STEP_S;
+    const part = this.stepDebt / this.stepS;
     this._outPos.copy(this._pos);
     this._outQuat.copy(this._quat);
     if (this._beforePos.distanceToSquared(this._pos) < 4) {

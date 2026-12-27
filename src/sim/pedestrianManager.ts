@@ -1,5 +1,5 @@
 import type { Crowd } from '../3d/crowd';
-import { slice } from '../3d/pace';
+import { slice, isBeforeDriving } from '../3d/pace';
 import { look } from '../3d/look';
 import { assetLoader } from '../3d/assetLoader';
 import type { Seat } from '../3d/worldBuilder';
@@ -374,7 +374,7 @@ export class PedestrianManager {
       for (let k = 0; k < 6 && !this.place(walker, graph, true); k++);
 
     }
-    this.ready = this.attachRigs(textures, prepare, epoch);
+    this.ready = new Promise((done) => void this.attachRigs(textures, prepare, epoch, done).then(done, done));
     void this.layAhead(graph, epoch);
 
     // Reserve one extra collider slot for the active waiting passenger
@@ -384,12 +384,21 @@ export class PedestrianManager {
   /** Done when everybody has a figure. */
   ready: Promise<void> = Promise.resolve();
 
+  /** The plainest step: only as many figures as walk about, and all of them before the first picture. */
+  sparse = false;
+
   private async attachRigs(
     textures: TextureBundle,
     prepare: (root: THREE.Object3D) => Promise<unknown>,
-    epoch: number
+    epoch: number,
+    settled: () => void
   ): Promise<void> {
     for (const [i, walker] of [...this.walkers].entries()) {
+      while (this.sparse && (!isBeforeDriving() || i >= Math.round(this.walkers.length * this.crowd))) {
+        settled();
+        await new Promise((go) => setTimeout(go, 1000));
+        if (this.buildEpoch !== epoch) return;
+      }
       await slice();
       const rig = buildHumanRig(i, textures) ?? (await loadAndBuildHumanRig(i, textures));
       if (this.buildEpoch === epoch) await prepare(rig.root);

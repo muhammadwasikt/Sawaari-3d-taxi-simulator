@@ -1,3 +1,5 @@
+import { Insight } from './insight';
+import { PIECE_M as GROUP_M } from './insightRules.mjs';
 import { lessSky, look, wearGround } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
@@ -27,6 +29,8 @@ const ROAD_Y = 0.02;
 const LAND_Y = 0.14;
 const PAINT_Y = 0.032;
 const WATER_Y = -0.7;
+/** Leaves out what stands behind the houses, see `Insight`. Off until scripts/check-insight.mjs finds nothing missing. */
+const SEEN_ONLY = false;
 const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
 const BAY_M = 3.2;
@@ -42,9 +46,6 @@ interface Building {
   grounded: boolean;
   ring: THREE.Vector2[];
 }
-
-/** Side of the pieces the city is cut into. Only those in the picture are drawn. */
-const GROUP_M = 110;
 
 interface Group {
   gx: number;
@@ -194,6 +195,7 @@ export async function buildMappedCity(
   maxAnisotropy: number
 ): Promise<CityWorldResult> {
   const map = geo.map!;
+  const seenFile = look.lean && SEEN_ONLY ? Insight.load(asset(`assets/cities/seen/${city.id}.json`)) : null;
   const graph = buildRoadGraph(geo);
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -259,6 +261,8 @@ export async function buildMappedCity(
   // The page stays alive between the parts
   await breathe();
   // ---- Groups -------------------------------------------------------------
+  // Weak devices leave out what stands behind the houses; elsewhere it still casts its shadow into the street
+  const insight = look.lean ? await seenFile : null;
   const groups = new Map<string, Group>();
   const groupAt = (x: number, z: number): Group => {
     const gx = Math.floor(x / GROUP_M);
@@ -595,7 +599,7 @@ export async function buildMappedCity(
   };
   const lampParts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const addLamp = (mat: THREE.Material, x: number, y: number, z: number, headingRad: number) => {
-    const geometry = new THREE.CircleGeometry(0.15, 14);
+    const geometry = new THREE.CircleGeometry(0.15, look.lean ? 8 : 14);
     geometry.rotateY(headingRad + Math.PI);
     geometry.translate(x, y, z);
     lampParts.set(mat, [...(lampParts.get(mat) ?? []), geometry]);
@@ -1028,6 +1032,7 @@ export async function buildMappedCity(
   const field = (material: THREE.Material, shapes: [geometry: THREE.BufferGeometry, upTo: number][], places: THREE.Matrix4[], shadow: boolean, radius: number, high: number, colours: THREE.Color[] | null = null) => {
     if (places.length === 0) return;
     const f = track(new Field(material, shapes.map(([geometry, upTo]) => ({ geometry, upTo })), places, colours, shadow, radius, high));
+    f.pieces = Int16Array.from(places, (m) => insight?.pieceAt(m.elements[12], m.elements[14]) ?? -1);
     fields.push(f);
     world.add(...f.meshes);
   };
@@ -1087,10 +1092,21 @@ export async function buildMappedCity(
   // The page stays alive between the parts
   await breathe();
   // ---- Finish -------------------------------------------------------------
-  for (const [mat, parts] of lampParts) {
-    const geometry = track(mergeGeometries(parts)!);
-    parts.forEach((p) => p.dispose());
-    world.add(new THREE.Mesh(geometry, mat));
+  if (lampParts.size > 0) {
+    // All signals of the city in one draw call; each lamp takes the colour that its own material has just now
+    const mats = [...lampParts.keys()] as THREE.MeshBasicMaterial[];
+    const all = mats.flatMap((mat, k) => lampParts.get(mat)!.map((g) => g.setAttribute('lamp', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(k), 1))));
+    const surface = track(new THREE.MeshBasicMaterial({ name: 'signals' }));
+    surface.onBeforeCompile = (shader) => {
+      shader.uniforms.tone = { value: mats.map((m) => m.color) };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute float lamp;\nuniform vec3 tone[${mats.length}];\nflat varying vec3 vTone;`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTone = tone[int(lamp + 0.5)];');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec3 vTone;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vTone;');
+    };
+    surface.customProgramCacheKey = () => `signals-${mats.length}`;
+    world.add(new THREE.Mesh(track(mergeGeometries(all)!), surface));
+    all.forEach((p) => p.dispose());
   }
   // Few draw calls: walls of all kinds wear one material, and so does everything of one plain colour
   // On weak devices the glass towers are one more kind of wall
@@ -1125,7 +1141,7 @@ export async function buildMappedCity(
   bake(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 8).translate(0.42, 7.2, 0), 0x9c9a94, polePlaces);
   bake(new THREE.BoxGeometry(1.15, 0.46, 0.3).translate(1.7 * side, 5, 0), 0x6d7479, signalPosts);
   /** Every piece of the city by the material it will wear. */
-  const pieces = new Map<THREE.Material, { geometry: THREE.BufferGeometry; x: number; z: number }[]>();
+  const pieces = new Map<THREE.Material, { geometry: THREE.BufferGeometry; x: number; z: number; piece: number }[]>();
   for (const g of groups.values()) {
     const [x, z] = [(g.gx + 0.5) * GROUP_M, (g.gz + 0.5) * GROUP_M];
     const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -1151,13 +1167,14 @@ export async function buildMappedCity(
       const geometry = list.length > 1 ? mergeGeometries(list)! : list[0];
       if (list.length > 1) list.forEach((p) => p.dispose());
       if (!pieces.has(material)) pieces.set(material, []);
-      pieces.get(material)!.push({ geometry, x, z });
+      pieces.get(material)!.push({ geometry, x, z, piece: insight?.pieceAt(x, z) ?? -1 });
     }
   }
   const batches: CityBatch[] = [];
   for (const [material, list] of pieces) {
     await rest();
     const batch = track(new CityBatch(material, list, !flat.has(material), material === lines ? 330 : material === kerbStone ? (look.lean ? 280 : 600) : Infinity));
+    batch.hides = !flat.has(material);
     batches.push(batch);
     world.add(batch.mesh);
   }
@@ -1167,6 +1184,11 @@ export async function buildMappedCity(
       if (!b.isEmpty) staticColliders.push({ kind: 'trimesh', x: 0, y: 0, z: 0, ...b.toCollider(), friction, restitution });
     }
   }
+
+  const seenFrom = (camera?: THREE.Camera): Uint8Array | null => (insight && camera ? insight.seenFrom(camera.position.x, camera.position.y, camera.position.z) : null);
+
+  let lastSeen: Uint8Array | null = null;
+  let lastAt = { x: 0, z: 0 };
 
   let allRound = false;
   freeze(world);
@@ -1240,16 +1262,23 @@ export async function buildMappedCity(
       for (const f of fields) for (const m of f.meshes) hide(m);
       draw();
       for (const o of hidden) o.visible = true;
-      for (const b of batches) b.update(x, z);
+      for (const b of batches) b.update(x, z, undefined, lastSeen);
+    },
+    knows: (x, z) => insight?.seenFrom(x, 1, z) != null,
+    showBehind() {
+      for (const b of batches) b.update(lastAt.x, lastAt.z);
     },
     shownThings: () => kit?.shownThings() ?? [],
     wholeCity(on) {
       for (const f of fields) f.showAll(on);
+      if (on) for (const b of batches) b.update(0, 0, Infinity);
     },
     updateStreaming(playerX, playerZ, camera) {
       kit?.update(playerX, playerZ, camera);
-      for (const b of batches) b.update(playerX, playerZ);
-      if (camera) for (const f of fields) f.update(camera, allRound, look.lean ? 0 : 75);
+      lastAt = { x: playerX, z: playerZ };
+      const seen = (lastSeen = seenFrom(camera));
+      for (const b of batches) b.update(playerX, playerZ, undefined, seen);
+      if (camera) for (const f of fields) f.update(camera, allRound, look.lean ? 0 : 75, seen);
     },
     dispose() {
       disposed = true;

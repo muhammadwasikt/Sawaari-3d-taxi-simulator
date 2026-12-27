@@ -20,7 +20,7 @@ for (const city of cities.split(',')) for (let run = 0; run < Number(runs); run+
   await page.goto(`${url}?debug=1&autostart=1&city=${city}${LOOK ? `&look=${LOOK}` : ''}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 180000 });
   // Both builds get the time to finish what they build
-  await page.waitForFunction(() => window.__sawariEngine.traffic.agents.every((a) => a.model) && window.__sawariEngine.pedestrians.walkers.every((w) => w.rig), null, { timeout: 60000 }).catch(() => console.log('  not all built'));
+  await page.waitForFunction(() => window.__sawariEngine.traffic.agents.every((a) => a.resting || a.model) && window.__sawariEngine.pedestrians.walkers.every((w) => w.resting || w.rig), null, { timeout: 60000 }).catch(() => console.log('  not all built'));
   await page.evaluate(autodrive);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(slower) });

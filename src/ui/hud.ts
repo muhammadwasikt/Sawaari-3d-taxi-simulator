@@ -91,15 +91,19 @@ export class Hud {
     if (!this.root) return;
     const { el } = this;
     const miles = usesMiles(this.ctx().save.selectedCityId);
-    el.speed!.textContent = String(Math.round(speedIn(Math.abs(t.speedKmh), miles)));
+    // Writing the same again would have the page laid out once more
+    const write = (to: HTMLElement, text: string) => {
+      if (to.textContent !== text) to.textContent = text;
+    };
+    write(el.speed!, String(Math.round(speedIn(Math.abs(t.speedKmh), miles))));
     el.limit!.hidden = !t.road;
     if (t.road) {
-      el.limit!.textContent = String(limitOnSign(t.road.limitKmh, miles));
+      write(el.limit!, String(limitOnSign(t.road.limitKmh, miles)));
       el.limit!.classList.toggle('over', Math.abs(t.speedKmh) > t.road.limitKmh + 4);
     }
     el.signal!.hidden = !t.road?.signal;
     el.signal!.dataset.colour = t.road?.signal ?? '';
-    el.gear!.textContent = t.gear;
+    write(el.gear!, t.gear);
     const revs = Math.max(0, Math.min(1, t.rpmNormalized));
     el['rpm-arc']!.setAttribute('stroke-dasharray', `${(revs * ARC).toFixed(1)} 999`);
     this.meter(el.fuel!, t.fuelPercent);
@@ -117,7 +121,9 @@ export class Hud {
   }
 
   private meter(bar: HTMLElement, percent: number): void {
-    bar.style.width = `${Math.max(0, Math.min(100, percent)).toFixed(0)}%`;
+    const width = `${Math.max(0, Math.min(100, percent)).toFixed(0)}%`;
+    if (bar.style.width === width) return;
+    bar.style.width = width;
     bar.className = percent < 25 ? 'bad' : percent < 55 ? 'warn' : '';
   }
 
@@ -210,6 +216,9 @@ export class Hud {
     document.body.classList.toggle('speaking', words !== '');
   }
 
+  private streetsOf: unknown = null;
+  private streets: { way: Path2D; box: number[]; width: number }[] = [];
+
   private drawMap(t: TelemetrySnapshot): void {
     const c = this.map;
     if (!c) return;
@@ -236,11 +245,28 @@ export class Hud {
       c.stroke();
     };
     c.strokeStyle = '#59616e';
-    for (const seg of graph.segments) {
-      const path = graph.paths.get(seg.id);
-      if (!path?.project(t.playerX, t.playerZ, size / scale)) continue;
-      c.lineWidth = Math.max(5, seg.width);
-      line(path.points);
+    if (this.streetsOf !== graph) {
+      this.streetsOf = graph;
+      this.streets = graph.segments.flatMap((seg) => {
+        const points = graph.paths.get(seg.id)?.points;
+        if (!points) return [];
+        const way = new Path2D();
+        const box = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let i = 0; i < points.length; i += 2) {
+          way.lineTo(points[i], points[i + 1]);
+          box[0] = Math.min(box[0], points[i]);
+          box[1] = Math.max(box[1], points[i]);
+          box[2] = Math.min(box[2], points[i + 1]);
+          box[3] = Math.max(box[3], points[i + 1]);
+        }
+        return [{ way, box, width: Math.max(5, seg.width) }];
+      });
+    }
+    const reachM = size / scale;
+    for (const { way, box, width } of this.streets) {
+      if (box[0] - reachM > t.playerX || box[1] + reachM < t.playerX || box[2] - reachM > t.playerZ || box[3] + reachM < t.playerZ) continue;
+      c.lineWidth = width;
+      c.stroke(way);
     }
     const j = t.activeJob;
     const toPickup = j?.state === 'EN_ROUTE_PICKUP' || j?.state === 'BOARDING';

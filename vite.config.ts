@@ -202,7 +202,7 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
-          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/hd/**', 'assets/light/**', 'assets/models/*_hd.glb', 'assets/cities/{london,tokyo,cairo}*.json'],
+          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/hd/**', 'assets/light/**', 'assets/models/*_hd.glb', 'assets/cities/{london,tokyo,cairo}*.json', 'assets/cities/seen/{london,tokyo,cairo}*.json'],
         },
         devOptions: {
           enabled: true,
