@@ -17,6 +17,8 @@ import { pickShot, sees, shareSeen, type ShotWorld } from './scenes/shot';
 import type { LoadStep } from '../ui/loader';
 import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
+import { RainFx } from '../3d/rainFx';
+import { Wipers } from '../3d/wipers';
 import { assetLoader } from '../3d/assetLoader';
 import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
@@ -108,7 +110,6 @@ const PARTICLE_COLOURS = [0xdfeef2, 0xb9d4dc, 0xf4f7f8, 0x2a2d31, 0xffb347, 0x9f
 const SHADOW_HALF_M = 58;
 /** Credits for a broken rule. */
 const RULE_FINE = 15;
-const RAIN_COUNT = 260;
 
 /** Lets the browser show what has changed before the next long piece of work. */
 const nextPaint = () => new Promise<void>((done) => {
@@ -202,8 +203,7 @@ export class SawariGameEngine {
   private puffs: Puffs | null = null;
 
   // Pooled rain particles
-  private rainMesh!: THREE.InstancedMesh;
-  private rainCoords = new Float32Array(RAIN_COUNT * 3);
+  private rain = new RainFx();
 
   // Frame telemetry & FPS
   private lastTimeMs = 0;
@@ -226,6 +226,8 @@ export class SawariGameEngine {
   private driverEpoch = 0;
   /** Camera place and aim of the running scene, in the world. */
   private shot: { kind: SceneKind } | null = null;
+  /** The blades on the taxi's windscreen, seen from outside. */
+  private wipers: Wipers | null = null;
   /** How long the running picture has hidden too much, and how long ago it was chosen. */
   private shotDark = 0;
   /** Forward speed one step ago. */
@@ -754,17 +756,7 @@ export class SawariGameEngine {
     }
 
     // Pooled rain mesh
-    const rGeo = new THREE.BoxGeometry(look.next ? 0.011 : 0.03, look.next ? 0.6 : 0.75, look.next ? 0.011 : 0.03);
-    const rMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.45 });
-    this.rainMesh = new THREE.InstancedMesh(rGeo, rMat, RAIN_COUNT);
-    this.rainMesh.frustumCulled = false;
-    this.rainMesh.visible = false;
-    this.scene.add(this.rainMesh);
-    for (let i = 0; i < RAIN_COUNT; i++) {
-      this.rainCoords[i * 3] = (Math.random() - 0.5) * 55;
-      this.rainCoords[i * 3 + 1] = Math.random() * 22;
-      this.rainCoords[i * 3 + 2] = (Math.random() - 0.5) * 55;
-    }
+    this.scene.add(this.rain.group);
 
     this.scene.add(this.traffic.group);
     this.scene.add(this.pedestrians.group);
@@ -876,6 +868,8 @@ export class SawariGameEngine {
     await nextPaint();
     // Seen from where the drive begins; the first picture has not been drawn yet
     // First of all those who come to an accident: without them there is nothing to see of it
+    this.sceneClock = 0;
+    this.pedestrians.live = false;
     this.emergency.clear();
     this.emergency.preload({ city: this.currentCity, textures: this.textures!, isSoftwareGl: this.isSoftwareGl }, this.prepareModel);
     this.fillStreets({ x: start.x, z: start.z, headingRad: start.headingRad, seen: () => false });
@@ -1374,9 +1368,7 @@ export class SawariGameEngine {
       }
     }
 
-    if (this.rainMesh) {
-      this.rainMesh.count = q === 'low' ? Math.round(RAIN_COUNT * 0.45) : RAIN_COUNT;
-    }
+    this.rain.setAmount(q === 'lowest' ? { streaks: 180, splashes: 0, spray: 0.2 } : q === 'low' ? { streaks: 320, splashes: 160, spray: 0.4 } : q === 'medium' ? { streaks: 600, splashes: 400, spray: 0.8 } : { streaks: 900, splashes: 700, spray: 1 });
     this.syncPostPipeline();
   }
 
@@ -1410,9 +1402,7 @@ export class SawariGameEngine {
     this.configureLamps();
     this.post?.setDarkness(darkness);
 
-    if (this.rainMesh) {
-      this.rainMesh.visible = this.settings.weather === 'rain';
-    }
+    this.rain.visible = this.settings.weather === 'rain';
   }
 
   /** The evening of the title is painted if the drive after it is by day: the same shaders then serve for both. */
@@ -1592,7 +1582,9 @@ export class SawariGameEngine {
         this.lightsOn,
         [...this.pedestrians.getWalkers(), ...this.emergency.staff()]
       );
+      this.pedestrians.raining = this.settings.weather === 'rain';
       this.pedestrians.updateSidewalkWalkers(dt, this.roadGraph, playerPos, 0);
+      this.pedestrians.finishRain(dt);
       this.updateInsideCamera(dt, false);
       this.updateTitleCamera(dt, playerPos, spec);
       this.camera.updateMatrixWorld(true);
@@ -1763,6 +1755,7 @@ export class SawariGameEngine {
     if (this.lastStep) {
       this.sound.updateEngine(phys.rpmNormalized, true, input.throttle, phys.gear);
       this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
+      this.sound.updateRain(raining);
     }
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
@@ -1772,7 +1765,8 @@ export class SawariGameEngine {
       this.atmosphere.follow(phys.position.x, 0, phys.position.z);
       this.atmosphere.bounce(this.getPlayerHeadingRad(), Math.min(1, whole * 0.8));
       this.shadeAhead(whole);
-      if (this.rainMesh.visible) this.updateRain(whole, phys.position);
+      if (raining) this.updateRain(whole, phys.forwardSpeedMs);
+      this.wipers?.update(whole, raining);
     }
 
     // 5. Traffic, Pedestrians, Auto-Dispatch, Turn-by-Turn Navigation & Route Chevrons
@@ -1960,6 +1954,11 @@ export class SawariGameEngine {
       bumped: this.trauma > 0.25,
     };
     const passengerSync = this.pedestrians.syncPassengerForJob(ending, dt, phys.position, passengerStage, this.physics);
+    this.pedestrians.raining = raining;
+    this.pedestrians.live = this.sceneClock > 5;
+    this.sceneClock += dt;
+    this.pedestrians.onDuty = this.emergency.onFoot;
+    this.pedestrians.finishRain(dt);
     this.lastForwardMs = phys.forwardSpeedMs;
     const stopping = this.emergency.isStopSequenceActive();
     this.sceneBusy = passengerSync.busy || stopping;
@@ -2275,6 +2274,16 @@ export class SawariGameEngine {
     this.shot = null;
     this.carFrame = new CarFrame(model, this.getVehicleSpec(this.saveData.selectedVehicleId), this.currentCity.drivingSide);
     this.carFrame.onWindow = () => this.sound.playWindow();
+    this.rain.setCar(model.chassisGroup, this.carFrame.cabin);
+    const rest = model.root.getObjectByName('wipers_rest');
+    this.wipers?.dispose();
+    this.wipers = null;
+    if (rest || this.carFrame.spec.vehicleClass === 'tuk_tuk') {
+      const { cabin, driverSide } = this.carFrame;
+      if (rest) rest.visible = false;
+      this.wipers = new Wipers(cabin.wipers, driverSide, Wipers.outside(model.chassisGroup, cabin), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.8, side: THREE.DoubleSide }));
+      model.chassisGroup.add(this.wipers.group);
+    }
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
@@ -2446,6 +2455,8 @@ export class SawariGameEngine {
   private shotPlace = '';
   /** The driving camera is at its place at once after a scene, without a flight. */
   private snapChase = false;
+  /** Seconds driven in this city. */
+  private sceneClock = 0;
   /** Somebody gets in or out: the driving camera moves a little to the kerb. */
   private kerbView = false;
   private kerbTurn = 0;
@@ -2805,25 +2816,15 @@ export class SawariGameEngine {
     }
   }
 
-  private updateRain(dt: number, center: THREE.Vector3): void {
-    for (let i = 0; i < this.rainMesh.count; i++) {
-      this.rainCoords[i * 3 + 1] -= 28 * dt;
-      if (this.rainCoords[i * 3 + 1] < 0) {
-        this.rainCoords[i * 3] = (Math.random() - 0.5) * 55;
-        this.rainCoords[i * 3 + 1] = 18 + Math.random() * 6;
-        this.rainCoords[i * 3 + 2] = (Math.random() - 0.5) * 55;
-      }
-      this._dummy.position.set(
-        center.x + this.rainCoords[i * 3],
-        this.rainCoords[i * 3 + 1],
-        center.z + this.rainCoords[i * 3 + 2]
-      );
-      this._dummy.scale.set(1, 1, 1);
-      this._dummy.updateMatrix();
-      this.rainMesh.setMatrixAt(i, this._dummy.matrix);
-    }
-    this.rainMesh.instanceMatrix.needsUpdate = true;
+  private updateRain(dt: number, speedMs: number): void {
+    const wheels = this.playerModel?.wheels ?? [];
+    let n = 0;
+    for (const w of wheels) if (!w.isFront || Math.abs(speedMs) > 14) w.steerPivot.getWorldPosition(this.wheelSpots[n++]);
+    const heading = this.getPlayerHeadingRad();
+    const { position, fov } = this.camera;
+    this.rain.update(dt, position, this.renderer.domElement.height, fov, this.atmosphere.darkness, this.wheelSpots.slice(0, n), { x: Math.sin(heading) * speedMs, z: Math.cos(heading) * speedMs });
   }
+  private readonly wheelSpots = [0, 1, 2, 3].map(() => new THREE.Vector3());
 
   getCityContext(): { city: CityDefinition; geo: CityGeographyData; graph: RoadGraph } {
     return { city: this.currentCity, geo: this.currentGeo, graph: this.roadGraph };

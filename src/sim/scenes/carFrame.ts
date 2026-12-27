@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { VehicleModelInstance } from '../../3d/vehicleBuilder';
 import cabins from '../../3d/vehicles/cabins.json';
+import type { WiperPlan } from '../../3d/wipers';
 import type { VehicleSpec } from '../../types';
 import type { Actor } from '../../3d/actor';
 import { footpath, type Box, type Ground } from './ground';
 import { walkRound, type Point } from './walkRound';
 
-type Cabin = (typeof cabins)['hatchback'];
+type Cabin = Omit<(typeof cabins)['hatchback'], 'wipers'> & { wipers: WiperPlan };
 
 export interface Door {
   pivot: THREE.Object3D;
@@ -53,7 +54,8 @@ export class CarFrame {
     this.kerb = (-this.driverSide) as 1 | -1;
     this.halfW = spec.chassisWidth / 2;
     this.halfL = spec.chassisLength / 2;
-    const c = (cabins as Record<string, Cabin>)[spec.model ?? ''] ?? (cabins as Record<string, Cabin>)[spec.vehicleClass] ?? cabins.sedan;
+    const all = cabins as Record<string, Cabin>;
+    const c = all[spec.model ?? ''] ?? all[spec.vehicleClass] ?? all.sedan;
     this.cabin = c;
     model.root.updateWorldMatrix(true, true);
     this.rearDoor = this.readDoor(model.passengerDoorPivot);

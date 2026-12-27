@@ -97,7 +97,8 @@ await Promise.all([['tokyo_shibuya', 'low'], ['metro_central', 'lowest']].filter
       if (r.inside.wide < width * 0.1) fail(`${name}: inside mirror only ${r.inside.wide} px wide`);
       if (r.own.part > 12 || r.own.off > 2) fail(`${name}: the driver's own mirror ${r.own.part} % under ${r.own.by}, ${r.own.off} % outside`);
       if (r.inside.colours < 25 || r.own.colours < 25) fail(`${name}: a mirror without a picture (${r.inside.colours}, ${r.own.colours} colours)`);
-      if (Math.abs(r.head[0]) > 0.85 || Math.abs(r.head[1]) > 0.9) fail(`${name}: passenger's face not in the mirror (${r.head})`);
+      // In the coupe the guest sits beside the driver
+      if (!/coupe/.test(name) && (Math.abs(r.head[0]) > 0.85 || Math.abs(r.head[1]) > 0.9)) fail(`${name}: passenger's face not in the mirror (${r.head})`);
     }
     // Backwards and forwards again
     const back = await page.evaluate(() => {

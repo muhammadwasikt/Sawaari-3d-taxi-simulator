@@ -1,6 +1,7 @@
 import { assetLoader } from '../3d/assetLoader';
 import type { Seat } from '../3d/worldBuilder';
 import * as THREE from 'three';
+import { RainWear } from '../3d/rainWear';
 import { Actor } from '../3d/actor';
 import type { CarFrame } from './scenes/carFrame';
 import type { Patient } from './scenes/rescue';
@@ -54,6 +55,8 @@ interface SidewalkWalker {
   rig: HumanRig | null;
   /** Has a figure, but nobody has seen it yet and it must not come out of nothing. */
   fresh: boolean;
+  /** Umbrella or hood: 0 put away, 1 up. */
+  cover: number;
   edge: DirectedEdge;
   sideSign: number;
   /** Pavement line being walked, including the corner that leads onto it. */
@@ -139,6 +142,9 @@ export interface PassengerStage {
   bumped: boolean;
 }
 
+/** What somebody has with them when it rains: most an umbrella, some a cape with a hood, a few nothing, and they run. */
+const coverOf = (i: number): 'umbrella' | 'cape' | 'none' => (i % 7 === 5 ? 'none' : i % 5 === 3 ? 'cape' : 'umbrella');
+
 export class PedestrianManager {
   readonly group = new THREE.Group();
   private walkers: SidewalkWalker[] = [];
@@ -202,6 +208,16 @@ export class PedestrianManager {
   private city!: CityDefinition;
   private buildEpoch = 0;
   private animFrameTick = 0;
+  /** It rains, and since how many seconds it does or does not. */
+  raining = false;
+  /** The player has been driving for a while: from now on nobody may come out of nothing. */
+  live = false;
+  private wasRaining = false;
+  private weatherS = 99;
+  private wear = new RainWear(56);
+  private passengerCover = 0;
+  /** Police and paramedics on foot, who put on a cape. */
+  onDuty: { rig: HumanRig }[] = [];
   private _dummy = new THREE.Object3D();
 
   constructor() {
@@ -209,7 +225,7 @@ export class PedestrianManager {
     this.dropoffBeacon = this.createBeaconMesh(0xf59e0b);
     this.pickupBeacon.visible = false;
     this.dropoffBeacon.visible = false;
-    this.group.add(this.pickupBeacon, this.dropoffBeacon);
+    this.group.add(this.pickupBeacon, this.dropoffBeacon, this.wear.group);
 
     // 3D animated road-following route chevrons (tip at -Y in 2D shape -> +Z forward after -PI/2 X rotation!)
     const chevronShape = new THREE.Shape();
@@ -325,6 +341,7 @@ export class PedestrianManager {
         stay: null,
         rises: 0,
         fresh: false,
+        cover: 0,
         riseX: 0,
         riseZ: 0,
         waits: false,
@@ -370,7 +387,7 @@ export class PedestrianManager {
       const owner = walker.rig ? (this.walkers.find((w) => !w.rig) ?? walker) : walker;
       owner.rig = rig;
       // Loaded while the player looks at the place: shown once he has looked away
-      owner.fresh = this.view !== null && owner.fallTimer <= 0;
+      owner.fresh = this.live && owner.fallTimer <= 0;
       rig.root.visible = false;
       skipWhenHidden(rig.root);
       this.group.add(rig.root);
@@ -574,7 +591,7 @@ export class PedestrianManager {
       [w.worldX, w.worldZ, w.headingRad] = [x, z, yaw];
     };
     const lonely = (x: number, z: number) => !this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - x, o.worldZ - z) < 0.75);
-    const seat = !this.seatsShown ? undefined : this.seats
+    const seat = !this.seatsShown || this.raining ? undefined : this.seats
       .filter((s) => !s.gone && Math.hypot(s.x - w.worldX, s.z - w.worldZ) < 34 && unseen(s.x, s.z) && lonely(s.x, s.z) && w.path.project(s.x, s.z, 5) !== null && !staying.some((o) => o.stay!.seat === s))
       .sort((a, b) => Math.hypot(a.x - w.worldX, a.z - w.worldZ) - Math.hypot(b.x - w.worldX, b.z - w.worldZ))[0];
     if (seat && this.dice.next() < 0.6) return stand(seat.x, seat.z, seat.yaw, seat, null);
@@ -1237,6 +1254,9 @@ export class PedestrianManager {
     this.animFrameTick = (this.animFrameTick + 1) % 1026;
     this.around = (trafficColliders ?? []).map((c) => ({ x: c.x, z: c.z, headingRad: c.headingRad, halfW: c.halfWidth, halfL: c.halfLength }));
     this.flow(dt, graph);
+    this.weatherS = this.raining === this.wasRaining ? this.weatherS + dt : 0;
+    this.wasRaining = this.raining;
+    this.wear.begin();
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
       w.placedSec += dt;
@@ -1264,7 +1284,7 @@ export class PedestrianManager {
         w.knockVelX *= drag;
         w.knockVelZ *= drag;
       } else {
-        if (w.stay && (w.evade > 0 || w.panicTimer > 0 || w.protest > 0 || (w.stay.seat && (w.stay.seat.gone || !this.seatsShown)))) this.getUp(w);
+        if (w.stay && (w.evade > 0 || w.panicTimer > 0 || w.protest > 0 || (w.stay.seat && (w.stay.seat.gone || !this.seatsShown || (this.raining && this.weatherS > 0.5 + ((i * 0.61) % 2.5)))))) this.getUp(w);
         if (!w.stay && Math.hypot(w.knockOffsetX, w.knockOffsetZ) > 0.05 && (w.evade <= 0 || w.rises > 0)) {
           // On the feet again, or safe from a car: from here back to the way
           if (w.rises > 0) {
@@ -1303,7 +1323,7 @@ export class PedestrianManager {
         const wish = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
         // Nobody stops or sets off from one picture to the next
         const pace = stays || w.rises > 0 || w.evade > 0 ? 0 : w.moving + THREE.MathUtils.clamp(wish - w.moving, -4.5 * dt, 2.5 * dt);
-        const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : 1) * dt;
+        const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : this.raining && coverOf(i) === 'none' ? 1.7 : 1) * dt;
         const next = w.path.poseAt(w.along + travel);
         const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];
         // Never into anything; whoever is in something already may walk out of it
@@ -1358,16 +1378,37 @@ export class PedestrianManager {
           const every = far < 32 || w.fallTimer > 0 ? 1 : far < 55 ? 2 : 3;
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
+            const hurries = this.raining && coverOf(i) === 'none';
             const animState: HumanAnimState =
-              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 ? 'running' : 'walking';
+              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 || hurries ? 'running' : 'walking';
             const animDt = dt * every;
-            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : 1);
+            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : hurries ? 1.7 : 1);
             animateHumanRig(w.rig, animState, animState === 'talking' ? this.talkS + (this.walkers.indexOf(w.stay!.with!) < i ? TALK_S / 2 : 0) : w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
             if (w.carried?.straight) stretchOut(w.rig.root, w.carried.straight);
           }
         }
+        // Each reacts in a moment of their own, and shuts it again when it is dry
+        const wants = this.raining && w.fallTimer <= 0 && !w.carried && !w.stay?.seat;
+        if (this.weatherS > 0.4 + ((i * 0.37) % 2.6) || w.fallTimer > 0) w.cover += THREE.MathUtils.clamp((wants ? 1 : 0) - w.cover, -dt * 2.2, dt * 1.8);
+        if (w.cover > 0.02 && w.rig.root.visible) {
+          const kind = coverOf(i);
+          if (kind === 'cape') this.wear.wear(i, w.rig, w.cover);
+          else if (kind === 'umbrella' && w.evade <= 0) this.wear.carry(i, w.rig, w.cover, this.isFree(w.worldX, w.worldZ, 0.52) ? 1 : 0.76, (i % 3) * 0.22);
+        }
       }
     }
+  }
+
+  /** Passenger and people on duty, once everybody has moved. */
+  finishRain(dt: number): void {
+    const actor = this.passenger;
+    const outside = actor?.rig.root.visible && !this.riding && this.passengerFallTimer <= 0;
+    const free = outside && (!this.boarding || this.boarding.timeline.is('walk')) && (!this.alighting || this.alighting.timeline.is('leave'));
+    this.passengerCover += THREE.MathUtils.clamp((this.raining && free ? 1 : 0) - this.passengerCover, -dt * 3.4, dt * 2.4);
+    if (!outside) this.passengerCover = 0;
+    if (actor && this.passengerCover > 0.02) this.wear.carry(3, actor.rig, this.passengerCover, 1, 0, 'l');
+    if (this.raining) for (const who of this.onDuty) if (who.rig.root.visible) this.wear.wear(3, who.rig, 1);
+    this.wear.end();
   }
 
   /** How briskly somebody goes on: past others on the right, behind the slower, and not into anybody. */

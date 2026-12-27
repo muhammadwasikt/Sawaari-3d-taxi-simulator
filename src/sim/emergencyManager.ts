@@ -213,6 +213,12 @@ export class EmergencyManager {
     return out;
   }
 
+  /** Officer and paramedics who are to be seen outside a car. */
+  get onFoot(): Actor[] {
+    if (this.show?.part === 'police' && this.officer) return [this.officer.actor];
+    return this.rescue && this.medics ? this.medics : [];
+  }
+
   /** Where help is needed or on its way: the streets there are kept a little emptier. */
   get place(): { x: number; z: number } | null {
     return this.call || this.ambulanceState !== 'idle' ? { x: this.accidentX, z: this.accidentZ } : null;

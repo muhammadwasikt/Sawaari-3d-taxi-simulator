@@ -186,7 +186,7 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
   if (model.hoodMesh) moving.add(model.hoodMesh);
   if (model.steeringWheelPivot) moving.add(model.steeringWheelPivot);
   if (model.driverDoorPivot) moving.add(model.driverDoorPivot);
-  for (const name of ['pane_drv', 'pane_kerb']) {
+  for (const name of ['pane_drv', 'pane_kerb', 'wipers_rest']) {
     const pane = model.root.getObjectByName(name);
     if (pane) moving.add(pane);
   }

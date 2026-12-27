@@ -42,7 +42,7 @@ function swing(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): vo
 }
 
 /** Bends an arm or a leg so that its end meets `target`; the joint in between points towards `pole`. */
-function reach(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3): void {
+export function reachWith(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3): void {
   const from = upper.getWorldPosition(new THREE.Vector3());
   const joint = lower.getWorldPosition(new THREE.Vector3());
   const tip = end.getWorldPosition(new THREE.Vector3());
@@ -90,7 +90,7 @@ function pose(rig: HumanRig, figure: Figure, crankAngle: number | null): THREE.M
     if (figure.hands) {
       const [x, y, z] = figure.hands;
       // The wrist stays behind the grip, with the palm on it
-      reach(bone(`arm_${side}`), bone(`forearm_${side}`), bone(`hand_${side}`), new THREE.Vector3(s * x, y + 0.015, z - 0.08), new THREE.Vector3(s * 0.7, -1, -0.2));
+      reachWith(bone(`arm_${side}`), bone(`forearm_${side}`), bone(`hand_${side}`), new THREE.Vector3(s * x, y + 0.015, z - 0.08), new THREE.Vector3(s * 0.7, -1, -0.2));
     }
     let foot = figure.feet && new THREE.Vector3(s * figure.feet[0], figure.feet[1] + 0.1, figure.feet[2] - 0.03);
     if (figure.crank && crankAngle !== null) {
@@ -98,7 +98,7 @@ function pose(rig: HumanRig, figure: Figure, crankAngle: number | null): THREE.M
       foot = new THREE.Vector3(s * 0.13, figure.crank[0] - Math.cos(a) * CRANK_M + 0.115, figure.crank[1] - Math.sin(a) * CRANK_M - 0.1);
     }
     if (foot) {
-      reach(bone(`thigh_${side}`), bone(`shin_${side}`), bone(`foot_${side}`), foot, new THREE.Vector3(s * figure.knees, 0.7, 1));
+      reachWith(bone(`thigh_${side}`), bone(`shin_${side}`), bone(`foot_${side}`), foot, new THREE.Vector3(s * figure.knees, 0.7, 1));
       // Sole level, toes ahead
       const ankle = bone(`foot_${side}`);
       ankle.parent!.getWorldQuaternion(_s).invert();

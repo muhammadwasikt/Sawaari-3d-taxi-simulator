@@ -572,7 +572,9 @@ function buildCar(id, c) {
       const w = cabin.wallAt(col, body.topAt(0, g.cowl) + dy);
       return [px, w[1], w[2] + 0.012];
     };
-    trim('chassis', 'blackMatte', rod(foot(x * k, 0.0), foot((x - len) * k, 0.055), 0.007, 0.006, 5));
+    // At rest; the taxi has blades that move instead
+    node('wipers_rest');
+    trim('wipers_rest', 'blackMatte', rod(foot(x * k, 0.0), foot((x - len) * k, 0.055), 0.007, 0.006, 5));
   }
   // High brake lamp behind the rear window
   if (!c.box && !c.ambulance && !c.module) {

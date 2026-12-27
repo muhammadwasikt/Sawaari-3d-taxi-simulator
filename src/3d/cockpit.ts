@@ -8,8 +8,9 @@ import { mergeStaticMeshes } from './mergeStatic';
 import { RearCamera } from './rearCamera';
 import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
 import cabins from './vehicles/cabins.json';
+import { WIPE_S, Wipers, type WiperPlan } from './wipers';
 
-type Cabin = (typeof cabins)['hatchback'];
+type Cabin = Omit<(typeof cabins)['hatchback'], 'wipers'> & { wipers: WiperPlan };
 
 /** What each class has in front of the driver. Shapes are invented; they only follow the kind of car. */
 interface DashStyle {
@@ -134,8 +135,8 @@ export class Cockpit {
   private screen: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; age: number } | null = null;
   private lit: THREE.MeshBasicMaterial[] = [];
   private night: THREE.MeshStandardMaterial[] = [];
-  private wipers: THREE.Object3D[] = [];
-  private wiperTime = 0;
+  private wipers: Wipers | null = null;
+  private sideGlass: THREE.ShaderMaterial | null = null;
   private glass: THREE.ShaderMaterial | null = null;
   private crack: THREE.MeshBasicMaterial;
   private clip = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -260,21 +261,32 @@ export class Cockpit {
     const rain = new THREE.Mesh(pane, this.glass);
     rain.renderOrder = 2;
     this.group.add(crack, rain);
-    for (const pivotU of this.isTuk ? [0] : [0.12, -0.72]) {
-      const arm = new THREE.Group();
-      const foot = this.screenPoint(pivotU, 0.0).add(at(0, 0.0, 0.03));
-      arm.position.copy(foot);
-      // Lies on the glass: its plane leans back with the windscreen
-      const top = this.screenPoint(pivotU, 1);
-      arm.rotation.x = Math.atan2(top.z - foot.z, top.y - foot.y);
-      const blade = new THREE.Group();
-      const len = this.isTuk ? 0.34 : c.baseHalf * 0.7;
-      box(0.012, len, 0.014, 0.004, M.rubber, [0, len / 2, 0], [0, 0, 0], blade);
-      box(0.02, 0.1, 0.02, 0.006, M.rubber, [0, 0.03, 0], [0, 0, 0], blade);
-      arm.add(blade);
-      this.group.add(arm);
-      this.wipers.push(blade);
+    // Side windows: drops that run down and, the faster one drives, backwards
+    if (!this.isTuk) {
+      this.sideGlass = this.keep(rainOnSide());
+      for (const s of [1, -1]) {
+        const [z0, z1, y0, y1] = [c.cowl - 0.2, c.pillar, c.base + 0.01, c.roofFront - 0.05];
+        const slope = (c.header - c.cowl) * 0.92;
+        const g = this.keep(new THREE.BufferGeometry());
+        g.setAttribute('position', new THREE.Float32BufferAttribute([s * c.baseHalf * 0.975, y0, z0, s * c.baseHalf * 0.985, y0, z1, s * c.roofHalf * 0.99, y1, Math.max(z1 + 0.05, z0 + slope), s * c.roofHalf, y1, z1], 3));
+        const [wide, high] = [z0 - z1, y1 - y0];
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, wide, 0, Math.min(wide - 0.05, -slope), high, wide, high], 2));
+        g.setIndex([0, 1, 2, 1, 3, 2]);
+        const pane = new THREE.Mesh(g, this.sideGlass);
+        pane.renderOrder = 2;
+        this.group.add(pane);
+      }
     }
+    const plan = c.wipers;
+    for (const [k, b] of plan.blades.entries()) {
+      const wide = b.slide ? { slide: b.slide } : null;
+      this.glass.uniforms.uBlade.value[k].set(b.x, b.y, b.long, wide ? wide.slide : 0);
+      if (!wide) this.glass.uniforms.uTurn.value[k].set(b.from!, b.to!);
+    }
+    this.glass.uniforms.uBlades.value = plan.blades.length;
+    this.glass.uniforms.uSize.value.set(plan.low, plan.top, plan.high, side);
+    this.wipers = new Wipers(plan, side as 1 | -1, (u, v, out) => this.screenPoint(u, v, out), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.9, side: THREE.DoubleSide }));
+    this.group.add(this.wipers.group);
 
     // ---- Dashboard
     if (this.isTuk) this.buildHandlebar(M, tube, box, at, wheelAt);
@@ -1107,14 +1119,20 @@ export class Cockpit {
 
     // Rain and wipers
     const glass = this.glass!;
-    const rest = this.wipers.length === 0 || (!s.raining && this.wiperTime % WIPE_S < 0.05);
-    if (s.raining || !rest) this.wiperTime += dt;
-    const phase = 0.5 - 0.5 * Math.cos((this.wiperTime / WIPE_S) * Math.PI * 2);
-    this.wipers.forEach((w) => (w.rotation.z = 1.5 - phase * (this.isTuk ? 3 : 1.45)));
-    glass.uniforms.uTime.value = this.wiperTime;
+    this.wipers?.update(dt, s.raining);
+    glass.uniforms.uTime.value = this.wipers?.time ?? 0;
     glass.uniforms.uAmount.value += ((s.raining ? 1 : 0) - glass.uniforms.uAmount.value) * Math.min(1, dt * 0.8);
     (glass as THREE.Material).visible = glass.uniforms.uAmount.value > 0.02;
     glass.uniforms.uDark.value = s.lamps ? 1 : 0;
+    if (this.sideGlass) {
+      const { uniforms } = this.sideGlass;
+      this.sideGlass.visible = glass.uniforms.uAmount.value > 0.02;
+      uniforms.uAmount.value = glass.uniforms.uAmount.value;
+      uniforms.uDark.value = glass.uniforms.uDark.value;
+      const run = uniforms.uRun.value as THREE.Vector2;
+      run.x = (run.x + dt * Math.min(0.5, Math.abs(s.forwardMs) * 0.03)) % 97;
+      run.y = (run.y + dt * 0.09) % 97;
+    }
     this.bend(s.damage.front);
     const broken = s.damage.windshield;
     this.crack.opacity = crackShows(broken);
@@ -1410,6 +1428,7 @@ export class Cockpit {
 
   dispose(): void {
     this.setShown(false);
+    this.wipers?.dispose();
     this.group.removeFromParent();
     this.rear?.dispose();
     this.disposables.forEach((d) => d.dispose());
@@ -1419,7 +1438,6 @@ export class Cockpit {
 const ORIGIN = new THREE.Vector3();
 const _x = new THREE.Vector3(1, 0, 0);
 const WHEEL_TILT = 0.38;
-const WIPE_S = 1.5;
 
 type Materials = Record<'soft' | 'lower' | 'trim' | 'gloss' | 'chrome' | 'seat' | 'roof' | 'leather' | 'rubber', THREE.MeshStandardMaterial>;
 type BoxMaker = (w: number, h: number, d: number, r: number, m: THREE.Material, at: [number, number, number], turn?: [number, number, number], parent?: THREE.Object3D) => THREE.Mesh;
@@ -1427,30 +1445,79 @@ type TubeMaker = (points: THREE.Vector3[], r: number, m: THREE.Material, parent?
 type Adder = (g: THREE.BufferGeometry, m: THREE.Material, parent?: THREE.Object3D) => THREE.Mesh;
 type PointMaker = (x: number, y: number, z: number) => THREE.Vector3;
 
+/** Drops on a window that no wiper reaches: most of them sit, some run. The places are in metres. */
+function rainOnSide(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { uAmount: { value: 0 }, uDark: { value: 0 }, uRun: { value: new THREE.Vector2() } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+uniform float uAmount, uDark;
+uniform vec2 uRun;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float drops(vec2 p, float some) {
+  vec2 id = floor(p), f = fract(p) - 0.5;
+  float h = hash(id);
+  if (h > some) return 0.0;
+  vec2 off = vec2(hash(id + 3.1), hash(id + 7.7)) * 0.5 - 0.25;
+  float radius = 0.1 + 0.2 * hash(id + 11.3);
+  float d = length((f - off) * vec2(1.0, 0.8));
+  return smoothstep(radius, radius * 0.7, d) * (0.3 + 0.7 * smoothstep(radius * 0.2, radius, d + (f.y - off.y) * 0.45));
+}
+void main() {
+  float a = max(drops(vUv * 52.0, 0.5), drops(vUv * 27.0 + 5.0, 0.35));
+  // Runners: each lane with a pace of its own, a thin trail behind it
+  vec2 q = vec2(vUv.x - uRun.x * 0.8, vUv.y);
+  float lane = floor(q.x * 30.0), pace = 0.6 + hash(vec2(lane, 1.0)) * 1.8;
+  float y = q.y * 3.2 + uRun.y * pace * 3.2 + hash(vec2(lane, 2.0)) * 9.0;
+  float k = fract(y), x = fract(q.x * 30.0) - 0.5 + 0.18 * sin(vUv.y * 38.0 + lane);
+  float on = step(hash(vec2(lane, floor(y))), 0.4);
+  a = max(a, on * (1.0 - smoothstep(0.1, 0.2, abs(x))) * (smoothstep(0.0, 0.03, k) * (1.0 - smoothstep(0.03, 0.5, k)) * 0.6));
+  vec3 tint = mix(vec3(0.86, 0.9, 0.94), vec3(0.42, 0.44, 0.5), uDark);
+  gl_FragColor = vec4(tint, a * 0.4 * uAmount);
+}`,
+  });
+}
+
 /** Drops that gather on the windscreen until a wiper has passed. */
 function rainOnGlass(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uDark: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uDark: { value: 0 }, uBlade: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTurn: { value: [new THREE.Vector2(), new THREE.Vector2()] }, uBlades: { value: 0 }, uSize: { value: new THREE.Vector4(1, 1, 1, 1) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
 uniform float uTime, uAmount, uDark;
 varying vec2 vUv;
+uniform vec4 uBlade[2], uSize;
+uniform vec2 uTurn[2];
+uniform int uBlades;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// Seconds since a blade that sweeps up and back last passed this angle (0 to 1 of its sweep)
+// Seconds since a blade that sweeps up and back last passed this place (0 to 1 of its way)
 float since(float k) {
   float up = acos(1.0 - 2.0 * clamp(k, 0.0, 1.0)) / 6.28318 * ${WIPE_S.toFixed(1)};
   return min(mod(uTime - up, ${WIPE_S.toFixed(1)}), mod(uTime + up, ${WIPE_S.toFixed(1)}));
 }
 void main() {
-  vec2 p = vec2(vUv.x * 1.55, vUv.y * 0.62);
-  float wet = 1.4;
+  // The place on the glass laid flat, in metres, the driver's side positive
+  float u = (0.5 - vUv.x) * 1.96;
+  vec2 at = vec2(u * uSize.w * mix(uSize.x, uSize.y, vUv.y), vUv.y * uSize.z);
+  vec2 p = at;
+  float wet = 1.7;
   for (int i = 0; i < 2; i++) {
-    vec2 d = p - vec2(i == 0 ? 0.68 : 1.33, 0.0);
-    float r = length(d);
-    if (r < 0.56) wet = min(wet, since(atan(d.y, -d.x) / 1.45));
+    if (i >= uBlades) break;
+    vec4 b = uBlade[i];
+    if (b.w > 0.0) {
+      if (abs(at.x) < b.w + 0.02 && at.y > b.y && at.y < b.y + b.z) wet = min(wet, since((at.x + b.w) / (2.0 * b.w)));
+      continue;
+    }
+    vec2 d = at - b.xy;
+    float r = length(d), a = atan(d.y, d.x);
+    if (r > 0.1 && r < b.z && a > uTurn[i].y && a < uTurn[i].x) wet = min(wet, since((uTurn[i].x - a) / (uTurn[i].x - uTurn[i].y)));
   }
   float a = 0.0;
   for (int layer = 0; layer < 2; layer++) {
@@ -1464,6 +1531,8 @@ void main() {
     float drop = smoothstep(radius, radius * 0.72, dist);
     a = max(a, born * drop * (0.25 + 0.75 * smoothstep(radius * 0.2, radius, dist + (f.y - off.y) * 0.45)));
   }
+  // The rubber leaves a thin film that dries while new drops come
+  a = max(a, 0.16 * smoothstep(0.35, 0.0, wet));
   vec3 tint = mix(vec3(0.86, 0.9, 0.94), vec3(0.42, 0.44, 0.5), uDark);
   // Only on the glass itself, not over the pillars and the dashboard
   a *= smoothstep(0.0, 0.03, vUv.x - 0.035) * smoothstep(0.0, 0.03, 0.965 - vUv.x) * smoothstep(0.03, 0.08, vUv.y);

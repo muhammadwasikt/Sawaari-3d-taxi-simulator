@@ -27,6 +27,8 @@ export class SoundEngine {
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private noise: AudioBufferSourceNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
   private lastGear = 'N';
   private shiftUntil = 0;
   private sirenOsc: OscillatorNode | null = null;
@@ -141,6 +143,15 @@ export class SoundEngine {
       [this.exhaustFilter, this.exhaustGain] = branch('bandpass', 90, 2.2);
       [this.tyreFilter, this.tyreGain] = branch('lowpass', 420, 0.4);
       [this.windFilter, this.windGain] = branch('bandpass', 900, 0.5);
+      // Rain: a drumming on the roof for whoever sits under it, a rustle outside
+      this.rainFilter = this.ctx.createBiquadFilter();
+      this.rainFilter.type = 'bandpass';
+      this.rainFilter.Q.value = 0.6;
+      this.rainGain = this.ctx.createGain();
+      this.rainGain.gain.value = 0;
+      this.noise.connect(this.rainFilter);
+      this.rainFilter.connect(this.rainGain);
+      this.rainGain.connect(this.masterGain);
       this.noise.start();
 
       // Continuous subtle police/ambulance siren oscillator (muted by default)
@@ -196,6 +207,15 @@ export class SoundEngine {
     this.tyreGain.gain.setTargetAtTime(0.055 * loud * Math.sqrt(pace) * volume, t, 0.12);
     this.windFilter.frequency.setTargetAtTime(500 + pace * 1100, t, 0.15);
     this.windGain.gain.setTargetAtTime(0.09 * pace * pace * volume, t, 0.15);
+  }
+
+  updateRain(raining: boolean): void {
+    if (!this.ctx || !this.rainGain || !this.rainFilter) return;
+    const t = this.ctx.currentTime;
+    this.rainFilter.frequency.setTargetAtTime(this.isInside ? 640 : 3800, t, 0.2);
+    // Not quite even, as gusts are
+    const gust = 1 + 0.12 * Math.sin(t * 0.7) + 0.08 * Math.sin(t * 1.9);
+    this.rainGain.gain.setTargetAtTime(raining && !this.muted ? (this.isInside ? 0.085 : 0.022) * gust * this.settings.sfxVolume : 0, t, 0.3);
   }
 
   updateSiren(active: boolean, phaseSec: number, proximity01 = 0.7): void {

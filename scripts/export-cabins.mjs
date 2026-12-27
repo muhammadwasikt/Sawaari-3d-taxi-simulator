@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { CLASSES } from './cars/classes.mjs';
 import { curve } from './cars/mesh.mjs';
+import { wipersOf } from './cars/wipers.mjs';
 import { floorOf } from './cars/parts.mjs';
 
 const round = (v) => Math.round(v * 1000) / 1000;
@@ -17,6 +18,9 @@ for (const id of ['hatchback', 'sedan', 'taxi_modern', 'suv', 'van', 'pickup', '
     bonnet: round(top(g.cowl / (c.length / 2))), doorFront: round(c.door.front), pillar: round(c.door.split),
     floor: round(floorOf(c) + 0.02), seatX: c.rickshaw ? 0 : round(g.baseHalf * 0.43), seatY: round(c.seatY), seats: c.seats.map(round), wheelY: round(c.wheelY),
   };
+  const w = wipersOf(out[id], id === 'tuk_tuk');
+  console.log(id, 'wiped', (w.glass * 100).toFixed(1), 'before the driver', (w.eyes * 100).toFixed(1));
+  const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]));
+  out[id].wipers = { low: round(w.low), top: round(w.top), high: round(w.high), blades: w.blades.map(flat) };
 }
 fs.writeFileSync(new URL('../src/3d/vehicles/cabins.json', import.meta.url), `${JSON.stringify(out, null, 2)}\n`);
-console.log(out);
