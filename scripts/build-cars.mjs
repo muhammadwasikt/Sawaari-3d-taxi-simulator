@@ -987,7 +987,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.007) : simplify(mesh, c.kind === 'auto' || c.cart ? 0.0028 : 0.0011);
+        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

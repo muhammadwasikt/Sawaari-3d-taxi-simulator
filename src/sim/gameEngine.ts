@@ -1993,7 +1993,8 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
       // The money is in the wallet now; the bill is shown after the goodbye
       this.callbacks.onRideCompleted(jobProgress.fare);
-      this.farewell = { left: 0.8 };
+      // They have waved already
+      this.farewell = { left: 0.25 };
       if (this.settings.simplifiedBoarding && ending) this.pedestrians.letOut(ending, passengerStage);
     }
     if (this.farewell && (this.farewell.left -= dt) <= 0) {
@@ -2570,7 +2571,11 @@ export class SawariGameEngine {
     }
 
     // Twelve degrees are a metre and a half: enough to see the door, too little to feel like a flight
-    this.kerbTurn += ((this.kerbView ? -(this.carFrame?.kerb ?? 0) * 0.21 : 0) - this.kerbTurn) * (1 - Math.exp(-2.2 * dt));
+    const turn = -(this.carFrame?.kerb ?? 0) * 0.21;
+    if (!this.kerbView) this.kerbFree = null;
+    // Only where the way there is free: beside a post or a stand it stays where it is
+    else this.kerbFree ??= this.freeForKerb(pos, Math.atan2(this._fwd.x, this._fwd.z) + turn, mode === 'far' ? 9.2 : mode === 'cinematic' ? 7.8 : 6, (mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95) - 0.75);
+    this.kerbTurn += ((this.kerbFree ? turn : 0) - this.kerbTurn) * (1 - Math.exp(-2.2 * dt));
     const aspectPullback = this.camera.aspect < 0.85 ? 1.15 : 1.0;
     const baseBack = mode === 'far' ? 10.2 : mode === 'cinematic' ? 8.8 : 7.0;
     const baseHeight = mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95;
@@ -2647,6 +2652,20 @@ export class SawariGameEngine {
     }
     this.camera.lookAt(this.camTarget);
   }
+
+  /** Whether nothing solid stands on the way from above the taxi to a place behind it. */
+  private freeForKerb(pos: THREE.Vector3, heading: number, back: number, height: number): boolean {
+    const inside = this.cityWorld?.isInsideBuilding;
+    const ground = this.streets?.ground;
+    const scale = this.settings.cameraDistance;
+    const [x, z] = [pos.x - Math.sin(heading) * back * scale, pos.z - Math.cos(heading) * back * scale];
+    if (ground && ground.postsNear(x, z, 1.2).length > 0) return false;
+    const boxes = [...this.carsNear(pos.x, pos.z, 18), ...(ground?.thingsNear(pos.x, pos.z, 11).filter((b) => (b.height ?? 0) > 1.2) ?? [])];
+    return freeWay({ x: pos.x, y: pos.y + 2, z: pos.z }, { x, y: pos.y + height, z }, { isWall: (px, pz) => inside?.(px, pz) ?? false, boxes, people: [], ground: pos.y }) > 0.98;
+  }
+
+  /** Whether the camera may go to the kerb side for the one who gets in or out; asked once for each. */
+  private kerbFree: boolean | null = null;
 
   /** Everybody on foot round a point. */
   private peopleNear(x: number, z: number, reach: number): { x: number; z: number }[] {
