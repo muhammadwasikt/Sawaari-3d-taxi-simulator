@@ -52,7 +52,7 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 
 export class PhysicsSimulation {
   private stepDebt = 0;
-  private posts: { collider: RAPIER.Collider; x: number; z: number; small?: boolean; gone?: boolean }[] = [];
+  private posts: { desc: RAPIER.ColliderDesc; collider: RAPIER.Collider | null; x: number; z: number; reach: number; small?: boolean; gone?: boolean }[] = [];
   private parked = new Set<RAPIER.RigidBody>();
   private postsAt = new THREE.Vector3(Infinity, 0, 0);
   private lastSpeedMs = 0;
@@ -123,6 +123,7 @@ export class PhysicsSimulation {
       this.world.removeCollider(c, true);
     }
     this.staticColliders = [];
+    for (const p of this.posts) if (p.collider) this.world.removeCollider(p.collider, true);
     this.posts = [];
     this.postsAt.set(Infinity, 0, 0);
 
@@ -163,12 +164,9 @@ export class PhysicsSimulation {
           }
         }
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
-        const collider = this.world.createCollider(desc);
-        this.staticColliders.push(collider);
-        if (s.kind === 'cylinder' || s.small || s.parked) {
-          collider.setEnabled(false);
-          this.posts.push({ collider, x: s.x, z: s.z, small: s.small });
-        }
+        if (s.kind === 'trimesh') this.staticColliders.push(this.world.createCollider(desc));
+        // Thousands of things stand in a city. They exist for the physics only while the taxi is near
+        else this.posts.push({ desc, collider: null, x: s.x, z: s.z, reach: ACTIVE_RANGE_M + Math.hypot(s.hx ?? 0, s.hz ?? 0), small: s.small });
       }
     } else {
       for (const b of buildings) {
@@ -338,7 +336,8 @@ export class PhysicsSimulation {
   removeSmall(x: number, z: number): void {
     for (const p of this.posts) if (p.small && Math.hypot(p.x - x, p.z - z) < 0.05) {
       p.gone = true;
-      p.collider.setEnabled(false);
+      if (p.collider) this.world.removeCollider(p.collider, true);
+      p.collider = null;
     }
   }
 
@@ -347,8 +346,12 @@ export class PhysicsSimulation {
     if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
     this.postsAt.copy(this._pos);
     for (const p of this.posts) {
-      const near = !p.gone && (this.hasFurniture || !p.small) && Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < ACTIVE_RANGE_M;
-      if (near !== p.collider.isEnabled()) p.collider.setEnabled(near);
+      const near = !p.gone && (this.hasFurniture || !p.small) && Math.hypot(p.x - this._pos.x, p.z - this._pos.z) < p.reach;
+      if (near && !p.collider) p.collider = this.world.createCollider(p.desc);
+      else if (!near && p.collider) {
+        this.world.removeCollider(p.collider, false);
+        p.collider = null;
+      }
     }
   }
 
@@ -687,6 +690,8 @@ export class PhysicsSimulation {
     let lastVFwd = this.prevForwardSpeed;
     let lastSpeedMs = this.lastSpeedMs;
 
+    // Only a fast car could pass through something between two steps
+    body.enableCcd(this.lastSpeedMs > 9);
     for (let s = 0; s < substeps; s++) {
       const t = body.translation();
       const r = body.rotation();

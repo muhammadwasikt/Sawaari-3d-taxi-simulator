@@ -3,6 +3,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createKitMaterial, type KitMaterial } from './kitMaterial';
 import type { KitRules } from './kitRules';
 import { deliveryBoxes } from './streetParts';
+import { look } from './look';
 
 /** A wall that a street can see, in the order in which its pictures run: left to right from outside. */
 export interface KitWall {
@@ -68,9 +69,17 @@ interface Cell {
   shown: { batch: Batch; id: number; part: string; spot?: KitSpot }[] | null;
   /** In the picture, or close enough to throw a shadow into it. */
   inView: boolean;
-  /** Close enough for the small pieces. */
-  fine: boolean;
+  /** Close enough for the small pieces, or so far that a block will do. */
+  fine: Detail;
+  /** Holds things on the pavement, which are seen from further off than the relief of a wall. */
+  things: boolean;
 }
+
+/** 2 with all small pieces, 1 plain, 0 a block of the same size and colour. */
+type Detail = 0 | 1 | 2;
+/** Low, massive things that are a block to the eye from here on. */
+const BLOCKS = new Set(['planter', 'bin', 'boxes', 'mailbox', 'news', 'utility', 'hydrant', 'bench', 'crates', 'vending', 'plant', 'hut', 'tank', 'kiosk']);
+const BLOCK_FROM_M = 52;
 
 const CELL_M = 28;
 /**
@@ -83,6 +92,8 @@ const LEVELS = [
   { range: 46, height: 14, fine: 15 },
   { range: 90, height: 31, fine: 46 },
 ];
+/** Nothing that stands on the pavement may come up closer than this, on any level. */
+const THINGS_M = 98;
 /** Parts that are added in one frame, so that turning into a street does not stutter. */
 const PER_FRAME = 90;
 const GROUND_PARTS = 4;
@@ -111,15 +122,15 @@ class Batch {
     for (const [name, g] of parts) this.ids.set(name, this.mesh.addGeometry(g));
   }
 
-  private idOf(part: string, fine: boolean): number {
-    return (fine ? undefined : this.ids.get(`${part}_lite`)) ?? this.ids.get(part)!;
+  private idOf(part: string, detail: Detail): number {
+    return (detail === 0 ? this.ids.get(`${part}_far`) : undefined) ?? (detail < 2 ? this.ids.get(`${part}_lite`) : undefined) ?? this.ids.get(part)!;
   }
 
-  refine(id: number, part: string, fine: boolean): void {
-    if (this.ids.has(`${part}_lite`)) this.mesh.setGeometryIdAt(id, this.idOf(part, fine));
+  refine(id: number, part: string, fine: Detail): void {
+    this.mesh.setGeometryIdAt(id, this.idOf(part, fine));
   }
 
-  add(p: Placed, fine: boolean): number {
+  add(p: Placed, fine: Detail): number {
     const id = this.mesh.addInstance(this.idOf(p.part, fine));
     this.mesh.setMatrixAt(id, p.matrix);
     this.mesh.setColorAt(id, p.colour as unknown as THREE.Color);
@@ -182,24 +193,28 @@ export class CityKit {
       parts.set(name, part);
     });
     parts.set('boxes', deliveryBoxes());
+    if (look.lean) for (const name of BLOCKS) {
+      const part = parts.get(`${name}_lite`) ?? parts.get(name);
+      if (part) parts.set(`${name}_far`, blockOf(part));
+    }
     const standing = new Set(['escape', 'shop0', 'shop1', 'shop3', 'entry', 'win2', 'win2b', ...spots.map((s) => s.part)]);
-    const split = (solid: boolean) => new Map([...parts].filter(([name]) => standing.has(name.replace(/_lite$/, '')) === solid));
+    const split = (solid: boolean) => new Map([...parts].filter(([name]) => standing.has(name.replace(/_(lite|far)$/, '')) === solid));
     this.solidParts = standing;
     this.walls = new Batch(split(false), this.material, 6000, false);
     this.things = new Batch(split(true), this.material, 3000, true);
     this.root.add(this.walls.mesh, this.things.mesh);
     for (const w of walls) this.cellAt(w.x + (w.dx * w.length) / 2, w.z + (w.dz * w.length) / 2).walls.push(w);
-    for (const s of spots) this.cellAt(s.x, s.z).spots.push(s);
+    for (const s of spots) this.cellAt(s.x, s.z, true).spots.push(s);
   }
 
   private solidParts: Set<string>;
 
-  private cellAt(x: number, z: number): Cell {
+  private cellAt(x: number, z: number, things = false): Cell {
     const [cx, cz] = [Math.floor(x / CELL_M), Math.floor(z / CELL_M)];
-    const key = `${cx}_${cz}`;
+    const key = `${cx}_${cz}${things ? '_t' : ''}`;
     let cell = this.cells.get(key);
     if (!cell) {
-      cell = { walls: [], spots: [], x: (cx + 0.5) * CELL_M, z: (cz + 0.5) * CELL_M, shown: null, inView: true, fine: false };
+      cell = { walls: [], spots: [], x: (cx + 0.5) * CELL_M, z: (cz + 0.5) * CELL_M, shown: null, inView: true, fine: 1, things };
       this.cells.set(key, cell);
     }
     return cell;
@@ -236,6 +251,12 @@ export class CityKit {
     }
   }
 
+  /** What a cell at a distance shows; it changes a little later on the way out than on the way in. */
+  private detailAt(far: number, now: Detail): Detail {
+    if (far < this.fine + (now === 2 ? 8 : 0)) return 2;
+    return far > BLOCK_FROM_M + (now === 0 ? 0 : 8) ? 0 : 1;
+  }
+
   update(x: number, z: number, camera?: THREE.Camera): void {
     if (this.range === 0 && this.lastKey === 'off') return;
     const key = `${Math.round(x / 6)}_${Math.round(z / 6)}`;
@@ -243,16 +264,17 @@ export class CityKit {
       this.lastKey = key;
       for (const cell of this.cells.values()) {
         const far = Math.hypot(cell.x - x, cell.z - z);
-        if (!cell.shown && far < this.range) {
+        const range = cell.things && this.range > 0 ? Math.max(this.range, THINGS_M) : this.range;
+        if (!cell.shown && far < range) {
           cell.shown = [];
           this.active.add(cell);
           cell.inView = true;
-          cell.fine = far < this.fine;
+          cell.fine = this.detailAt(far, 1);
           this.queue.push({ cell, parts: this.partsOf(cell), at: 0 });
-        } else if (cell.shown && far > this.range + CELL_M * 0.6) {
+        } else if (cell.shown && far > range + CELL_M * 0.6) {
           this.clear(cell);
-        } else if (cell.shown && far < this.fine + (cell.fine ? 8 : 0) !== cell.fine) {
-          cell.fine = !cell.fine;
+        } else if (cell.shown && this.detailAt(far, cell.fine) !== cell.fine) {
+          cell.fine = this.detailAt(far, cell.fine);
           for (const { batch, id, part } of cell.shown) batch.refine(id, part, cell.fine);
         }
       }
@@ -288,10 +310,15 @@ export class CityKit {
   private fall(dt: number): void {
     for (const spot of this.falling) {
       spot.fall!.k = Math.min(1, spot.fall!.k + dt * 3.2);
-      const item = this.cellAt(spot.x, spot.z).shown?.find((p) => p.spot === spot);
+      const item = this.cellAt(spot.x, spot.z, true).shown?.find((p) => p.spot === spot);
       item?.batch.mesh.setMatrixAt(item.id, standing(spot));
     }
     this.falling = this.falling.filter((s) => s.fall!.k < 1);
+  }
+
+  /** The things on the pavement that are drawn now. */
+  shownThings(): KitSpot[] {
+    return [...this.active].flatMap((c) => (c.shown ?? []).flatMap((p) => (p.spot ? [p.spot] : [])));
   }
 
   get count(): number {
@@ -385,6 +412,26 @@ function clearDoorway(shop: THREE.BufferGeometry, [from, to]: [number, number]):
     const y = at.getY(v);
     if (at.getZ(v) > 0.36 && (Math.abs(y - 0.1) < 0.03 || Math.abs(y - 0.4) < 0.03)) at.setY(v, 0.005);
   }
+}
+
+/** A box of the size and the colour of a part. */
+function blockOf(part: THREE.BufferGeometry): THREE.BufferGeometry {
+  part.computeBoundingBox();
+  const { min, max } = part.boundingBox!;
+  const box = new THREE.BoxGeometry((max.x - min.x) * 0.92, max.y - min.y, (max.z - min.z) * 0.92).translate((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
+  const colour = part.getAttribute('color');
+  // The kind of surface that most of it has, in its mean colour
+  const kinds = new Map<number, [n: number, r: number, g: number, b: number]>();
+  for (let i = 0; i < colour.count; i++) {
+    const k = kinds.get(colour.getW(i)) ?? [0, 0, 0, 0];
+    kinds.set(colour.getW(i), [k[0] + 1, k[1] + colour.getX(i), k[2] + colour.getY(i), k[3] + colour.getZ(i)]);
+  }
+  const [kind, [n, r, g, b]] = [...kinds].sort((p, q) => q[1][0] - p[1][0])[0];
+  const data = new Float32Array(24 * 4);
+  for (let i = 0; i < 24; i++) data.set([r / n, g / n, b / n, kind], i * 4);
+  box.setAttribute('color', new THREE.BufferAttribute(data, 4));
+  box.setIndex(new THREE.BufferAttribute(Uint32Array.from(box.index!.array), 1));
+  return box;
 }
 
 function plain(mesh: THREE.Mesh): THREE.BufferGeometry {

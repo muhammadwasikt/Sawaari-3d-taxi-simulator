@@ -170,6 +170,32 @@ for (const city of cities.split(',')) {
     }, ms);
     say(ride.in.seconds <= 4.6 && ride.out.seconds <= 5 && ride.in.swing < 0.45 && ride.out.swing < 0.45 && calm(ride.in) && calm(ride.out), `in and out at ${ms} ms`, ride);
   }
+  // ---- Driving, backwards, against walls, in every view
+  const views = await page.evaluate(async () => {
+    const e = window.__sawariEngine;
+    e.emergency.reset();
+    const out = {};
+    for (const mode of ['chase', 'far', 'hood', 'inside']) {
+      window.__sawariUi.onSettings?.({ ...e.settings, cameraMode: mode });
+      e.updateSettings({ ...e.settings, cameraMode: mode });
+      for (let i = 0; i < 40 && mode === 'inside' && !e.cockpit; i++) await new Promise((r) => setTimeout(r, 250));
+      window.__fresh();
+      for (let i = 0; i < 1400; i++) {
+        if (!e.jobs.activeJob && e.jobs.pendingDispatchOffer) e.acceptDispatchOffer();
+        if (e.gameState !== 'playing') e.setGameState('playing');
+        e.emergency.skipStop();
+        // Now and then into whatever stands beside the road, and out of it backwards
+        const phase = i % 350;
+        if (phase < 210) { window.__drive(12); window.__frame(50, e.touchInput); }
+        else if (phase < 270) window.__frame(50, { throttle: 1, steer: i % 700 < 350 ? 0.8 : -0.8 });
+        else window.__frame(50, { brake: 1, steer: 0.3 });
+        if (i % 100 === 0) await new Promise((r) => setTimeout(r, 0));
+      }
+      out[mode] = window.__watch.inside;
+    }
+    return out;
+  });
+  say(Object.values(views).every((v) => Object.keys(v).length === 0), 'driving, pictures from inside something', views);
   await page.close();
 }
 await browser.close();

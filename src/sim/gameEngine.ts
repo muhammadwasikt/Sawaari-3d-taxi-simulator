@@ -1,7 +1,7 @@
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
-import { belowCrowns, chasePlace, giveWay, keepOff } from './scenes/chase';
+import { belowCrowns, chasePlace, giveWay, freeWay, keepOff } from './scenes/chase';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -1402,7 +1402,7 @@ export class SawariGameEngine {
     this.setPlainSurfaces(lowest);
     setVehicleConditions(weather === 'rain', this.lightsOn);
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
-    this.traffic.parkedMost = lowest ? 10 : this.tier === 'low' ? 16 : 34;
+    this.traffic.parkedMost = 40;
     this.traffic.detailRangeM = lowest ? 11 : this.tier === 'low' ? 20 : 36;
     this.configureLamps();
     this.post?.setDarkness(darkness);
@@ -1776,6 +1776,8 @@ export class SawariGameEngine {
     this._euler.setFromQuaternion(phys.quaternion, 'YXZ');
     const playerHeading = this._euler.y;
 
+    // Nobody drives or walks through the lens of a scene
+    const lens = this.shot ? { x: this.camera.position.x, z: this.camera.position.z } : null;
     this.traffic.quiet = this.emergency.place;
     this.traffic.view = this.pedestrians.view = { x: phys.position.x, z: phys.position.z, headingRad: playerHeading, seen: this.seenByPlayer };
     const playerBox = this.taxiBox(phys.position.x, phys.position.z, playerHeading);
@@ -1788,11 +1790,12 @@ export class SawariGameEngine {
       this.lightsOn,
       [...this.pedestrians.getWalkers(), ...this.emergency.staff()],
       this.emergency.sirens,
-      this.emergency.keepOut,
+      lens ? [...this.emergency.keepOut, { ...lens, headingRad: 0, halfW: 1.2, halfL: 1.2 }] : this.emergency.keepOut,
       playerBox
     );
     this.watchRules(dt, phys.position.x, phys.position.z, playerHeading, phys.speedKmh, phys.forwardSpeedMs);
     this.pedestrians.bystanders = [
+      ...(lens ? [lens] : []),
       ...this.emergency.staff().map((p) => ({ x: p.worldX, z: p.worldZ })),
       ...(this.driver && this.emergency.isStopSequenceActive() && this.emergency.actsDriver ? [{ x: this.driver.position.x, z: this.driver.position.z }] : []),
     ];
@@ -2586,7 +2589,22 @@ export class SawariGameEngine {
     this._v2.set(pos.x + this._fwd.x * ahead, pos.y + 1.25, pos.z + this._fwd.z * ahead);
     this.camTarget.lerp(this._v2, 1 - Math.exp(-12 * dt));
 
-    this.camera.position.copy(this.camPos);
+    // The last word: nothing between the taxi and the lens, at once when something comes in, slowly out again
+    const above = this._v1.set(pos.x, pos.y + Math.max(2, spec.chassisHeight + 0.45), pos.z);
+    const around = {
+      isWall: (x: number, z: number) => inside?.(x, z) ?? false,
+      boxes: [...this.carsNear(pos.x, pos.z, 18), ...this.emergency.boxes, ...(ground?.thingsNear(pos.x, pos.z, 11).filter((b) => (b.height ?? 0) > 1.2) ?? [])],
+      people: this.peopleNear(pos.x, pos.z, 11),
+      ground: pos.y,
+    };
+    const free = freeWay(above, this.camPos, around);
+    this.chaseReach = Math.min(free, this.chaseReach + dt * 0.9);
+    this.camera.position.lerpVectors(above, this.camPos, this.chaseReach);
+    if (this.camera.position.distanceTo(above) < 2.4) {
+      // Shut in on all sides: from above, where there always is room
+      const high = this._v2.set(above.x - this._fwd.x * 1.2, above.y + 3.4, above.z - this._fwd.z * 1.2);
+      if (freeWay(above, high, around) > 0.95) this.camera.position.copy(high);
+    }
     if (this.trauma > 0.01) {
       const shake = this.trauma * this.trauma * 0.35;
       this.camera.position.x += (Math.random() - 0.5) * shake;
@@ -2595,6 +2613,18 @@ export class SawariGameEngine {
     this.camera.lookAt(this.camTarget);
   }
 
+  /** Everybody on foot round a point. */
+  private peopleNear(x: number, z: number, reach: number): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    for (const w of this.pedestrians.getWalkers()) if (Math.abs(w.worldX - x) < reach && Math.abs(w.worldZ - z) < reach) out.push({ x: w.worldX, z: w.worldZ });
+    const { rider } = this.pedestrians;
+    if (rider) out.push(rider);
+    for (const p of this.emergency.staff()) out.push({ x: p.worldX, z: p.worldZ });
+    return out;
+  }
+
+  /** Share of the way to its place that the camera may go. */
+  private chaseReach = 1;
   /** How far the camera has slid round the car. */
   private chaseSide = 0;
   /** How far it stands aside for a trunk or a post, in metres. */

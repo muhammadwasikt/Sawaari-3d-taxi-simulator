@@ -752,7 +752,8 @@ export async function buildMappedCity(
         // Beside a pavement, not beside the other half of an avenue
         const beyond = (segment.width / 2 + (up ? 1.6 : 1)) * -side;
         const kerb = [-1, 0, 1].every((k) => free(at.x - at.dirZ * beyond + at.dirX * k * box.halfL, at.z + at.dirX * beyond + at.dirZ * k * box.halfL));
-        if (fits && kerb) {
+        // Weak devices have fewer of them, but always the same ones: nobody drives into a car that is not drawn
+        if (fits && kerb && !(look.lean && dice * 1000 % 1 < 0.45)) {
           parked.push({ id, paint, x: box.x, z: box.z, headingRad: box.headingRad, lean: up ? Math.sign(-off) * 0.093 : undefined });
           furniture.push(box);
           staticColliders.push({ kind: 'box', x: box.x, y: 0.7, z: box.z, hx: box.halfW, hy: 0.7, hz: box.halfL, rotY: box.headingRad, friction: 0.3, restitution: 0.12, parked: true });
@@ -1230,6 +1231,7 @@ export async function buildMappedCity(
       for (const o of hidden) o.visible = true;
       for (const b of batches) b.update(x, z);
     },
+    shownThings: () => kit?.shownThings() ?? [],
     wholeCity(on) {
       for (const f of fields) f.showAll(on);
     },

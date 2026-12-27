@@ -95,9 +95,13 @@ export class FarFleet {
     this.kinds.set(kind, found);
   }
 
+  /** The cars that are drawn at the kerb now. */
+  standing: object[] = [];
+
   /** Shows these cars at the kerb, and no others. The nearest should come first. */
   park(cars: readonly { id: string; paint: string; x: number; z: number; headingRad: number; lean?: number }[]): void {
     if (!this.shade) return;
+    this.standing = [];
     let i = 0;
     for (const car of cars) {
       const kind = this.kinds.get(car.id);
@@ -117,6 +121,7 @@ export class FarFleet {
       this.shade.setMatrixAt(p.shade, _matrix.copy(_spot).scale(_scale.set(kind.size[0], 1, kind.size[1])).setPosition(car.x, car.lean ? 0.125 : 0.055, car.z));
       this.shade.setVisibleAt(p.shade, true);
       p.on = true;
+      this.standing.push(car);
       i++;
     }
     for (; i < this.places.length; i++) {

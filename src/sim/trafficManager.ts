@@ -161,6 +161,8 @@ interface LaneSpot extends Spot {
 
 /** Cars are drawn up to this distance from the taxi. */
 const DRAW_RANGE_M = 190;
+/** Cars at the kerb are drawn up to here. */
+const PARKED_RANGE_M = 125;
 /** Lorries and buses keep to roads at least this wide. */
 const HEAVY_MIN_ROAD_M = 6.5;
 const COMFORT_BRAKE = 3.4;
@@ -399,7 +401,7 @@ export class TrafficManager {
   private showParked(at: { x: number; z: number }): void {
     if (this.parked.length === 0 || Math.hypot(at.x - this.parkedAt.x, at.z - this.parkedAt.z) < 7) return;
     this.parkedAt = { x: at.x, z: at.z };
-    const near = this.parked.map((car) => ({ car, d: Math.hypot(car.x - at.x, car.z - at.z) })).filter((c) => c.d < DRAW_RANGE_M).sort((a, b) => a.d - b.d);
+    const near = this.parked.map((car) => ({ car, d: Math.hypot(car.x - at.x, car.z - at.z) })).filter((c) => c.d < PARKED_RANGE_M).sort((a, b) => a.d - b.d);
     this.fleet?.park(near.slice(0, this.parkedMost).map((c) => c.car));
   }
 

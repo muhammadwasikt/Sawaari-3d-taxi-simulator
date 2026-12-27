@@ -52,6 +52,8 @@ interface SidewalkWalker {
   /** On a stretcher. */
   carried: Patient | null;
   rig: HumanRig | null;
+  /** Has a figure, but nobody has seen it yet and it must not come out of nothing. */
+  fresh: boolean;
   edge: DirectedEdge;
   sideSign: number;
   /** Pavement line being walked, including the corner that leads onto it. */
@@ -322,6 +324,7 @@ export class PedestrianManager {
         hidden: false,
         stay: null,
         rises: 0,
+        fresh: false,
         riseX: 0,
         riseZ: 0,
         waits: false,
@@ -364,6 +367,8 @@ export class PedestrianManager {
         return;
       }
       walker.rig = rig;
+      // Loaded while the player looks at the place: shown once he has looked away
+      walker.fresh = this.view !== null;
       rig.root.visible = false;
       skipWhenHidden(rig.root);
       this.group.add(rig.root);
@@ -380,6 +385,11 @@ export class PedestrianManager {
   /** People near a place, as small as they are. */
   standing(x: number, z: number, reach: number): Box[] {
     return this.walkers.filter((w) => !w.resting && Math.hypot(w.worldX - x, w.worldZ - z) < reach).map((w) => ({ x: w.worldX, z: w.worldZ, headingRad: 0, halfW: 0.12, halfL: 0.12 }));
+  }
+
+  /** The passenger on foot. */
+  get rider(): { x: number; z: number } | null {
+    return this.passenger?.rig.root.visible && !this.riding ? { x: this.passenger.position.x, z: this.passenger.position.z } : null;
   }
 
   getWalkers(): readonly SidewalkWalker[] {
@@ -626,6 +636,7 @@ export class PedestrianManager {
     for (let i = this.animFrameTick % 8; i < this.walkers.length; i += 8) {
       const w = this.walkers[i];
       w.hidden = Math.hypot(w.worldX - view.x, w.worldZ - view.z) > DRAW_RANGE_M || !view.seen(w.worldX, w.worldZ, DRAW_RANGE_M);
+      if (w.hidden) w.fresh = false;
     }
     this.talkS += dt;
     this.flowTimer -= dt;
@@ -1302,7 +1313,7 @@ export class PedestrianManager {
       physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95);
 
       if (w.rig) {
-        w.rig.root.visible = distToPlayer < DRAW_RANGE_M;
+        w.rig.root.visible = distToPlayer < DRAW_RANGE_M && !w.fresh;
         w.rig.setDistance(distToPlayer * this.haste);
         if (w.fallTimer > 0) {
           if (w.carried) {
