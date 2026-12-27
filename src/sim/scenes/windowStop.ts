@@ -54,6 +54,7 @@ export class WindowStop {
   }
 
   get line(): string {
+    if (this.outside) return 'policeHere';
     return this.timeline.is('say') ? (this.about === 'rules' ? 'sayRules' : 'sayHit') : 'fineIs';
   }
 

@@ -260,6 +260,7 @@ export class EmergencyManager {
     if (this.show.part === 'police') return this.stop?.line;
     if (this.show.part === 'bare') return this.paid ? 'fineIs' : 'youHit';
     if (this.show.part === 'away') return 'rescued';
+    if (this.rescue && this.rescue.arrival < 1) return 'ambulanceComes';
     return this.rescue?.timeline.past('strap') ? 'takenIn' : this.rescue?.timeline.past('care') ? 'lifted' : 'ambulanceHere';
   }
 
@@ -585,6 +586,7 @@ export class EmergencyManager {
     if (this.stretcher.group.parent !== this.group) this.group.add(this.stretcher.group, this.stretcher.bag);
     this.stretcher.group.visible = this.stretcher.bag.visible = true;
     this.lastStretch(unit, stage, [patient]);
+    this.rescue.aside = this.coming?.aside ?? 0;
     this.rescue.update(0);
     callbacks.carry(this.injuredPedIndex, lies);
     this.show = { part: 'rescue', time: 0, number: 1 };

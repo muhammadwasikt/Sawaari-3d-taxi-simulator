@@ -196,6 +196,9 @@ export class Rescue {
   cuts = 0;
   private atCab = false;
 
+  /** How far to the left of its place the ambulance comes along. */
+  aside = 0;
+
   /** How much of the way in the ambulance has behind it, from 0 to 1; it stands for a moment before the doors open. */
   get arrival(): number {
     const { timeline: t } = this;
@@ -227,7 +230,8 @@ export class Rescue {
       const nose = this.nose(ward.frame.halfL * 0.6);
       return {
         people: [at(start.position, 0.4, 0.2), { x: car.x, z: car.z, head: 2.2, body: 1.1 }, { x: nose.x, z: nose.z, head: 1.7, body: 0.9, weight: 0.7 }],
-        from: Math.atan2(start.position.x - car.x, start.position.z - car.z),
+        // From across the street, on the side where it does not pass: it comes from the distance into the picture
+        from: heading - (Math.sign(this.aside) || ward.m) * 1.75,
       };
     }
     if (phase === 'cabs') {
@@ -531,8 +535,8 @@ export class Rescue {
     else if (t.is('raise')) {
       this.follow(a, dt, this.yaw + Math.PI, 1.5);
       this.follow(b, dt, this.yaw + Math.PI, 2.1);
-      if (this.there(a)) this.holdSide(a, -0.55);
-      if (this.there(b)) this.holdEnd(b, 1);
+      if (this.there(a)) this.holdSide(a, -0.42);
+      if (this.there(b)) this.holdSide(b, this.short ? HIPS_V : 0.9);
       for (const m of [a, b]) if (this.there(m)) m.bend(0.55 * (1 - (this.bed - BED_LOW) / (BED_HIGH - BED_LOW)));
     } else {
       this.climbIn(dt, clips);
@@ -763,7 +767,8 @@ export class Rescue {
     // Knees and back give way as the patient goes down on the bed, and straighten again
     const low = t.is('lay') ? smooth((t.k - 0.1) / 0.55) * (1 - smooth((t.k - 0.82) / 0.18) * 0.5) : t.is('strap') ? 0.5 - 0.2 * t.ease : 0;
     for (const [m, end] of [[a, -1], [b, 1]] as const) {
-      const v0 = end < 0 ? HEAD_V : HIPS_V;
+      // Along the blanket while he draws it up
+      const v0 = end < 0 ? HEAD_V : t.is('strap') ? HIPS_V + 0.3 * (1 - smooth(t.k * 1.2)) * smooth(t.k * 6) : HIPS_V;
       this.walk(m, this.p(at.m, v0, _v), dt, across, 2.4);
       const walks = t.is('carry') && t.k > 0.08 && t.k < 0.92;
       if (!walks) {

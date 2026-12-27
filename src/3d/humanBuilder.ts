@@ -108,13 +108,13 @@ export function cradle(root: THREE.Object3D, k: number, limp: 1 | -1): void {
   const d = Math.PI / 180;
   const q = new THREE.Quaternion();
   const turn = (name: string, x: number, y = 0, z = 0) => bone(name)?.quaternion.slerp(q.setFromEuler(new THREE.Euler(x * d, y * d, z * d, 'YXZ')), k);
-  turn('spine', 7);
-  turn('chest', 7);
+  turn('spine', 11);
+  turn('chest', 9);
   turn('neck', 9);
   turn('head', 7, -16 * limp);
   for (const [side, s] of [['l', 1], ['r', -1]] as const) {
-    turn(`thigh_${side}`, -36, 0, -3 * s);
-    turn(`shin_${side}`, 74 + 5 * s);
+    turn(`thigh_${side}`, -13, 0, -3 * s);
+    turn(`shin_${side}`, 78 + 4 * s);
     turn(`foot_${side}`, 18);
   }
   root.updateWorldMatrix(true, true);
