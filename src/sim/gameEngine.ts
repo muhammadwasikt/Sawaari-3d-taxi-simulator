@@ -1257,7 +1257,7 @@ export class SawariGameEngine {
     const q = this.tier;
     if (look.hd) {
       // Pixels first: cars, distance and shadows give way before them
-      const most = q === 'lowest' ? 1.75 : q === 'low' || q === 'medium' ? 2.25 : 2.5;
+      const most = q === 'lowest' ? 1.75 : q === 'low' ? 2 : q === 'medium' ? 2.25 : 2.5;
       return Math.max(Math.min(1, rawDpr), Math.min(rawDpr, most) * Math.max(0.8, this.quality.scale));
     }
     const base =

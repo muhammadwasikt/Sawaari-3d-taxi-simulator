@@ -272,6 +272,8 @@ async function hairCards(picture, w, h) {
   for (let i = 0; i < data.length; i += 4) {
     const k = Math.min(1, data[i + 3] / 230) ** 2;
     for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * k + (sum[c] / Math.max(1, sum[3])) * (1 - k);
+    // Thin locks would tear into holes when the picture gets small
+    data[i + 3] = Math.min(255, data[i + 3] * 1.7);
   }
   return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
 }

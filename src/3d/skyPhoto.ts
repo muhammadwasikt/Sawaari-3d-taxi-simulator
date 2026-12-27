@@ -10,10 +10,20 @@ const skies = new Map<SkyKey, THREE.DataTexture>();
 /** Photographed skies for light and reflection, made by `scripts/light/bake-skies.py`. Null while one is missing. */
 export const skyPhoto = (key: SkyKey): THREE.DataTexture | null => skies.get(key) ?? null;
 
+const domes = new Map<SkyKey, THREE.Texture>();
+/** The sky one sees, from `scripts/light/sky-dome.py`; only by day and at dusk. */
+export const skyDome = (key: SkyKey): THREE.Texture | null => domes.get(key) ?? null;
+
 /** Colour in the upper half of the picture, its power of two in the lower. The sun stands at +X. */
 export async function loadSkyPhoto(key: SkyKey): Promise<void> {
   if (skies.has(key)) return;
   try {
+    if (key === 'day' || key === 'dusk') {
+      const seen = await new THREE.TextureLoader().loadAsync(asset(`assets/light/sky_${key}.webp`));
+      seen.colorSpace = THREE.SRGBColorSpace;
+      seen.wrapS = THREE.RepeatWrapping;
+      domes.set(key, seen);
+    }
     const blob = await (await fetch(asset(`assets/light/${key}.webp`))).blob();
     const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const [w, h] = [image.width, image.height / 2];

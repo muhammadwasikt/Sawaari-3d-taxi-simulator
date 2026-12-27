@@ -388,7 +388,8 @@ function buildCar(file, c) {
   {
     const low = curve(c.bottom);
     const pan = empty();
-    for (const p of body.plan.points) for (const s of [1, -1]) pan.v.push([s * p.x * half * 0.86, Math.max(floorLow, low(p.z) + 0.035), p.z * L * 0.9, 0, -1, 0, 0, 0]);
+    const [in1, in2, up] = c.hd ? [0.8, 0.84, 0.07] : [0.86, 0.9, 0.035];
+    for (const p of body.plan.points) for (const s of [1, -1]) pan.v.push([s * p.x * half * in1, Math.max(floorLow, low(p.z) + up), p.z * L * in2, 0, -1, 0, 0, 0]);
     for (let i = 0; i < body.plan.points.length - 1; i++) pan.t.push([i * 2, i * 2 + 2, i * 2 + 3], [i * 2, i * 2 + 3, i * 2 + 1]);
     const [A, B, C] = pan.t[Math.floor(pan.t.length / 2)].map((i) => pan.v[i]);
     const down = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]) < 0 ? pan : { v: pan.v, t: pan.t.map(([a, b, d]) => [a, d, b]) };
@@ -547,7 +548,7 @@ function buildCar(file, c) {
   for (const [name, f] of [['left_side', (x) => x], ['right_side', mirrored]]) {
     if (c.blackMirrors) trim(name, 'blackGloss', f(m.paint));
     else put(name, 'paint_body', f(m.paint));
-    trim(name, 'chrome', f(m.glass));
+    trim(name, c.hd ? 'steel' : 'chrome', f(m.glass));
     trim(name, 'blackMatte', f(m.arm));
   }
   // Pull handles near the rear edge of each door
@@ -894,7 +895,7 @@ function buildCar(file, c) {
 }
 
 /** Fewer triangles where the surface is flat, moving nothing further than `error` metres. */
-function simplify(mesh, error, limit = Infinity) {
+function simplify(mesh, error, limit = Infinity, bend = 0.03) {
   if (mesh.t.length < 40) return mesh;
   // Vertices that match in place and direction become one
   const ids = new Map();
@@ -911,7 +912,7 @@ function simplify(mesh, error, limit = Infinity) {
   }
   const position = new Float32Array(v.flatMap((p) => p.slice(0, 3)));
   const normal = new Float32Array(v.flatMap((p) => p.slice(3, 6)));
-  let [small] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index), position, 3, normal, 3, [0.03, 0.03, 0.03], null, 0, error, ['ErrorAbsolute']);
+  let [small] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index), position, 3, normal, 3, [bend, bend, bend], null, 0, error, ['ErrorAbsolute']);
   if (small.length / 3 > limit) [small] = MeshoptSimplifier.simplifySloppy(new Uint32Array(index), position, 3, null, limit * 3, 0.1);
   const t = [];
   for (let i = 0; i < small.length; i += 3) t.push([small[i], small[i + 1], small[i + 2]]);
@@ -994,7 +995,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0036 : name === 'bumper_front' ? 0.0032 : 0.0017) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.006) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

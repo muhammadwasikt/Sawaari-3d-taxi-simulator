@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
+import { look } from './look';
 import type { TextureBundle } from './textures';
 
 export type HumanAnimState =
@@ -190,7 +191,7 @@ function buildHumanRigFromGLTF(gltf: GLTF, seed: number, textures: TextureBundle
     currentClipName: 'idle',
     shadowDisc,
     setDistance(metres) {
-      const simple = metres > FAR_DETAIL_M;
+      const simple = metres > (look.hd && look.lean ? 14 : FAR_DETAIL_M);
       if (near) near.visible = !simple;
       if (far) far.visible = simple;
       shadowDisc.visible = metres < 45;

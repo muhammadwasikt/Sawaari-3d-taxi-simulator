@@ -1,4 +1,4 @@
-import { look } from './look';
+import { lessSky, look, wearGround } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -232,6 +232,8 @@ export async function buildMappedCity(
     );
   const streetMat = glow(detail.street.map, detail.street.lights, { roughness: 0.55 });
   const glassMat = glow(detail.glass.map, detail.glass.lights, { roughness: 0.14, metalness: 0.28, color: 0xe6e2dc });
+  // A whole tower of glass must not mirror the brightest part of the sky at once
+  if (look.hd) lessSky(glassMat, 0.45);
   const signMat = track(
     new THREE.MeshStandardMaterial({
       map: detail.signs, emissiveMap: detail.signs, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.5,
@@ -309,12 +311,12 @@ export async function buildMappedCity(
       for (const [a, b] of ringEdges(rings)) {
         const len = a.distanceTo(b);
         if (len < 0.05 || onTileBorder(a, b)) continue;
-        kerb.wall(a.x, a.y, b.x, b.y, ROAD_Y - 0.02, LAND_Y + 0.012, 0, len, 0, 1);
+        kerb.wall(a.x, a.y, b.x, b.y, ROAD_Y - 0.02, LAND_Y + 0.012, 0, len, 0, 1, 1, look.hd);
         colliderFor(landCollider, g).wall(a.x, a.y, b.x, b.y, 0, LAND_Y, 0, 1, 0, 1);
         // Stone edge along the top of the kerb, on the pavement side
         const dx = (b.x - a.x) / len;
         const dz = (b.y - a.y) / len;
-        kerb.strip(a.x + dz * 0.1, a.y - dx * 0.1, dx, dz, len, 0.2, LAND_Y + 0.012);
+        kerb.strip(a.x + dz * 0.1, a.y - dx * 0.1, dx, dz, len, 0.2, LAND_Y + 0.012, look.hd);
       }
     }
     for (const polygon of tile.l) {
@@ -488,7 +490,7 @@ export async function buildMappedCity(
         street.wall(from.x, from.y, a.x, a.y, base, upperFrom, s0, s1, shop ? 0.5 : 0, shop ? 1 : 0.5, shop ? 1 : tint);
       }
 
-      if (facesRoad && !blank && b.grounded && b.kind !== 'roof' && upperHeight > 2) {
+      if (facesRoad && !blank && (look.hd || (b.grounded && b.kind !== 'roof')) && upperHeight > 2) {
         const index = surfaces.facades.indexOf(facade);
         const t = tones[Math.max(0, index) % tones.length];
         kitWalls.push({
@@ -1097,6 +1099,7 @@ export async function buildMappedCity(
   const stone = track(new THREE.MeshStandardMaterial({ name: 'stone', vertexColors: true, roughness: 0.86 }));
   const lines = track(new THREE.MeshStandardMaterial({ name: 'lines', vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
   const kerbStone = track(new THREE.MeshStandardMaterial({ name: 'kerbs', vertexColors: true, roughness: 0.85 }));
+  if (look.hd) wearGround(kerbStone, 'paving');
   const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, lines, kerbStone]);
   const upright = new Set<THREE.Material>([concreteMat, poleMat, roofMat, hoarding, band, red]);
   /** Small things in small numbers become part of the houses round them. */

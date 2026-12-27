@@ -55,7 +55,7 @@ for pair in sys.argv[3:]:
     # Red paving or a brown square below would colour every car from underneath
     low = small[H // 2 + 8:]
     small[H // 2 + 8:] = low * 0.25 + (low @ [0.2126, 0.7152, 0.0722])[..., None] * 0.75
-    small = np.minimum(small, 5 if key != 'night' else 12)
+    small = np.minimum(small, 3 if key != 'night' else 12)
     m = small.max(-1)
     e = np.ceil(np.log2(np.maximum(m, 1e-6)))
     e = np.clip(e, -20, 20)

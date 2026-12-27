@@ -120,7 +120,9 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
 #endif`
       )
       // A street lamp overhead should glint on the paint, not flood the picture with bloom
-      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', look.hd
+        ? 'float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));\n// Bright paint rolls off like on film and keeps its colour\nfloat over = max(most - 0.55, 0.0);\noutgoingLight *= (min(most, 0.55) + over / (1.0 + over * 2.3)) / max(most, 0.001);\n#include <opaque_fragment>'
+        : 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>');
   };
   paint.customProgramCacheKey = () => 'vehicle-paint';
   if (look.next) {
@@ -134,7 +136,6 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
     paint.roughness = 0.42;
     paint.clearcoat = 1;
     paint.clearcoatRoughness = 0.04;
-    paint.envMapIntensity = 0.72;
   }
   return paint;
 }

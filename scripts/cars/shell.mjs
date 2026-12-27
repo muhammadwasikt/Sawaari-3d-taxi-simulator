@@ -95,7 +95,13 @@ export function createBody(c, step = 0.042) {
     const ends = zn > 0 ? front(y / c.height) : rear(y / c.height);
     const z = zn * (b - ends - e);
     const flank = smooth(0.8, 0.97, p.x);
-    const x = p.x * (half * taper(zn) - side(v) - e + flare(z, y) * flank);
+    let hollow = side(v);
+    if (c.hd) {
+      // Towards the wheels the hollow of the doors runs out, so that the lip of the arch is one clean curve
+      const d = Math.min(Math.hypot(z - zAxle, y - c.wheelRadius), Math.hypot(z + zAxle, y - c.wheelRadius)) - c.archRadius;
+      hollow = lerp(Math.min(hollow, 0.012), hollow, smooth(0.02, 0.26, d));
+    }
+    const x = p.x * (half * taper(zn) - hollow - e + flare(z, y) * flank);
     return [x, y, z];
   };
   const at = (p, h) => {

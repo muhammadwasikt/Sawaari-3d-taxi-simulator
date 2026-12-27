@@ -93,7 +93,7 @@ export class HandOver {
     const { cabin, driverSeat: seat } = car;
     const own = side === car.driverSide;
     return {
-      eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.3 : -side * 0.3, cabin.base + (own ? 0.86 : 0.56), cabin.cowl + (own ? 0.86 : 0.78))),
+      eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.12 : -side * 0.3, cabin.base + (own ? 0.6 : 0.56), cabin.cowl + (own ? 1.02 : 0.78))),
       aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.17), seat.z + 0.25)),
       fov: 44,
     };

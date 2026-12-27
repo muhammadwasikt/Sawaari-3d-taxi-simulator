@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { cloudDome, look as trial } from './look';
-import { skyKey, skyPhoto } from './skyPhoto';
+import { skyDome, skyKey, skyPhoto } from './skyPhoto';
 import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
 
 interface SkyLook {
@@ -113,6 +113,23 @@ function safeSky(): Sky {
 			skyLight = mix( vec3( glare ), skyLight, 1.0 + 0.35 + 0.5 * smoothstep( 0.8, 3.0, glare ) ) / ( 1.0 + 0.6 * max( glare - 0.7, 0.0 ) );
 			gl_FragColor = vec4( max( skyLight, vec3( 0.0 ) ) * 0.62, 1.0 );`);
   return sky;
+}
+
+/** Half a globe that wears a photographed sky and fades into the haze of the street at its foot. */
+function photographedDome(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> {
+  const haze = new THREE.Color();
+  const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.haze = { value: haze };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 haze;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( haze, diffuseColor.rgb, smoothstep( 0.0, 0.16, vMapUv.y ) );');
+  };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(890, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2 + 0.03), material);
+  dome.frustumCulled = false;
+  dome.renderOrder = 9;
+  dome.userData.haze = haze;
+  return dome;
 }
 
 /** Lower sun, bluer shade, more haze and more reflection, for the air of each city. */
@@ -298,6 +315,7 @@ export class Atmosphere {
   private sky = safeSky();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private clouds: ReturnType<typeof cloudDome> | null = null;
+  private photoDome: ReturnType<typeof photographedDome> | null = null;
   private pmrem: THREE.PMREMGenerator | null = null;
   /** Reflections in half the size, with nothing kept for the next ones. */
   small = false;
@@ -363,6 +381,21 @@ export class Atmosphere {
       this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : palette.air === 'dusty' ? 0xf6efe0 : 0xf6f6f4);
       // Dust veils the sky more than it lets clouds stand out
       this.clouds.material.opacity = (time === 'sunset' ? 0.7 : 0.85) * (palette.air === 'dusty' ? 0.6 : 1);
+    }
+    const seen = trial.hd ? skyDome(skyKey(time, weather)) : null;
+    if (seen && weather !== 'rain') {
+      if (!this.photoDome) this.scene.add((this.photoDome = photographedDome()));
+      this.photoDome.material.map = seen;
+      this.photoDome.material.needsUpdate = true;
+      (this.photoDome.userData.haze as THREE.Color).set(look.fog);
+      this.photoDome.rotation.y = Math.atan2(this.sunDirection.x, this.sunDirection.z) - Math.PI / 2;
+    }
+    if (this.photoDome) {
+      this.photoDome.visible = Boolean(seen) && weather !== 'rain';
+      if (this.photoDome.visible) {
+        this.sky.visible = this.dome.visible = false;
+        if (this.clouds) this.clouds.visible = false;
+      }
     }
     this.scene.background = null;
     const far = Math.min(look.fogFar, this.viewRangeM);
@@ -531,6 +564,7 @@ export class Atmosphere {
     this.sky.position.set(x, 0, z);
     this.dome.position.set(x, 0, z);
     this.clouds?.position.set(x, 0, z);
+    this.photoDome?.position.set(x, 0, z);
     if (!this.standing) this.shadeAround(x, y, z);
   }
 
@@ -558,6 +592,9 @@ export class Atmosphere {
 
   dispose(): void {
     this.scene.remove(this.sky, this.dome, this.hemi, this.sun, this.sun.target);
+    this.photoDome?.removeFromParent();
+    this.photoDome?.geometry.dispose();
+    this.photoDome?.material.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.dome.geometry.dispose();

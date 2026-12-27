@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { look } from '../../3d/look';
 import type { Actor } from '../../3d/actor';
 
 /** Cap, badges and belt of no real force. */
@@ -16,6 +17,8 @@ export function dressOfficer(officer: Actor): () => void {
     mesh.position.set(...at);
     mesh.rotation.set(...turn);
     mesh.castShadow = true;
+    // The head of the newer figures is higher over its joint
+    if (look.hd && bone === 'head') mesh.position.y += 0.03;
     officer.bone(bone)?.add(mesh);
     return mesh;
   };

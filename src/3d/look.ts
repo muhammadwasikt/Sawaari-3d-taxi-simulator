@@ -12,6 +12,14 @@ export const look = {
   next: typeof location === 'undefined' || new URLSearchParams(location.search).get('look') !== 'old',
 };
 
+/** Takes some of the mirrored sky off a material; three.js itself has one strength for the whole scene. */
+export function lessSky(material: THREE.MeshStandardMaterial, share: number): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance *= ${share.toFixed(2)};\n#endif`);
+  };
+  material.customProgramCacheKey = () => `less-sky-${share}`;
+}
+
 const NOISE = /* glsl */ `
 varying vec2 vGround;
 float gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

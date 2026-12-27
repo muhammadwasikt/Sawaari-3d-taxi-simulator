@@ -151,6 +151,7 @@ const FRAGMENT_BODY = `
   float kitSeed = floor(kitCode / 16.0);
   float kitRough = 0.85;
   float kitMetal = 0.0;
+  float kitRelief = 0.0;
   vec3 kitGlow = vec3(0.0);
   vec3 kitBase = vColor.rgb;
   // The photo lies on whichever way the surface faces
@@ -160,6 +161,7 @@ const FRAGMENT_BODY = `
     vec3 photo = kitIsBrick ? texture2D(kitBrick, kitFlat / 3.2).rgb / kitBrickMean : texture2D(kitPlaster, kitFlat / 3.2).rgb / kitPlasterMean;
     kitBase *= vKitInst.rgb * min(photo, vec3(1.7));
     kitRough = 0.9;
+    ${look.hd ? 'kitRelief = dot(photo, vec3(0.33)) * (kitIsBrick ? 0.02 : 0.008);' : ''}
     ${look.next ? KIT_DIRT : ''}
   } else if (kitKind == KIT_STONE) {
 #if KIT_LEVEL > 0
@@ -271,7 +273,17 @@ export function createKitMaterial(photos: { brick: THREE.Texture; plaster: THREE
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kitMetal;')
       // Panes reflect more of the sky than plaster does
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (kitKind == KIT_WINDOW || kitKind == KIT_SHOP) { material.specularColor = vec3(kitKind == KIT_SHOP ? 0.1 : 0.2); material.specularColorBlended = material.specularColor; }')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += kitGlow;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += kitGlow;')
+      // Mortar lies deeper than brick: the slope comes from the brightness of the photo
+      .replace('#include <normal_fragment_maps>', look.hd ? `#include <normal_fragment_maps>
+  {
+    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+    float hx = clamp(dFdx(kitRelief), -0.006, 0.006), hy = clamp(dFdy(kitRelief), -0.006, 0.006);
+    vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+    float det = dot(px, r1);
+    vec3 slope = sign(det) * (hx * r1 + hy * r2);
+    normal = normalize(abs(det) * normal - slope * (1.0 - smoothstep(12.0, 30.0, vViewPosition.z)));
+  }` : '#include <normal_fragment_maps>');
   };
   material.userData.keep = true;
   material.defines = { ...material.defines, KIT_LEVEL: 2 };

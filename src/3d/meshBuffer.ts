@@ -66,15 +66,18 @@ export class MeshBuffer {
     ax: number, az: number, bx: number, bz: number,
     y0: number, y1: number,
     u0: number, u1: number, v0: number, v1: number,
-    tint = 1
+    tint = 1,
+    /** Its upper edge is lit as if it were rounded towards the top. */
+    round = false
   ): void {
     const len = Math.hypot(bx - ax, bz - az) || 1;
     const nx = -(bz - az) / len;
     const nz = (bx - ax) / len;
     const a = this.vertex(ax, y0, az, nx, 0, nz, u0, v0, tint);
     const b = this.vertex(bx, y0, bz, nx, 0, nz, u1, v0, tint);
-    const c = this.vertex(bx, y1, bz, nx, 0, nz, u1, v1, tint);
-    const d = this.vertex(ax, y1, az, nx, 0, nz, u0, v1, tint);
+    const [out, up] = round ? [0.6, 0.8] : [1, 0];
+    const c = this.vertex(bx, y1, bz, nx * out, up, nz * out, u1, v1, tint);
+    const d = this.vertex(ax, y1, az, nx * out, up, nz * out, u0, v1, tint);
     this.index.add3(a, b, c);
     this.index.add3(a, c, d);
   }
@@ -93,15 +96,16 @@ export class MeshBuffer {
   }
 
   /** Thin flat strip on the ground along a direction. */
-  strip(x: number, z: number, dirX: number, dirZ: number, length: number, width: number, y: number): void {
+  strip(x: number, z: number, dirX: number, dirZ: number, length: number, width: number, y: number, round = false): void {
     const hx = (-dirZ * width) / 2;
     const hz = (dirX * width) / 2;
     const ex = dirX * length;
     const ez = dirZ * length;
-    const a = this.vertex(x + hx, y, z + hz, 0, 1, 0, 0, 0);
+    const [ox, up, oz] = round ? [-dirZ * 0.6, 0.8, dirX * 0.6] : [0, 1, 0];
+    const a = this.vertex(x + hx, y, z + hz, ox, up, oz, 0, 0);
     const b = this.vertex(x - hx, y, z - hz, 0, 1, 0, 1, 0);
     const c = this.vertex(x - hx + ex, y, z - hz + ez, 0, 1, 0, 1, 1);
-    const d = this.vertex(x + hx + ex, y, z + hz + ez, 0, 1, 0, 0, 1);
+    const d = this.vertex(x + hx + ex, y, z + hz + ez, ox, up, oz, 0, 1);
     this.index.add3(a, c, b);
     this.index.add3(a, d, c);
   }

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** Length of a leg from its hinge to the axle, and where it hangs under the bed. */
 const LEG = 0.9;
@@ -9,6 +8,30 @@ const WHEEL = 0.055;
 /** Bed above the ground: for the patient on the road, and high enough to roll straight into the ambulance. */
 export const BED_LOW = 0.36;
 export const BED_HIGH = 0.99;
+
+/** Height of what lies under the blanket, from the chest (-0.6) to the feet (0.6). */
+function lying(z: number): number {
+  const s = THREE.MathUtils.smoothstep;
+  return 0.225 - 0.035 * s(z, -0.45, -0.1) - 0.05 * s(z, 0, 0.35) + 0.05 * s(z, 0.36, 0.5) - 0.19 * s(z, 0.52, 0.6);
+}
+
+/** A cloth over a lying person, from `z0` to `z1`: it follows body and legs, hangs over the edges and has folds. */
+function draped(z0: number, z1: number, rows: number, lift = 0): THREE.BufferGeometry {
+  const across = 26;
+  const g = new THREE.PlaneGeometry(1, 1, across, rows);
+  const at = g.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const a = at.getX(i) * Math.PI;
+    const z = z0 + (0.5 - at.getY(i)) * (z1 - z0);
+    const wide = (0.272 + lift) * (1 - 0.1 * THREE.MathUtils.smoothstep(z, 0, 0.5));
+    const x = Math.sign(a) * Math.abs(Math.sin(a)) ** 0.8 * wide;
+    const legs = 0.045 * Math.exp(-((x / 0.055) ** 2)) * THREE.MathUtils.smoothstep(z, 0, 0.25);
+    const folds = 0.007 * Math.sin(z * 34 + x * 11) * Math.cos(x * 9) + 0.005 * Math.sin(z * 15 - x * 30) + 0.006 * Math.abs(Math.sin(a)) ** 3 * Math.sin(z * 52);
+    at.setXYZ(i, x * (1 + folds * 0.9), -0.05 + (lying(z) + 0.05 - legs + folds) * Math.max(0, Math.cos(a)) ** 0.5 + lift, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 /** A stretcher whose legs fold. Its origin is the bed; the head end points backwards (-z). */
 export class Stretcher {
@@ -26,7 +49,8 @@ export class Stretcher {
     };
     const paint = (color: number, metalness = 0, roughness = 0.85) => keep(new THREE.MeshStandardMaterial({ color, metalness, roughness }));
     const [steel, pad, sheet, rubber, orange, red, grey] = [paint(0xc2c7cc, 0.8, 0.35), paint(0x24508a), paint(0xf0f2f2, 0, 0.95), paint(0x17181a), paint(0xd9701c), paint(0xb3231d, 0, 0.7), paint(0xd9dde0, 0, 0.6)];
-    const blanketStuff = paint(0xb9c6cf, 0, 1);
+    const blanketStuff = paint(0x9fb2c2, 0, 1);
+    blanketStuff.side = orange.side = THREE.DoubleSide;
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(keep(g), m);
       o.position.set(x, y, z);
@@ -57,10 +81,9 @@ export class Stretcher {
     }
     // Over the legs and up to the chest, bulging where somebody lies
     // Falls flat over chest and legs to both edges of the bed
-    const cover = new RoundedBoxGeometry(0.56, 0.31, 1.2, 5, 0.12);
-    this.blanket = mesh(cover.translate(0, 0.085, 0), blanketStuff, 0, 0, 0.41);
+    this.blanket = mesh(draped(-0.6, 0.6, 34), blanketStuff, 0, 0, 0.41);
     for (const z of [0.02, 0.62]) {
-      const strap = mesh(new RoundedBoxGeometry(0.575, 0.322, 0.055, 5, 0.125), orange, 0, 0.085, z);
+      const strap = mesh(draped(z - 0.41 - 0.027, z - 0.41 + 0.027, 2, 0.006), orange, 0, 0, 0.41);
       this.straps.push(strap);
     }
     mesh(new THREE.BoxGeometry(0.42, 0.24, 0.22), red, 0, 0.12, 0, this.bag);
