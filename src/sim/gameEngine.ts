@@ -1,7 +1,7 @@
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering } from './steering';
 import { look, WetGlints } from '../3d/look';
-import { belowCrowns, chasePlace, giveWay, freeWay, keepOff } from './scenes/chase';
+import { belowCrowns, chasePlace, follow, freeWay, giveWay, keepOff } from './scenes/chase';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -453,9 +453,11 @@ export class SawariGameEngine {
     await breathe();
   }
 
-  private renderFrame = (): void => {
+  private renderFrame = (screenMs?: number): void => {
     if (this.disposed || this.contextLost || this.cityLoading || this.gameState === 'loading') return;
-    const now = performance.now();
+    // The screen's own clock ticks evenly; the moment this is called does not
+    const started = performance.now();
+    const now = screenMs !== undefined && Math.abs(screenMs - started) < 250 ? screenMs : started;
     // A little early is fine: the next screen refresh would be much too late
     if (this.thirty && now - this.lastTimeMs < 1000 / 30 - 5) return;
     const frameMs = now - this.lastTimeMs;
@@ -466,7 +468,7 @@ export class SawariGameEngine {
     const { times } = this.pace;
     times[this.pace.at] = frameMs;
     this.pace.at = (this.pace.at + 1) % times.length;
-    this.pace.simMs += (worked - now - this.pace.simMs) * 0.05;
+    this.pace.simMs += (worked - started - this.pace.simMs) * 0.05;
     this.pace.drawMs += (performance.now() - worked - this.pace.drawMs) * 0.05;
     for (const done of this.afterPicture.splice(0)) done();
   };
@@ -2001,7 +2003,12 @@ export class SawariGameEngine {
 
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     this.kerbView = passengerSync.busy || this.farewell !== null;
-    if (!this.updateSceneCamera(dt, this.emergency.filming)) this.updateDrivingCamera(dt, phys.position, phys.quaternion, phys.speedKmh, spec);
+    this.cameraDt += dt;
+    if (this.updateSceneCamera(dt, this.emergency.filming)) this.cameraDt = 0;
+    else if (this.lastStep) {
+      this.updateDrivingCamera(this.cameraDt, phys.position, phys.quaternion, phys.speedKmh, spec);
+      this.cameraDt = 0;
+    }
     // After the camera has its place: what is left out must fit this picture, not the last one
     this.camera.updateMatrixWorld(true);
     if (look.next && this.lastStep) {
@@ -2578,8 +2585,12 @@ export class SawariGameEngine {
       this.snapChase = false;
       this.camPos.copy(this._v1);
       this.camTarget.set(pos.x + this._fwd.x * 6.5, pos.y + 1.25, pos.z + this._fwd.z * 6.5);
+      this.camWish.copy(this._v1);
+      this.camAim.copy(this.camTarget);
     }
-    this.camPos.lerp(this._v1, 1 - Math.exp(-8.5 * this.settings.cameraSensitivity * dt));
+    const rate = 8.5 * this.settings.cameraSensitivity;
+    for (const k of ['x', 'y', 'z'] as const) this.camPos[k] = follow(this.camPos[k], this.camWish[k], this._v1[k], rate, dt);
+    this.camWish.copy(this._v1);
     // On the way from one place to the next it does not go through a corner either
     for (let i = 0; inside && i < 6 && inside(this.camPos.x, this.camPos.z); i++) this.camPos.lerp(this._v1, i === 5 ? 1 : 0.35);
     keepOff(this.camPos, pos);
@@ -2587,7 +2598,8 @@ export class SawariGameEngine {
     // From the side the taxi itself is in the middle, not the road ahead of it
     const ahead = 6.5 * Math.max(0.1, 1 - Math.abs(place.side) * 1.1);
     this._v2.set(pos.x + this._fwd.x * ahead, pos.y + 1.25, pos.z + this._fwd.z * ahead);
-    this.camTarget.lerp(this._v2, 1 - Math.exp(-12 * dt));
+    for (const k of ['x', 'y', 'z'] as const) this.camTarget[k] = follow(this.camTarget[k], this.camAim[k], this._v2[k], 12, dt);
+    this.camAim.copy(this._v2);
 
     // The last word: nothing between the taxi and the lens, at once when something comes in, slowly out again
     const above = this._v1.set(pos.x, pos.y + Math.max(2, spec.chassisHeight + 0.45), pos.z);
@@ -2623,6 +2635,11 @@ export class SawariGameEngine {
     return out;
   }
 
+  /** Seconds since the driving camera was last moved; it moves once in a picture. */
+  private cameraDt = 0;
+  /** Where camera and look wanted to be in the last picture. */
+  private camWish = new THREE.Vector3();
+  private camAim = new THREE.Vector3();
   /** Share of the way to its place that the camera may go. */
   private chaseReach = 1;
   /** How far the camera has slid round the car. */

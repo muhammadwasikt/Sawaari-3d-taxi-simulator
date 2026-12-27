@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ASIDE_M, belowCrowns, chasePlace, giveWay, NEAREST_M, type ChaseWish } from './chase';
+import { ASIDE_M, belowCrowns, chasePlace, follow, giveWay, NEAREST_M, type ChaseWish } from './chase';
 
 const wish = (isWall: ChaseWish['isWall'], more: Partial<ChaseWish> = {}): ChaseWish => ({ car: { x: 0, z: 0 }, headingRad: 0, back: 7, height: 2.95, lastSide: 0, isWall, ...more });
 const away = (p: { x: number; y: number; z: number }) => Math.hypot(p.x, p.y, p.z);
@@ -64,4 +64,19 @@ test('under the leaves of a tree the camera goes down, elsewhere it keeps its he
   assert.equal(belowCrowns(eye, { x: 0, z: 0 }, [{ ...crown, x: 9 }]), 4.4);
   // High palms leave room
   assert.equal(belowCrowns(eye, { x: 0, z: 0 }, [{ ...crown, from: 5.1 }]), 4.4);
+});
+
+test('the camera trails a steady car by the same distance however unevenly the pictures come', () => {
+  const [v, rate] = [15, 8.5];
+  let [at, was, t] = [0, 0, 0];
+  const trails: number[] = [];
+  for (let i = 0; i < 140; i++) {
+    const dt = [0.045, 0.08, 0.05, 0.066, 0.04, 0.085, 0.06][i % 7];
+    t += dt;
+    at = follow(at, was, v * t, rate, dt);
+    was = v * t;
+    if (i > 60) trails.push(v * t - at);
+  }
+  assert.ok(Math.max(...trails) - Math.min(...trails) < 0.001);
+  assert.ok(Math.abs(trails[0] - v / rate) < 0.001);
 });

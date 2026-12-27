@@ -52,6 +52,8 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 
 export class PhysicsSimulation {
   private stepDebt = 0;
+  /** How the taxi drove before the last step; what is drawn lies between that and now. */
+  private before = { forward: 0, steer: 0, spin: 0 };
   private posts: { desc: RAPIER.ColliderDesc; collider: RAPIER.Collider | null; x: number; z: number; reach: number; small?: boolean; gone?: boolean }[] = [];
   private parked = new Set<RAPIER.RigidBody>();
   private postsAt = new THREE.Vector3(Infinity, 0, 0);
@@ -242,6 +244,7 @@ export class PhysicsSimulation {
     );
     this.steerAngle = 0;
     this.wheelSpinRad = 0;
+    this.before = { forward: 0, steer: 0, spin: 0 };
     this.prevForwardSpeed = 0;
     this.prevWheelCompressions = [
       spec.suspensionRest * 0.4,
@@ -688,6 +691,7 @@ export class PhysicsSimulation {
     const damperC = 2 * 0.72 * Math.sqrt(springK * (bodyMass * 0.25));
 
     let lastVFwd = this.prevForwardSpeed;
+    // Without a whole step in this picture the last two stay the ones to look between
     let lastSpeedMs = this.lastSpeedMs;
 
     // Only a fast car could pass through something between two steps
@@ -711,6 +715,7 @@ export class PhysicsSimulation {
       const speedMs = Math.hypot(vFwd, vLat);
       lastVFwd = vFwd;
       lastSpeedMs = this.lastSpeedMs = speedMs;
+      this.before = { forward: vFwd, steer: this.steerAngle, spin: this.wheelSpinRad };
       this._beforePos.copy(this._pos);
       this._beforeQuat.copy(this._quat);
 
@@ -915,6 +920,7 @@ export class PhysicsSimulation {
       const turns = body.angvel();
       this.world.step(this.eventQueue);
       this.simS += subDt;
+      this.wheelSpinRad += (vFwd / spec.wheelRadius) * subDt;
       const felt = this.feel(goes, turns);
       if (felt && (!knock || felt.intensity > knock.intensity)) knock = felt;
 
@@ -1008,7 +1014,6 @@ export class PhysicsSimulation {
     } else if (knock) impacts.push(knock);
 
     const speedKmh = lastSpeedMs * 3.6;
-    this.wheelSpinRad += (lastVFwd / spec.wheelRadius) * substeps * STEP_S;
 
     // Gear & RPM calculation
     let gear = 'N';
@@ -1042,13 +1047,16 @@ export class PhysicsSimulation {
       this._outQuat.slerpQuaternions(this._beforeQuat, this._quat, part);
     }
 
+    const now = this.playerBody.linvel();
+    const forwardNow = now.x * this._fwd.x + now.y * this._fwd.y + now.z * this._fwd.z;
+    const { before } = this;
     return {
       position: this._outPos,
       quaternion: this._outQuat,
       speedKmh,
-      forwardSpeedMs: lastVFwd,
-      steerAngleRad: this.steerAngle,
-      wheelSpinRad: this.wheelSpinRad,
+      forwardSpeedMs: before.forward + (forwardNow - before.forward) * part,
+      steerAngleRad: before.steer + (this.steerAngle - before.steer) * part,
+      wheelSpinRad: before.spin + (this.wheelSpinRad - before.spin) * part,
       gear,
       rpmNormalized,
       impacts,
@@ -1111,5 +1119,6 @@ export class PhysicsSimulation {
     this.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.steerAngle = 0;
     this.prevForwardSpeed = 0;
+    this.before = { forward: 0, steer: 0, spin: this.wheelSpinRad };
   }
 }

@@ -161,6 +161,17 @@ export function keepClear<T extends { x: number; y: number; z: number }>(at: T, 
   return at;
 }
 
+/**
+ * Follows a point that moves, `rate` a second, and gives the same way whether the pictures come evenly or
+ * not. Easing towards the end point alone would trail further behind in a short picture than in a long one,
+ * and the car would tremble before the camera.
+ */
+export function follow(at: number, from: number, to: number, rate: number, dt: number): number {
+  if (dt <= 0) return at;
+  const trail = (to - from) / dt / rate;
+  return to - trail + (at - from + trail) * Math.exp(-rate * dt);
+}
+
 /** How far a lens keeps from everything, so that nothing is cut open by the picture. */
 const LENS_M = 0.38;
 

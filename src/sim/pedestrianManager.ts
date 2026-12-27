@@ -1278,7 +1278,9 @@ export class PedestrianManager {
         // Two who wait for each other would stand there for ever: this one goes, on the road all the sooner
         if (!atKerb && w.waitedSec > (this.ground?.source.isRoad(w.worldX, w.worldZ) ? 1.6 : 6)) w.goesSec = 4;
         w.rises = Math.max(0, w.rises - dt);
-        const pace = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
+        const wish = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
+        // Nobody stops or sets off from one picture to the next
+        const pace = stays || w.rises > 0 || w.evade > 0 ? 0 : w.moving + THREE.MathUtils.clamp(wish - w.moving, -4.5 * dt, 2.5 * dt);
         const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : 1) * dt;
         const next = w.path.poseAt(w.along + travel);
         const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];
