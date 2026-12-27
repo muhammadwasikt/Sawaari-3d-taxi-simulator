@@ -9,6 +9,8 @@ interface Reach {
   target: THREE.Vector3;
   weight: number;
   wanted: number;
+  /** How fast the hand gets there, a second. */
+  rate: number;
 }
 
 const _a = new THREE.Vector3();
@@ -21,7 +23,10 @@ const _p = new THREE.Quaternion();
 const _s = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _p1 = new THREE.Vector3();
+const _level = new THREE.Quaternion();
 const DOWN = new THREE.Vector3(0, -1, 0);
+/** From the sole of a shoe to the joint above it. */
+const ANKLE_M = 0.1;
 /** A sheet lies along the fingers, its face towards the palm. */
 const FLAT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
 
@@ -37,8 +42,8 @@ export class Actor {
   private mix = new Map<Clip, { weight: number; wanted: number }>();
   private bones: Record<string, THREE.Object3D> = {};
   private reaches: Record<Side, Reach> = {
-    l: { target: new THREE.Vector3(), weight: 0, wanted: 0 },
-    r: { target: new THREE.Vector3(), weight: 0, wanted: 0 },
+    l: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10 },
+    r: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10 },
   };
   private look: { target: THREE.Vector3; weight: number; wanted: number } = { target: new THREE.Vector3(), weight: 0, wanted: 0 };
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -49,8 +54,14 @@ export class Actor {
   private clock = Math.random() * 9;
   private bow = 0;
   private bowWanted = 0;
+  private roll = 0;
+  private rollWanted = 0;
   private legTuck = 0;
   private legTuckWanted = 0;
+  private isNew = true;
+  /** Where the feet rest while sitting: height of the floor and how far ahead of the hips, in the body's axes. */
+  private footFloor = 0;
+  private footAhead = 0.5;
 
   constructor(readonly rig: HumanRig, clip: Clip = 'idle') {
     rig.root.traverse((o) => {
@@ -95,15 +106,21 @@ export class Actor {
     return this;
   }
 
-  /** Extends seated legs forward into a car footwell so soles stay above the floorpan. */
-  seatLegs(tuck: number): this {
-    this.legTuckWanted = THREE.MathUtils.clamp(tuck, 0, 1);
+  /**
+   * Puts the soles of somebody who sits on the floor of the car, `floor` above the body's own origin and at
+   * most `ahead` before the hips. With `weight` 0 the legs are as in the recorded pose.
+   */
+  seatLegs(weight: number, floor = this.footFloor, ahead = this.footAhead): this {
+    this.legTuckWanted = THREE.MathUtils.clamp(weight, 0, 1);
+    this.footFloor = floor;
+    this.footAhead = ahead;
     return this;
   }
 
   /** Puts a hand on a point in the world. Without a point the arm goes back to the clip. */
-  reach(side: Side, target: THREE.Vector3 | null): this {
+  reach(side: Side, target: THREE.Vector3 | null, rate = 10): this {
     const r = this.reaches[side];
+    r.rate = rate;
     r.wanted = target ? 1 : 0;
     if (target) r.target.copy(target);
     return this;
@@ -134,6 +151,12 @@ export class Actor {
     const s = side === 'l' ? 1 : -1;
     hand.localToWorld(out.position.set(s * 0.014, -0.125 - past, 0.022));
     hand.getWorldQuaternion(out.quaternion).multiply(_s.setFromRotationMatrix(FLAT));
+  }
+
+  /** Leans the upper body to a side, to the left with more than 0. */
+  lean(angle: number): this {
+    this.rollWanted = angle;
+    return this;
   }
 
   /** Bends the upper body forward, in radians. */
@@ -180,57 +203,68 @@ export class Actor {
       this.bones.spine?.quaternion.multiply(_q);
       this.bones.chest?.quaternion.multiply(_q);
     }
-    this.legTuck += (this.legTuckWanted - this.legTuck) * ease;
+    this.roll += (this.rollWanted - this.roll) * ease;
+    if (Math.abs(this.roll) > 0.003) {
+      _q.setFromAxisAngle(_a.set(0, 0, 1), -this.roll / 2);
+      this.bones.spine?.quaternion.multiply(_q);
+      this.bones.chest?.quaternion.multiply(_q);
+    }
+    // Somebody who has just come is sitting already
+    this.legTuck += (this.legTuckWanted - this.legTuck) * (this.isNew ? 1 : ease);
+    this.isNew = false;
     const needsTuck = this.legTuck > 0.005;
     this.look.weight += (this.look.wanted - this.look.weight) * (1 - Math.exp(-5 * dt));
     const rL = this.reaches.l;
     const rR = this.reaches.r;
-    rL.weight += (rL.wanted - rL.weight) * (1 - Math.exp(-10 * dt));
-    rR.weight += (rR.wanted - rR.weight) * (1 - Math.exp(-10 * dt));
+    rL.weight += (rL.wanted - rL.weight) * (1 - Math.exp(-rL.rate * dt));
+    rR.weight += (rR.wanted - rR.weight) * (1 - Math.exp(-rR.rate * dt));
     this.twists.l.now += (this.twists.l.wanted - this.twists.l.now) * (1 - Math.exp(-8 * dt));
     this.twists.r.now += (this.twists.r.wanted - this.twists.r.now) * (1 - Math.exp(-8 * dt));
     if (!needsTuck && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01) return;
 
     root.updateWorldMatrix(true, true);
-    if (needsTuck) this.applyLegTuck(this.legTuck);
+    if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.legTuck);
     if (this.look.weight > 0.01) this.turnHead();
     if (rL.weight > 0.01) this.bendArm('l', rL.target, rL.weight);
     if (rR.weight > 0.01) this.bendArm('r', rR.target, rR.weight);
   }
 
-  /** Swings seated shins forward and raises knees slightly so feet clear low car floorpans. */
-  private applyLegTuck(tuck: number): void {
+  /** Bends hip and knee so that the foot stands on the floor before the seat, level as it was. */
+  private restFoot(side: Side, weight: number): void {
+    const thigh = this.bones[`thigh_${side}`];
+    const shin = this.bones[`shin_${side}`];
+    const foot = this.bones[`foot_${side}`];
+    if (!thigh || !shin || !foot) return;
     const { root } = this.rig;
-    const thighLift = -0.22 * tuck;
-    const shinForward = -0.98 * tuck;
-    const ankleLift = 0.35 * tuck;
-    _a.set(1, 0, 0).applyQuaternion(root.quaternion);
-    for (const side of ['l', 'r'] as const) {
-      const thigh = this.bones[`thigh_${side}`];
-      const shin = this.bones[`shin_${side}`];
-      const foot = this.bones[`foot_${side}`];
-      if (thigh && thigh.parent) {
-        _q.setFromAxisAngle(_a, thighLift);
-        thigh.getWorldQuaternion(_p).premultiply(_q);
-        thigh.parent.getWorldQuaternion(_s).invert();
-        thigh.quaternion.copy(_s.multiply(_p));
-        thigh.updateWorldMatrix(false, true);
-      }
-      if (shin && shin.parent) {
-        _q.setFromAxisAngle(_a, shinForward);
-        shin.getWorldQuaternion(_p).premultiply(_q);
-        shin.parent.getWorldQuaternion(_s).invert();
-        shin.quaternion.copy(_s.multiply(_p));
-        shin.updateWorldMatrix(false, true);
-      }
-      if (foot && foot.parent) {
-        _q.setFromAxisAngle(_a, ankleLift);
-        foot.getWorldQuaternion(_p).premultiply(_q);
-        foot.parent.getWorldQuaternion(_s).invert();
-        foot.quaternion.copy(_s.multiply(_p));
-        foot.updateWorldMatrix(false, true);
-      }
-    }
+    const hip = thigh.getWorldPosition(_a);
+    const knee = shin.getWorldPosition(_b);
+    const ankle = foot.getWorldPosition(_c);
+    const l1 = hip.distanceTo(knee);
+    const l2 = knee.distanceTo(ankle);
+    foot.getWorldQuaternion(_level);
+    const from = root.worldToLocal(_d.copy(hip));
+    const x = from.x * 0.6 + (side === 'l' ? 0.055 : -0.055);
+    // From a high seat the feet hang in the air rather than going back under it
+    const most = Math.sqrt(Math.max(0.01, ((l1 + l2) * 0.985) ** 2 - (this.footAhead * 0.88) ** 2));
+    const down = Math.max(0.02, Math.min(most, from.y - this.footFloor - ANKLE_M));
+    const far = Math.sqrt(Math.max(0.01, ((l1 + l2) * 0.985) ** 2 - down * down));
+    const goal = root.localToWorld(_e.set(x, from.y - down, from.z + Math.min(far, this.footAhead)));
+    const line = goal.sub(hip);
+    const reach = THREE.MathUtils.clamp(line.length(), Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.003);
+    line.normalize();
+    const pole = _d.set(side === 'l' ? 0.12 : -0.12, 1, 0.1).applyQuaternion(root.quaternion);
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
+    const newKnee = pole.multiplyScalar(l1 * Math.sqrt(1 - cos * cos)).addScaledVector(line, l1 * cos);
+    const newAnkle = line.multiplyScalar(reach).add(hip);
+    this.swing(thigh, knee.sub(hip), newKnee, weight);
+    thigh.updateWorldMatrix(false, true);
+    shin.getWorldPosition(_b);
+    foot.getWorldPosition(_c);
+    this.swing(shin, _c.sub(_b), newAnkle.sub(_b), weight);
+    shin.updateWorldMatrix(false, true);
+    foot.quaternion.slerp(shin.getWorldQuaternion(_s).invert().multiply(_level), weight);
+    foot.updateWorldMatrix(false, true);
   }
 
   private turnHead(): void {

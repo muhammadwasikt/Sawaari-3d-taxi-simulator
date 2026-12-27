@@ -1,7 +1,7 @@
 /** Two and three wheelers with their riders, made of smooth sweeps along the length of the bike. */
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
-import { curve, empty, join, shade, solid, turned } from './mesh.mjs';
+import { both, curve, empty, join, shade, solid, turned } from './mesh.mjs';
 import { ball, box, rod, wheel } from './parts.mjs';
 
 /** Closed sweep through [z, y, half width, half height] stations; `n` 2 is an ellipse, more is boxier. */
@@ -78,7 +78,7 @@ function wireWheel(R, W, count, rimColour = 'chrome') {
     spokes.push(rod([x, Math.cos(b) * 0.03, Math.sin(b) * 0.03], [0, Math.cos(a) * inner, Math.sin(a) * inner], 0.0022, 0.0022, 4));
   }
   return [
-    ...tyre,
+    ...tyre.map(([name, m]) => [name, both(m)]),
     [rimColour, turned([[R * 0.87, -W * 0.36], [inner, -W * 0.22], [inner * 0.985, 0], [inner, W * 0.22], [R * 0.87, W * 0.36]], 26)],
     ['steel', join(...spokes)],
     ['alloyDark', solid(new THREE.CylinderGeometry(R * 0.13, R * 0.13, Math.min(0.1, W * 1.1), 14).rotateZ(Math.PI / 2))],
@@ -96,7 +96,7 @@ const arcGuard = (r, z, from, to, width = 0.055, lift = 0.03) => {
     return a > from && a < to;
   }));
   guard.v.forEach((v) => { v[1] += r; v[2] += z; });
-  return guard;
+  return both(guard);
 };
 
 /** The light commuter machine: slim tank, long flat bench, square lamp, chrome everywhere. */

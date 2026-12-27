@@ -13,6 +13,8 @@ export interface Door {
   /** The handle in the door's own axes, and in the car's with the door closed. */
   handle: THREE.Vector3;
   closed: THREE.Vector3;
+  /** What one pulls it shut by from inside, in the door's own axes. */
+  pull: THREE.Vector3;
   /** Front and rear edge of the opening. */
   front: number;
   rear: number;
@@ -42,8 +44,6 @@ export class CarFrame {
   readonly driverDoor: Door | null;
   readonly driverSeat: THREE.Vector3;
   readonly rearSeat: THREE.Vector3;
-  /** Seated leg extension (0..1) so feet stay inside low cabins instead of poking under the road. */
-  readonly legTuck: number;
 
   /** What stands round the car, so that people on foot find a way past it. */
   around: { ground: Ground; others: () => Box[] } | null = null;
@@ -63,11 +63,9 @@ export class CarFrame {
     const y = (roof: number) => Math.min(c.seatY - 0.15, roof - 1.235);
     const seatRootY = y(c.roof);
     this.driverSeat = new THREE.Vector3(this.driverSide * c.seatX, seatRootY, front - 0.17);
-    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), seatRootY, rear - 0.1);
-    // Seated soles hang ~0.14m below root; lift legs forward so soles stay safely above chassis floorpan (min ~0.24m)
-    const floorClearY = Math.max(0.24, c.seatY - 0.22);
-    const deficit = floorClearY - (seatRootY - 0.14);
-    this.legTuck = spec.vehicleClass === 'tuk_tuk' ? Math.max(0.15, THREE.MathUtils.clamp(deficit / 0.34, 0, 0.7)) : THREE.MathUtils.clamp(deficit / 0.34, 0.2, 1);
+    // Through the one long door of a coupe nobody gets to the back: the guest rides in front
+    const two = this.rearDoor !== null && this.rearDoor.front > c.doorFront - 0.2;
+    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), seatRootY, two ? front - 0.17 : rear - 0.1);
   }
 
   private readDoor(pivot: THREE.Object3D): Door | null {
@@ -85,7 +83,11 @@ export class CarFrame {
     const side = Math.sign(at.x) || 1;
     const outer = side > 0 ? box.max.x : box.min.x;
     const handle = new THREE.Vector3(outer, this.cabin.base - 0.11 - at.y, box.min.z + 0.17);
-    return { pivot, handle, closed: handle.clone().add(at), front: at.z + box.max.z, rear: at.z + box.min.z, opens: -side };
+    // The same place as in scripts/build-cars.mjs
+    const [zf, zr] = [box.max.z, box.min.z];
+    const isRear = pivot === this.model.passengerDoorPivot && at.z + zf < this.cabin.doorFront - 0.2;
+    const pull = new THREE.Vector3(outer - side * 0.13, this.cabin.base - 0.13 - at.y, (zf + zr) / 2 + (isRear ? 0.14 : -0.06));
+    return { pivot, handle, pull, closed: handle.clone().add(at), front: at.z + box.max.z, rear: at.z + box.min.z, opens: -side };
   }
 
   /** From the car's axes to the world, with the tilt of the body on its springs. */
@@ -107,12 +109,46 @@ export class CarFrame {
     return door.pivot.localToWorld(out.copy(door.handle));
   }
 
+  /** The pull on the inner side of a door. */
+  inside(door: Door, out = new THREE.Vector3()): THREE.Vector3 {
+    door.pivot.updateWorldMatrix(true, false);
+    return door.pivot.localToWorld(out.copy(door.pull));
+  }
+
+  /** Lets the front window of a side down into the door (1), or shuts it (0). */
+  window(which: 'driver' | 'kerb', open: number): void {
+    const pane = this.model.root.getObjectByName(which === 'driver' ? 'pane_drv' : 'pane_kerb');
+    if (!pane) return;
+    const { slide, lean, home } = pane.userData as { slide: number; lean: number; home?: number };
+    pane.userData.home ??= pane.position.y;
+    pane.position.y = (home ?? pane.position.y) - open * slide;
+    // Upright inside the door, leaning in above it
+    pane.rotation.z = -Math.sign(pane.position.x || 1) * lean * open * -1;
+    pane.visible = open < 0.985;
+  }
+
+  get frameless(): boolean {
+    return this.spec.vehicleClass === 'sport_coupe';
+  }
+
+  /** Whether this side has a window that can be opened. */
+  hasWindow(which: 'driver' | 'kerb'): boolean {
+    return Boolean(this.model.root.getObjectByName(which === 'driver' ? 'pane_drv' : 'pane_kerb'));
+  }
+
   swing(door: Door | null, amount: number): void {
     if (door) door.pivot.rotation.y = amount * 1.05 * door.opens;
   }
 
+  /** How far before the hips the feet can stand: up to the pedals, or under the seat in front. */
+  private footRoom(at: THREE.Vector3): number {
+    const front = this.cabin.seats[0];
+    const driver = at.z > front - 0.4;
+    return THREE.MathUtils.clamp((driver ? this.cabin.doorFront - 0.12 : front - 0.36) - at.z, 0.34, 0.66);
+  }
+
   /** Seats somebody, moving and leaning with the car. `turn` is the way they face: 0 is ahead. */
-  seat(actor: Actor, at: THREE.Vector3, turn = 0, tuckScale = 1): void {
+  seat(actor: Actor, at: THREE.Vector3, turn = 0, legs = 1, floor = this.cabin.floor, ahead = this.footRoom(at)): void {
     this.model.chassisGroup.updateWorldMatrix(true, false);
     this.model.chassisGroup.matrixWorld.decompose(_v, _q, _s);
     const p = this.world(at.x, at.y, at.z, _w);
@@ -121,7 +157,7 @@ export class CarFrame {
     actor.yaw = heading + turn;
     // What is left of the car's attitude once its heading is taken out
     actor.tilt.copy(_q).multiply(_qHeading.setFromAxisAngle(_up, -heading));
-    actor.seatLegs(this.legTuck * tuckScale);
+    actor.seatLegs(legs, floor - at.y, ahead);
   }
 
   /** On the ground beside the car. */

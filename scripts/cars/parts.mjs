@@ -102,6 +102,13 @@ const seat = (x, y, z, w = 0.5) => join(
 );
 const headrest = (x, y, z) => box(0.25, 0.17, 0.1, 0.045, { at: [x, y + 0.7, z - 0.35], turn: [-0.2, 0, 0] });
 
+/** Height of the cabin floor: low enough for legs, above the pan under the car. */
+export const floorOf = (c) => {
+  if (c.rickshaw || c.kind === 'auto') return 0.35;
+  const low = c.bottom[Math.floor(c.bottom.length / 2)][1];
+  return Math.min(c.seatY - 0.1, Math.max(low + 0.075, c.seatY - 0.36));
+};
+
 /** Seats, dashboard and a generic driver, simple because they are seen through tinted glass. */
 export function interior(c) {
   const out = [];
@@ -109,7 +116,9 @@ export function interior(c) {
   const y = c.seatY;
   const [front, ...rest] = c.seats;
   const length = c.cabin.cowl - c.cabin.rearBase;
-  const floor = Math.min(y - 0.12, c.top[0][1] - 0.3);
+  const floor = floorOf(c);
+  // What the seats stand on
+  const stand = (x0, z0, w) => box(w * 0.86, Math.max(0.03, y - 0.05 - floor), 0.4, 0.02, { at: [x0, (y - 0.05 + floor) / 2, z0 + 0.03] });
   out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.8, 0.04, length * (c.bus ? 0.95 : 0.78)), { at: [0, floor, (c.cabin.cowl + c.cabin.rearBase) / 2] })]);
   const dashZ = Math.min(c.cabin.cowl - 0.22, front + 0.86);
   const dashY = c.wheelY - 0.07;
@@ -119,9 +128,21 @@ export function interior(c) {
     box(0.22, 0.26, 0.9, 0.05, { at: [0, y - 0.02, front + 0.3] })
   )]);
   out.push(['blackGloss', box(0.26, 0.15, 0.02, 0.008, { at: [0, dashY + 0.12, dashZ - 0.2], turn: [-0.15, 0, 0] })]);
+  out.push(['cabin', join(stand(x, front, 0.5), stand(-x, front, 0.5))]);
   out.push(['seat', join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
   for (const z of rest) {
-    out.push(['seat', join(seat(0, y, z, c.cabin.baseHalf * 1.55), headrest(x, y, z), headrest(-x, y, z))]);
+    // A bench: two places with a narrower one between them, parted by seams, belts and their buckles
+    const w = c.cabin.baseHalf * 1.55;
+    const side = w * 0.385;
+    if (!c.bus) out.push(['cabin', stand(0, z, w)]);
+    out.push(['seat', join(
+      seat(-(w - side) / 2, y, z, side), seat((w - side) / 2, y, z, side), seat(0, y - 0.012, z, w - side * 2 + 0.012),
+      headrest(x, y, z), headrest(-x, y, z)
+    )]);
+    out.push(['blackMatte', join(...[-1, 1].flatMap((s) => [
+      box(0.05, 0.045, 0.035, 0.008, { at: [s * (w * 0.115 + 0.03), y + 0.085, z - 0.13] }),
+      rod([s * (w / 2 - 0.1), y + 0.62, z - 0.24], [s * (w / 2 - 0.05), y + 0.1, z - 0.1], 0.012, 0.012, 4),
+    ]))]);
   }
   // Rear shelf or load floor closes the view into the boot
   const shelfZ = rest.length ? rest.at(-1) - 0.42 : front - 0.5;

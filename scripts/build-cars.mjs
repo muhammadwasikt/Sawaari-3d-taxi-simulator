@@ -17,10 +17,10 @@ import { createRequire } from 'node:module';
 import * as THREE from 'three';
 import { CLASSES, PAINT } from './cars/classes.mjs';
 import { createBody, createGreenhouse } from './cars/shell.mjs';
-import { clamp, cut, empty, flip, join, lerp, offset, poly, refine, rim, rrect, shade, solid, take } from './cars/mesh.mjs';
+import { both, clamp, curve, cut, empty, flip, join, lerp, offset, poly, refine, rim, rrect, shade, solid, take } from './cars/mesh.mjs';
 import { BIKES, buildBike } from './cars/bikes.mjs';
 import { buildRickshaw } from './cars/rickshaw.mjs';
-import { ball, box, interior, mirror, rod, steeringWheel, wheel } from './cars/parts.mjs';
+import { ball, box, floorOf, interior, mirror, rod, steeringWheel, wheel } from './cars/parts.mjs';
 
 const need = createRequire(path.join(process.env.TOOLS_DIR ?? process.cwd(), 'package.json'));
 const { MeshoptSimplifier, MeshoptEncoder } = await import(need.resolve('meshoptimizer'));
@@ -313,12 +313,12 @@ function buildCar(id, c) {
     const area = poly([[z0 - 0.03, low + 0.03], [z1 + 0.03, low + 0.03], [z1 + 0.03, g.base + 0.05], [z1 + 0.03 + lean, 4], [z0 - 0.03, 4]], 0.03);
     return (p) => Math.max(area(p.z, p.y), c.archRadius + 0.045 - (arch(p) + c.archRadius));
   };
-  const onFlank = (d, sign) => (p) => (Math.sign(p.s) === sign && Math.abs(p.x) > half * 0.5 && (p.h <= 1.09 || p.h > 2) ? d(p) : 1);
+  const onFlank = (d, sign) => (p) => (Math.sign(p.s) === sign && Math.abs(p.x) > half * 0.5 && (p.h <= (c.twoDoor ? 1.5 : 1.09) || p.h > 2) ? d(p) : 1);
   const frontDoor = doorShape(c.door.front, c.door.split);
-  const rearDoor = doorShape(c.door.split, c.door.rear);
+  const rearDoor = doorShape(c.door.mid ?? c.door.split, c.door.rear);
   const opening = c.box || c.bus ? null : c.twoDoor ? frontDoor : rearDoor;
   const hinged = opening ? [
-    { name: 'door_rr', group: 'right_side', sign: -1, shape: opening, z: c.twoDoor ? c.door.front : c.door.split },
+    { name: 'door_rr', group: 'right_side', sign: -1, shape: opening, z: c.twoDoor ? c.door.front : (c.door.mid ?? c.door.split) },
     { name: 'door_fl', group: 'left_side', sign: 1, shape: frontDoor, z: c.door.front },
   ] : [];
   for (const d of hinged) node(d.name, d.group, [d.sign * (body.flank(d.z, c.rearBumperY)[0] - 0.03), 0, d.z - 0.01]);
@@ -345,15 +345,53 @@ function buildCar(id, c) {
   for (const { name, sign, shape, skin } of hinged) {
     holes.push(onFlank(shape, sign));
     put(name, 'paint_body', skin);
-    trim(name, 'cabin', flip(offset(skin, -0.05)));
+    trim(name, 'seat', flip(offset(skin, -0.05)));
     trim(name, 'blackMatte', rim(skin, 0.05, true));
+  }
+
+  // What one sees of the body from inside: the lining of the walls. Without it one looks through an
+  // open door straight out through the other side
+  const closed = !c.bus && !c.box;
+  const wallsEnd = Math.max(-axle + 0.05, c.ward ? c.ward.front : c.module ? c.module.front - 0.1 : c.seats.at(-1) - (c.bed ? 0.4 : 0.62));
+  if (!closed) {
+    const walls = cut(uncut, (p) => (Math.abs(p.x) > half * 0.5 && p.h < 1.25 ? Math.max(p.z - c.cowl, (c.bus ? -L + 0.2 : g.rearBase - 0.05) - p.z) : 1))[0];
+    trim('chassis', 'seat', flip(offset(walls, -0.055)));
+  }
+  if (closed) {
+    let walls = cut(uncut, (p) => (Math.abs(p.x) > half * 0.5 && p.h < 1.25 ? Math.max(p.z - c.door.front - 0.12, wallsEnd - p.z) : 1))[0];
+    for (const { shape, sign } of hinged) walls = cut(walls, onFlank(shape, sign))[1];
+    trim('chassis', 'seat', flip(offset(walls, -0.055)));
+    // Sill between the floor and the skirt, with a scuff plate
+    const floor = floorOf(c);
+    const y0 = lowEdge + 0.05, y1 = floor + 0.06;
+    const [z0, z1] = [c.door.front - 0.03, (c.twoDoor ? c.door.split : c.door.rear) + 0.06];
+    const out = Math.min(body.flank(z0, y0 + 0.05)[0], body.flank(z1, y0 + 0.05)[0]) - 0.035;
+    for (const s of [1, -1]) {
+      trim('chassis', 'cabin', box(0.2, y1 - y0 + 0.02, z0 - z1, 0.012, { at: [s * (out - 0.1), (y0 + y1) / 2, (z0 + z1) / 2] }));
+      trim('chassis', 'steel', box(0.07, 0.006, (z0 - z1) * 0.7, 0.002, { at: [s * (out - 0.045), y1 + 0.012, (z0 + z1) / 2] }));
+    }
+    // A pickup's cab has a back wall
+    if (c.bed) trim('chassis', 'cabin', box(half * 1.86, c.top[0][1] - y0, 0.03, 0.006, { at: [0, (c.top[0][1] + y0) / 2, wallsEnd + 0.02] }));
+    // Bulkhead before the feet
+    const top = c.top[Math.floor(c.top.length / 2)][1] - 0.06;
+    trim('chassis', 'cabin', box(half * 1.86, top - y0, 0.03, 0.006, { at: [0, (top + y0) / 2, Math.min(z0 + 0.12, axle - 0.05)] }));
+    trim('chassis', 'seat', box(out * 2 - 0.3, 0.02, z0 - wallsEnd, 0.004, { at: [0, floor + 0.012, (z0 + wallsEnd) / 2] }));
   }
 
   let inner = uncut;
   for (const h of holes) inner = cut(inner, h)[1];
   put('chassis', 'seam', offset(inner, -0.022));
   const floorLow = lowEdge + 0.03;
-  trim('chassis', 'underbody', flip(solid(new THREE.PlaneGeometry(c.width * 0.86, c.length * 0.93), { at: [0, floorLow, 0], turn: [-Math.PI / 2, 0, 0] })));
+  // The floor pan has the outline of the body, so that no corner of it sticks out under a round bumper
+  {
+    const low = curve(c.bottom);
+    const pan = empty();
+    for (const p of body.plan.points) for (const s of [1, -1]) pan.v.push([s * p.x * half * 0.86, Math.max(floorLow, low(p.z) + 0.035), p.z * L * 0.9, 0, -1, 0, 0, 0]);
+    for (let i = 0; i < body.plan.points.length - 1; i++) pan.t.push([i * 2, i * 2 + 2, i * 2 + 3], [i * 2, i * 2 + 3, i * 2 + 1]);
+    const [A, B, C] = pan.t[Math.floor(pan.t.length / 2)].map((i) => pan.v[i]);
+    const down = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]) < 0 ? pan : { v: pan.v, t: pan.t.map(([a, b, d]) => [a, d, b]) };
+    trim('chassis', 'underbody', both(down));
+  }
 
   // Wheel arches: a painted lip that turns inwards and a dark tub
   for (const zc of [axle, -axle]) for (const sign of [1, -1]) {
@@ -372,10 +410,10 @@ function buildCar(id, c) {
         }
       }
     }
-    if (c.archTrim) trim('chassis', 'plastic', lip);
-    else put('chassis', 'paint_body', lip);
-    trim('chassis', 'underbody', tub);
-    trim('chassis', 'underbody', solid(new THREE.CircleGeometry(c.archRadius, 24), { at: [sign * (half - 0.4), c.wheelRadius, zc], turn: [0, (sign * Math.PI) / 2, 0] }));
+    if (c.archTrim) trim('chassis', 'plastic', both(lip));
+    else put('chassis', 'paint_body', both(lip));
+    trim('chassis', 'underbody', both(tub));
+    trim('chassis', 'underbody', both(solid(new THREE.CircleGeometry(c.archRadius, 24), { at: [sign * (half - 0.4), c.wheelRadius, zc], turn: [0, (sign * Math.PI) / 2, 0] })));
   }
   if (c.archTrim) {
     const [flares] = cut(uncut, (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? arch(p) - 0.055 : 1));
@@ -406,7 +444,9 @@ function buildCar(id, c) {
   let rearTop = null;
   if (rearUpper) [rearTop, house] = take(house, rearUpper, JOINT);
   for (const d of hinged) {
-    d.upper = (p) => (Math.sign(p.s) === d.sign && isWall(p) ? Math.max(d.shape({ ...p, y: Math.max(p.y, g.base + 0.06) }), (p.h - 0.925) * height, frontCorner + 0.03 - Math.abs(p.s)) : 1);
+    d.upper = (p) => (Math.sign(p.s) === d.sign && isWall(p) ? Math.max(d.shape({ ...p, y: Math.max(p.y, g.base + 0.06) }), (p.h - 0.925) * height, frontCorner + 0.03 - Math.abs(p.s), Math.abs(p.s) - endOfGlass - 0.05) : 1);
+    // A coupe has doors without a frame: the pane alone goes with them
+    if (c.twoDoor) d.upper = (p) => (Math.sign(p.s) === d.sign && isWall(p) ? round(Math.max(frontCorner + 0.069 - Math.abs(p.s), c.pillars[0] + 0.042 - p.z), (p.h - 0.88) * height + 0.014, 0.045) : 1);
     [d.top, house] = take(house, d.upper, JOINT);
   }
   const glaze = (mesh, target) => {
@@ -419,13 +459,33 @@ function buildCar(id, c) {
         for (const at of pillars) e = Math.max(e, at === 'x' ? 0.03 - Math.abs(p.x) : 0.042 - Math.abs(p.z - at));
         return e;
       });
-      put(target, 'glass_tinted', pane);
+      // The front side windows can be let down into the door
+      let fixed = pane;
+      const own = target === 'door_fl' ? 'pane_drv' : c.twoDoor ? (target === 'door_rr' ? 'pane_kerb' : null) : target === 'chassis' ? 'pane_kerb' : null;
+      if (d === sideGlass && closed && own) {
+        const s = own === 'pane_drv' ? 1 : -1;
+        let slides;
+        [slides, fixed] = cut(pane, (p) => Math.max(c.pillars[0] - p.z, -p.x * s));
+        const ys = slides.v.map((v) => v[1]), zs = slides.v.map((v) => v[2]);
+        const [low, high] = [Math.min(...ys), Math.max(...ys)];
+        const xOf = (y) => Math.max(...slides.v.filter((v) => Math.abs(v[1] - y) < 0.05).map((v) => Math.abs(v[0])));
+        const [below, above] = [xOf(low), xOf(high)];
+        node(own, target, [s * below, low, (Math.min(...zs) + Math.max(...zs)) / 2]).extras = { slide: high - low + 0.02, lean: Math.atan2(below - above, high - low) };
+        put(own, 'glass_tinted', slides);
+        put(own, 'glass_inner', flip(offset(slides, -0.004)));
+        trim(own, 'blackMatte', rim(slides, 0.004, true));
+      }
+      put(target, 'glass_tinted', fixed);
+      // From inside one sees a pane as well, only lighter
+      put(target, 'glass_inner', flip(offset(fixed, -0.004)));
       if (d === windscreen) {
         // Same curve as the glass; the game shows it when the screen is broken
         const y0 = Math.min(...pane.v.map((v) => v[1])), y1 = Math.max(...pane.v.map((v) => v[1]));
         put('windscreen_crack', 'crack', offset(pane, 0.004), (v) => [0.5 + v[0] / (g.baseHalf * 1.9), (v[1] - y0) / (y1 - y0)]);
       }
       trim(target, 'blackGloss', surround);
+      // Pillars and frames have an inner side as well
+      trim(target, 'cabin', flip(offset(surround, -0.014)));
     }
     return rest;
   };
@@ -445,6 +505,26 @@ function buildCar(id, c) {
     if (c.blackRoof) trim(name, 'blackGloss', frame);
     else put(name, 'paint_body', frame);
     trim(name, 'cabin', flip(offset(cut(top, sideGlass)[1], -0.03)));
+    trim(name, 'blackMatte', rim(cut(top, sideGlass)[1], 0.03, true));
+  }
+  // Armrest, handle and pull of every door
+  if (closed) for (const sign of [1, -1]) for (const [zf, zr, isRear] of c.twoDoor ? [[c.door.front, c.door.split, false]] : [[c.door.front, c.door.split, false], [c.door.mid ?? c.door.split, c.door.rear, true]]) {
+    const own = hinged.find((o) => o.sign === sign && (o.shape === rearDoor) === isRear);
+    const target = own ? own.name : 'chassis';
+    const belt = c.top[Math.floor(c.top.length / 2)][1];
+    const mid = (zf + zr) / 2 + (isRear ? 0.12 : -0.08);
+    const long = Math.min(0.56, (zf - zr) * 0.55);
+    const wall = (z, y) => body.flank(z, y)[0] - 0.05;
+    const arm = belt - 0.24;
+    trim(target, 'cabin', box(0.085, 0.05, long, 0.02, { at: [sign * (wall(mid, arm) - 0.03), arm, mid] }));
+    trim(target, 'cabin', box(0.03, 0.028, 0.17, 0.012, { at: [sign * (wall(mid, arm) - 0.06), arm + 0.075, mid + 0.02] }));
+    for (const dz of [-0.075, 0.075]) trim(target, 'cabin', box(0.045, 0.06, 0.024, 0.008, { at: [sign * (wall(mid, arm) - 0.035), arm + 0.05, mid + 0.02 + dz] }));
+    const lever = mid + long * 0.42;
+    trim(target, 'blackMatte', box(0.008, 0.06, 0.15, 0.003, { at: [sign * (wall(lever, belt - 0.12) - 0.003), belt - 0.12, lever] }));
+    trim(target, 'chrome', box(0.014, 0.022, 0.115, 0.006, { at: [sign * (wall(lever, belt - 0.12) - 0.012), belt - 0.12, lever] }));
+    // Darker upper edge and a pocket at the foot
+    trim(target, 'cabin', box(0.03, 0.06, zf - zr - 0.12, 0.014, { at: [sign * (wall(mid, belt - 0.045) - 0.004), belt - 0.045, (zf + zr) / 2] }));
+    trim(target, 'cabin', box(0.04, 0.13, long * 0.9, 0.016, { at: [sign * (wall(mid, arm - 0.3) - 0.012), arm - 0.3, mid] }));
   }
 
   // ---- Fittings --------------------------------------------------------------
@@ -521,11 +601,13 @@ function buildCar(id, c) {
   trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
 
   // Decal areas follow the panels; the game supplies the picture
-  const decal = (name, z0, z1, ya, yb) => {
+  const decal = (name, z0, z1, ya, yb, middle = (z0 + z1) / 2) => {
+    // Words in the middle of the picture come to lie at `middle`, whole on one door
+    const moved = 0.5 - (z1 - middle) / (z1 - z0);
     const [area] = cut(uncut, (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? rrect((z0 + z1) / 2, (ya + yb) / 2, (z1 - z0) / 2, (yb - ya) / 2)(p.z, p.y) : 1));
     for (const sign of [1, -1]) {
       const [near] = cut(area, (p) => -p.s * sign);
-      const uv = (v) => [(sign > 0 ? z1 - v[2] : v[2] - z0) / (z1 - z0), (v[1] - ya) / (yb - ya)];
+      const uv = (v) => [clamp((sign > 0 ? z1 - v[2] : v[2] - z0) / (z1 - z0) + sign * moved, 0, 1), (v[1] - ya) / (yb - ya)];
       // What lies on a door that opens moves with it
       let rest = near;
       for (const d of hinged) if (d.sign === sign) {
@@ -548,7 +630,7 @@ function buildCar(id, c) {
     const [bu, bv] = swatch('blackMatte');
     n.meshes.set('trim', [{ mesh: join(box(0.56, 0.03, 0.2, 0.012, { at: [0, y + 0.008, z] })), uv: () => [bu, bv] }]);
   }
-  if (c.police) decal('livery', c.door.rear + 0.05, c.door.front - 0.03, lowEdge + 0.12, crease + 0.12);
+  if (c.police) decal('livery', c.door.rear + 0.05, c.door.front - 0.03, lowEdge + 0.12, crease + 0.12, (c.door.front + c.door.split) / 2);
   if (c.ambulance) decal('livery', -L + 0.35, c.door.split - 0.05, 0.5, 1.2);
   // Words on the bonnet, read from the front
   if (c.ambulance || c.module) {
@@ -783,7 +865,7 @@ function buildCar(id, c) {
       else if (material === 'lens') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
       else if (material === 'trim') {
         const colour = PALETTE[Math.floor(uv(mesh.v[0])[0] * PALETTE.length)];
-        if (['blackGloss', 'plastic', 'white'].includes(colour) || BIKES[id] || (c.kind === 'auto' && ['blackMatte', 'seat'].includes(colour))) far.trim.push([colour, mesh]);
+        if (['blackGloss', 'plastic', 'white'].includes(colour) || (c.box === 'art' && colour === 'wood') || BIKES[id] || (c.kind === 'auto' && ['blackMatte', 'seat'].includes(colour))) far.trim.push([colour, mesh]);
       }
     }
   }
@@ -800,6 +882,7 @@ function buildCar(id, c) {
     const [u, v] = swatch(colour);
     put('far', 'far_trim', simplify(join(...list), 0.02, 500), () => [u, v]);
   }
+  // The distant model is drawn from both sides, see farFleet.ts
   return nodes;
   }
 }
@@ -833,6 +916,7 @@ const MATERIALS = {
   paint_body: { metal: 0.35, rough: 0.3 },
   seam: { color: [0.01, 0.01, 0.01, 1], rough: 0.95 },
   glass_tinted: { color: [0.02, 0.03, 0.04, 0.6], rough: 0.05 },
+  glass_inner: { color: [0.02, 0.03, 0.04, 0.2], rough: 0.05 },
   lens: { color: [0.9, 0.95, 1, 0.16], rough: 0.04 },
   headlight_l: { color: [0.85, 0.87, 0.9, 1], glow: [1, 0.95, 0.86], rough: 0.15 },
   headlight_r: { color: [0.85, 0.87, 0.9, 1], glow: [1, 0.95, 0.86], rough: 0.15 },

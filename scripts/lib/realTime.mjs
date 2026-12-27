@@ -34,12 +34,13 @@ export function realTime() {
     lastAge = e.shotAge;
     const at = { x: e.camera.position.x, z: e.camera.position.z, h: heading(), place: e.shot ? `${e.shotPlace} ${cuts}` : 'drive' };
     const w = window.__watch;
+    w.jumps ??= [];
     if (last && last.place === at.place) {
       const turn = Math.abs(Math.atan2(Math.sin(at.h - last.h), Math.cos(at.h - last.h)));
       w.turned = (w.turned ?? 0) + turn;
       w.swing = Math.max(w.swing, w.turned);
       const p = e.playerModel.root.position;
-      if (Math.hypot(at.x - last.x, at.z - last.z) / (ms / 1000) > 6 + (e.speedKmh / 3.6) * 1.5 + (w.p ? Math.hypot(p.x - w.p.x, p.z - w.p.z) / (ms / 1000) : 0)) w.fly++;
+      if (Math.hypot(at.x - last.x, at.z - last.z) / (ms / 1000) > 6 + (e.speedKmh / 3.6) * 1.5 + (w.p ? Math.hypot(p.x - w.p.x, p.z - w.p.z) / (ms / 1000) : 0)) { w.fly++; w.jumps.push([at.place, +Math.hypot(at.x - last.x, at.z - last.z).toFixed(1), +e.shotAge.toFixed(2)]); }
     } else w.turned = 0;
     w.p = { x: e.playerModel.root.position.x, z: e.playerModel.root.position.z };
     last = at;
@@ -61,6 +62,20 @@ export function realTime() {
     [w.knockOffsetX, w.knockOffsetZ] = [w.worldX - q.x, w.worldZ - q.z];
     e.physics.carryOn(Math.sin(h) * 8, Math.cos(h) * 8);
     e.handlePedestrianAccidentResponse(i, w.worldX, w.worldZ, P.x, P.z, h);
+  };
+  /** The person who was hit is drawn and inside the picture. */
+  window.__patient = () => {
+    const i = e.emergency.injuredPedIndex;
+    const w = e.pedestrians.walkers[i];
+    if (!w) return null;
+    if (!w.rig?.root.visible) return 'not drawn';
+    let drawn = 0;
+    w.rig.root.traverseVisible((o) => { if (o.isMesh && o.material?.visible !== false) drawn++; });
+    if (!drawn) return 'no mesh';
+    const chest = w.rig.root.getObjectByName('chest') ?? w.rig.root;
+    e.camera.updateMatrixWorld(true);
+    const v = chest.getWorldPosition(e.camera.position.clone()).project(e.camera);
+    return Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.02 && v.z < 1 ? 'seen' : 'outside the picture';
   };
   window.__free = () => !e.emergency.isStopSequenceActive() && !e.emergency.justHit && !e.sceneBusy && !e.farewell;
 }

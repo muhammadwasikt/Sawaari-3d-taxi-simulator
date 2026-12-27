@@ -90,7 +90,7 @@ export class Ward {
   /** On the bench beside the bed, turned to the patient. */
   sit(actor: Actor): void {
     const [x, z] = this.bench;
-    this.frame.seat(actor, _w.set(x, this.floor + 0.1, z), this.m * (Math.PI / 2));
+    this.frame.seat(actor, _w.set(x, this.floor + 0.1, z), this.m * (Math.PI / 2), 1, this.floor + 0.01, 0.42);
     actor.play({ sit: 1 }).bend(0.05);
     actor.rig.shadowDisc.visible = false;
   }

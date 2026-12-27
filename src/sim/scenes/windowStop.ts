@@ -59,7 +59,10 @@ export class WindowStop {
     const near = side > 0 ? 'l' : 'r';
     const other = side > 0 ? 'r' : 'l';
     officer.play({ idle: 1 }).bend(0.22).speak(t.is('say') || (t.is('fine') && t.k < 0.5)).lookAt(driver.bone('head')?.getWorldPosition(_v) ?? null);
-    officer.reach(near, car.world(side * (car.halfW - 0.03), car.cabin.base + 0.05, car.driverSeat.z + 0.3, _w));
+    // The hand next to the car rests on the belt: on the door it would go through the glass
+    const [sin, cos] = [Math.sin(this.facing), Math.cos(this.facing)];
+    const s = near === 'l' ? 1 : -1;
+    officer.reach(near, _w.set(officer.position.x + cos * s * 0.24 + sin * 0.1, officer.position.y + 1.0, officer.position.z - sin * s * 0.24 + cos * 0.1));
     this.pad.visible = t.is('fine');
     if (this.pad.visible) officer.palm(other, 1).reach(other, car.world(side * (car.halfW + 0.55), 1.12, car.driverSeat.z + 0.28, _w));
     else officer.palm(other, 0.8).reach(other, car.world(side * (car.halfW + 0.7), 1.12 + Math.sin(t.k * 12) * 0.05, car.driverSeat.z + 0.24, _w));

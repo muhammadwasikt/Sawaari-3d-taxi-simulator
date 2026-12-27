@@ -875,13 +875,14 @@ export class SawariGameEngine {
     this.callbacks.onLoadStep('traffic');
     await nextPaint();
     // Seen from where the drive begins; the first picture has not been drawn yet
+    // First of all those who come to an accident: without them there is nothing to see of it
+    this.emergency.clear();
+    this.emergency.preload({ city: this.currentCity, textures: this.textures!, isSoftwareGl: this.isSoftwareGl }, this.prepareModel);
     this.fillStreets({ x: start.x, z: start.z, headingRad: start.headingRad, seen: () => false });
 
-    this.emergency.clear();
     this.lastEmergencyStatus = undefined;
     this.sound.updateSiren(false, 0, 0);
     await this.spawnPlayerAtStart(true);
-    this.emergency.preload({ city: this.currentCity, textures: this.textures!, isSoftwareGl: this.isSoftwareGl }, this.prepareModel);
     if (this.settings.cameraMode === 'inside') await this.loadCockpit();
     this.jobs.resetShift();
     this.pedestrians.clearPassengerRig();
@@ -1871,7 +1872,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: playerBox, cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, clearAway: this.clearAway, clearForCut: this.clearForCut, drivesOn: input.throttle > 0.05, takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: playerBox, cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, shown: (x, z) => this.seenByPlayer(x, z, 170, 6), clearAway: this.clearAway, clearForCut: this.clearForCut, drivesOn: input.throttle > 0.05, takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -2143,6 +2144,7 @@ export class SawariGameEngine {
     playerZ: number,
     playerHeadingRad: number
   ): void {
+    this.pedestrians.reveal(pedestrianIndex);
     this.pedestrians.holdInjuredPedestrian(pedestrianIndex);
     // Whoever was hit, or saw it, does not get in as if nothing had happened
     const job = this.jobs.activeJob;
@@ -2363,10 +2365,10 @@ export class SawariGameEngine {
   private clearForCut = (box: Box): void => this.traffic.clearAway(box, this.roadGraph);
 
   /** Whether the player would notice something that appears here. */
-  private seenByPlayer = (x: number, z: number, reach = 170): boolean => {
+  private seenByPlayer = (x: number, z: number, reach = 170, always = 22): boolean => {
     const { x: cx, y: cy, z: cz } = this.camera.position;
     const far = Math.hypot(x - cx, z - cz);
-    if (far < 22) return true;
+    if (far < always) return true;
     if (far > reach) return false;
     this.camera.getWorldDirection(this._v1);
     const ahead = ((x - cx) * this._v1.x + (z - cz) * this._v1.z) / (far * (Math.hypot(this._v1.x, this._v1.z) || 1));
@@ -2555,11 +2557,13 @@ export class SawariGameEngine {
     const aspectPullback = this.camera.aspect < 0.85 ? 1.15 : 1.0;
     const baseBack = mode === 'far' ? 10.2 : mode === 'cinematic' ? 8.8 : 7.0;
     const baseHeight = mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95;
-    const desiredBack = baseBack * distScale * aspectPullback + Math.min(1.6, speedKmh * 0.012);
+    // A step nearer and lower while somebody gets in or out: people are small beside a car
+    const close = this.carFrame ? Math.min(1, Math.abs(this.kerbTurn) / 0.21) : 0;
+    const desiredBack = baseBack * distScale * aspectPullback + Math.min(1.6, speedKmh * 0.012) - close;
 
     const inside = this.cityWorld?.isInsideBuilding;
     const place = chasePlace({
-      car: pos, headingRad: Math.atan2(this._fwd.x, this._fwd.z) + this.kerbTurn, back: desiredBack, height: baseHeight, lastSide: this.chaseSide,
+      car: pos, headingRad: Math.atan2(this._fwd.x, this._fwd.z) + this.kerbTurn, back: desiredBack, height: baseHeight - close * 0.75, lastSide: this.chaseSide,
       isWall: (x, z) => inside?.(x, z) ?? false,
       tall: [...this.carsNear(pos.x, pos.z, 16), ...this.emergency.boxes].filter((b) => (b.height ?? 1.5) > 2.1),
     });
@@ -2610,13 +2614,13 @@ export class SawariGameEngine {
       ground: pos.y,
     };
     const free = freeWay(above, this.camPos, around);
-    this.chaseReach = Math.min(free, this.chaseReach + dt * 0.9);
+    this.chaseReach = Math.min(free, this.chaseReach + dt * 0.5);
     this.camera.position.lerpVectors(above, this.camPos, this.chaseReach);
-    if (this.camera.position.distanceTo(above) < 2.4) {
-      // Shut in on all sides: from above, where there always is room
-      const high = this._v2.set(above.x - this._fwd.x * 1.2, above.y + 3.4, above.z - this._fwd.z * 1.2);
-      if (freeWay(above, high, around) > 0.95) this.camera.position.copy(high);
-    }
+    // Shut in on all sides: from above, where there always is room, and back again without a jump
+    const high = this._v2.set(above.x - this._fwd.x * 1.2, above.y + 3.4, above.z - this._fwd.z * 1.2);
+    const shut = this.camera.position.distanceTo(above) < 2.4 && freeWay(above, high, around) > 0.95;
+    this.chaseHigh += ((shut ? 1 : 0) - this.chaseHigh) * (1 - Math.exp(-(shut ? 9 : 2.5) * dt));
+    if (this.chaseHigh > 0.01) this.camera.position.lerp(high, this.chaseHigh);
     if (this.trauma > 0.01) {
       const shake = this.trauma * this.trauma * 0.35;
       this.camera.position.x += (Math.random() - 0.5) * shake;
@@ -2642,6 +2646,8 @@ export class SawariGameEngine {
   private camAim = new THREE.Vector3();
   /** Share of the way to its place that the camera may go. */
   private chaseReach = 1;
+  /** 1 while it looks down from above. */
+  private chaseHigh = 0;
   /** How far the camera has slid round the car. */
   private chaseSide = 0;
   /** How far it stands aside for a trunk or a post, in metres. */

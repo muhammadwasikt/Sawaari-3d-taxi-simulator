@@ -38,8 +38,17 @@ export function trimMaterials(): { near: THREE.MeshStandardMaterial; far: THREE.
     const map = paletteTexture((s) => s.color, true);
     const surface = paletteTexture((s) => [1, s.rough, s.metal], false);
     const near = new THREE.MeshStandardMaterial({ name: 'trim', map, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
+    // Below a clear sky the small mirror picture is all blue in the shade; rims are grey metal, not blue
+    near.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_maps>',
+        '#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance = mix(vec3(dot(radiance, vec3(0.3, 0.59, 0.11))), radiance, 0.2);\n#endif'
+      );
+    };
     const far = near.clone();
     far.name = 'far_trim';
+    // The simple shapes of a distant car have holes; one sees their inner side there and not the street
+    far.side = THREE.DoubleSide;
     far.emissiveMap = paletteTexture((s) => s.glow ?? [0, 0, 0], true);
     far.emissive.set(0xffffff);
     sharedTrim = { near, far };
@@ -138,15 +147,16 @@ export function createSeam(paint: THREE.Color): THREE.MeshStandardMaterial {
   return seam;
 }
 
-export function createGlass(): THREE.MeshPhysicalMaterial {
+/** `inner` is the side towards the cabin, which hides nothing but still is seen as a pane. */
+export function createGlass(inner = false): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
-    name: 'glass_tinted',
+    name: inner ? 'glass_inner' : 'glass_tinted',
     color: 0x06090b,
     roughness: 0.04,
     metalness: 0,
     transparent: true,
-    opacity: 0.5,
-    envMapIntensity: 1.5,
+    opacity: inner ? 0.2 : 0.5,
+    envMapIntensity: inner ? 1 : 1.5,
     depthWrite: false,
   });
 }

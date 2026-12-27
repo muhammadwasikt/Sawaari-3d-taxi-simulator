@@ -127,6 +127,9 @@ export const flip = (mesh) => ({
   t: mesh.t.map(([a, b, c]) => [a, c, b]),
 });
 
+/** Seen from both sides. */
+export const both = (mesh) => join(mesh, flip(mesh));
+
 /** Side walls along the open edge of a surface, `d` metres deep; `outward` faces away from the surface. */
 export function rim(mesh, d, outward = false) {
   const seen = new Map();

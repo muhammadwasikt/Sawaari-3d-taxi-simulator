@@ -58,6 +58,11 @@ for (const city of cities.split(',')) {
         const m = e.emergency;
         const part = m.show?.part ?? 'before';
         parts[part] = (parts[part] ?? 0) + ms / 1000;
+        if (part === 'rescue' || part === 'bare') {
+          const how = window.__patient();
+          // In the last step the doors shut behind the stretcher
+          if (how && how !== 'seen' && !(m.rescue?.timeline.past('load') ?? false)) add(`patient ${how}`);
+        }
         if (first === null && e.shot) first = t;
         const taxi = e.taxiBox(e.lastPlayerX, e.lastPlayerZ, e.getPlayerHeadingRad());
         for (const b of m.boxes) {
@@ -83,7 +88,12 @@ for (const city of cities.split(',')) {
         }
         if (pictures && e.shot && place !== e.shotPlace) { place = e.shotPlace; e.drawScene(); out.push(e.renderer.domElement.toDataURL('image/jpeg', 0.8)); }
       }
-      return { at: [Math.round(q.x), Math.round(q.z)], first, total: +t.toFixed(1), parts: Object.fromEntries(Object.entries(parts).map(([a, b]) => [a, +b.toFixed(1)])), seen: looks ? clear / looks : 0, faults, inside: window.__watch.inside, fly: window.__watch.fly, out };
+      // Nothing of it stays behind
+      for (let i = 0; i < 2000 / ms; i++) window.__frame(ms);
+      const m = e.emergency;
+      if ((m.medics ?? []).some((a) => a.rig.root.visible) || m.stretcher?.group.visible || m.officer?.actor.rig.root.visible) add('people left behind');
+      if (m.police || m.ambulance || m.policeState !== 'idle' || m.ambulanceState !== 'idle') add('vehicle left behind');
+      return { at: [Math.round(q.x), Math.round(q.z)], first, total: +t.toFixed(1), parts: Object.fromEntries(Object.entries(parts).map(([a, b]) => [a, +b.toFixed(1)])), seen: looks ? clear / looks : 0, faults, inside: window.__watch.inside, fly: window.__watch.fly, jumps: window.__watch.jumps, out };
     }, { k, ms: Number(ms), pictures: Boolean(shots) });
     if (!r) continue;
     n++;

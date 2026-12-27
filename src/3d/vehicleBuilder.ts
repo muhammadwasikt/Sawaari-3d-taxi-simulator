@@ -186,6 +186,10 @@ function mergeVehicleParts(model: VehicleModelInstance, ambient = false): Vehicl
   if (model.hoodMesh) moving.add(model.hoodMesh);
   if (model.steeringWheelPivot) moving.add(model.steeringWheelPivot);
   if (model.driverDoorPivot) moving.add(model.driverDoorPivot);
+  for (const name of ['pane_drv', 'pane_kerb']) {
+    const pane = model.root.getObjectByName(name);
+    if (pane) moving.add(pane);
+  }
   for (const name of ['rear_door_l', 'rear_door_r']) {
     const door = model.chassisGroup.getObjectByName(name);
     if (door) moving.add(door);
@@ -352,13 +356,15 @@ export function buildVehicleModelFromGLTF(
       mat = src.clone();
       (mat as THREE.MeshStandardMaterial).color.set(spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
     } else if (src.name === 'far_paint') {
-      mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3 });
+      mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3, side: THREE.DoubleSide });
     } else if (src.name === 'seam') {
       mat = createSeam(paint);
     } else if (src.name === 'lens') {
       mat = createLens();
     } else if (src.name === 'glass_tinted') {
       mat = createGlass();
+    } else if (src.name === 'glass_inner') {
+      mat = createGlass(true);
     } else if (src.name === 'taxi_sign') {
       mat = src.clone();
       (mat as THREE.MeshStandardMaterial).map = taxiSignTexture();

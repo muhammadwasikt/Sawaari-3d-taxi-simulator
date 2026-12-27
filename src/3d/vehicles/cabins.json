@@ -12,6 +12,7 @@
     "bonnet": 0.947,
     "doorFront": 0.86,
     "pillar": -0.02,
+    "floor": 0.288,
     "seatX": 0.357,
     "seatY": 0.466,
     "seats": [
@@ -33,6 +34,7 @@
     "bonnet": 0.954,
     "doorFront": 0.9,
     "pillar": -0.14,
+    "floor": 0.285,
     "seatX": 0.366,
     "seatY": 0.46,
     "seats": [
@@ -54,6 +56,7 @@
     "bonnet": 0.953,
     "doorFront": 0.912,
     "pillar": -0.142,
+    "floor": 0.288,
     "seatX": 0.374,
     "seatY": 0.466,
     "seats": [
@@ -75,6 +78,7 @@
     "bonnet": 1.134,
     "doorFront": 0.94,
     "pillar": -0.08,
+    "floor": 0.405,
     "seatX": 0.391,
     "seatY": 0.64,
     "seats": [
@@ -96,6 +100,7 @@
     "bonnet": 1.028,
     "doorFront": 1.92,
     "pillar": 0.96,
+    "floor": 0.38,
     "seatX": 0.404,
     "seatY": 0.72,
     "seats": [
@@ -118,6 +123,7 @@
     "bonnet": 1.107,
     "doorFront": 1.06,
     "pillar": 0.14,
+    "floor": 0.416,
     "seatX": 0.383,
     "seatY": 0.663,
     "seats": [
@@ -139,6 +145,7 @@
     "bonnet": 1.155,
     "doorFront": 0.8,
     "pillar": -0.08,
+    "floor": 0.435,
     "seatX": 0.378,
     "seatY": 0.76,
     "seats": [
@@ -160,6 +167,7 @@
     "bonnet": 0.808,
     "doorFront": 0.86,
     "pillar": -0.52,
+    "floor": 0.24,
     "seatX": 0.357,
     "seatY": 0.34,
     "seats": [
@@ -181,6 +189,7 @@
     "bonnet": 0.954,
     "doorFront": 0.6,
     "pillar": -0.13,
+    "floor": 0.37,
     "seatX": 0,
     "seatY": 0.56,
     "seats": [
@@ -202,6 +211,7 @@
     "bonnet": 0.935,
     "doorFront": 0.935,
     "pillar": -0.146,
+    "floor": 0.288,
     "seatX": 0.378,
     "seatY": 0.466,
     "seats": [
@@ -223,6 +233,7 @@
     "bonnet": 1.099,
     "doorFront": 1.98,
     "pillar": 0.82,
+    "floor": 0.5,
     "seatX": 0.43,
     "seatY": 0.84,
     "seats": [
@@ -243,6 +254,7 @@
     "bonnet": 1.163,
     "doorFront": 1.44,
     "pillar": 0.3,
+    "floor": 0.556,
     "seatX": 0.396,
     "seatY": 0.82,
     "seats": [

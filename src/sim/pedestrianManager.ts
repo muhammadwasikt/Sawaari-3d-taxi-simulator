@@ -366,9 +366,11 @@ export class PedestrianManager {
         rig.dispose();
         return;
       }
-      walker.rig = rig;
+      // One who was hit before may have borrowed a figure already
+      const owner = walker.rig ? (this.walkers.find((w) => !w.rig) ?? walker) : walker;
+      owner.rig = rig;
       // Loaded while the player looks at the place: shown once he has looked away
-      walker.fresh = this.view !== null;
+      owner.fresh = this.view !== null && owner.fallTimer <= 0;
       rig.root.visible = false;
       skipWhenHidden(rig.root);
       this.group.add(rig.root);
@@ -796,7 +798,6 @@ export class PedestrianManager {
       if (this.skipPending && !this.boarding) {
         this.skipPending = false;
         this.rollsS = 0;
-        actor.seatLegs(car.legTuck);
         car.seat(actor, car.rearSeat);
         result.boardingDone = true;
         return result;
@@ -1062,6 +1063,17 @@ export class PedestrianManager {
     return best;
   }
 
+  /** Whoever was hit is seen from now on, also one whose figure has not come yet: it takes that of somebody nobody sees. */
+  reveal(index: number): void {
+    const w = this.walkers[index];
+    if (!w) return;
+    w.fresh = false;
+    if (w.rig) return;
+    const far = (o: SidewalkWalker) => (o.resting ? 1e6 : 0) + (o.hidden || o.fresh ? 1e4 : 0) + Math.hypot(o.worldX - w.worldX, o.worldZ - w.worldZ);
+    const from = this.walkers.filter((o) => o !== w && o.rig && !o.carried && o.fallTimer <= 0).sort((a, b) => far(b) - far(a))[0];
+    if (from) [w.rig, from.rig] = [from.rig, null];
+  }
+
   /** Where an injured person lies, or null once they are up again. */
   patientAt(index: number): Patient | null {
     if (index === this.walkers.length) {
@@ -1092,7 +1104,11 @@ export class PedestrianManager {
   carry(index: number, patient: Patient): void {
     if (index === this.walkers.length) this.passengerCarried = patient;
     const w = this.walkers[index];
-    if (w) w.carried = patient;
+    if (!w) return;
+    w.carried = patient;
+    // Also in this very picture: a cut may just have been made to where they lie
+    w.rig?.root.position.copy(patient.position);
+    w.rig?.root.rotation.set(0, patient.yaw, 0);
   }
 
   /** Whoever was hit is taken along. */
@@ -1183,7 +1199,8 @@ export class PedestrianManager {
 
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
-      if (w.hitCooldown > 0 || w.fallTimer > 0) continue;
+      // Nobody is run over whom one cannot see
+      if (w.hitCooldown > 0 || w.fallTimer > 0 || !w.rig || w.fresh) continue;
       if (checkBox(w.worldX, w.worldZ)) {
         const pt = this.handlePedestrianImpact(i, playerX, playerZ, forwardSpeedMs, physics);
         if (pt) return { pedestrianIndex: i, worldPoint: pt };
@@ -1312,7 +1329,7 @@ export class PedestrianManager {
       if (w.fallTimer <= 0 && !w.stay) this.keepOut(w, dt, playerPos, trafficColliders);
 
       const distToPlayer = Math.hypot(playerPos.x - w.worldX, playerPos.z - w.worldZ);
-      physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95);
+      physics?.syncPedestrianBody(i, w.worldX, 0.16, w.worldZ, w.fallTimer <= 0 && distToPlayer < 95 && w.rig !== null && !w.fresh);
 
       if (w.rig) {
         w.rig.root.visible = distToPlayer < DRAW_RANGE_M && !w.fresh;

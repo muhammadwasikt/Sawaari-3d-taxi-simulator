@@ -167,7 +167,7 @@ const van = vary(fit(suv, { length: 4.95, width: 1.98, height: 1.92, wheelbase: 
   rear: [[0.14, 0.1], [0.2, 0.03], [0.28, 0], [0.36, 0.02], [0.6, 0.02]],
   cowl: 2.16,
   cabin: { base: 1.0, cowl: 2.24, header: 1.62, rearHeader: -2.34, rearBase: -2.42, planFront: 7, planRear: 10, baseHalf: 0.94, roofHalf: 0.85, bowFront: 0.03, bowRear: 0, roof: [[-1, 1.84], [0, 1.88], [0.7, 1.87], [1, 1.83]], crown: 0.03, edge: 0.08 },
-  door: { front: 1.92, split: 0.96, rear: -0.36 }, pillars: [0.96, -0.42], seats: [1.1, -0.1, -1.2], seatY: 0.72, wheelY: 1.1, glassRear: 0.12,
+  door: { front: 1.92, split: 0.96, mid: 0.54, rear: -0.36 }, pillars: [0.96, 0.54, -0.42], seats: [1.1, -0.1, -1.2], seatY: 0.72, wheelY: 1.1, glassRear: 0.12,
   lamp: [[0.58, 0.72], [0.58, 0.88], [0.8, 0.9], [0.94, 0.89], [0.96, 0.75], [0.86, 0.71]],
   grille: { y: 0.8, w: 0.5, h: 0.05, bars: 3 }, intake: { y: 0.44, w: 0.6, h: 0.06, bars: 2 }, bumperY: 0.66, plateFront: 0.56,
   tail: [[0.82, 0.74], [0.82, 1.0], [0.92, 1.005], [1.0, 1.0], [1.02, 0.98], [1.0, 0.74]], lid: { w: 0.74, y: 0.64 }, plateRear: 0.78, rearBumperY: 0.6,

@@ -27,7 +27,7 @@ export class FarFleet {
   /** The soft shadow under each car. */
   private shade: THREE.BatchedMesh | null = null;
   private square = 0;
-  private paintMaterial = new THREE.MeshStandardMaterial({ name: 'far_fleet', metalness: 0.2, roughness: 0.3 });
+  private paintMaterial = new THREE.MeshStandardMaterial({ name: 'far_fleet', metalness: 0.2, roughness: 0.3, side: THREE.DoubleSide });
   /** Shapes already in the batch, by the geometry they were made from. */
   private known = new Map<THREE.BufferGeometry, number>();
   private cars = new Map<object, { parts: Part[]; shown: boolean }>();
