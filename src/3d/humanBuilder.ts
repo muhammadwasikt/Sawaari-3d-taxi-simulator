@@ -65,10 +65,18 @@ export function stretchOut(root: THREE.Object3D, k: number): void {
     const [a, b] = [bone(from), bone(to)];
     if (a && b) b.quaternion.slerp(new THREE.Quaternion(a.quaternion.x, -a.quaternion.y, -a.quaternion.z, a.quaternion.w), k);
   }
-  for (const [name, turn] of [['thigh_l', 1], ['thigh_r', -1]] as const) {
-    // Closer together than on the road
-    const b = bone(name);
-    if (b) b.rotation.z += (turn * 0.17 - b.rotation.z) * k * 0.5;
+  // The legs of somebody who has fallen lie apart: side by side they fit on the bed and under the blanket
+  root.updateWorldMatrix(true, true);
+  const [up, hip, foot] = [new THREE.Vector3(0, 1, 0).transformDirection(root.matrixWorld), new THREE.Vector3(), new THREE.Vector3()];
+  for (const side of ['l', 'r'] as const) {
+    const thigh = bone(`thigh_${side}`);
+    const end = bone(`foot_${side}`);
+    if (!thigh?.parent || !end) continue;
+    root.worldToLocal(thigh.getWorldPosition(hip));
+    root.worldToLocal(end.getWorldPosition(foot));
+    const off = Math.atan2(foot.x - hip.x * 0.9, foot.z - hip.z);
+    const world = thigh.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(up, -off * k));
+    thigh.quaternion.copy(thigh.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
   }
 }
 

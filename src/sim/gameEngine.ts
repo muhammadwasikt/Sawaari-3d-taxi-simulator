@@ -2602,7 +2602,8 @@ export class SawariGameEngine {
     this.chaseLower += (lower - this.chaseLower) * (1 - Math.exp(-(lower > this.chaseLower ? 5 : 1.4) * dt));
     this._v1.y -= this.chaseLower;
     // Set down somewhere else: the camera is there at once, not on its way through the car
-    if (this.snapChase || this.camPos.distanceTo(this._v1) > 9) {
+    const snapped = this.snapChase || this.camPos.distanceTo(this._v1) > 9;
+    if (snapped) {
       this.snapChase = false;
       this.camPos.copy(this._v1);
       this.camTarget.set(pos.x + this._fwd.x * 6.5, pos.y + 1.25, pos.z + this._fwd.z * 6.5);
@@ -2631,11 +2632,12 @@ export class SawariGameEngine {
       ground: pos.y,
     };
     const free = freeWay(above, this.camPos, around);
-    this.chaseReach = Math.min(free, this.chaseReach + dt * 0.5);
+    this.chaseReach = snapped ? free : Math.min(free, this.chaseReach + dt * 0.5);
     this.camera.position.lerpVectors(above, this.camPos, this.chaseReach);
     // Shut in on all sides: from above, where there always is room, and back again without a jump
     const high = this._v2.set(above.x - this._fwd.x * 1.2, above.y + 3.4, above.z - this._fwd.z * 1.2);
     const shut = this.camera.position.distanceTo(above) < 2.4 && freeWay(above, high, around) > 0.95;
+    if (snapped) this.chaseHigh = shut ? 1 : 0;
     this.chaseHigh += ((shut ? 1 : 0) - this.chaseHigh) * (1 - Math.exp(-(shut ? 9 : 2.5) * dt));
     if (this.chaseHigh > 0.01) this.camera.position.lerp(high, this.chaseHigh);
     if (this.trauma > 0.01) {

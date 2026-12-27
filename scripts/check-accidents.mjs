@@ -28,6 +28,7 @@ for (const city of cities.split(',')) {
   let faulty = 0;
   let n = 0;
   const totals = [];
+  const away = {};
   for (let k = 0; k < Number(count); k++) {
     const r = await page.evaluate(async ({ k, ms, pictures }) => {
       const e = window.__sawariEngine;
@@ -48,6 +49,7 @@ for (const city of cities.split(',')) {
       };
       const corners = (b) => [-1, 0, 1].flatMap((u) => [-1, 0, 1].map((v) => [b.x + Math.cos(b.headingRad) * u * (b.halfW - 0.1) + Math.sin(b.headingRad) * v * (b.halfL - 0.1), b.z - Math.sin(b.headingRad) * u * (b.halfW - 0.1) + Math.cos(b.headingRad) * v * (b.halfL - 0.1)]));
       const faults = {};
+      const held = {};
       const add = (f) => (faults[f] = (faults[f] ?? 0) + 1);
       const parts = {};
       const out = [];
@@ -61,13 +63,18 @@ for (const city of cities.split(',')) {
         if (part === 'rescue' || part === 'bare') {
           const how = window.__patient();
           // In the last step the doors shut behind the stretcher
-          if (how && how !== 'seen' && !(m.rescue?.timeline.past('load') ?? false)) add(`patient ${how}`);
+          if (how && how !== 'seen' && !(m.rescue?.timeline.past('strap') && !m.rescue.timeline.is('load'))) add(`patient ${how}`);
         }
         if (first === null && e.shot) first = t;
         const taxi = e.taxiBox(e.lastPlayerX, e.lastPlayerZ, e.getPlayerHeadingRad());
         for (const b of m.boxes) {
           if (corners(b).some(([x, z]) => e.cityWorld.isInsideBuilding(x, z))) add('vehicle in a house');
           if (corners(b).some(([x, z]) => box(taxi, x, z) < 0.05)) add('vehicle in the taxi');
+        }
+        // Hands are where they work: on the patient, the bed, the doors
+        if (m.rescue) for (const a of m.medics ?? []) for (const s of ['l', 'r']) {
+          const q = a.reaches[s];
+          if (q.wanted === 1 && q.weight > 0.93 && q.exact) (held[m.rescue.timeline.step] ??= []).push(a.hand(s).distanceTo(q.target) * 100);
         }
         // What the picture is about is really in it: from the lens to head or chest, past houses and vehicles
         const people = m.picture?.people.filter((p) => (p.weight ?? 1) > 0.6) ?? [];
@@ -93,18 +100,20 @@ for (const city of cities.split(',')) {
       const m = e.emergency;
       if ((m.medics ?? []).some((a) => a.rig.root.visible) || m.stretcher?.group.visible || m.officer?.actor.rig.root.visible) add('people left behind');
       if (m.police || m.ambulance || m.policeState !== 'idle' || m.ambulanceState !== 'idle') add('vehicle left behind');
-      return { at: [Math.round(q.x), Math.round(q.z)], first, total: +t.toFixed(1), parts: Object.fromEntries(Object.entries(parts).map(([a, b]) => [a, +b.toFixed(1)])), seen: looks ? clear / looks : 0, faults, inside: window.__watch.inside, fly: window.__watch.fly, jumps: window.__watch.jumps, out };
+      return { at: [Math.round(q.x), Math.round(q.z)], first, total: +t.toFixed(1), parts: Object.fromEntries(Object.entries(parts).map(([a, b]) => [a, +b.toFixed(1)])), seen: looks ? clear / looks : 0, faults, inside: window.__watch.inside, fly: window.__watch.fly, jumps: window.__watch.jumps, held: Object.fromEntries(Object.entries(held).map(([k, v]) => [k, Math.round(v.sort((a, b) => a - b)[Math.floor(v.length * 0.8)])])), out };
     }, { k, ms: Number(ms), pictures: Boolean(shots) });
     if (!r) continue;
     n++;
     totals.push(r.total);
     r.out.forEach((d, i) => fs.writeFileSync(`${shots}/${city}-${String(k).padStart(2, '0')}-${i}.jpg`, Buffer.from(d.split(',')[1], 'base64')));
     delete r.out;
-    const ok = r.first !== null && r.first <= 3 && r.total <= 20 && r.parts.rescue > 5 && r.parts.police > 3 && r.seen > 0.8 && !Object.keys(r.faults).length && !Object.keys(r.inside).length && !r.fly;
+    for (const [step, cm] of Object.entries(r.held)) away[step] = Math.max(away[step] ?? 0, cm);
+    delete r.held;
+    const ok = r.first !== null && r.first <= 3 && r.total <= 20 && r.parts.rescue > 5 && r.parts.rescue + r.parts.away <= 12 && r.parts.police > 3 && r.seen > 0.8 && !Object.keys(r.faults).length && !Object.keys(r.inside).length && !r.fly;
     if (!ok) { faulty++; console.log(city, `#${k}`, JSON.stringify(r)); }
   }
   bad += faulty;
-  console.log(faulty ? 'FAIL' : 'ok  ', city, `${n} accidents, ${faulty} with a fault, longest ${Math.max(...totals)} s`);
+  console.log(faulty ? 'FAIL' : 'ok  ', city, `${n} accidents, ${faulty} with a fault, longest ${Math.max(...totals)} s, hands off by at most cm ${JSON.stringify(away)}`);
   await page.close();
 }
 await browser.close();

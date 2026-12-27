@@ -146,7 +146,7 @@ export function interior(c) {
   }
   // Rear shelf or load floor closes the view into the boot
   const shelfZ = rest.length ? rest.at(-1) - 0.42 : front - 0.5;
-  if (!c.box && shelfZ > c.cabin.rearBase + 0.1) {
+  if (!c.box && !c.ward && !c.module && shelfZ > c.cabin.rearBase + 0.1) {
     const d = shelfZ - c.cabin.rearBase - 0.12;
     out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.55, 0.03, d), { at: [0, c.cabin.base + 0.03, shelfZ - d / 2] })]);
   }

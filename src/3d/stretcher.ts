@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** Length of a leg from its hinge to the axle, and where it hangs under the bed. */
 const LEG = 0.9;
@@ -54,10 +55,11 @@ export class Stretcher {
       this.legs.push({ pivot, axle, end: e });
     }
     // Over the legs and up to the chest, bulging where somebody lies
-    const cover = new THREE.CapsuleGeometry(0.27, 0.9, 5, 14).rotateX(Math.PI / 2).scale(1, 0.62, 1);
-    this.blanket = mesh(cover.translate(0, 0.1, 0), sheet, 0, 0, 0.2);
+    // Falls flat over chest and legs to both edges of the bed
+    const cover = new RoundedBoxGeometry(0.6, 0.27, 1.4, 4, 0.1);
+    this.blanket = mesh(cover.translate(0, 0.08, 0), sheet, 0, 0, 0.2);
     for (const z of [-0.28, 0.45]) {
-      const strap = mesh(new THREE.TorusGeometry(0.29, 0.02, 4, 16, Math.PI).scale(1, 0.98, 1.6), orange, 0, -0.01, z);
+      const strap = mesh(new THREE.TorusGeometry(0.31, 0.014, 4, 16, Math.PI).scale(1.02, 0.86, 2.4), orange, 0, -0.01, z);
       this.straps.push(strap);
     }
     mesh(new THREE.BoxGeometry(0.42, 0.24, 0.22), red, 0, 0.12, 0, this.bag);
@@ -80,7 +82,7 @@ export class Stretcher {
   /** Blanket and straps over the patient, from 0 (none) to 1. */
   cover(k: number): void {
     this.blanket.visible = k > 0.02;
-    this.blanket.scale.set(1, 1, Math.max(0.05, Math.min(1, k * 1.6)));
+    this.blanket.scale.set(1, Math.min(1, 0.35 + k * 2), Math.max(0.05, Math.min(1, k * 1.6)));
     this.blanket.position.z = 0.2 + 0.72 * (1 - Math.min(1, k * 1.6));
     this.straps[1].visible = k > 0.65;
     this.straps[0].visible = k > 0.88;
