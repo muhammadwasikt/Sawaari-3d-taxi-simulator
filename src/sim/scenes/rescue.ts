@@ -25,7 +25,7 @@ const STEPS: readonly RescueStep[] = ['come', 'cabs', 'open', 'out', 'unload', '
 
 /** The room behind the cab, in the car's axes; as in `ward` of scripts/cars/classes.mjs. */
 const WARDS: Record<string, { floor: number; rear: number; half: number; hinge: number }> = {
-  ambulance: { floor: 0.7, rear: -2.72, half: 0.9, hinge: 0.83 },
+  ambulance: { floor: 0.7, rear: -2.72, half: 0.9, hinge: 0.85 },
   ambulance_box: { floor: 0.76, rear: -2.74, half: 0.98, hinge: 0.71 },
 };
 /** How far the rear doors swing, in radians. */

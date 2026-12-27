@@ -182,16 +182,16 @@ const van = vary(fit(suv, { length: 4.95, width: 1.98, height: 1.92, wheelbase: 
 
 /** High-roof rescue van in one box, with twin rear doors that open. */
 const ambulance = vary(fit(van, { length: 5.75, width: 2.14, height: 2.48, wheelbase: 3.45, wheelRadius: 0.4, wheelWidth: 0.26, archRadius: 0.452 }), {
-  ambulance: true, rearDoors: true, dloEnd: -2.2, spokes: 6, rim: {}, planFront: 5.5, pillars: [0.82, -0.62], raisedLamp: true,
+  ambulance: true, rearDoors: true, dloEnd: -2.2, spokes: 6, rim: {}, planFront: 5.5, planRear: 16, closedFrom: 0.9, rearTop: 2.25, pillars: [0.82], raisedLamp: true,
   top: [[-1, 1.24], [0.4, 1.22], [0.66, 1.18], [0.84, 1.1], [1, 0.98]],
   front: [[0.12, 0.08], [0.18, 0.015], [0.26, 0], [0.34, 0.02], [0.42, 0.07]],
   crown: [[-1, 0.01], [0.6, 0.03], [1, 0.02]],
   cowl: 2.18,
-  cabin: { base: 1.1, cowl: 2.42, header: 1.5, rearHeader: -2.74, rearBase: -2.8, planFront: 5.5, baseHalf: 1.0, roofHalf: 0.9, bowFront: 0.05, roof: [[-1, 2.38], [0.4, 2.42], [0.72, 2.36], [1, 2.16]], edge: 0.1 },
+  cabin: { base: 1.1, cowl: 2.42, header: 1.5, rearHeader: -2.82, rearBase: -2.85, planFront: 5.5, planRear: 16, baseHalf: 1.035, roofHalf: 0.96, bowFront: 0.05, roof: [[-1, 2.38], [0.4, 2.42], [0.72, 2.36], [1, 2.16]], edge: 0.1 },
   door: { front: 1.98, split: 0.82, rear: 0.82 }, twoDoor: true, seats: [1.14], ward: { floor: 0.7, front: 0.42, rear: -2.72, half: 0.9, high: 2.24 }, seatY: 0.84, wheelY: 1.24, glassRear: 0.2,
   lamp: [[0.56, 0.74], [0.56, 0.84], [0.86, 0.93], [1.1, 0.98], [1.16, 0.96], [0.98, 0.76]],
   grille: { y: 0.79, w: 0.44, h: 0.06, bars: 3 }, intake: { y: 0.48, w: 0.66, h: 0.07, bars: 2 }, bumperY: 0.7, plateFront: 0.6,
-  tail: [[0.92, 0.9], [0.92, 1.2], [1.0, 1.205], [1.08, 1.2], [1.1, 1.18], [1.08, 0.9]], plateRear: 0.7, lid: { w: 0.84, y: 0.66 }, rearBumperY: 0.62,
+  tail: [[0.92, 0.9], [0.92, 1.2], [1.0, 1.205], [1.08, 1.2], [1.1, 1.18], [1.08, 0.9]], plateRear: 0.5, lid: { w: 0.84, y: 0.66 }, rearBumperY: 0.62,
 });
 
 /** Pickup cab with a tall square box: the American way. */

@@ -707,9 +707,9 @@ function buildAmbulanceLiveryTexture(anisotropy: number): THREE.CanvasTexture {
 }
 
 function buildAmbulanceNoseTexture(anisotropy: number, colour: string): THREE.CanvasTexture {
+  // Only the letters: a ground of its own would show as a patch on the paint
   return painted(512, 128, anisotropy, (ctx) => {
-    ctx.fillStyle = '#f7f8f8';
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.clearRect(0, 0, 512, 128);
     ctx.fillStyle = colour;
     ctx.font = '700 76px Arial, sans-serif';
     ctx.textAlign = 'center';

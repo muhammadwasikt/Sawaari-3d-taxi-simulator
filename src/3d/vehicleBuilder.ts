@@ -593,7 +593,7 @@ export function buildVehicleModelFromGLTF(
     ['livery_nose', spec.model === 'ambulance_box' ? options.textures.ambulanceNoseBlue : options.textures.ambulanceNoseRed, true],
   ];
   for (const [name, map, shown] of decals) {
-    const material = map && track(new THREE.MeshStandardMaterial({ name, map, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const material = map && track(new THREE.MeshStandardMaterial({ name, map, transparent: name === 'livery_nose', roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     clonedScene.traverse(cover);
     chassisGroup.traverse(cover);
     function cover(o: THREE.Object3D): void {
