@@ -1,3 +1,4 @@
+import { PEOPLE } from '../data/people';
 import { nameFor } from '../data/people';
 import {
   DISPATCH_OFFER_DELAY_MS,
@@ -210,7 +211,9 @@ export class JobManager {
     const to = findKerbStop(graph, dropoff.id, this.isClear);
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
-    const seed = this.jobCounter * 5 + indexOffset * 3;
+    let seed = this.jobCounter * 5 + indexOffset * 3;
+    // The first of the people is the driver
+    if (seed % PEOPLE.length === 0) seed++;
     const passengerName = nameFor(seed, this.cityId);
 
     return {

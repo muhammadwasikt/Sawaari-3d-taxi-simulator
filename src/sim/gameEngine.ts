@@ -2595,11 +2595,18 @@ export class SawariGameEngine {
     const desiredBack = baseBack * distScale * aspectPullback + Math.min(1.6, speedKmh * 0.012) - close;
 
     const inside = this.cityWorld?.isInsideBuilding;
-    const place = chasePlace({
+    const cut = this.snapChase;
+    const wish = {
       car: pos, headingRad: Math.atan2(this._fwd.x, this._fwd.z) + this.kerbTurn, back: desiredBack, height: baseHeight - close * 0.75, lastSide: this.chaseSide,
-      isWall: (x, z) => inside?.(x, z) ?? false,
+      isWall: (x: number, z: number) => inside?.(x, z) ?? false,
       tall: [...this.carsNear(pos.x, pos.z, 16), ...this.emergency.boxes].filter((b) => (b.height ?? 1.5) > 2.1),
-    });
+    };
+    let place = chasePlace(wish);
+    // Its place depends a little on the last one. Behind a cut there is none: it finds its rest before it is seen
+    for (let i = 0; cut && i < 12 && Math.abs(place.side - wish.lastSide) > 1e-3; i++) {
+      wish.lastSide = place.side;
+      place = chasePlace(wish);
+    }
     this.chaseSide = place.side;
     this._v1.set(place.x, pos.y + place.y, place.z);
     // A trunk or a post is about to stand between: aside in good time, and back slowly
@@ -2608,13 +2615,14 @@ export class SawariGameEngine {
     const posts = ground ? [...ground.postsNear(pos.x, pos.z, desiredBack + v + 2), ...ground.thingsNear(pos.x, pos.z, desiredBack + 4).filter((t) => (t.height ?? 1) > 2.2).map((t) => ({ x: t.x, z: t.z, radius: Math.min(t.halfW, t.halfL) }))] : [];
     const aside = giveWay({ eye: place, car: pos, velocity: { x: this._fwd.x * v, z: this._fwd.z * v }, last: this.chaseAside, posts, isWall: (x, z) => inside?.(x, z) ?? false });
     const pull = (aside - this.chaseAside) * (1 - Math.exp(-3.5 * dt));
-    this.chaseAside += THREE.MathUtils.clamp(pull, -2.4 * dt, 2.4 * dt);
+    this.chaseAside = cut ? aside : this.chaseAside + THREE.MathUtils.clamp(pull, -2.4 * dt, 2.4 * dt);
     const reach = Math.hypot(pos.x - place.x, pos.z - place.z) || 1;
     this._v1.x -= ((pos.z - place.z) / reach) * this.chaseAside;
     this._v1.z += ((pos.x - place.x) / reach) * this.chaseAside;
     // Leaves: under them in good time, and up again slowly
     const crowns = (ground?.source.crowns ?? []).filter((c) => Math.abs(c.x - pos.x) < 26 && Math.abs(c.z - pos.z) < 26);
     const lower = place.y - belowCrowns({ x: this._v1.x, y: place.y, z: this._v1.z }, pos, crowns, 0.6 + Math.min(3, v * 0.35));
+    if (cut) this.chaseLower = lower;
     this.chaseLower += (lower - this.chaseLower) * (1 - Math.exp(-(lower > this.chaseLower ? 5 : 1.4) * dt));
     this._v1.y -= this.chaseLower;
     // Set down somewhere else: the camera is there at once, not on its way through the car

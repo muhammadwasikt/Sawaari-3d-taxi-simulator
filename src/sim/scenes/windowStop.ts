@@ -24,7 +24,7 @@ export class WindowStop {
     const side = car.driverSide;
     this.deal = new HandOver(car, driver, officer, side, side > 0 ? 'l' : 'r');
     this.props.add(this.deal.note);
-    this.timeline = new Timeline<Step>([{ name: 'say', seconds: 2.4 }, { name: 'fine', seconds: 1.5 }, { name: 'take', seconds: 0.8 }, { name: 'nod', seconds: 1.3 }], (name) => {
+    this.timeline = new Timeline<Step>([{ name: 'say', seconds: 2.2 }, { name: 'fine', seconds: 1.9 }, { name: 'take', seconds: 0.9 }, { name: 'nod', seconds: 1.1 }], (name) => {
       if (name === 'fine') onPaid();
     });
     const [x, z] = this.spot;
@@ -81,7 +81,7 @@ export class WindowStop {
     const nod = t.is('nod') ? Math.sin(Math.min(1, t.k * 2.2) * Math.PI) * 0.16 : 0;
     officer.play({ idle: 1 }).speak(t.is('say')).lookAt(driver.bone('head')?.getWorldPosition(_v) ?? null);
     officer.palm(other, 0.8).reach(other, t.is('say') ? by(other, 0.3, 1.12 + Math.sin(t.k * 12) * 0.05, 0.3) : by(other, 0.22, 1.0, 0.08));
-    const deals = (t.is('fine') && t.k > 0.45) || t.is('take');
+    const deals = (t.is('fine') && t.k > 0.55) || t.is('take');
     officer.bend(deals ? 0.55 : 0.14 + nod);
     if (deals) deal.otherReaches();
     else officer.reach(near, by(near, 0.24, t.is('nod') ? 1.12 : 1.0, t.is('nod') ? 0.24 : 0.1));
@@ -89,12 +89,13 @@ export class WindowStop {
     officer.update(dt, 0);
     // The driver takes the notes out and holds them out of the window; the other hand stays on the wheel
     this.holdWheel?.(driver);
-    const out = t.is('fine') ? THREE.MathUtils.smoothstep(t.k, 0.3, 0.75) : t.is('take') ? 1 : 0;
+    const out = t.is('fine') ? THREE.MathUtils.smoothstep(t.k, 0.42, 0.78) : t.is('take') ? 1 : 0;
     deal.driverReaches(out, out > 0);
-    if (t.is('fine') && t.k < 0.3) driver.reach(deal.driverHand, car.world(car.driverSeat.x + side * 0.06, car.driverSeat.y + 0.5, car.driverSeat.z + 0.2, _w), 12);
+    // First out of the breast pocket, up where everybody sees them
+    if (t.is('fine') && t.k < 0.42) driver.reach(deal.driverHand, car.world(car.driverSeat.x + side * 0.1, car.driverSeat.y + 0.5 + 0.12 * Math.min(1, t.k * 3), car.driverSeat.z + 0.16 + 0.22 * Math.min(1, t.k * 3), _w), 12);
     driver.lookAt(officer.bone('head')?.getWorldPosition(_v) ?? null);
     driver.update(dt);
-    if (t.is('fine') && t.k > 0.22) deal.carry('driver');
+    if (t.is('fine') && t.k > 0.14) deal.carry('driver');
     else if (t.is('take')) deal.carry(t.k < 0.25 ? 'driver' : t.k < 0.7 ? 'both' : 'other');
     else if (t.is('nod') && t.k < 0.6) deal.carry('other');
     else deal.note.visible = false;

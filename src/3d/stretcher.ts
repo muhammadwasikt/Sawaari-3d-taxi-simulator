@@ -26,6 +26,7 @@ export class Stretcher {
     };
     const paint = (color: number, metalness = 0, roughness = 0.85) => keep(new THREE.MeshStandardMaterial({ color, metalness, roughness }));
     const [steel, pad, sheet, rubber, orange, red, grey] = [paint(0xc2c7cc, 0.8, 0.35), paint(0x24508a), paint(0xf0f2f2, 0, 0.95), paint(0x17181a), paint(0xd9701c), paint(0xb3231d, 0, 0.7), paint(0xd9dde0, 0, 0.6)];
+    const blanketStuff = paint(0xb9c6cf, 0, 1);
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(keep(g), m);
       o.position.set(x, y, z);
@@ -56,10 +57,10 @@ export class Stretcher {
     }
     // Over the legs and up to the chest, bulging where somebody lies
     // Falls flat over chest and legs to both edges of the bed
-    const cover = new RoundedBoxGeometry(0.6, 0.27, 1.4, 4, 0.1);
-    this.blanket = mesh(cover.translate(0, 0.08, 0), sheet, 0, 0, 0.2);
-    for (const z of [-0.28, 0.45]) {
-      const strap = mesh(new THREE.TorusGeometry(0.31, 0.014, 4, 16, Math.PI).scale(1.02, 0.86, 2.4), orange, 0, -0.01, z);
+    const cover = new RoundedBoxGeometry(0.56, 0.31, 1.2, 5, 0.12);
+    this.blanket = mesh(cover.translate(0, 0.085, 0), blanketStuff, 0, 0, 0.41);
+    for (const z of [0.02, 0.62]) {
+      const strap = mesh(new RoundedBoxGeometry(0.575, 0.322, 0.055, 5, 0.125), orange, 0, 0.085, z);
       this.straps.push(strap);
     }
     mesh(new THREE.BoxGeometry(0.42, 0.24, 0.22), red, 0, 0.12, 0, this.bag);
@@ -83,7 +84,7 @@ export class Stretcher {
   cover(k: number): void {
     this.blanket.visible = k > 0.02;
     this.blanket.scale.set(1, Math.min(1, 0.35 + k * 2), Math.max(0.05, Math.min(1, k * 1.6)));
-    this.blanket.position.z = 0.2 + 0.72 * (1 - Math.min(1, k * 1.6));
+    this.blanket.position.z = 0.41 + 0.57 * (1 - Math.min(1, k * 1.6));
     this.straps[1].visible = k > 0.65;
     this.straps[0].visible = k > 0.88;
   }

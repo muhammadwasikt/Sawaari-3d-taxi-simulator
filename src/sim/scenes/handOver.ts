@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Actor, Side } from '../../3d/actor';
 import type { CarFrame } from './carFrame';
 
@@ -16,9 +17,11 @@ export interface Close {
 /** From somebody's shoulder to the palm, with the arm almost straight. */
 const ARM_M = 0.33;
 
-/** A few folded notes of no country's currency. */
+/** Three notes of no country's currency, spread like a fan so that one sees what they are. */
 export function banknotes(): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.006, 0.075), new THREE.MeshStandardMaterial({ color: 0xa9d6a4, roughness: 0.8, emissive: 0x2c4a2a }));
+  const one = new THREE.BoxGeometry(0.2, 0.004, 0.095);
+  const fan = [-0.24, 0, 0.24].map((a, i) => one.clone().translate(0.02, i * 0.005, 0).rotateY(a));
+  const mesh = new THREE.Mesh(mergeGeometries(fan)!, new THREE.MeshStandardMaterial({ color: 0x8fd08a, roughness: 0.8, emissive: 0x2c5a2a }));
   mesh.castShadow = true;
   return mesh;
 }
@@ -63,7 +66,7 @@ export class HandOver {
 
   /** The other one holds out the hand to the same place. */
   otherReaches(): void {
-    this.other.reach(this.otherHand, this.meet(_a).addScaledVector(this.across(_b), 0.05), 14, true);
+    this.other.reach(this.otherHand, this.meet(_a).addScaledVector(this.across(_b), 0.05), 14, true, 0.62);
   }
 
   /** From the driver to the other one. */
@@ -90,8 +93,8 @@ export class HandOver {
     const { cabin, driverSeat: seat } = car;
     const own = side === car.driverSide;
     return {
-      eye: car.model.root.localToWorld(new THREE.Vector3(own ? -side * 0.15 : -side * 0.3, cabin.base + 0.56, cabin.cowl + (own ? 0.95 : 0.78))),
-      aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.95 : 0.5), cabin.base + (own ? 0.25 : 0.17), seat.z + 0.25)),
+      eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.3 : -side * 0.3, cabin.base + (own ? 0.86 : 0.56), cabin.cowl + (own ? 0.86 : 0.78))),
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.17), seat.z + 0.25)),
       fov: 44,
     };
   }

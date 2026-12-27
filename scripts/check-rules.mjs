@@ -268,7 +268,7 @@ async function police(city) {
     }
     return out;
   });
-  for (const s of r) check(city, `police, ${s.at}`, s.event === 'police' && s.stopped > 8 && s.mixed === 0 && !s.ambulance && s.lines.includes('sayRules') && !s.lines.includes('sayHit') && s.paid === 80 && s.driverIn && s.state === 'playing', JSON.stringify(s));
+  for (const s of r) check(city, `police, ${s.at}`, s.event === 'police' && s.stopped > 4 && s.stopped <= 8 && s.lines.includes('fineIs') && s.mixed === 0 && !s.ambulance && s.lines.includes('sayRules') && !s.lines.includes('sayHit') && s.paid === 80 && s.driverIn && s.state === 'playing', JSON.stringify(s));
   await page.close();
 }
 const parts = process.argv[4] ?? 'traffic,player,rides,police';

@@ -13,6 +13,8 @@ interface Reach {
   rate: number;
   /** The palm itself has to be there, for whoever holds something. */
   exact: boolean;
+  /** The elbow is held out to the side instead of hanging, 0 to 1. */
+  out: number;
 }
 
 const _a = new THREE.Vector3();
@@ -46,8 +48,8 @@ export class Actor {
   private mix = new Map<Clip, { weight: number; wanted: number }>();
   private bones: Record<string, THREE.Object3D> = {};
   private reaches: Record<Side, Reach> = {
-    l: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false },
-    r: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false },
+    l: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false, out: 0 },
+    r: { target: new THREE.Vector3(), weight: 0, wanted: 0, rate: 10, exact: false, out: 0 },
   };
   private look: { target: THREE.Vector3; weight: number; wanted: number } = { target: new THREE.Vector3(), weight: 0, wanted: 0 };
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -122,8 +124,9 @@ export class Actor {
   }
 
   /** Puts a hand on a point in the world. Without a point the arm goes back to the clip. */
-  reach(side: Side, target: THREE.Vector3 | null, rate = 10, exact = false): this {
+  reach(side: Side, target: THREE.Vector3 | null, rate = 10, exact = false, out = 0): this {
     const r = this.reaches[side];
+    r.out = out;
     r.exact = exact;
     r.rate = rate;
     r.wanted = target ? 1 : 0;
@@ -291,6 +294,17 @@ export class Actor {
       bone.quaternion.premultiply(_q);
     }
     this.bones.neck?.updateWorldMatrix(false, true);
+    // What the body does below the neck turns the face as well: the rest of the way to the one who is looked at
+    if (this.look.weight < 0.2) return;
+    head.getWorldPosition(_a);
+    _b.copy(this.look.target).sub(_a);
+    _c.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(_q));
+    let off = Math.atan2(_b.x, _b.z) - Math.atan2(_c.x, _c.z);
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    if (Math.abs(off) > 0.9) return;
+    _p.setFromAxisAngle(_d.set(0, 1, 0), off * 0.85 * this.look.weight).multiply(_q);
+    head.quaternion.copy(head.parent!.getWorldQuaternion(_s).invert().multiply(_p));
+    head.updateWorldMatrix(false, true);
   }
 
   /** Two-bone reach: the elbow hangs down and a little out, as an arm does. */
@@ -308,7 +322,7 @@ export class Actor {
     // The palm, not the wrist, has to arrive
     const reach = THREE.MathUtils.clamp(line.length() - 0.07, Math.abs(l1 - l2) + 0.03, l1 + l2 - 0.004);
     line.normalize();
-    const out = _e.set(side === 'l' ? 0.45 : -0.45, 0, -0.25).applyQuaternion(this.rig.root.quaternion).add(DOWN);
+    const out = _e.set(side === 'l' ? 0.45 : -0.45, 0, -0.25).applyQuaternion(this.rig.root.quaternion).addScaledVector(DOWN, 1 - this.reaches[side].out * 1.25);
     out.addScaledVector(line, -out.dot(line)).normalize();
     const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
     const sin = Math.sqrt(1 - cos * cos);

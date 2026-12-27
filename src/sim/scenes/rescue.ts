@@ -455,7 +455,7 @@ export class Rescue {
       const feet = stretcher.group.position.clone();
       const z = -(Math.cos(heading) * (feet.z - frame.model.root.position.z) + Math.sin(heading) * (feet.x - frame.model.root.position.x));
       // At the foot of the bed, outside the bumper however far it is in
-      this.walk(b, this.g(t.is('load') ? hand * RAILS_X * 0.8 : hand * 0.2, Math.min(-z - 1.47, ward.rear - 0.42), _v), dt, heading);
+      this.walk(b, this.g(t.is('load') ? hand * RAILS_X * 0.8 : hand * 0.2, Math.min(-z - 1.42, ward.rear - 0.42), _v), dt, heading, 3.5);
       this.walk(a, this.g(-hand * 0.48, Math.min(-z + (t.is('load') ? 0.1 : -0.55), ward.rear - 0.5), _v), dt, heading + hand * 0.25);
       this.holdEnd(b, 1);
       b.bend(z < -ward.rear + 0.6 ? 0.42 : 0.12);
@@ -664,7 +664,9 @@ export class Rescue {
   private tend(dt: number, across: number, clips: Map<Actor, 'kneel' | 'sit' | null>): void {
     const { timeline: t, medics: [a, b], patient } = this;
     // On the knees at the ground, and again at the low bed
-    const down = t.is('care', 'grip', 'strap') || (t.is('lift') && t.k < 0.3) || (t.is('lay') && t.k > 0.45);
+    // They stay down until the patient is as high as their arms are then
+    const above = patient.position.y - this.start.position.y;
+    const down = t.is('care', 'grip', 'strap') || (t.is('lift') && above < 0.42) || (t.is('lay') && above < 0.64);
     const over = t.is('carry') ? t.ease * 1.02 : this.timeline.past('carry') ? 1.02 : 0;
     for (const [m, end] of [[a, -1], [b, 1]] as const) {
       this.walk(m, this.p(-0.47 + over, end * 0.46, _v), dt, across, 1.5);
@@ -677,7 +679,7 @@ export class Rescue {
       // Facing across, the left hand is towards the head on one side and towards the feet on the other
       const left = -this.side;
       if (t.is('care')) {
-        m.lookAt(this.p(0, end < 0 ? -0.72 : -0.1, _v).setY(patient.position.y + 0.2)).bend(0.62);
+        m.lookAt(this.p(0, end < 0 ? -0.72 : -0.1, _v).setY(patient.position.y + 0.2)).bend(0.95);
         if (end < 0) {
           touch('l', -0.06, -0.58 + left * -0.07, patient.position.y + 0.17);
           touch('r', -0.1, -0.58 + left * 0.07, patient.position.y + 0.17);
@@ -700,10 +702,10 @@ export class Rescue {
       }
       // Under shoulders and back, under hips and knees
       const [v0, v1] = end < 0 ? [-0.56, -0.28] : [0.26, 0.56];
-      touch(left > 0 ? 'r' : 'l', -0.15, v0, y + 0.03);
-      touch(left > 0 ? 'l' : 'r', -0.15, v1, y + 0.03);
+      touch(left > 0 ? 'r' : 'l', -0.17, v0, y + 0.06);
+      touch(left > 0 ? 'l' : 'r', -0.17, v1, y + 0.06);
       const high = THREE.MathUtils.clamp((y - this.start.position.y) / 0.8, 0, 1);
-      m.palm('l', 1).palm('r', 1).bend(t.is('grip') ? 0.75 : t.is('lay') ? 0.35 + 0.45 * t.ease : 0.85 - 0.45 * high);
+      m.palm('l', 1).palm('r', 1).bend(t.is('lay') && down ? 1.05 : down ? 1.15 - 1.35 * high : 0.95 - 0.55 * high);
       m.lookAt(this.p(reachU(0), end * 0.3, _v).setY(y + 0.15));
       if (end < 0 && t.is('grip')) m.speak(true);
     }
@@ -832,7 +834,7 @@ export class Rescue {
     const { frame } = ward;
     const [ex, ez] = ward.edge(s, k);
     const at = this.g(ex - s * 0.12, Math.min(ez - 0.42, ward.rear - 0.5), _v);
-    this.walk(who, at, dt, frame.heading + s * 0.35 * k, 3);
+    this.walk(who, at, dt, frame.heading + s * 0.35 * k, 4.5);
     const hand = frame.world(ex, 1.25, ez - 0.035, _w);
     if (Math.hypot(hand.x - who.position.x, hand.z - who.position.z) < 0.72) who.reach(s > 0 ? 'l' : 'r', hand, 18, true).lookAt(hand);
   }

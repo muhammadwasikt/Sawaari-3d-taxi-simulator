@@ -23,13 +23,13 @@ export class BoardingScene {
     const door = car.rearDoor ? 1 : 0;
     this.timeline = new Timeline<BoardStep>([
       { name: 'walk', seconds: 2.2, until: () => this.walk?.arrived ?? false },
-      { name: 'reach', seconds: 0.34 * door },
-      { name: 'open', seconds: 0.5 * door },
+      { name: 'reach', seconds: 0.12 * door },
+      { name: 'open', seconds: 1.3 * door, until: () => this.move.amount >= 1 },
       { name: 'enter', seconds: 0.42 * door },
       { name: 'sit', seconds: 0.45 },
       { name: 'swing', seconds: 0.4 },
-      { name: 'grasp', seconds: 0.2 * door },
-      { name: 'close', seconds: door ? 0.45 : 0.2 },
+      { name: 'grasp', seconds: 0.08 * door },
+      { name: 'close', seconds: door ? 1.3 : 0.2, until: () => door === 1 && this.move.amount <= 0 },
     ]);
     actor.reach('l', null).reach('r', null).lookAt(null);
   }
@@ -51,9 +51,9 @@ export class BoardingScene {
       actor.play({ walk: 1 });
       move.swing(0);
     } else if (t.is('reach', 'open')) {
-      const k = t.is('open') ? DoorMove.moved(t.k) : 0;
       actor.play({ idle: 1 });
-      move.stand(k, dt);
+      move.pull(1, dt);
+      move.stand(move.amount, dt);
     } else if (t.is('enter')) {
       actor.play(t.k < 0.85 ? { walk: 1 } : { idle: 1 });
       move.round(t.ease, dt);
@@ -61,7 +61,10 @@ export class BoardingScene {
     } else if (t.is('sit')) move.dip(t.k, dt);
     else if (t.is('swing')) move.turn(t.ease);
     else if (t.is('grasp')) move.settle(0, 1);
-    else if (t.is('close') && !t.done) move.settle(t.ease, car.rearDoor ? 1 - DoorMove.moved(t.k) : 0);
+    else if (t.is('close') && !t.done) {
+      move.pull(0, dt, 0.36);
+      move.settle(1 - move.amount, move.amount);
+    }
     else this.finish();
     actor.rig.shadowDisc.visible = t.is('walk', 'reach', 'open', 'enter');
     actor.update(dt, stride);
@@ -111,12 +114,12 @@ export class AlightingScene {
     this.deal = new HandOver(car, driver ?? actor, actor, car.kerb, car.kerb < 0 ? 'l' : 'r');
     this.timeline = new Timeline<AlightStep>(
       [
-        { name: 'grasp', seconds: 0.22 * door },
-        { name: 'open', seconds: 0.45 * door },
+        { name: 'grasp', seconds: 0.08 * door },
+        { name: 'open', seconds: 1.3 * door, until: () => this.move.amount >= 1 },
         { name: 'swing', seconds: 0.4 },
         { name: 'stand', seconds: 0.45 },
         { name: 'aside', seconds: 0.5 * door },
-        { name: 'close', seconds: 0.7 * door },
+        { name: 'close', seconds: 1.5 * door, until: () => this.move.amount <= 0 },
         { name: 'window', seconds: 1.1, until: () => (this.walk?.arrived ?? false) && this.pane >= 1 },
         { name: 'offer', seconds: 0.45 },
         { name: 'pay', seconds: 0.45 },
@@ -158,7 +161,10 @@ export class AlightingScene {
     let stride = 0;
     if (t.is('grasp', 'open', 'swing', 'stand', 'aside', 'close')) {
       if (t.is('grasp')) move.settle(0.75 - t.ease * 0.25, 0);
-      else if (t.is('open')) move.settle(0.5 - 0.5 * t.ease, DoorMove.moved(t.k));
+      else if (t.is('open')) {
+        move.pull(1, dt, 0.36);
+        move.settle(0.5 - 0.5 * move.amount, move.amount);
+      }
       else if (t.is('swing')) {
         move.swing(1);
         move.turn(1 - t.ease);
@@ -170,7 +176,8 @@ export class AlightingScene {
         if (t.k > 0.75) actor.bend(0.6).reach(near, move.hold(1, _w), 22, true);
       } else {
         actor.play({ idle: 1 });
-        move.stand(1 - DoorMove.moved(t.k, 0.36), dt);
+        move.pull(0, dt, 0.42);
+        move.stand(move.amount, dt);
       }
     } else if (t.is('window', 'offer', 'pay', 'away', 'thanks')) {
       const { deal } = this;

@@ -4,6 +4,9 @@
  * from sixteen sides and three heights, doors shut and open, and counts the places where the eye meets the
  * back of a surface: there something is drawn from one side only, and in the game one looks through it.
  *
+ * Then every door is opened in ten steps and looked at from 24 directions and three heights: whatever was
+ * covered by the shut car must still be covered by something, and the stripes and signs must go with their door.
+ *
  * Usage: node scripts/check-panels.mjs <url of a running build> [folder for pictures of the faults]
  */
 import fs from 'node:fs';
@@ -122,6 +125,99 @@ await page.evaluate(() => {
     return { mean: +(sum / n).toFixed(1), worst: +worst.share.toFixed(1), at: worst.at, picture: worst.picture, doors: doors.length };
   };
 });
+await page.evaluate(() => {
+  const e = window.__sawariEngine;
+  const V = e.camera.position.constructor;
+  /** Opens every door of a model step by step. Glass counts: one sees it. */
+  window.__steps = (model, high) => {
+    const { root } = model;
+    const all = [];
+    e.scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) all.push([o, o.visible]); });
+    const own = new Set();
+    root.traverse((o) => own.add(o));
+    const hidden = [];
+    for (let q = root; q; q = q.parent) if (!q.visible) { hidden.push(q); q.visible = true; }
+    for (const [o] of all) if (!own.has(o) || o === model.contactShadow) o.visible = false;
+    const far = model.farModel?.visible;
+    if (model.farModel) model.farModel.visible = false;
+    const doors = [];
+    model.chassisGroup.traverse((o) => { if (/^(rear_)?door_/.test(o.name) && !o.isMesh) doors.push([o, o.rotation.y, root.worldToLocal(o.getWorldPosition(new V())).x > 0 ? -1 : 1]); });
+    const [w, h] = [200, 130];
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [w, h];
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const { background, fog } = e.scene;
+    e.scene.background = null;
+    e.scene.fog = null;
+    const cam = [e.camera.position.clone(), e.camera.quaternion.clone(), e.camera.fov];
+    const shot = (a, y) => {
+      e.camera.position.copy(new V(Math.sin(a) * (2.6 + high * 0.5), y, Math.cos(a) * (2.6 + high * 0.5)).applyMatrix4(root.matrixWorld));
+      e.camera.fov = 50;
+      e.camera.updateProjectionMatrix();
+      e.camera.lookAt(new V(0, 0.8, 0).applyMatrix4(root.matrixWorld));
+      e.camera.updateMatrixWorld(true);
+      e.renderer.render(e.scene, e.camera);
+      g.clearRect(0, 0, w, h);
+      g.drawImage(e.renderer.domElement, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data;
+      const m = new Uint8Array(w * h);
+      for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 40 ? 1 : 0;
+      return m;
+    };
+    const swing = (k) => { for (const [d, y, s] of doors) d.rotation.y = y + s * 1.1 * k * (/^rear_/.test(d.name) ? -1.6 : 1); root.updateWorldMatrix(true, true); };
+    let worst = { share: 0 };
+    root.updateWorldMatrix(true, true);
+    for (let i = 0; i < 24; i++) for (const y of [0.8, 1.5, 3]) {
+      const a = (i / 24) * Math.PI * 2;
+      swing(0);
+      const shut = shot(a, y);
+      const size = shut.reduce((n, v) => n + v, 0);
+      for (const step of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+        if ((step + i) % 5 !== 0 && step !== 10) continue;
+        swing(step / 10);
+        const now = shot(a, y);
+        let lost = 0;
+        for (let k = 0; k < now.length; k++) if (shut[k] && !now[k]) lost++;
+        const share = (1000 * lost) / Math.max(1, size);
+        if (share > worst.share) worst = { share, at: `${i * 15}deg ${y}m door ${step}/10` };
+      }
+    }
+    // Stripes and signs that belong to a door must hang on it
+    swing(0);
+    let stray = 0;
+    const spans = doors.filter(([d]) => /^door_/.test(d.name)).map(([d]) => {
+      const box = { side: 0, z0: 9, z1: -9, d };
+      d.traverse((o) => {
+        if (!o.isMesh || !/paint/.test(o.material.name)) return;
+        const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i += 3) { const v = root.worldToLocal(o.localToWorld(new V().fromBufferAttribute(p, i))); if (v.y > 0.45 && v.y < 0.75) { box.z0 = Math.min(box.z0, v.z); box.z1 = Math.max(box.z1, v.z); box.side = Math.sign(v.x); } }
+      });
+      return box;
+    });
+    model.chassisGroup.traverse((o) => {
+      if (!o.isMesh || !/taxi_stripe|^livery$/.test(o.material.name)) return;
+      for (let q = o; q; q = q.parent) if (spans.some((s) => s.d === q)) return;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const v = root.worldToLocal(o.localToWorld(new V().fromBufferAttribute(p, i))); if (spans.some((s) => Math.sign(v.x) === s.side && v.z > s.z0 + 0.03 && v.z < s.z1 - 0.03)) stray++; }
+    });
+    for (const [d, y] of doors) d.rotation.y = y;
+    for (const [o, v] of all) o.visible = v;
+    for (const q of hidden) q.visible = false;
+    if (model.farModel) model.farModel.visible = far;
+    [e.scene.background, e.scene.fog] = [background, fog];
+    e.camera.position.copy(cam[0]);
+    e.camera.quaternion.copy(cam[1]);
+    e.camera.fov = cam[2];
+    return { doors: doors.map(([d]) => d.name).join(' '), lost: +worst.share.toFixed(1), at: worst.at, stray };
+  };
+});
+/** Per mille of the shut car's picture that may show nothing with a door open: the slit at a hinge. */
+const LOST = 12;
+const step = (name, r) => {
+  const ok = r.lost <= LOST && r.stray === 0;
+  if (!ok) bad++;
+  console.log(ok ? 'ok  ' : 'FAIL', `${name}, doors in ten steps`, JSON.stringify(r));
+};
 const tell = (name, r, most = MOST) => {
   const ok = r.worst <= most;
   if (!ok) {
@@ -147,6 +243,7 @@ for (const car of CARS) {
     const r = await page.evaluate((o) => window.__sides(window.__sawariEngine.playerModel, false, o), open);
     if (!open || r.doors) tell(`${car} ${open ? 'open' : 'shut'}`, r);
   }
+  step(car, await page.evaluate(() => window.__steps(window.__sawariEngine.playerModel, window.__sawariEngine.carFrame.halfL * 2)));
 }
 const kinds = await page.evaluate(() => [...new Map(window.__sawariEngine.traffic.agents.filter((a) => a.model).map((a) => [a.spec.vehicleClass, a.index]))]);
 for (const [kind, index] of kinds) {
@@ -159,6 +256,15 @@ for (const [kind, index] of kinds) {
 
   if (r) tell(`traffic ${kind}`, r);
 }
+await page.waitForFunction(() => window.__sawariEngine.emergency.stock.police && window.__sawariEngine.emergency.stock.ambulance, null, { timeout: 60000 }).catch(() => {});
+for (const kind of ['police', 'ambulance']) step(kind, await page.evaluate((k) => {
+  const e = window.__sawariEngine;
+  const m = e.emergency.stock[k];
+  e.scene.add(m.root);
+  const r = window.__steps(m, k === 'police' ? 4.6 : 6);
+  m.root.removeFromParent();
+  return r;
+}, kind));
 await browser.close();
 console.log(bad ? 'Something is missing on a car.' : 'Every car is whole from every side.');
 process.exit(bad ? 1 : 0);

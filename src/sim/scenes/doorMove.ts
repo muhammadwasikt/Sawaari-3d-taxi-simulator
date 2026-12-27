@@ -20,9 +20,24 @@ const BESIDE_M = 0.35;
  * Lengths are in the car's axes, x mirrored for the kerb side.
  */
 export class DoorMove {
-  /** How far a door has moved: first the hand closes on it, and it rests before the hand lets go. */
-  static moved(k: number, from = 0.18): number {
-    return THREE.MathUtils.smoothstep(k, from, 0.94);
+  /** How far the door stands open now. */
+  amount = 0;
+  private pace = 0;
+  /** Where the hand was to hold it in the last picture. */
+  private grip = new THREE.Vector3();
+  private gripped = false;
+
+  /** Moves the door towards `to`, only while the hand really is on it. Returns whether it has got there. */
+  pull(to: 0 | 1, dt: number, seconds = 0.4): boolean {
+    if (!this.door) {
+      this.amount = to;
+      return true;
+    }
+    const held = this.gripped && this.actor.hand(this.near, _w).distanceTo(this.grip) < 0.03;
+    this.pace = held ? Math.min(1, this.pace + dt * 7) : 0;
+    const step = ((dt * this.pace) / seconds) * (0.45 + 0.9 * Math.sin(Math.PI * this.amount));
+    this.amount = to ? Math.min(1, this.amount + step) : Math.max(0, this.amount - step);
+    return this.amount === to;
   }
 
   readonly side: 1 | -1;
@@ -88,7 +103,8 @@ export class DoorMove {
     car.stand(actor, x, z, yaw, dt, floor);
     if (!this.door) return;
     actor.bend(holds ? mix(0.72, 0.5, k) + Math.max(0, 0.78 - this.door.closed.y) * 3.2 : 0).lean(0);
-    if (holds) actor.reach(near, p, 22, true).lookAt(p);
+    this.gripped = holds;
+    if (holds) actor.reach(near, this.grip.copy(p), 22, true).lookAt(p);
     else actor.reach(near, null).lookAt(null);
   }
 
@@ -98,7 +114,7 @@ export class DoorMove {
     this.swing(1);
     const [ax, az] = this.outside(1);
     const [bx, bz] = this.before;
-    const [cx, cz] = this.door ? [side * (car.halfW + 0.52), this.hinge - Math.cos(this.wide) * this.long - 0.55] : [(ax + bx) / 2, (az + bz) / 2];
+    const [cx, cz] = this.door ? [side * (car.halfW + 0.6), this.hinge - Math.cos(this.wide) * this.long - 0.68] : [(ax + bx) / 2, (az + bz) / 2];
     const q = (a: number, b: number, c: number) => (1 - k) * (1 - k) * a + 2 * k * (1 - k) * c + k * k * b;
     const out = side * (Math.PI / 2);
     // Turns the back to the seat before the last step
@@ -107,7 +123,10 @@ export class DoorMove {
     // The arm on the side of the door does not swing against it
     const { x: px, y: py, z: pz } = actor.position;
     actor.bend(0).lean(0).reach('l', null).reach('r', null).lookAt(null);
-    actor.reach(k > 0.5 ? this.far : near, _v.set(px + Math.sin(actor.yaw) * 0.24, py + 1.02, pz + Math.cos(actor.yaw) * 0.24), 14);
+    for (const s of ['l', 'r'] as const) {
+      const o = s === 'l' ? 0.07 : -0.07;
+      actor.reach(s, _v.set(px + Math.sin(actor.yaw) * 0.22 + Math.cos(actor.yaw) * o, py + 1.0, pz + Math.cos(actor.yaw) * 0.22 - Math.sin(actor.yaw) * o), 16);
+    }
   }
 
   private get far(): Side {
@@ -181,7 +200,8 @@ export class DoorMove {
     const ahead = this.door ? car.model.chassisGroup.worldToLocal(car.inside(this.door, _w)).z - mix(z, seat.z, k) : 0;
     actor.play({ sit: 1 }).bend(holds ? THREE.MathUtils.clamp((ahead - 0.22) * 2.6, 0.2, 1.1) : 0);
     actor.lean(this.door && holds ? side * 0.5 * open : 0);
-    if (this.door && holds) actor.reach(near, car.inside(this.door, _w), 22, true).lookAt(_w);
+    this.gripped = holds;
+    if (this.door && holds) actor.reach(near, car.inside(this.door, this.grip), 22, true).lookAt(this.grip);
     else actor.reach(near, null).lookAt(null);
   }
 }
