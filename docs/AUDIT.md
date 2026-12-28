@@ -904,6 +904,16 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - **Fault, also on the live site:** the right wheels of the player's car showed their inner side as long as the car was whole. All four are drawn from the shape of the first, and the half turn of the right
   ones was lost. `check-rims.mjs` measures the rims as they are drawn.
 
+### Full round for the eight finer cars, 28 December 2026 (commit 873faf3, against d66679e)
+
+- No faults: car, holes, headlights, damage, rims (lowest and high), smooth, corners, drop-off, crashes, pops, home, return 60 of 60, update, start-hard, portal; tsc and 148 tests.
+- Faults that stay: `check-panels` motorcycle, motor rickshaw and bus, as before; `check-windows` leaving the 4x4 takes 7.2 to 7.3 s (limit 6.8); `check-accidents` 4 of 80 with a mark (the build before had
+  2 of 80; two of the places are new and not looked into); `check-dropoff` with the rickshaw: getting in takes 1.9 s where 3 are asked for cars with doors.
+- Seen once each in earlier runs of the day and not again: money not shown in time after an update with three tabs under load (15 later runs fine; the check now prints what is in the save), a dent on the
+  4x4 with nothing there at 12 pictures a second (this round none). Causes not found.
+- Same drive in New York, one run each, before and after: lowest 26 and 26 calls, 97 and 100 thousand triangles; high 136 and 112, 561 and 521. Offline store 14,828 kB, 389 more. FPS on a device not measured.
+- New pictures: garage strip of the eight, payment, accident and officer on the site. The picture of the garage screen follows with the new rickshaw.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

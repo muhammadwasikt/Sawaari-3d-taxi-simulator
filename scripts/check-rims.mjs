@@ -15,7 +15,8 @@ const palette = Object.keys(JSON.parse(fs.readFileSync(new URL('../src/3d/vehicl
 const CARS = ['compact_hatch', 'classic_sedan', 'modern_taxi', 'urban_suv', 'city_van', 'utility_pickup', 'rubicon_4x4', 'gt_sport_coupe', 'city_tuk_tuk'];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
-for (const tier of tiers.split(',')) {
+// The steps beside each other: one waits for the joined car most of the time
+await Promise.all(tiers.split(',').map(async (tier) => {
   const page = await browser.newPage({ viewport: { width: 640, height: 320 }, serviceWorkers: 'block' });
   page.on('pageerror', (e) => { bad++; console.log('FAIL', e.message); });
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
@@ -85,7 +86,7 @@ for (const tier of tiers.split(',')) {
     if (!ok || process.env.ALL) console.log(ok ? 'ok  ' : 'FAIL', tier, 'traffic', kind, JSON.stringify(rims));
   }
   await page.close();
-}
+}));
 await browser.close();
 console.log(bad ? `${bad} with a fault` : 'Every rim looks outwards.');
 process.exit(bad ? 1 : 0);
