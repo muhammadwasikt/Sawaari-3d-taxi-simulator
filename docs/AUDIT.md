@@ -890,3 +890,6 @@ The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, 
 - First big picture on an imitated phone (4x and 6x slower processor, 1.6 Mbit): 1.1 s; at 0.7 Mbit 3.3 s. Not measured on a real phone.
 - A display-mode of an installed app was imitated in the test, not a real installation.
 - `check-update` with one and three tabs ok; the itch.io build has 117 files and `check-portal` is ok.
+
+Hitting a car beside its middle at 40 to 60 km/h turned the taxi by up to 50 degrees within three seconds, and right after hitting a scooter that looked
+as if the scooter had done it. Now at most 10 degrees in 8 cases (Tokyo, New York; before 10 cases). A two-wheeler alone: 0 to 4.

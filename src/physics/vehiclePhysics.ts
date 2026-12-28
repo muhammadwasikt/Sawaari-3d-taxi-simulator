@@ -57,6 +57,9 @@ export const HIT_MS = 1.4;
 /** A person hurts the car less than a wall does; the bonnet and the windscreen show the speed. */
 export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(16, Math.abs(speedMs) * 0.85));
 
+/** Radians a second that a blow from another car turns the taxi at most: the driver keeps hold of the wheel. */
+const MOST_SPIN = 0.7;
+
 export class PhysicsSimulation {
   private stepDebt = 0;
   /** How the taxi drove before the last step; what is drawn lies between that and now. */
@@ -367,7 +370,8 @@ export class PhysicsSimulation {
   carryOn(vx: number, vz: number, spin = 0): void {
     if (!this.playerBody) return;
     this.playerBody.setLinvel({ x: vx, y: 0, z: vz }, true);
-    if (spin) this.playerBody.setAngvel({ x: 0, y: this.playerBody.angvel().y + spin, z: 0 }, true);
+    // The solver has already turned the taxi for the same blow, and for a wall instead of a car that gives way: once is enough
+    this.playerBody.setAngvel({ x: 0, y: Math.max(-MOST_SPIN, Math.min(MOST_SPIN, spin)), z: 0 }, true);
     this.lastSpeedMs = Math.hypot(vx, vz);
   }
 
