@@ -636,18 +636,25 @@ export class SawariUI {
     });
   }
 
+  /** Counts the choices of a city: only the last one is carried through. */
+  private cityTurn = 0;
+
   /** `fetch` also downloads a city that is not on the device yet. */
   private async handleSelectCity(cityId: string, fetch = false): Promise<void> {
     if (this.engine.isRideActive()) {
       this.notifyToast(text('cityInRide'));
       return;
     }
+    const turn = ++this.cityTurn;
     if (fetch && !(await this.pwa.getCityGeography(cityId))) await this.pwa.downloadCity(cityId);
     const geo = await this.pwa.getCityGeography(cityId);
     if (!geo) {
       this.notifyToast(text('cityFirst'));
       return;
     }
+    // Another one was chosen meanwhile
+    if (turn !== this.cityTurn) return;
+    const { selectedCityId: from, selectedVehicleId: car } = this.saveData;
     const { save: updated, moved } = carForCity({ ...this.saveData, selectedCityId: cityId, lastSavedAt: Date.now() }, cityId);
     this.onSaveUpdated(updated);
     this.engine.refreshPlayerAppearance(updated);
@@ -657,9 +664,21 @@ export class SawariUI {
     await new Promise((done) => window.setTimeout(done, 60));
     try {
       await this.engine.loadCity(cityId, geo);
+      if (turn !== this.cityTurn) return;
       this.loader?.step('light');
       await this.engine.nextPicture();
       this.loader?.step('ready');
+    } catch (err) {
+      if (turn !== this.cityTurn) return;
+      console.error('The city could not be built:', err);
+      // The name, the money and the streets always belong to the same city
+      const old = await this.pwa.getCityGeography(from);
+      if (!old) throw err;
+      this.onSaveUpdated({ ...this.saveData, selectedCityId: from, selectedVehicleId: car, lastSavedAt: Date.now() });
+      this.engine.refreshPlayerAppearance(this.saveData);
+      await this.engine.loadCity(from, old);
+      this.notifyToast(text('cityFailed', { name: getCityDefinition(cityId).name }), 3, 6000);
+      return this.render();
     } finally {
       this.loader?.done();
     }

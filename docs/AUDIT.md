@@ -923,6 +923,9 @@ Against the live build 5561a5b:
   unpacked twice; the graphics chip is asked for messages once, six seconds later, instead of for every program.
   Not waiting for cars and people at all would save about another 1.5 s, but they would then be built while one drives: 134 pictures instead of 153 in the first twelve seconds
   on the slowed processor, one run each; so it stays.
+- **Name of one city, streets of another**, found by the owner: whoever chose another city while the game was still starting saw "Tokyo" and yen over the streets of New York.
+  The start wrote its own city over the choice. The last choice counts now, one city is built after the other, and if one cannot be built the game goes back to the former city
+  with its name and money. `check-city-pick`: chosen early, two chosen in a row, building breaks off. A plain white wall that was seen in the same picture was not found again.
 - Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.

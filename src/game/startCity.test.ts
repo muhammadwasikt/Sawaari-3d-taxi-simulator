@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCityGeography } from '../data/cities';
-import { resolveStartCity, type CitySource } from './startCity';
+import { resolveStartCity, settleStartCity, type CitySource } from './startCity';
 
 function fakeSource(owned: string[], online = true): CitySource & { downloads: string[] } {
   const have = new Set(owned);
@@ -51,4 +51,25 @@ test('only when it cannot be had another city steps in, and says so', async () =
   const start = await resolveStartCity(fakeSource(['tokyo_shibuya'], false), null, 'london_thames');
   assert.equal(start.cityId, 'tokyo_shibuya');
   assert.equal(start.unavailableCityId, 'london_thames');
+});
+
+test('a city chosen in the menu while the start is still fetching wins over the saved one and over a link', async () => {
+  for (const link of [null, 'cairo_nile']) {
+    let saved = 'tokyo_shibuya';
+    const source = fakeSource([]);
+    const { downloadCity } = source;
+    source.downloadCity = (id) => {
+      saved = 'metro_central';
+      return downloadCity(id);
+    };
+    const start = await settleStartCity(source, link, () => saved);
+    assert.equal(start.cityId, 'metro_central');
+    assert.equal(start.geography?.cityId, 'metro_central');
+    assert.equal(start.unavailableCityId, undefined);
+  }
+});
+
+test('without another choice the start is as before', async () => {
+  const start = await settleStartCity(fakeSource([]), 'cairo_nile', () => 'tokyo_shibuya');
+  assert.equal(start.cityId, 'cairo_nile');
 });

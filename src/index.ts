@@ -10,7 +10,7 @@ import { patientWasm } from './start/memory';
 import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
 import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
-import { resolveStartCity } from './game/startCity';
+import { settleStartCity } from './game/startCity';
 import { breathe } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
 import { asset } from './config/paths';
@@ -256,12 +256,14 @@ async function bootstrap(): Promise<void> {
   if (!import.meta.env.DEV) watchForStaleCode(() => document.body.dataset.state === 'title' && !document.querySelector('.sheet, .page-sheet, .gar'), () => saveManager.writeSave(saveData));
 
   await pwa.init();
-  let start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+  const before = saveData.selectedCityId;
+  const settle = () => settleStartCity(pwa, saveData.selectedCityId === before ? params.get('city') : null, () => saveData.selectedCityId);
+  let start = await settle();
   // Without a map there is no city; the connection will come back
   for (let i = 0; !start.geography && i < 1000; i++) {
     loader.weak(true);
     await pause(i);
-    start = await resolveStartCity(pwa, params.get('city'), saveData.selectedCityId);
+    start = await settle();
   }
   loader.weak(false);
   const wanted = saveData.selectedCityId;

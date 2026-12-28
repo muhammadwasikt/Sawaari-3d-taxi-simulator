@@ -15,6 +15,8 @@ export class LateEngine {
   private newSettings: GameSettings | null = null;
   private newSave: PlayerSaveData | null = null;
   private garage = false;
+  /** The last city chosen before the game was there. */
+  private city = '';
   /** Drive was pressed before there was anything to drive in. */
   wantsToDrive = false;
   pressedAt = 0;
@@ -57,7 +59,12 @@ export class LateEngine {
       this.pressedAt = performance.now();
       this.onDrive();
     },
-    loadCity: async (...city: Parameters<SawariGameEngine['loadCity']>) => (await this.ready).loadCity(...city),
+    loadCity: async (...city: Parameters<SawariGameEngine['loadCity']>) => {
+      this.city = city[0];
+      const engine = await this.ready;
+      // Another one was chosen after it, or it was chosen early enough and is the one that was built
+      if (this.city === city[0] && engine.cityId !== city[0]) await engine.loadCity(...city);
+    },
     nextPicture: async () => (await this.ready).nextPicture(),
   };
 

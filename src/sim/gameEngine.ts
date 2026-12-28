@@ -955,7 +955,23 @@ export class SawariGameEngine {
     this.scene.add(this.emergency.group);
   }
 
-  async loadCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
+  /** The city that stands, or is being built. */
+  get cityId(): string {
+    return this.currentCity.id;
+  }
+
+  private cityWork: Promise<unknown> = Promise.resolve();
+  private cityWanted = '';
+
+  /** One city after the other: two at once would pull each other's pictures away. Of several the last one is built. */
+  loadCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
+    this.cityWanted = cityId;
+    const work = this.cityWork.then(() => (this.cityWanted === cityId ? this.buildAlone(cityId, geoOverride) : undefined));
+    this.cityWork = work.catch(() => {});
+    return work;
+  }
+
+  private async buildAlone(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
     this.cityLoading = true;
     try {
       await this.buildCity(cityId, geoOverride);

@@ -82,14 +82,14 @@ async function visit(oldDir, address, tabs, slow) {
   const out = [];
   try {
     const first = await context.newPage();
-    await first.goto(`${s.url}/`);
+    await first.goto(`${s.url}/play`);
     await first.waitForSelector('[data-start=true]', { timeout: 100000 });
     if (!(await until(first, settled, 100000))) throw new Error('the old version never settled');
     await save(first);
     const others = [];
     for (let i = 1; i < tabs; i++) {
       const other = await context.newPage();
-      await other.goto(`${s.url}/`);
+      await other.goto(`${s.url}/play`);
       others.push(other);
     }
     if (tabs === 1) await first.close();

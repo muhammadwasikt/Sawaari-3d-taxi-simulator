@@ -147,6 +147,12 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
     }, PAGES[key]);
   };
 
+  /** The pages stand under More in the menu. */
+  const more = async (key) => {
+    if (!(await page.locator('.more').count())) await page.locator('.title-menu [data-open-modal="more"], .menu-item[data-open-modal="more"]').first().tap();
+    return read(`.more a[href="/${key}.html"]`, key);
+  };
+
   // While loading: once with the menu's code never arriving, so that there is time for every link
   const early = {};
   const never = () => {};
@@ -165,8 +171,8 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   await page.goto('about:blank');
   documents = 0;
   await page.goto(`${url}?debug=1`, { waitUntil: 'commit' });
-  await page.waitForSelector('.title-foot p a');
-  await read('.title-foot a[href="/guide.html"]', 'guide');
+  await page.waitForSelector('[data-open-modal="more"]');
+  await more('guide');
   await page.waitForFunction(() => document.getElementById('loader').hidden, null, { timeout: 90000 });
   check('loading goes on behind an open page', await open());
   await back();
@@ -175,9 +181,11 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   // Title, its menus and its pages
   await page.waitForTimeout(400);
   for (const key of ['guide', 'privacy', 'terms']) {
-    const ok = await read(`.title-foot a[href="/${key}.html"]`, key);
+    const ok = await more(key);
     await back();
-    check(`title, ${key}`, ok && !(await open()) && (await state()) === 'title:none', await state());
+    const under = await state();
+    await back();
+    check(`title, ${key}`, ok && !(await open()) && under === 'title:more' && (await state()) === 'title:none', [under, await state()]);
   }
   for (const modal of ['garage', 'cities', 'career', 'settings', 'more']) {
     await page.locator(`.title [data-open-modal="${modal}"]`).first().tap();
@@ -328,7 +336,8 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   await back();
   await page.locator('[data-action="back-to-title"]').tap();
   await page.waitForTimeout(400);
-  await read('.title-foot a[href="/guide.html"]', 'guide');
+  await more('guide');
+  await back();
   await back();
   check('from the result back to the title and its pages', (await state()) === 'title:none', await state());
 
@@ -352,9 +361,10 @@ async function phone({ name, hold, auto, refused = false, installed = false }) {
   const [usual, other] = upright ? [90, -90] : [0, 180];
   const turns = [await pose(usual), await pose(other)];
   await snap('other-way');
-  const works = await read('.title-foot a[href="/privacy.html"]', 'privacy');
+  const works = await more('privacy');
   await swipe([0.5, 0.85], [0.5, 0.35]);
   const moved = await page.evaluate(() => document.querySelector('.page-body').scrollTop);
+  await back();
   await back();
   turns.push(await pose(usual));
   check('held the other way round the picture follows, and back', turns[0] === usual && Math.abs(turns[1]) === Math.abs(other) && (upright ? turns[1] === other : true) && turns[2] === usual && works && moved > 60, [turns, works, moved]);
@@ -408,7 +418,8 @@ await game.reload();
 await game.waitForFunction(() => document.body.dataset.state === 'title' && document.getElementById('loader').hidden, null, { timeout: 60000 });
 const offline = {};
 for (const key of ['guide', 'privacy', 'terms']) {
-  await game.locator(`.title-foot a[href="/${key}.html"]`).tap();
+  if (!(await game.locator('.more').count())) await game.locator('[data-open-modal="more"]').first().tap();
+  await game.locator(`.more a[href="/${key}.html"]`).tap();
   offline[key] = await game.waitForFunction((word) => document.querySelector('.page-body')?.textContent.includes(word), PAGES[key], { timeout: 5000 }).then(() => true, () => false);
   await game.locator('.page-top button').tap();
 }

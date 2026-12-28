@@ -40,3 +40,17 @@ export async function resolveStartCity(
   const missing = requested ?? (saved ? undefined : savedCityId);
   return missing && missing !== result.cityId ? { ...result, unavailableCityId: missing } : result;
 }
+
+/**
+ * The same, for a player who may choose another city in the menu meanwhile: his latest choice is the one that counts,
+ * also against the link that he came by.
+ */
+export async function settleStartCity(source: CitySource, requested: string | null, saved: () => string) {
+  let link = requested;
+  for (;;) {
+    const own = saved();
+    const start = await resolveStartCity(source, link, own);
+    if (saved() === own) return start;
+    link = null;
+  }
+}

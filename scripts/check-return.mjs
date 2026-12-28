@@ -63,7 +63,8 @@ async function prepare(k) {
   const profile = path.join(temp, `old${k}`);
   const context = await open(profile, k);
   const page = await context.newPage();
-  await page.goto(url);
+  // Since the home page stands at / the game has an address of its own
+  await page.goto(url + (fs.existsSync(path.join(oldDirs[k - 1], 'play.html')) ? '/play' : ''));
   await page.waitForSelector('[data-start=true]', { timeout: 100000 });
   const ready = await until(page, async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated', 100000);
   if (!ready) throw new Error(`${oldDirs[k - 1]} never settled`);
