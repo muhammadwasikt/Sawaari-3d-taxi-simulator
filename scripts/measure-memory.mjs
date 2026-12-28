@@ -78,7 +78,7 @@ await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) 
 await page.addInitScript(pretendGpu, { graphicsQuality: tier === 'light' ? 'auto' : tier });
 await page.addInitScript((t) => localStorage.setItem('sawari_auto_quality_v1', t), tier === 'light' ? 'lowest' : tier);
 await page.addInitScript(count);
-await page.goto(`http://localhost:${server.address().port}/?debug=1&autostart=1&city=${city}${tier === 'light' ? '&light=1' : ''}${process.env.LOOK ? `&look=${process.env.LOOK}` : ''}`);
+await page.goto(`http://localhost:${server.address().port}${fs.existsSync(path.join(folder, 'play.html')) ? '/play' : '/'}?debug=1&autostart=1&city=${city}${tier === 'light' ? '&light=1' : ''}${process.env.LOOK ? `&look=${process.env.LOOK}` : ''}`);
 await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 180000 });
 await page.waitForTimeout(16000);
 await page.evaluate(autodrive);

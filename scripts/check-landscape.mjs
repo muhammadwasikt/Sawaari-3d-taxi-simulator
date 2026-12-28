@@ -383,7 +383,7 @@ await context.route(/googletagmanager/, (r) => r.abort());
 const page = await context.newPage();
 for (const file of [...Object.keys(PAGES), '404']) {
   await page.goto(new URL(`/${file}.html`, url).href);
-  const [inner, wide, play] = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth, document.querySelector('a.cta[href="/"]') !== null]);
+  const [inner, wide, play] = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth, document.querySelector('a.cta[href="/play"]') !== null]);
   const ok = inner === 360 && wide <= 360 && play;
   if (!ok) bad++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${file}.html alone on a phone ${ok ? '' : [inner, wide, play]}`);

@@ -98,6 +98,12 @@ export class HandOver {
       aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.4, cabin.base + 0.35, seat.z + 0.1)),
       fov: 46,
     };
+    // The upright pillar of the 4x4 would stand before the passenger's face
+    if (!own && car.spec.vehicleClass === 'jeep_4x4') return {
+      eye: car.model.root.localToWorld(new THREE.Vector3(-side * 0.6, cabin.base + 0.56, cabin.cowl + 0.75)),
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.5, cabin.base + 0.2, seat.z + 0.2)),
+      fov: 46,
+    };
     return {
       eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.12 : -side * 0.3, cabin.base + (own ? 0.6 : 0.56), cabin.cowl + (own ? 1.02 : 0.78))),
       aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.17), seat.z + 0.25)),

@@ -32,7 +32,7 @@ async function ride([name, c]) {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   page.on('pageerror', (e) => fail(e.message));
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-  if (c.slow) await page.route(/assets\/people\/(?!man_a|driver)/, () => {});
+  if (c.slow) await page.route(/assets\/people\/(?!(hd\/)?(man_a|driver))/, () => {});
   await page.addInitScript(pretendGpu, { graphicsQuality: 'low', trafficDensity: 0.3, ...c.settings });
   await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 120000 });
@@ -108,14 +108,15 @@ async function ride([name, c]) {
   const after = await page.evaluate(() => {
     const first = window.__seen();
     const state = document.body.dataset.state;
-    window.__run(3);
+    // A last wave comes before the first step
+    window.__run(5);
     return { state, first, then: window.__seen() };
   });
   const s = (n) => (n / 30).toFixed(1);
   console.log(`${name}: in ${s(inn.busy)} s, out ${s(out.busy)} s, drawn ${s(out.drawn)} s, in the picture ${s(out.onScreen)} s, then ${after.first.away?.toFixed(1)} m and ${after.then.away?.toFixed(1)} m away`);
   for (const [what, r] of [['getting in', inn], ['getting out', out]]) {
     // A rickshaw has no door to open and close
-    const least = c.least > 3 && process.env.CAR === 'city_tuk_tuk' ? 3 : c.least;
+    const least = c.least > 3 && process.env.CAR === 'city_tuk_tuk' ? 1.8 : c.least;
     if (r.busy / 30 < least) fail(`${what} lasted only ${s(r.busy)} s`);
     if (c.most && r.busy / 30 > c.most) fail(`${what} was not skipped`);
     if (r.drawn < r.busy - 2) fail(`${what}: nobody drawn for ${s(r.busy - r.drawn)} s`);

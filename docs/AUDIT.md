@@ -897,3 +897,18 @@ as if the scooter had done it. Now at most 10 degrees in 8 cases (Tokyo, New Yor
 The bill of a day (Career, Today; and once between the pause menu and the main menu). Missing until now: police fines stood in no list, and nothing was summed
 over a day, only single rides and the last 50 bookings. The save has a new optional field `day`; older saves begin with an empty one on the first ride. A test
 adds the bill up against the wallet. Vehicles, upgrades and paint are left out of it on purpose.
+
+### The sharper picture as the normal look, 28 December 2026
+
+`?look=hd` is now what everybody gets, on every step and in all four cities; `?look=old` shows the picture from before and is not stored for playing offline.
+Against the live build 5561a5b:
+
+- Offline store 14.77 MB, before 14.80. First visit until driving 6.0 MB, before 4.8. itch.io ZIP 9.7 MB, before 12.5 (before the old people were left out).
+- Memory on the lowest step, New York: 161 MB, before 164 (counted from what the game asks for, no real phone).
+- **The first start is slower**: imitated phone, 9 Mbit, processor 4 times slower, until driving 23 to 24 s, before 17; second visit 12.5 to 14 s, before 10. `?look=old` is as
+  slow, so it is not the picture but the work that is done before driving instead of during it. A third of a second to a second of it was taken away afterwards and not measured again.
+- Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
+  In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
+- There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
+- `check-panels`: 3 faults (motorcycle, motor rickshaw and bus in traffic), the live build has 28. `check-camera`: 12 jumps in tight corners, as before.
+- The gameplay video (`/promo`) still shows the old picture.

@@ -644,7 +644,7 @@ export class EmergencyManager {
    */
   async rehearse(streets: Streets, taxi: Box, cityId: string): Promise<void> {
     const size = sizeOf(this.specOf('ambulance', cityId));
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 1; round++) {
       const patient = lying(taxi.x + Math.sin(taxi.headingRad) * (7 + round), taxi.z + Math.cos(taxi.headingRad) * (7 + round), round);
       const others = [taxi];
       const work = function* (): Generator<void, void> {

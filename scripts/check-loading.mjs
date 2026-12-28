@@ -39,7 +39,7 @@ const server = http.createServer((q, r) => {
   r.writeHead(200, head).end(body);
 }).listen(0);
 await new Promise((done) => server.on('listening', done));
-const url = `http://localhost:${server.address().port}/`;
+const url = `http://localhost:${server.address().port}/${fs.existsSync(path.join(root, 'play.html')) ? 'play' : ''}`;
 
 const watch = () => {
   window.__blocks = [];
