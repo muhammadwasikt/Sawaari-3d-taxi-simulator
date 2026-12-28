@@ -916,8 +916,24 @@ export async function buildMappedCity(
       limitFaces.set(value, [...(limitFaces.get(value) ?? []), face]);
     }
   }
-  for (const [value, parts] of limitFaces) {
-    const picture = track(limitPicture(value, city.id));
+  if (limitFaces.size > 0) {
+    // All signs side by side on one picture, and so in one draw call
+    const values = [...limitFaces.keys()];
+    const single = values.map((v) => limitPicture(v, city.id));
+    const sheet = document.createElement('canvas');
+    const { width, height } = single[0].image as HTMLCanvasElement;
+    sheet.width = width * values.length;
+    sheet.height = height;
+    single.forEach((p, i) => sheet.getContext('2d')!.drawImage(p.image as HTMLCanvasElement, i * width, 0));
+    single.forEach((p) => p.dispose());
+    const picture = track(new THREE.CanvasTexture(sheet));
+    picture.colorSpace = THREE.SRGBColorSpace;
+    picture.anisotropy = look.hd ? 12 : 4;
+    const parts = values.flatMap((v, i) => limitFaces.get(v)!.map((g) => {
+      const uv = g.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (i + 0.01 + uv.getX(k) * 0.98) / values.length);
+      return g;
+    }));
     const mesh = new THREE.Mesh(track(mergeGeometries(parts)!), track(new THREE.MeshStandardMaterial({ map: picture, roughness: 0.6, emissive: 0xffffff, emissiveMap: picture, emissiveIntensity: 0.12 })));
     parts.forEach((g) => g.dispose());
     world.add(mesh);
@@ -1076,7 +1092,7 @@ export async function buildMappedCity(
   await rest();
   field(
     leafMat,
-    palms ? [[palmCrown(lean ? 11 : 16, lean ? 3 : 5), lean ? 90 : Infinity], ...(lean ? [[palmCrown(8, 2), Infinity] as [THREE.BufferGeometry, number]] : [])] : lean ? [[leafyCrown(5), 50], [leafyCrown(3), 120], [leafyCrown(1), Infinity]] : [[leafyCrown(14), 70], [leafyCrown(4), Infinity]],
+    palms ? [[palmCrown(lean ? 11 : 16, lean ? 3 : 5), lean ? 90 : Infinity], ...(lean ? [[palmCrown(8, 2), Infinity] as [THREE.BufferGeometry, number]] : [])] : lean ? [[leafyCrown(4), 70], [leafyCrown(1), Infinity]] : [[leafyCrown(14), 70], [leafyCrown(4), Infinity]],
     trees, true, 3.4, 4.6,
     trees.map((_, i) => foliage.clone().offsetHSL((((i * 7) % 10) - 5) * 0.004, 0, (((i * 13) % 10) - 5) * 0.012))
   );
@@ -1084,7 +1100,7 @@ export async function buildMappedCity(
   if (detail.leaves.userData.photo && !palms) {
     const beds = kitSpots.filter((s) => s.part === 'planter').map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.turn), new THREE.Vector3(1, 1, 1)));
     await rest();
-    field(leafMat, [[shrubs(lean ? 16 : 34), 60], [shrubs(8), Infinity]], beds, true, 0.9, 0.8, beds.map((_, i) => new THREE.Color(0.62 + (i % 3) * 0.06, 0.68 + (i % 4) * 0.03, 0.56)));
+    field(leafMat, lean ? [[shrubs(12), SMALL_M]] : [[shrubs(34), 60], [shrubs(8), Infinity]], beds, true, 0.9, 0.8, beds.map((_, i) => new THREE.Color(0.62 + (i % 3) * 0.06, 0.68 + (i % 4) * 0.03, 0.56)));
   }
 
   // The page stays alive between the parts

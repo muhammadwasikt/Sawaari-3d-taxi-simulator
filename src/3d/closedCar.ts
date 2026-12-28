@@ -1,4 +1,5 @@
 import { look } from './look';
+import trimPalette from './vehicles/trimPalette.json';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeInSteps } from './mergeStatic';
@@ -10,6 +11,25 @@ const LAMPS = ['headlight_l', 'headlight_r', 'indicator_l', 'indicator_r', 'tail
 
 /** Layer of the parts that rest while their joined copy is drawn. No camera looks at it. */
 const RESTING = 31;
+
+/** For the plainest step: everything on a car that has no picture of its own, in one surface with its colours in the points. */
+let plainSurface: THREE.MeshLambertMaterial | null = null;
+const PALETTE = Object.values(trimPalette) as { color: number[] }[];
+const PANE = [0.035, 0.05, 0.066];
+
+function coloured(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const position = geometry.getAttribute('position');
+  out.setAttribute('position', position);
+  out.setAttribute('normal', geometry.getAttribute('normal'));
+  out.setIndex(geometry.index);
+  const uv = geometry.getAttribute('uv');
+  const colour = new Float32Array(position.count * 3);
+  const whole = material.name.startsWith('glass') ? PANE : material.color.toArray();
+  for (let i = 0; i < position.count; i++) colour.set(material.name === 'trim' ? PALETTE[Math.min(PALETTE.length - 1, Math.floor(uv.getX(i) * PALETTE.length))].color : whole, i * 3);
+  out.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  return out;
+}
 
 const _back = new THREE.Matrix4();
 const _at = new THREE.Matrix4();
@@ -34,7 +54,7 @@ export class ClosedCar {
   enabled = true;
   private readonly moving: THREE.Object3D[];
 
-  constructor(private model: VehicleModelInstance) {
+  constructor(private model: VehicleModelInstance, /** The plainest step: panes that one cannot look through, and one colour for each part. */ private plain: () => boolean = () => false) {
     this.group.name = 'closed_car';
     this.group.visible = false;
     model.chassisGroup.add(this.group);
@@ -56,6 +76,43 @@ export class ClosedCar {
     this.wheels.frustumCulled = this.wheels.visible = false;
     model.root.add(this.wheels);
   }
+
+  /** Panes, paint, seams and trim become one mesh. Nobody sees in any more, so nothing is drawn of the inside. */
+  private joinPlain(copy: THREE.Group, shapes: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+    const all = copy.children as THREE.Mesh[];
+    const of = (m: THREE.Mesh) => m.material as THREE.MeshStandardMaterial;
+    const lens = all.filter((m) => of(m).name === 'lens' || of(m).name === 'lens_red');
+    const found = all.filter((m) => of(m).name === 'trim' || of(m).name === 'glass_tinted' || (!of(m).map && !of(m).transparent && !LAMPS.includes(of(m).name)));
+    const indexed = found.every((m) => m.geometry.index);
+    const parts = found.map((m) => coloured(m.geometry, of(m))).map((g) => (indexed || !g.index ? g : g.toNonIndexed()));
+    const joined = mergeGeometries(parts, false);
+    if (!joined) return shapes;
+    joined.computeBoundingSphere();
+    const gone = new Set([...found, ...lens].map((m) => m.geometry));
+    for (const m of [...found, ...lens]) m.removeFromParent();
+    for (const g of gone) g.dispose();
+    plainSurface ??= new THREE.MeshLambertMaterial({ name: 'plain_car', vertexColors: true });
+    const mesh = new THREE.Mesh(joined, plainSurface);
+    mesh.receiveShadow = true;
+    copy.add(mesh);
+    return [...shapes.filter((g) => !gone.has(g)), joined];
+  }
+
+  private wheelShape: THREE.BufferGeometry | null = null;
+  private dressWheels(plain: boolean): void {
+    const { wheels } = this;
+    const first = this.wheelParts[0];
+    if (!wheels || !first) return;
+    if (plain) this.wheelShape ??= coloured(first.geometry, first.material as THREE.MeshStandardMaterial);
+    wheels.geometry = plain && this.wheelShape ? this.wheelShape : first.geometry;
+    wheels.material = plain && plainSurface ? plainSurface : (first.material as THREE.Material);
+  }
+
+  /** Shut, and with panes one cannot look through: whoever sits inside need not be drawn. */
+  get opaque(): boolean {
+    return this.active && this.builtPlain;
+  }
+  private builtPlain = false;
 
   private turnWheels(): void {
     const { wheels, model } = this;
@@ -86,7 +143,7 @@ export class ClosedCar {
     if (!joined) return shapes;
     const from = found.map((m) => m.material as THREE.MeshStandardMaterial);
     const [tone, glow] = [from.map(() => new THREE.Color()), from.map(() => new THREE.Color())];
-    const surface = new THREE.MeshStandardMaterial({ name: 'lamps', roughness: 0.2 });
+    const surface = this.plain() ? new THREE.MeshLambertMaterial({ name: 'lamps' }) : new THREE.MeshStandardMaterial({ name: 'lamps', roughness: 0.2 });
     surface.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { tone: { value: tone }, glow: { value: glow } });
       shader.vertexShader = shader.vertexShader
@@ -112,7 +169,7 @@ export class ClosedCar {
 
   /** How everything that can move stands now, and which parts are shown. */
   private stand(): string {
-    let out = this.model.lastDamageKey ?? '';
+    let out = `${this.model.lastDamageKey ?? ''}${this.plain() ? `plain ${this.model.paintMaterial.color.getHex()}` : ''}`;
     for (const { position: p, rotation: r, visible } of this.moving) out += `|${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)},${r.x.toFixed(3)},${r.y.toFixed(3)},${r.z.toFixed(3)},${visible ? 1 : 0}`;
     return out;
   }
@@ -159,6 +216,7 @@ export class ClosedCar {
   private async build(key: string): Promise<void> {
     this.busy = true;
     const { chassisGroup, windshieldCrackPlane, steeringWheelPivot } = this.model;
+    const plain = this.plain();
     const keep = new Set<THREE.Object3D>([this.group, windshieldCrackPlane]);
     if (steeringWheelPivot) keep.add(steeringWheelPivot);
     const parts: THREE.Mesh[] = [];
@@ -193,8 +251,11 @@ export class ClosedCar {
     if (this.stand() !== key) return step.value.forEach((g) => g.dispose());
     this.show(false);
     this.shapes.forEach((g) => g.dispose());
-    this.shapes = this.gatherLamps(copy, step.value);
+    this.shapes = this.gatherLamps(copy, plain ? this.joinPlain(copy, step.value) : step.value);
+    this.dressWheels(plain);
+    this.builtPlain = plain;
     this.parts = parts;
+    if (plain) steeringWheelPivot?.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
     this.group.clear();
     this.group.add(...copy.children);
     this.builtFor = key;
@@ -206,6 +267,7 @@ export class ClosedCar {
     this.group.removeFromParent();
     this.shapes.forEach((g) => g.dispose());
     this.lamps?.surface.dispose();
+    this.wheelShape?.dispose();
     this.wheels?.removeFromParent();
     this.wheels?.dispose();
   }

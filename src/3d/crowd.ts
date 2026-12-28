@@ -9,6 +9,8 @@ const MOST = 32;
 
 interface Figure {
   mesh: THREE.InstancedMesh;
+  rich: THREE.Material;
+  plain: THREE.Material;
   frames: THREE.InstancedBufferAttribute;
   /** Where each movement begins among the rows, and how many it has. */
   rows: Record<string, { from: number; count: number }>;
@@ -83,7 +85,11 @@ export class Crowd {
     });
     const steps = new THREE.DataTexture(data, width, total, THREE.RGBAFormat, THREE.HalfFloatType);
     steps.needsUpdate = true;
-    const mesh = new THREE.InstancedMesh(shared(far.geometry), material(far.material as THREE.MeshStandardMaterial, steps), MOST);
+    const own = far.material as THREE.MeshStandardMaterial;
+    const rich = material(own, steps);
+    const { map, alphaTest, side } = own;
+    const plain = material(new THREE.MeshLambertMaterial({ name: own.name, map, alphaTest, side }), steps);
+    const mesh = new THREE.InstancedMesh(shared(far.geometry), rich, MOST);
     const frames = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1).setUsage(THREE.DynamicDrawUsage);
     mesh.geometry.setAttribute('row', frames);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -93,7 +99,7 @@ export class Crowd {
     mesh.receiveShadow = true;
     mesh.name = 'crowd';
     this.group.add(mesh);
-    this.figures.set(far.geometry, { mesh, frames, rows, radius: 1.3 });
+    this.figures.set(far.geometry, { mesh, rich, plain, frames, rows, radius: 1.3 });
   }
 
   /** Whether this one can be drawn with the others just now. */
@@ -113,6 +119,9 @@ export class Crowd {
     }
   }
 
+  /** The plainest step reckons light in the points only. */
+  plain = false;
+
   /** Before every picture. `round`: mirrors look behind. */
   update(camera: THREE.Camera, round: boolean): void {
     const all = [...this.figures.values()];
@@ -131,6 +140,7 @@ export class Crowd {
     }
     for (const f of all) {
       if (!f) continue;
+      f.mesh.material = this.plain ? f.plain : f.rich;
       f.mesh.visible = f.mesh.count > 0;
       if (!f.mesh.visible) continue;
       f.mesh.instanceMatrix.needsUpdate = true;
@@ -147,8 +157,9 @@ export class Crowd {
     for (const f of this.figures.values()) {
       if (!f) continue;
       f.mesh.geometry.dispose();
-      (f.mesh.material as THREE.Material).dispose();
-      (f.mesh.material as THREE.Material).userData.steps.dispose();
+      f.rich.userData.steps.dispose();
+      f.rich.dispose();
+      f.plain.dispose();
       f.mesh.dispose();
     }
     this.figures.clear();
@@ -164,7 +175,7 @@ function shared(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return out;
 }
 
-function material(plain: THREE.MeshStandardMaterial, steps: THREE.DataTexture): THREE.MeshStandardMaterial {
+function material(plain: THREE.Material, steps: THREE.DataTexture): THREE.Material {
   const out = plain.clone();
   const [before, key] = [plain.onBeforeCompile, plain.customProgramCacheKey];
   out.userData = { ...plain.userData, steps };

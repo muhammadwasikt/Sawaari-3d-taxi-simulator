@@ -28,6 +28,19 @@ export class FarFleet {
   private shade: THREE.BatchedMesh | null = null;
   private square = 0;
   private paintMaterial = new THREE.MeshStandardMaterial({ name: 'far_fleet', metalness: 0.2, roughness: 0.3, side: THREE.DoubleSide });
+  private lambert: { paint: THREE.Material; trim: THREE.MeshLambertMaterial } | null = null;
+  /** The plainest step reckons light in the points and not in every pixel. */
+  set plain(on: boolean) {
+    const { far } = trimMaterials();
+    if (on) this.lambert ??= {
+      paint: new THREE.MeshLambertMaterial({ name: 'far_fleet_plain', side: THREE.DoubleSide }),
+      trim: new THREE.MeshLambertMaterial({ name: 'far_trim_plain', map: far.map, emissiveMap: far.emissiveMap, emissive: 0xffffff, side: THREE.DoubleSide }),
+    };
+    this.paint.material = on ? this.lambert!.paint : this.paintMaterial;
+    this.trim.material = on ? this.lambert!.trim : far;
+    if (on) this.lambert!.trim.emissiveIntensity = far.emissiveIntensity;
+  }
+
   /** Shapes already in the batch, by the geometry they were made from. */
   private known = new Map<THREE.BufferGeometry, number>();
   private cars = new Map<object, { parts: Part[]; shown: boolean }>();

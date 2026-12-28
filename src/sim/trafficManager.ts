@@ -251,6 +251,11 @@ export class TrafficManager {
   private crossings = new Map<string, number>();
   private dice = new Dice();
   private fleet: FarFleet | null = null;
+  private isPlain = false;
+  set plain(on: boolean) {
+    this.isPlain = on;
+    if (this.fleet) this.fleet.plain = on;
+  }
   private tick = 0;
   readonly signals = new SignalClock();
   private edges: DirectedEdge[] = [];
@@ -284,6 +289,7 @@ export class TrafficManager {
     }
     this.joinCrossings(graph);
     this.fleet = new FarFleet(!isSoftwareGl);
+    this.fleet.plain = this.isPlain;
     this.group.add(this.fleet.group);
 
     const colliderSpecs: VehicleSpec[] = [];

@@ -400,7 +400,9 @@ export class PedestrianManager {
         if (this.buildEpoch !== epoch) return;
       }
       await slice();
-      const rig = buildHumanRig(i, textures) ?? (await loadAndBuildHumanRig(i, textures));
+      // Three kinds of people are three draw calls
+      const figure = this.sparse ? i % 3 : i;
+      const rig = buildHumanRig(figure, textures) ?? (await loadAndBuildHumanRig(figure, textures));
       if (this.buildEpoch === epoch) await prepare(rig.root);
       if (this.buildEpoch !== epoch) {
         rig.dispose();

@@ -133,6 +133,33 @@ const BACKING_S = 3;
 /** Angle between two ways of looking, in radians. */
 const angleBetween = (eyeA: THREE.Vector3, aimA: THREE.Vector3, eyeB: THREE.Vector3, aimB: THREE.Vector3): number => aimA.clone().sub(eyeA).angleTo(aimB.clone().sub(eyeB));
 
+/** Changing the shader costs a weak processor more than drawing: what wears the same one goes one after the other, leaves last. */
+function byShader(a: THREE.RenderItem, b: THREE.RenderItem): number {
+  if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+  if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  const [m, n] = [a.material, b.material];
+  if (m !== n) {
+    const holes = Number(m.alphaTest > 0) - Number(n.alphaTest > 0);
+    if (holes) return holes;
+    const program = shaderOf(m) - shaderOf(n);
+    return program || (m as unknown as { id: number }).id - (n as unknown as { id: number }).id;
+  }
+  return a.z - b.z || a.id - b.id;
+}
+const shaders = new WeakMap<THREE.Material, number>();
+const shaderNames = new Map<string, number>();
+/** A number for materials that will most likely share a shader; only the order hangs on it. */
+function shaderOf(m: THREE.Material): number {
+  let n = shaders.get(m);
+  if (n === undefined) {
+    const p = m as THREE.MeshStandardMaterial;
+    const name = [m.type, Boolean(p.map), Boolean(p.emissiveMap), Boolean(p.normalMap), m.vertexColors, m.side, m.customProgramCacheKey()].join();
+    if (!shaderNames.has(name)) shaderNames.set(name, shaderNames.size);
+    shaders.set(m, (n = shaderNames.get(name)!));
+  }
+  return n;
+}
+
 export class SawariGameEngine {
   private container: HTMLElement;
   private canvasEl: HTMLCanvasElement;
@@ -388,6 +415,7 @@ export class SawariGameEngine {
     // The film curve of three.js with a little more colour, see `safeSky` and its neighbours
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.localClippingEnabled = true;
+    this.renderer.setOpaqueSort(byShader);
     this.applyQualityToRenderer();
     await breathe();
 
@@ -783,7 +811,9 @@ export class SawariGameEngine {
     if (this.cockpit?.shown && !this.isBare && !still && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
     this.mendCamera();
     bendOn();
-    this.closedCar?.update(!this.cockpit?.shown && !(this.playerModel && isBending(this.playerModel)));
+    // In a scene one looks at those inside, through real panes
+    this.closedCar?.update(!this.cockpit?.shown && !(this.sceneBusy && this.tier === 'lowest') && !(this.playerModel && isBending(this.playerModel)));
+    if (this.wipers) this.wipers.group.visible = this.tier !== 'lowest' || this.settings.weather === 'rain' || Boolean(this.cockpit?.shown);
     this.footShadows?.update();
     this.crowd?.update(this.camera, Boolean(this.cockpit?.shown));
     this.drawStandingShade();
@@ -1458,7 +1488,8 @@ export class SawariGameEngine {
     this.traffic.sparse = this.pedestrians.sparse = q === 'lowest';
     // The same few on all of the plainest steps, so that none has to be built when one changes to another
     this.traffic.crowd = (q === 'lowest' ? 0.32 : (this.quality.crowd ?? 1)) * (this.isBare ? 0.6 : 1);
-    this.traffic.onlyFar = this.isBare;
+    // On the plainest step other cars are always what they look like from some way off: nothing to build, three draw calls for all
+    this.traffic.onlyFar = q === 'lowest';
     this.pedestrians.crowd = (q === 'lowest' ? 0.28 : (this.quality.crowd ?? 1)) * (q === 'lowest' ? 1 : q === 'low' ? 0.8 : 1) * (this.isBare ? 0.6 : 1);
     this.pedestrians.haste = q === 'lowest' ? 2.4 : q === 'low' ? 1.4 : 1;
     this.renderer.shadowMap.enabled = allowShadows;
@@ -1506,7 +1537,9 @@ export class SawariGameEngine {
     const { darkness } = this.atmosphere;
     this.cityWorld?.setConditions({ wet: weather === 'rain', darkness });
     this.setPlainSurfaces(lowest);
+    if (this.crowd) this.crowd.plain = lowest;
     setVehicleConditions(weather === 'rain', this.lightsOn);
+    this.traffic.plain = lowest;
     this.cityWorld?.setStreetDetail?.(this.quality.streets);
     this.traffic.parkedMost = 40;
     this.traffic.detailRangeM = lowest ? 11 : this.tier === 'low' ? 20 : 36;
@@ -2425,7 +2458,7 @@ export class SawariGameEngine {
       model.chassisGroup.add(this.wipers.group);
     }
     this.closedCar?.dispose();
-    this.closedCar = this.onlyParts ? null : new ClosedCar(model);
+    this.closedCar = this.onlyParts ? null : new ClosedCar(model, () => this.tier === 'lowest');
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
@@ -2459,7 +2492,7 @@ export class SawariGameEngine {
   private updateDriver(dt: number, busy: boolean): void {
     const { driver, carFrame } = this;
     if (!driver || !carFrame) return;
-    driver.rig.root.visible = !this.cockpit?.shown;
+    driver.rig.root.visible = !this.cockpit?.shown && !(this.closedCar?.opaque && !this.sceneBusy);
     driver.rig.setDistance(this.shot || this.camera.position.distanceTo(driver.position) < 5 ? 0 : 30);
     driver.rig.shadowDisc.visible = false;
     if (busy) return;
