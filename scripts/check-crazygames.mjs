@@ -5,6 +5,7 @@
  * to be read at the sizes the portal shows, the page around it never moves, and touch controls only for fingers.
  *
  * Usage: node scripts/check-crazygames.mjs [folder for screenshots]
+ * ONLY=buttons leaves out the nine sizes, ALL=1 names every button it presses.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -70,6 +71,7 @@ async function start(options = {}, before = null) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  if (process.env.ALL) page.on('console', (m) => m.text().startsWith('press') && console.log(m.text()));
   await page.goto(`http://localhost:${portal.address().port}/`);
   const frame = await (await page.waitForSelector('#game')).contentFrame();
   return { context, page, frame, outside, errors };
@@ -109,6 +111,73 @@ const reads = (least) => {
   return { small: [...new Set(small)], out: [...new Set(out)], hidden: [...new Set(hidden)] };
 };
 
+/** Presses every button of every menu, each from the same start, and wants to see that something comes of it. */
+async function everyButton(frame, state, modals) {
+  const r = await frame.evaluate(async ([state, modals, slow]) => {
+    const [ui, e] = [window.__sawariUi, window.__sawariEngine];
+    const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+    const [save, settings] = [structuredClone(ui.saveData), structuredClone(ui.settings)];
+    const open = async (modal, tab) => {
+      for (let k = 0; k < 600 && document.body.dataset.state === 'loading'; k++) await wait(100);
+      if (document.body.dataset.state !== state) { e.setGameState(state); await wait(300); }
+      ui.garage.close();
+      ui.saveData = structuredClone(save);
+      ui.onSaveUpdated(ui.saveData);
+      ui.activeModal = 'none';
+      ui.render();
+      if (modal !== 'none') {
+        // By the entry of the menu, as a player does, or straight where it lies one deeper
+        const entry = document.querySelector(`[data-open-modal="${modal}"]`);
+        if (entry) entry.click();
+        else { ui.activeModal = modal; ui.render(); }
+        await wait(modal === 'garage' ? 500 : 60);
+      }
+      if (tab !== null) { buttons()[tab]?.click(); await wait(60); }
+    };
+    const buttons = () => [...document.querySelectorAll('#ui-fit button')].filter((b) => !b.disabled && b.checkVisibility({ visibilityProperty: true }) && !b.closest('.hud, .touch-layer, .hint, [inert]'));
+    const tabs = () => buttons().flatMap((b, i) => (b.getAttribute('role') === 'tab' && b.getAttribute('aria-selected') !== 'true' ? [i] : []));
+    const now = () => [document.body.dataset.state, ui.activeModal, JSON.stringify(ui.saveData), JSON.stringify(ui.settings), document.getElementById('ui-fit').innerHTML, ...[...document.querySelectorAll('#ui-fit *')].filter((el) => el.scrollLeft).map((el) => el.scrollLeft)].join('|');
+    const name = (b) => (b.textContent.trim() || b.getAttribute('aria-label') || b.className).replace(/\s+/g, ' ').slice(0, 40);
+    let pressed = 0;
+    const dead = [];
+    for (const modal of modals) {
+      await open(modal, null);
+      // What stands on every tab is pressed once
+      const done = new Set();
+      for (const tab of [null, ...tabs()]) {
+        await open(modal, tab);
+        let stale = false;
+        const many = buttons().length;
+        if (!many) dead.push(`${modal}: no buttons`);
+        for (let i = 0; i < many; i++) {
+          if (i === 0 || stale) await open(modal, tab);
+          stale = false;
+          const b = buttons()[i];
+          // What is chosen already changes nothing; the wheel and the pads for trying are held, not pressed
+          if (!b || b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-current') || b.matches('.on, [data-try]')) continue;
+          const which = `${b.dataset.openModal ?? b.dataset.action ?? ''} ${name(b)}`;
+          if (done.has(which)) continue;
+          done.add(which);
+          const before = now();
+          pressed++;
+          if (slow) console.log('press', modal, tab, which, Math.round(performance.now()));
+          stale = true;
+          b.click();
+          for (let k = 0; k < 12 && now() === before; k++) await wait(50);
+          if (now() === before) dead.push(`${modal}: ${name(b)}`);
+          // A screen whose own buttons nobody has pressed
+          if (!modals.includes(ui.activeModal)) dead.push(`${modal}: ${name(b)} leads to ${ui.activeModal}, which is not looked at`);
+          if (JSON.stringify(ui.settings) !== JSON.stringify(settings)) { ui.settings = structuredClone(settings); e.updateSettings(ui.settings); }
+        }
+      }
+    }
+    await open('none', null);
+    return { pressed, dead: [...new Set(dead)] };
+  }, [state, modals, Boolean(process.env.ALL)]);
+  check(`${state}: something comes of every button of every menu`, r.pressed > 10 && !r.dead.length, r.dead.join('; ') || `${r.pressed} pressed`);
+  if (r.dead.length || process.env.ALL) console.log('    ', r.pressed, 'pressed');
+}
+
 // ---- A computer: every screen at every size, and a whole ride ------------------------
 {
   const { context, page, frame, outside, errors } = await start();
@@ -116,6 +185,7 @@ const reads = (least) => {
   const links = new Set([...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<a [^>]*href="([^"]*)"/g)].map(([, to]) => new URL(to, inside).href));
   await frame.waitForSelector('.title-play');
   const atSizes = async (screen) => {
+    if (process.env.ONLY === 'buttons') return;
     const faults = [];
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
@@ -137,6 +207,7 @@ const reads = (least) => {
     await atSizes(name);
     for (let i = 0; i < 3 && await frame.evaluate(() => !document.querySelector('.title-play')?.checkVisibility()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
   }
+  await everyButton(frame, 'title', ['none', 'cities', 'career', 'settings', 'more', 'credits', 'privacy', 'terms', 'garage']);
   // Nothing moves the page around the game
   for (const key of ['ArrowDown', 'ArrowDown', 'Space', 'PageDown', 'End']) if (key !== 'Space') await page.keyboard.press(key);
   await page.mouse.move(700, 300);
@@ -155,6 +226,8 @@ const reads = (least) => {
   await frame.waitForFunction(() => document.body.dataset.state === 'paused');
   check('P pauses, for Escape belongs to the browser in full screen', true);
   await atSizes('pause');
+  await everyButton(frame, 'paused', ['none', 'cities', 'career', 'settings', 'garage']);
+  await frame.evaluate(() => { const ui = window.__sawariUi; ui.garage.close(); ui.activeModal = 'none'; window.__sawariEngine.setGameState('paused'); ui.render(); });
   await page.keyboard.press('KeyP');
   await playing(frame);
   await frame.evaluate(autodrive);
@@ -175,7 +248,7 @@ const reads = (least) => {
   for (const l of await linksOf(frame)) links.add(l);
   const own = `http://127.0.0.1:${game.address().port}/`;
   const wrong = [...links].filter((l) => l && !CREDITS.test(l) && !(l.startsWith(own) && /\.(txt|html)(\?.*)?$/.test(l)));
-  check('links lead only to the credits of the map and to licences in the folder', links.size > 3 && !wrong.length, wrong.join(' ') || `${links.size} links`);
+  check('links lead only to the credits of the map and to licences in the folder', (links.size > 3 || process.env.ONLY === 'buttons') && !wrong.length, wrong.join(' ') || `${links.size} links`);
   check('not one request to anybody else, from loading to the bill', !outside.length, outside.join(' '));
   check('no full screen, no turning, no worker, no window of its own', !(await frame.evaluate(() => window.__asked.length)), (await frame.evaluate(() => window.__asked)).join(' '));
   check('no errors', !errors.length, errors.join('; '));

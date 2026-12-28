@@ -42,7 +42,7 @@ export class FirstRide {
     this.step = step;
     this.shownAt = performance.now();
     this.el.classList.remove('read');
-    const key = ([touch ? 'tipDriveTouch' : 'tipDriveKeys', 'tipAccept', 'tipFollow', 'tipRing', 'tipDeliver'] as TextKey[])[step];
+    const key = ([touch ? 'tipDriveTouch' : 'tipDriveKeys', touch ? 'tipAccept' : 'tipAcceptMouse', 'tipFollow', 'tipRing', 'tipDeliver'] as TextKey[])[step];
     this.el.innerHTML = `<p>${esc(text(key))}</p><button type="button" class="g-btn g-icon-btn" tabindex="-1" aria-label="${esc(text('skip'))}">${icon('close', 20)}</button>`;
   }
 

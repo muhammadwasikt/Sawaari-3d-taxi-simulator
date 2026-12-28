@@ -271,6 +271,7 @@ const TEXT = {
   tipDriveKeys: 'Drive with W, A, S, D or the arrow keys',
   tipDriveTouch: 'Hold the green pedal to drive',
   tipAccept: 'Tap Accept to take the ride',
+  tipAcceptMouse: 'Click Accept to take the ride',
   tipFollow: 'Follow the green arrows to your passenger',
   tipRing: 'Stop inside the green circle',
   tipDeliver: 'Drive smoothly for a better tip',

@@ -314,7 +314,7 @@ export function pauseScreen(ctx: ScreenContext, tank: number): string {
       <button type="button" class="g-btn g-btn-main title-play" data-action="resume-game">${icon('play', 28)}${t('resume')}</button>
       ${item('data-open-modal="garage"', 'car', t('garage'))}${item('data-open-modal="cities"', 'pin', t('cities'))}${item('data-open-modal="career"', 'trophy', t('career'))}${item('data-open-modal="settings"', 'gear', t('settings'))}
       ${fuel.percent > 4 ? item('data-action="refuel"', 'fuel', `${t('fillUp')} · ${fuel.cost ? esc(ctx.money(fuel.cost)) : t('free')}`) : ''}
-      ${item('data-action="restart-shift"', 'restart', t('restart'))}${item('data-open-modal="feedback"', 'chat', t('feedback'))}${item(`data-action="${hasDay(ctx.save) ? 'end-shift' : 'back-to-title'}"`, 'home', t('mainMenu'))}</nav></div></section>`;
+      ${item('data-action="restart-shift"', 'restart', t('restart'))}${CLOSED ? '' : item('data-open-modal="feedback"', 'chat', t('feedback'))}${item(`data-action="${hasDay(ctx.save) ? 'end-shift' : 'back-to-title'}"${CLOSED && fuel.percent > 4 ? ' style="grid-column:1/-1"' : ''}`, 'home', t('mainMenu'))}</nav></div></section>`;
 }
 
 // ---- Ride result --------------------------------------------------------------
