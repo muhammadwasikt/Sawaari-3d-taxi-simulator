@@ -44,10 +44,35 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const nearWall = (isWall: OrbitWish['isWall'], x: number, z: number, r: number): boolean => isWall(x, z) || isWall(x + r, z) || isWall(x - r, z) || isWall(x, z + r) || isWall(x, z - r);
 
+/** Starts softly and stops softly, the same way whether the pictures come evenly or not. */
+class Glide {
+  at = 0;
+  private speed = 0;
+
+  set(at: number): void {
+    this.at = at;
+    this.speed = 0;
+  }
+
+  after(goal: number, rate: number, dt: number): { at: number; speed: number } {
+    const far = this.at - goal;
+    const c = this.speed + rate * far;
+    const fade = Math.exp(-rate * dt);
+    return { at: goal + (far + c * dt) * fade, speed: (this.speed - rate * c * dt) * fade };
+  }
+
+  take(next: { at: number; speed: number }): void {
+    this.at = next.at;
+    this.speed = next.speed;
+  }
+}
+
 export class Orbit {
   /** Direction from the taxi to the camera, how far up it is, and the middle it turns round. */
   private bearing = 0;
   private up = 0;
+  private round = new Glide();
+  private high = new Glide();
   private y = 0;
   private lastHeading = 0;
   /** What it goes for. */
@@ -62,13 +87,15 @@ export class Orbit {
 
   update(w: OrbitWish): void {
     const { dt, rise } = w;
-    this.y = w.cut ? w.car.y : follow(this.y, this.y, w.car.y, 10, dt);
+    this.y = w.cut ? w.car.y : follow(this.y, this.y, w.car.y, 15, dt);
     if (w.cut) {
       this.side = this.lift = this.heldS = 0;
       this.freeS = STAYS_S;
       this.choose(w);
       this.bearing = w.headingRad + Math.PI + this.side;
       this.up = rise + this.lift;
+      this.round.set(this.side);
+      this.high.set(this.up);
       this.lastHeading = w.headingRad;
     } else {
       this.searchedS += dt;
@@ -85,18 +112,17 @@ export class Orbit {
       const from = this.bearing;
       const turned = wrap(w.headingRad - this.lastHeading);
       this.lastHeading = w.headingRad;
-      const to = from + wrap(w.headingRad + Math.PI + this.side - from);
-      const next = follow(from, to - turned, to, w.rate / FOLLOW_S, dt);
-      // Round to another side at a walking pace; a turn of the taxi itself is followed in full
-      const most = (1.6 + Math.abs(turned) / Math.max(dt, 1e-3)) * dt;
-      this.bearing = from + Math.max(-most, Math.min(most, next - from));
+      const moved = -this.round.at;
+      this.round.take(this.round.after(this.side, 3.4, dt));
+      const to = from + wrap(w.headingRad + Math.PI + this.round.at - from);
+      this.bearing = follow(from, to - turned - moved - this.round.at, to, w.rate / FOLLOW_S, dt);
       const wanted = rise + this.lift;
       this.heldS = Math.max(0, this.heldS - dt);
-      if (wanted > this.up) this.up = follow(this.up, wanted, wanted, 3.5, dt);
-      else if (this.heldS <= 0) {
-        const lower = follow(this.up, wanted, wanted, 1.3, dt);
-        if (this.free(w, this.bearing, lower, 0)) this.up = lower;
-      }
+      const goal = wanted < this.up && this.heldS > 0 ? this.up : wanted;
+      const next = this.high.after(goal, goal > this.up ? 4.5 : 2.2, dt);
+      if (next.at >= this.up || this.free(w, this.bearing, next.at, 0)) this.high.take(next);
+      else this.high.set(this.up);
+      this.up = this.high.at;
     }
     // The last word: nothing between the taxi and the lens. Higher, never nearer
     if (!this.free(w, this.bearing, this.up, 0)) {
@@ -110,6 +136,7 @@ export class Orbit {
       const at = this.place(w, this.bearing, this.up);
       const inside = w.cut || nearWall(w.isWall, at.x, at.z, 0.2);
       this.up = inside ? up : Math.min(up, this.up + 2.6 * dt);
+      this.high.set(this.up);
       this.heldS = STAYS_S;
     }
     Object.assign(this.eye, this.place(w, this.bearing, this.up));

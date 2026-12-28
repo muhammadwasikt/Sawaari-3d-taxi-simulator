@@ -871,5 +871,9 @@ The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, 
 - Draw calls with the ambulance near, plainest step: 116 -> 58 to 65; with the police car 99 -> 68.
 - Camera: `scripts/check-steady.mjs`, a careless player, 3 minutes in each city. Nearer or farther by more than half a metre: 60 to 73 times
   a minute before, never now, at 33 and 150 ms a picture and in all three views; never nearer than 7.4 m, never in a house. How
-  much the taxi moves in the picture while driving straight: 95 of 100 pictures under 2 to 4.5 % of the height a second (wanted 3).
+  much the taxi moves in the picture while driving straight: 95 of 100 pictures under 2.2 to 2.6 % of the height a second at 33 ms, after the
+  camera was made to start and stop softly (3 % is allowed). One picture in Cairo changed the distance at 1.51 m/s; 1.5 is allowed.
+- `check-smooth` is even at every pattern; its gap now counts from the middle of the taxi, round which the camera swings. `check-camera`
+  fails in two cities: leaves hide the taxi in 3 of 100 places in New York and 4 of 100 in Tokyo in the far view (2 allowed), and one jump in 390 places.
+- `check-corners` 703 of 720 turns made. `check-pops`, low: one person jumps at 41 m in New York, nothing in the other three cities.
 - `check-accidents`, low, 10 in each city: 39 of 40 without a fault, one a tenth of a second too long.

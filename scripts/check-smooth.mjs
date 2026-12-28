@@ -50,7 +50,8 @@ await Promise.all(cities.split(',').map(async (city) => {
         const people = new Map(e.pedestrians.walkers.map((w, k) => [k, w]).filter(([, w]) => !w.resting && !w.hidden && !w.stay && w.fallTimer <= 0 && w.placedSec > 1 && Math.hypot(w.worldX - p.x, w.worldZ - p.z) < 60).map(([k, w]) => [k, [w.worldX, w.worldZ]]));
         // Whoever runs into something may stop at once
         if (rows.length && e.speedKmh / 3.6 < rows[rows.length - 1].true - 0.6) break;
-        rows.push({ s: ms / 1000, car: [p.x, p.z], cam: [c.x, c.z], gap: Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z), spin: e.playerModel.wheels[0].spinMesh.rotation.x, cars, people, true: e.speedKmh / 3.6 });
+        // The gap counts from the middle of the taxi, round which the camera swings
+        rows.push({ s: ms / 1000, car: [p.x, p.z], cam: [c.x, c.z], gap: Math.hypot(c.x - p.x, c.y - p.y - 1.2, c.z - p.z), spin: e.playerModel.wheels[0].spinMesh.rotation.x, cars, people, true: e.speedKmh / 3.6 });
       }
       const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
       /** Uneven share of a row of speeds, each against the mean of its two neighbours: the 95th of a hundred. */
