@@ -5,16 +5,21 @@
  * the site in a new tab. Tag Manager is there as on the site, with the portal's name beside it.
  *
  * Usage: [PORTAL_NAME=itch.io] npm run build:portal        Result: dist-portal/ and sawari-portal.zip
+ *
+ * PORTAL_NAME=crazygames npm run build:portal              Result: dist-crazygames/ and sawari-crazygames.zip
+ * That portal allows no link and no request out of the game: no Tag Manager, no feedback form, no address of the site.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const out = 'dist-portal';
-const zip = 'sawari-portal.zip';
+const portal = process.env.PORTAL_NAME || 'itch.io';
+const closed = portal === 'crazygames';
+const out = closed ? 'dist-crazygames' : 'dist-portal';
+const zip = closed ? 'sawari-crazygames.zip' : 'sawari-portal.zip';
 execFileSync('npx', ['vite', 'build', '--mode', 'portal', '--base', './', '--outDir', out, '--emptyOutDir'], {
   stdio: 'inherit',
-  env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online', VITE_PORTAL_NAME: process.env.PORTAL_NAME || 'itch.io' },
+  env: { ...process.env, VITE_SITE_URL: process.env.VITE_SITE_URL || 'https://www.playsawari.online', VITE_PORTAL_NAME: portal, ...(closed ? { VITE_SITE_URL: 'https://example.com', VITE_SUPPORT_EMAIL: 'nobody@example.com' } : {}) },
 });
 // What only the site needs
 for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'icon-96.png', 'icon.svg', 'favicon.ico', 'apple-touch-icon.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
@@ -39,7 +44,14 @@ if (files.length >= 1000) faults.push(`${files.length} files; itch.io takes 1,00
 const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const [, url] of html.matchAll(/(?:src|srcset|href)="(\/[^"]*)"/g)) faults.push(`index.html asks for ${url} at the root`);
 if (/adsense|adsbygoogle|manifest\.webmanifest/.test(html)) faults.push('index.html holds something of the site');
-if (html.split('googletagmanager.com/gtm.js').length !== 2 || !html.includes('dataLayer.push({"platform":')) faults.push('Tag Manager is missing, there twice, or without the name of the portal');
+if (closed) {
+  if (size > 20e6) faults.push(`${(size / 1e6).toFixed(1)} MB; the portal's start page for phones wants at most 20`);
+  // Neither the site nor another portal nor anybody who counts
+  for (const f of files) if (/\.(html|js|css|json|txt)$/.test(f)) {
+    const found = /playsawari|itch\.io|googletagmanager|google-analytics|firestore|firebase|adsbygoogle|gmail\.com|vercel/i.exec(fs.readFileSync(f, 'utf8'));
+    if (found) faults.push(`${path.relative(out, f)} names ${found[0]}`);
+  }
+} else if (html.split('googletagmanager.com/gtm.js').length !== 2 || !html.includes('dataLayer.push({"platform":')) faults.push('Tag Manager is missing, there twice, or without the name of the portal');
 if (files.some((f) => /(^|\/)(sw|workbox[^/]*)\.js$/.test(f))) faults.push('there is a service worker');
 if (faults.length) {
   console.error(faults.join('\n'));

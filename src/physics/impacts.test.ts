@@ -149,6 +149,26 @@ test('the same crash does the same damage at any length of frames, and a faster 
   }
 });
 
+test('the taxi drives the same at 60, 144 and 165 pictures a second', async () => {
+  for (const spec of [VEHICLE_CATALOG[0], VEHICLE_CATALOG[1], VEHICLE_CATALOG[8]]) {
+    const ends: { x: number; z: number; kmh: number }[] = [];
+    for (const hz of [60, 144, 165]) {
+      const p = await world([], spec);
+      let last = p.step(1 / hz, REST);
+      for (let i = 1; i <= 12 * hz; i++) {
+        const t = i / hz;
+        last = p.step(1 / hz, { throttle: t < 7 ? 1 : 0, brake: t > 9.5 ? 1 : 0, steer: t > 3 && t < 5 ? 0.6 : t > 5 && t < 6.5 ? -0.8 : 0, handbrake: false });
+        if (i === 9 * hz) ends.push({ x: last.position.x, z: last.position.z, kmh: last.speedKmh });
+      }
+    }
+    for (const e of ends) {
+      assert.ok(Math.hypot(e.x - ends[0].x, e.z - ends[0].z) < 1.5, `${spec.name}: ${JSON.stringify(ends)}`);
+      assert.ok(Math.abs(e.kmh - ends[0].kmh) < 1, `${spec.name}: ${JSON.stringify(ends)}`);
+    }
+    assert.ok(Math.hypot(ends[0].x, ends[0].z) > 20, `${spec.name}: ${JSON.stringify(ends)}`);
+  }
+});
+
 test('a car that is set down somewhere else does not throw the taxi in between', async () => {
   for (const [name, frame] of Object.entries(FRAMES)) {
     const p = await world([], VEHICLE_CATALOG[0]);

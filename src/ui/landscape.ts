@@ -1,3 +1,4 @@
+import { CLOSED } from '../config/paths';
 import { screenAngle } from './controls/touchControls';
 import { upOnScreen } from './controls/tilt';
 import { holdIsOver, holdStage, isHeld, isOtherWay, setOtherWay, UPRIGHT } from './viewport';
@@ -34,7 +35,7 @@ export class Landscape {
   constructor(private onLeave: () => void, private steady: () => boolean) {
     if (!isHandheld()) return;
     this.keep();
-    window.addEventListener('click', (e) => {
+    if (!CLOSED) window.addEventListener('click', (e) => {
       if ((e.target as Element).closest?.(DRIVES)) void this.enter();
     }, true);
     document.addEventListener('fullscreenchange', () => {
@@ -59,7 +60,7 @@ export class Landscape {
   }
 
   private async enter(): Promise<void> {
-    if (this.asking || this.installed || !document.fullscreenEnabled || document.fullscreenElement) return;
+    if (CLOSED || this.asking || this.installed || !document.fullscreenEnabled || document.fullscreenElement) return;
     this.asking = true;
     try {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
@@ -72,7 +73,7 @@ export class Landscape {
   /** Keeps the window as it is, so that turning the phone while driving does not turn it. */
   private keep(): void {
     const { orientation } = screen as { orientation?: LockableOrientation };
-    if (!orientation?.lock || (!document.fullscreenElement && !this.installed)) return;
+    if (CLOSED || !orientation?.lock || (!document.fullscreenElement && !this.installed)) return;
     // The installed app may still be on its way to lying down
     if (this.installed && UPRIGHT.matches) return;
     orientation.lock(orientation.type).catch(() => {

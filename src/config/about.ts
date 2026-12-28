@@ -7,6 +7,9 @@ export const SUMMARY =
 export const DETAILS =
   'Red lights, speed limits and one-way streets count, for you and for everybody else. Steer with keys, arrows, a wheel under your thumb, or by turning the phone. There is nothing to buy, and it works offline after the first visit.';
 
+/** The same without what only holds on the site. */
+export const CLOSED_DETAILS = DETAILS.replace(', and it works offline after the first visit', '');
+
 /** Ways from the start page into the guides. */
 export const HOME_LINKS: [string, string][] = [
   ['/how-to-play.html', 'How to play'],

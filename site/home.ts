@@ -1,4 +1,4 @@
-import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
+import { CLOSED_DETAILS, DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
 import { iconLinks } from './icons';
 import { fromPortal } from '../src/config/portal';
 import { AUTHOR, PAGES } from './pages';
@@ -81,6 +81,31 @@ const plain = (): string => `<template id="plain">
   </main>
   ${footer()}
   </template>`;
+
+/** For a portal that allows no way out of the game: no address, no link, no other company, only the game. */
+export function renderClosed(html: string): string {
+  const fill: Record<string, string> = {
+    'title and data': '<title>Sawari 3D Taxi Simulator</title>',
+    icons: '',
+    introduction: `<h1>${HEADING}</h1>\n      <p>${SUMMARY}</p>\n      <p class="ld-more">${CLOSED_DETAILS}</p>`,
+    // The words for a browser without 3D and the button, nothing to read on
+    'plain page': `${plain().replace(header('/'), '').replace(/<h1>[\s\S]*<\/main>/, '</main>').replace(footer(), '')}`,
+    'tag manager: head': '',
+    'tag manager: body': '',
+  };
+  for (const [name, text] of Object.entries(fill)) {
+    if (!html.includes(`<!-- ${name} -->`)) throw new Error(`index.html: no place for ${name}`);
+    html = html.replace(`<!-- ${name} -->`, () => text);
+  }
+  return html
+    .replace(/ *<link rel="canonical"[^>]*>\n/, '')
+    .replace(/ *<meta (?:property="og:|name="(?:twitter:|robots|apple-|mobile-web))[^>]*>\n/g, '')
+    .replace(/ *<nav aria-label="About the game">[\s\S]*?<\/nav>\n/, '')
+    .replace(/ href="\/(?:play)?"/g, ' href="./index.html"')
+    .replace(/ srcset="([^"]*)"/g, (_, set: string) => ` srcset="${set.replace(/(^|, )\//g, '$1./')}"`)
+    .replace(/ (src|href)="\/(?!\/)/g, ' $1="./')
+    .replace("css.href = '/site.css'", "css.href = './site.css'");
+}
 
 /** Fills index.html: title, data for search engines, introduction, Tag Manager, and the page for browsers without 3D. `portal` is the name of a game portal. */
 export function renderHome(html: string, s: SiteSettings, portal = ''): string {

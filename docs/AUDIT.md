@@ -1061,3 +1061,18 @@ Against the live build 5561a5b:
 - The gameplay video on `/gameplay.html` was recorded anew the same day (45 s, 14 MB, high step, picture by picture), and the five pictures in `docs/launch` are those of the guides.
   Takes in which the driver breaks a rule or the limit are thrown away by the recorder; the accident was set up, the lane ahead in New York cleared, and signals begin with green.
   Cover and devlog pictures in `docs/launch` are of the present game too.
+
+### A build for CrazyGames, 28 December 2026
+
+`PORTAL_NAME=crazygames npm run build:portal` makes `dist-crazygames/` and `sawari-crazygames.zip` (95 files, 16.1 MB, ZIP 9.4 MB). Nothing is uploaded from here.
+Whether a build is this one is known while building (`CLOSED` in `src/config/paths.ts`), so the site and itch.io do not carry it: their code grew by 143 bytes.
+
+- No link to the site or another portal, no Tag Manager, no feedback form (its code is not in the folder), no service worker, no install button, no full screen or turning of its own.
+  Links lead only to the credits of the map and to licence files. The driver's guide is left out; privacy and terms are short texts inside the game, for this build only.
+- Touch controls when the finger is the main pointer, or after the first touch. A small frame no longer counts as a small device there. Keys and wheel do not move the page around the frame.
+- `scripts/check-crazygames.mjs`, in a frame on another origin: a whole ride with not one request to anybody else; every screen at nine sizes from 800x450 to 1920x1080 with letters of at
+  least 11 px, nothing cut off, every button to be hit; a laptop with a touch screen (its main pointer is pretended, this browser calls every such device a phone); a phone; no storage; no 3D.
+- A test holds the taxi to the same way at 60, 144 and 165 pictures a second, 9 s with turns, within 1.5 m.
+- From the first request to driving, one click, on this computer: 6 s, 8 s at 20 Mbit/s, 14 s at 5 Mbit/s with 80 ms; 8 to 10 MB until then.
+- Not tried: the portal's own frame and its test tool, Safari, and the sound after a call on a real iPhone (the code for it is there).
+- Found by it and mended for all builds: the cross on the hints of the first drive let every click through.

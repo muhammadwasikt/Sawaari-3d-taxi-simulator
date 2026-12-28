@@ -8,3 +8,5 @@ coverage/
 *.log
 .env*
 !.env.example
+dist-crazygames/
+sawari-crazygames.zip

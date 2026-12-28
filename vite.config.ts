@@ -5,7 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
-import { renderHome } from './site/home';
+import { renderClosed, renderHome } from './site/home';
 import { renderLanding } from './site/landing';
 import { icon, iconFiles } from './site/icons';
 import { HD_MODELS } from './src/config/hdModels';
@@ -51,7 +51,8 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
           game && `  <link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n`,
           physics && `  <link rel="preload" as="fetch" crossorigin href="/${physics.fileName}" fetchpriority="low" />\n`,
         ].filter(Boolean).join('');
-        return renderHome(html.replace('</head>', () => `${early}</head>`), settings, portal);
+        const whole = html.replace('</head>', () => `${early}</head>`);
+        return portal === 'crazygames' ? renderClosed(whole) : renderHome(whole, settings, portal);
       },
     },
     configureServer(server) {
@@ -132,9 +133,15 @@ export default defineConfig(({ mode }) => {
   /** Name of the game portal the build is for; empty for the site. */
   const portal = mode === 'portal' ? setting('VITE_PORTAL_NAME') || 'itch.io' : '';
 
+  /** Portals that allow no link and no request out of the game: src/config/paths.ts. */
+  const closed = portal === 'crazygames';
+
   return {
+    define: { __CLOSED__: String(closed) },
     plugins: [
       physicsFilePlugin(),
+      // The form is not in the menu there, and its code is not in the folder either
+      closed && { name: 'sawari-no-feedback', enforce: 'pre' as const, load: (id: string) => (/firebase\/feedbackService\.ts$/.test(id) ? 'export {};' : null) },
       sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }, portal),
       tailwindcss(),
       !portal && VitePWA({

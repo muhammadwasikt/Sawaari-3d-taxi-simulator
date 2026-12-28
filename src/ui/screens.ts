@@ -1,5 +1,6 @@
-import { asset, page } from '../config/paths';
-import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../config/about';
+import { asset, CLOSED, page } from '../config/paths';
+import { CLOSED_DETAILS, DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../config/about';
+import { CLOSED_PRIVACY, CLOSED_TERMS } from '../config/closedTexts';
 import { dayBook, earnedToday, fuelOffer, keptOf } from '../game/economy';
 import { ACHIEVEMENTS, VEHICLE_CATALOG } from '../constants';
 import { getCityDefinition, GLOBAL_CITIES } from '../data/cities';
@@ -67,7 +68,7 @@ export function titleScreen(ctx: ScreenContext): string {
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
     <footer class="title-foot"><details class="title-about"><summary><span class="long">${HEADING}</span><span class="short">${t('aboutGame')}</span></summary>
-        <div><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details></footer>
+        <div><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${CLOSED ? CLOSED_DETAILS : DETAILS}</p>${CLOSED ? '' : `<nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav>`}</div></details></footer>
   </section>`;
 }
 
@@ -241,10 +242,17 @@ export function moreScreen(ctx: ScreenContext): string {
   const row = (attr: string, name: IconName, label: string, sub = '') =>
     `<button type="button" class="menu-item" ${attr}>${icon(name, 24)}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const link = (href: string, name: IconName, label: string) => `<a class="menu-item" href="${page(href)}">${icon(name, 24)}<span>${label}</span></a>`;
+  if (CLOSED) return sheet(ctx, t('more'), `<div class="more">${row('data-open-modal="credits"', 'info', t('credits'))}${row('data-open-modal="privacy"', 'shield', t('privacy'))}${row('data-open-modal="terms"', 'shield', t('terms'))}</div>`);
   return sheet(ctx, t('more'), `<div class="more">
       ${ctx.pwa.shouldShowInstallButton() ? row('data-action="install-pwa"', 'download', t('install'), t('installSub')) : ''}
       ${row('data-open-modal="feedback"', 'chat', t('feedback'))}${link('/guide.html', 'book', t('guide'))}${row('data-open-modal="credits"', 'info', t('credits'))}
       ${link('/privacy.html', 'shield', t('privacy'))}${link('/terms.html', 'shield', t('terms'))}</div>`);
+}
+
+/** Privacy or terms, where the game has no pages beside it. */
+export function legalScreen(ctx: ScreenContext, kind: 'privacy' | 'terms'): string {
+  const words = kind === 'privacy' ? CLOSED_PRIVACY : CLOSED_TERMS;
+  return sheet(ctx, say(ctx)(kind), `<div class="prose" lang="en" dir="ltr" tabindex="0" style="height:100%;overflow:auto;touch-action:pan-y">${words.map(([h, p]) => `<p><strong>${h}.</strong> ${p}</p>`).join('')}</div>`);
 }
 
 export function creditsScreen(ctx: ScreenContext): string {

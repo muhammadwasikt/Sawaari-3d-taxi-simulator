@@ -77,6 +77,11 @@ export class SoundEngine {
     if (this.ctx?.state === 'suspended') void this.ctx.resume();
   }
 
+  /** After the system took the sound away; what the page itself has silenced stays silent. */
+  back(): void {
+    if (this.ctx && !document.hidden && this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume();
+  }
+
   isMuted(): boolean {
     return this.muted;
   }

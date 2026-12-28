@@ -1,3 +1,4 @@
+import { CLOSED, hasTouch } from '../config/paths';
 import { graphicsChip } from '../start/graphics';
 import { hasFailed, isLight } from '../start/light';
 import { DEFAULT_SETTINGS, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
@@ -207,8 +208,9 @@ function guessQuality(): 'lowest' | 'low' | 'medium' | 'high' {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const memGb = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
   const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
-  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const isTouch = hasTouch();
+  // In the frame of a page the window says nothing about the device
+  const isSmallScreen = CLOSED ? Math.min(screen.width, screen.height) < 700 : Math.min(window.innerWidth, window.innerHeight) < 700;
   if ((isTouch && memGb > 0 && memGb <= 4) || WEAK_CHIP.test(graphicsChip())) return 'lowest';
   if (
     (memGb > 0 && memGb <= 3) ||

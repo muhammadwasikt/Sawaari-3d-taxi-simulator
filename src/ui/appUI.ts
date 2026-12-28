@@ -1,3 +1,5 @@
+import { CLOSED, hasTouch } from '../config/paths';
+import { liveInFrame } from './closed';
 import { carForCity, RICKSHAW_CITY, RICKSHAW_ID } from '../game/homeCity';
 import { fuelOffer, payFuel } from '../game/economy';
 import { getCityDefinition } from '../data/cities';
@@ -17,6 +19,7 @@ import {
   dayScreen,
   citiesScreen,
   creditsScreen,
+  legalScreen,
   feedbackScreen,
   installScreen,
   moreScreen,
@@ -45,7 +48,9 @@ type ActiveModal =
   | 'credits'
   | 'feedback'
   | 'install'
-  | 'more';
+  | 'more'
+  | 'privacy'
+  | 'terms';
 
 /** A selector that finds the same control again after a redraw. */
 function focusSelector(el: HTMLElement): string | null {
@@ -76,6 +81,7 @@ export class SawariUI {
   private resultShown: RideResult | null = null;
   private toastMessage = '';
   private showTouchControls: boolean;
+  private fingerUsed = false;
   private touchManuallyToggled = false;
   private feedbackRating = 5;
   private feedbackCategory: FeedbackCategory = 'general';
@@ -152,9 +158,18 @@ export class SawariUI {
         this.render();
       },
     });
-    this.showTouchControls =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 860);
+    const touchLayout = () => hasTouch() || (CLOSED ? this.fingerUsed : window.innerWidth < 860);
+    this.showTouchControls = typeof window !== 'undefined' && touchLayout();
+    if (CLOSED) {
+      liveInFrame(() => this.engine.sound);
+      window.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'touch' || this.fingerUsed) return;
+        this.fingerUsed = true;
+        if (this.touchManuallyToggled || this.showTouchControls) return;
+        this.showTouchControls = true;
+        this.render();
+      }, true);
+    }
 
     this.bindRootDelegation();
     this.pwa.subscribe(() => {
@@ -165,8 +180,7 @@ export class SawariUI {
     if (typeof window !== 'undefined') {
       const syncTouchLayout = () => {
         if (this.touchManuallyToggled) return;
-        const shouldShow =
-          'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 860;
+        const shouldShow = touchLayout();
         if (shouldShow !== this.showTouchControls) {
           this.showTouchControls = shouldShow;
           this.render();
@@ -300,6 +314,9 @@ export class SawariUI {
         return moreScreen(ctx);
       case 'credits':
         return creditsScreen(ctx);
+      case 'privacy':
+      case 'terms':
+        return CLOSED ? legalScreen(ctx, this.activeModal) : '';
       case 'install':
         return installScreen(ctx);
       case 'feedback':
@@ -426,7 +443,7 @@ export class SawariUI {
       });
       fbForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (this.feedbackSubmitting) return;
+        if (CLOSED || this.feedbackSubmitting) return;
         const message = (msgEl?.value ?? this.feedbackMessage).trim();
         this.feedbackMessage = message;
         if (message.length < FEEDBACK_CONSTRAINTS.messageMinLength) {

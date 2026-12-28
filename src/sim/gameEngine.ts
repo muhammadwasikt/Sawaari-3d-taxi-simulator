@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { RainFx } from '../3d/rainFx';
 import { Wipers } from '../3d/wipers';
 import { askFor, assetLoader } from '../3d/assetLoader';
-import { asset } from '../config/paths';
+import { asset, hasTouch } from '../config/paths';
 import { PEOPLE } from '../data/people';
 import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
@@ -255,7 +255,7 @@ export class SawariGameEngine {
   private lastEmergencyTouchS = -Infinity;
   private isMobileHardware =
     typeof window !== 'undefined' &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+    hasTouch() &&
     window.innerWidth < 900;
   private softwareGlTimerId = 0;
   private disposed = false;

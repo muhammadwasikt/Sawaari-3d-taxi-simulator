@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+/**
+ * Runs the build for CrazyGames (PORTAL_NAME=crazygames npm run build:portal) in a frame of a page on another origin
+ * and holds it against that portal's rules: no link or request out of the game, no full screen of its own, everything
+ * to be read at the sizes the portal shows, the page around it never moves, and touch controls only for fingers.
+ *
+ * Usage: node scripts/check-crazygames.mjs [folder for screenshots]
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { autodrive } from './lib/autodrive.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const root = path.resolve('dist-crazygames');
+const SIZES = [[800, 450], [821, 462], [907, 510], [1077, 606], [1216, 684], [1280, 720], [1366, 768], [1536, 864], [1920, 1080]];
+/** Where the map and its licences come from; nothing else may be linked. */
+const CREDITS = /^https:\/\/((www\.)?openstreetmap\.org\/copyright|overturemaps\.org\/?|doi\.org\/|opendatacommons\.org\/)/;
+const LEAST_PX = 11;
+
+let bad = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) bad++;
+  console.log(ok ? 'ok  ' : 'FAIL', name, detail);
+};
+
+// ---- The folder ------------------------------------------------------------------
+const files = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+const size = files.reduce((s, f) => s + fs.statSync(f).size, 0);
+check('at most 1,500 files and 20 MB, index.html at the top', files.length <= 1500 && size <= 20e6 && fs.existsSync(path.join(root, 'index.html')), `${files.length} files, ${(size / 1e6).toFixed(1)} MB`);
+
+// ---- A portal --------------------------------------------------------------------
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp' };
+const listen = (handler) => new Promise((done) => { const s = http.createServer(handler).listen(0, () => done(s)); });
+const missing = [];
+const game = await listen((q, r) => {
+  const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace('/sawari/9/', '/'));
+  if (!q.url.startsWith('/sawari/9/') || !fs.existsSync(f)) return missing.push(q.url), r.writeHead(404).end();
+  r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });
+  fs.createReadStream(f).pipe(r);
+});
+const inside = `http://127.0.0.1:${game.address().port}/sawari/9/index.html?debug=1`;
+// Higher than the window, so that it could scroll
+const portal = await listen((_, r) => r.writeHead(200, { 'content-type': 'text/html' }).end(`<body style="margin:0;height:4000px"><iframe id="game" style="border:0;display:block;width:100vw;height:100vh" allow="autoplay; fullscreen; gamepad; gyroscope; accelerometer" src="${inside}"></iframe>`));
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--site-per-process'] });
+
+/** Counts what is not allowed, before the game's first line runs. */
+const listenIn = () => {
+  window.__asked = [];
+  const note = (owner, name) => {
+    if (!owner?.[name]) return;
+    owner[name] = function () { window.__asked.push(name); return Promise.reject(new Error('not here')); };
+  };
+  note(Element.prototype, 'requestFullscreen');
+  note(Element.prototype, 'webkitRequestFullscreen');
+  note(globalThis.ScreenOrientation?.prototype, 'lock');
+  note(navigator.serviceWorker && ServiceWorkerContainer.prototype, 'register');
+  const { open } = window;
+  window.open = function (...a) { window.__asked.push(`open ${a[0]}`); return open.apply(this, a); };
+};
+
+async function start(options = {}, before = null) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, ...options });
+  const outside = [];
+  await context.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname), (r) => { outside.push(r.request().url()); return r.abort(); });
+  await context.addInitScript(listenIn);
+  if (before) await context.addInitScript(before);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`http://localhost:${portal.address().port}/`);
+  const frame = await (await page.waitForSelector('#game')).contentFrame();
+  return { context, page, frame, outside, errors };
+}
+const playing = (frame) => frame.waitForFunction(() => document.body.dataset.state === 'playing' && document.getElementById('loader').hidden, null, { timeout: 90000 });
+const linksOf = (frame) => frame.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.href));
+
+/** Text that is too small, and what does not fit into the frame; sizes as they are drawn, after the interface has been scaled. */
+const reads = (least) => {
+  const small = [], out = [], hidden = [];
+  const [w, h] = [innerWidth, innerHeight];
+  const scrolls = (el) => { for (let p = el; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY + getComputedStyle(p).overflowX) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)) return true; return false; };
+  const walk = document.createTreeWalker(document.getElementById('stage'), NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || el.closest('script, style, template, [hidden], option') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const r = range.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    let zoom = 1;
+    for (let p = el; p; p = p.parentElement) { const s = getComputedStyle(p); const m = new DOMMatrixReadOnly(s.transform === 'none' ? '' : s.transform); zoom *= Math.hypot(m.a, m.b) * (Number(s.zoom) || 1) * (s.scale === 'none' ? 1 : parseFloat(s.scale)); }
+    const px = parseFloat(getComputedStyle(el).fontSize) * zoom;
+    const what = `${n.textContent.trim().slice(0, 24)} (${el.className || el.tagName})`;
+    if (px < least - 0.05) small.push(`${what} ${px.toFixed(1)} px`);
+    if (!scrolls(el) && (r.left < -1 || r.top < -1 || r.right > w + 1 || r.bottom > h + 1)) out.push(what);
+  }
+  // Every button can be hit in its middle
+  for (const b of document.querySelectorAll('#stage button, #stage a, #stage input')) {
+    if (!b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || b.disabled || scrolls(b)) continue;
+    // A link that runs over two lines has its middle in neither
+    const r = b.getClientRects()[0];
+    if (!r || r.width < 1) continue;
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!at || !(b.contains(at) || at.contains(b) || b.closest('label')?.contains(at))) hidden.push(`${(b.textContent.trim() || b.getAttribute('aria-label') || b.className).slice(0, 24)} under ${at?.className || at?.tagName || 'nothing'}`);
+  }
+  return { small: [...new Set(small)], out: [...new Set(out)], hidden: [...new Set(hidden)] };
+};
+
+// ---- A computer: every screen at every size, and a whole ride ------------------------
+{
+  const { context, page, frame, outside, errors } = await start();
+  // The loading screen is gone too soon to be asked
+  const links = new Set([...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<a [^>]*href="([^"]*)"/g)].map(([, to]) => new URL(to, inside).href));
+  await frame.waitForSelector('.title-play');
+  const atSizes = async (screen) => {
+    const faults = [];
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      // The interface has taken the new size, however long this computer draws at it
+      await frame.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h && Math.abs(document.getElementById('ui-fit').getBoundingClientRect().width - w) < 2, [width, height]);
+      await page.waitForTimeout(250);
+      const r = await frame.evaluate(reads, LEAST_PX);
+      for (const [kind, list] of Object.entries(r)) if (list.length) faults.push(`${width}x${height} ${kind}: ${list.slice(0, 4).join(', ')}`);
+      if (shots && (width === 800 || width === 1366)) await page.screenshot({ path: `${shots}/crazy-${screen}-${width}.png` });
+    }
+    for (const l of await linksOf(frame)) links.add(l);
+    check(`${screen}: to be read and used at every size`, !faults.length, faults.length ? `\n     ${faults.join('\n     ')}` : '');
+  };
+  await atSizes('title');
+  for (const name of ['garage', 'cities', 'career', 'settings', 'more', 'credits', 'privacy', 'terms']) {
+    if (['credits', 'privacy', 'terms'].includes(name)) await frame.click('[data-open-modal=more]');
+    await frame.click(`[data-open-modal=${name}]`);
+    await page.waitForTimeout(name === 'garage' ? 3000 : 300);
+    await atSizes(name);
+    for (let i = 0; i < 3 && await frame.evaluate(() => !document.querySelector('.title-play')?.checkVisibility()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+  }
+  // Nothing moves the page around the game
+  for (const key of ['ArrowDown', 'ArrowDown', 'Space', 'PageDown', 'End']) if (key !== 'Space') await page.keyboard.press(key);
+  await page.mouse.move(700, 300);
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(400);
+  const inMenu = await page.evaluate(() => scrollY);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await frame.click('.title-play');
+  await playing(frame);
+  for (const key of ['ArrowDown', 'ArrowUp', 'Space', 'PageDown']) await page.keyboard.press(key);
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(400);
+  const driving = await page.evaluate(() => scrollY);
+  check('keys and wheel never move the page around it', inMenu === 0 && driving === 0, `${inMenu} ${driving}`);
+  await page.keyboard.press('KeyP');
+  await frame.waitForFunction(() => document.body.dataset.state === 'paused');
+  check('P pauses, for Escape belongs to the browser in full screen', true);
+  await atSizes('pause');
+  await page.keyboard.press('KeyP');
+  await playing(frame);
+  await frame.evaluate(autodrive);
+  await frame.evaluate(() => { window.__run(1); const e = window.__sawariEngine; for (let k = 0; k < 3000 && !e.jobs.pendingDispatchOffer; k++) window.__step(false, 0, 1 / 30); for (let k = 0; k < 20; k++) window.__step(true, 0, 1 / 30); });
+  await atSizes('offer');
+  await frame.evaluate(() => { window.__sawariEngine.acceptDispatchOffer(); window.__run(5, 11); window.__step(true, 0, 1 / 30); });
+  await atSizes('drive');
+  const bill = await frame.evaluate(() => {
+    const e = window.__sawariEngine;
+    const to = (done) => { window.__sawariTestWarp(); window.__run(25, 0, done); };
+    to(() => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF');
+    to(() => document.body.dataset.state === 'ride_summary');
+    return document.body.dataset.state === 'ride_summary' && Boolean(e.currentGeo.map);
+  });
+  await page.waitForTimeout(1500);
+  check('a whole ride, to the bill', bill);
+  await atSizes('bill');
+  for (const l of await linksOf(frame)) links.add(l);
+  const own = `http://127.0.0.1:${game.address().port}/`;
+  const wrong = [...links].filter((l) => l && !CREDITS.test(l) && !(l.startsWith(own) && /\.(txt|html)(\?.*)?$/.test(l)));
+  check('links lead only to the credits of the map and to licences in the folder', links.size > 3 && !wrong.length, wrong.join(' ') || `${links.size} links`);
+  check('not one request to anybody else, from loading to the bill', !outside.length, outside.join(' '));
+  check('no full screen, no turning, no worker, no window of its own', !(await frame.evaluate(() => window.__asked.length)), (await frame.evaluate(() => window.__asked)).join(' '));
+  check('no errors', !errors.length, errors.join('; '));
+  await context.close();
+}
+
+// ---- A laptop whose screen can be touched ------------------------------------------
+{
+  // This browser calls every device with a touch screen a phone; on a real laptop the mouse is the main pointer
+  const { context, page, frame } = await start({ hasTouch: true }, () => {
+    const { matchMedia } = window;
+    window.matchMedia = (q) => (/pointer: coarse/.test(q) ? matchMedia('(max-width: 1px)') : matchMedia(q));
+  });
+  await frame.waitForSelector('.title-play');
+  await frame.click('.title-play');
+  await playing(frame);
+  await page.waitForTimeout(600);
+  const buttons = () => frame.evaluate(() => [...document.querySelectorAll('.touch-layer')].some((el) => el.checkVisibility() && el.childElementCount > 0));
+  const [touch, coarse] = await frame.evaluate(() => [navigator.maxTouchPoints, matchMedia('(pointer: coarse)').matches]);
+  const before = await buttons();
+  await page.touchscreen.tap(640, 300);
+  await page.waitForTimeout(600);
+  const after = await buttons();
+  check('a laptop with a touch screen: buttons only once it is touched', touch > 0 && !coarse && !before && after, JSON.stringify({ touch, coarse, before, after }));
+  await context.close();
+}
+
+// ---- A phone -----------------------------------------------------------------------
+{
+  const { context, page, frame, outside, errors } = await start({ hasTouch: true, isMobile: true, viewport: { width: 780, height: 360 }, deviceScaleFactor: 2 });
+  await frame.waitForSelector('.title-play');
+  await frame.tap('.title-play');
+  await playing(frame);
+  await page.waitForTimeout(600);
+  const r = await frame.evaluate(() => ({ buttons: [...document.querySelectorAll('.touch-layer')].some((el) => el.checkVisibility() && el.childElementCount > 0), asked: window.__asked }));
+  check('a phone: buttons from the start, no full screen of its own', r.buttons && !r.asked.length, r.asked.join(' '));
+  check('a phone: no request, no errors', !outside.length && !errors.length, [...outside, ...errors].join(' '));
+  if (shots) await page.screenshot({ path: `${shots}/crazy-phone.png` });
+  await context.close();
+}
+
+// ---- Storage refused; and a browser without 3D ----------------------------------------
+{
+  const { context, frame, errors } = await start({}, () => {
+    const no = () => { throw new DOMException('Access is denied for this document.', 'SecurityError'); };
+    for (const what of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) Object.defineProperty(window, what, { get: no });
+  });
+  await frame.waitForSelector('.title-play');
+  await frame.click('.title-play');
+  await playing(frame);
+  check('drives where nothing may be stored', !errors.length, errors.join('; '));
+  await context.close();
+}
+{
+  const { context, frame, outside } = await start({}, () => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await frame.waitForSelector('#plain-why');
+  const links = await linksOf(frame);
+  check('without 3D: a word and a button, no way out', links.length === 1 && links[0].includes('index.html') && !outside.length, links.join(' '));
+  await context.close();
+}
+check('no file is asked for that is not there', !missing.filter((u) => u !== '/favicon.ico').length, missing.join(' '));
+await browser.close();
+game.close();
+portal.close();
+console.log(bad ? `${bad} rules broken.` : 'Fit for the portal.');
+process.exit(bad ? 1 : 0);

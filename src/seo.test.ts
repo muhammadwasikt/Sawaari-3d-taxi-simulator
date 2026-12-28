@@ -5,7 +5,7 @@ import { PAGES } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
 import { iconFiles } from '../site/icons';
-import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderHome } from '../site/home';
+import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderClosed, renderHome } from '../site/home';
 import { GAME_PARAMS, renderLanding } from '../site/landing';
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
 import { GTM_ID } from '../site/tagManager';
@@ -224,4 +224,12 @@ test('no page names an icon that would keep its address with another picture', (
   const config = fs.readFileSync('vite.config.ts', 'utf8');
   assert.doesNotMatch(config, /src: '\/pwa-/);
   for (const { fileName, source } of iconFiles()) assert.ok(source.length > 300 && home.concat(config).length > 0, fileName);
+});
+
+test('the page for a portal that allows no way out names nobody and links nowhere', () => {
+  const html = renderClosed(rawHome);
+  assert.doesNotMatch(html, /https?:|__SAWARI|<!-- (?:tag|icons|title|intro|plain)|googletagmanager|canonical|og:|\.html(?<!index\.html)"|manifest/);
+  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map(([, to]) => to), ['./index.html']);
+  assert.doesNotMatch(html, / (?:src|href)="\/(?!\/)/);
+  assert.ok(html.includes('id="plain-why"') && html.includes('class="ld-bar"') && !/offline/.test(html));
 });
