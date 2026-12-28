@@ -363,6 +363,15 @@ function paintedMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMat
           #endif`);
       };
       m.customProgramCacheKey = () => 'painted-body';
+    } else if (src.name === 'painted_chrome') {
+      // A reflector with nothing to mirror would be a white disc: its shades count more; joined cars have it in their points
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          #ifndef STANDARD
+            diffuseColor.rgb = pow(diffuseColor.rgb, vec3(6.0));
+          #endif`);
+      };
+      m.customProgramCacheKey = () => 'painted-chrome';
     }
     painted.set(src.name, m);
   }

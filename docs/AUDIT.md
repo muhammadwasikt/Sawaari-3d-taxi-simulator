@@ -942,11 +942,12 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 
 - Slow leaving, not only of the 4x4 but of the SUV at 100 ms too: a door stood still when the hand was more than 3 cm from the handle, and the scene waited 1.7 s for it. A moving door
   may now pull a little ahead, and whose arm is too short takes a step of up to 9 cm. 7.2 and 7.3 s before, 5.5 to 5.8 now; `check-windows` passes everywhere for the first time.
-- Rickshaw: the yellow roof goes in under the canvas; the bulbs are no white dots by day; the driver sits 7 cm further forward, his back came out through the partition behind him.
+- Rickshaw: the yellow roof goes in under the canvas; the reflector is silvery by day and the bulb goes under in it, on the plainest step its shades are darkened; the driver sits 7 cm further forward, his back came out through the partition behind him.
   The eye in the view from the seat stays where it was.
 - Open: passengers of the rickshaw, arm and leg up to 7 cm in the body for one or two pictures. The opening is 40 cm wide. Tried and worse: getting in 6 cm further back and 7 cm
   further forward, turning before the step, more bending. The camera after the hit in Cairo #17 belongs to the work on tight corners.
 - `check-limbs` finds dozens of hits on whichever car comes first in its list; as the second the same car has three. Read the first one with care.
+- `check-pops`, low: one person in Cairo jumped 54 m away in one run (the rare case noted above, cause not found).
 
 ### The game step on the plainest step, 28 December 2026
 

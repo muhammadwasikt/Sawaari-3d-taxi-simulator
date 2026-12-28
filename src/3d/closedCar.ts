@@ -37,6 +37,7 @@ function coloured(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMa
       for (let k = 0; k < 3; k++) colour[i * 3 + k] += sheen * SKY[k];
     }
   }
+  if (material.name === 'painted_chrome') for (let i = 0; i < colour.length; i++) colour[i] **= 6;
   out.setAttribute('color', new THREE.BufferAttribute(colour, 3));
   return out;
 }

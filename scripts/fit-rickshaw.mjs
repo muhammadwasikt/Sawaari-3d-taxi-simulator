@@ -198,7 +198,7 @@ chassis.set('canopy', shaded(chassis.get('canopy'), 48));
 for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) {
   const m = chassis.get(name), all = chassis.get('chrome'), base = all.v.length, back = Math.min(...m.v.map((p) => p[2]));
   // Greyer than its ring, and darker towards the middle: without mirrors it would be a plain white disc
-  all.v.push(...m.v.map((p) => { const g = 0.09 + 0.2 * Math.min(1, Math.hypot(p[0] - s * LAMP[0], p[1] - LAMP[1]) / 0.08); return [...p.slice(0, 8), g, g, g * 1.04]; }));
+  all.v.push(...m.v.map((p) => { const g = 0.5 + 0.4 * Math.min(1, Math.hypot(p[0] - s * LAMP[0], p[1] - LAMP[1]) / 0.08); return [...p.slice(0, 8), g, g, g * 1.04]; }));
   all.t.push(...m.t.map((q) => q.map((i) => i + base)));
   const disc = solid(new THREE.CircleGeometry(0.03, 14), { at: [s * LAMP[0], LAMP[1], back + 0.014] });
   chassis.set(name, { v: disc.v.map((p) => [...p.slice(0, 6), 0, 0, 1, 1, 1]), t: disc.t });
@@ -254,7 +254,7 @@ const root = doc.createNode('tuk_tuk');
 scene.addChild(root);
 const LOOK = {
   body: { rough: 0.35 }, dull: { rough: 0.62 }, chrome: { rough: 0.16, metal: 1 }, canopy: { rough: 1 }, paint_body: { color: [1, 0.54, 0.01, 1], rough: 0.3 }, glass_tinted: { color: [0.02, 0.03, 0.03, 0.4], rough: 0.05 },
-  lens: { color: [1, 1, 1, 0.2], rough: 0.05 }, headlight_l: { color: [0.3, 0.31, 0.33, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 }, headlight_r: { color: [0.3, 0.31, 0.33, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 },
+  lens: { color: [1, 1, 1, 0.2], rough: 0.05 }, headlight_l: { color: [0.62, 0.64, 0.67, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 }, headlight_r: { color: [0.62, 0.64, 0.67, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 },
   indicator_l: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 }, indicator_r: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 },
   taillight: { color: [0.42, 0.01, 0.012, 1], glow: [1, 0.004, 0.003], rough: 0.2 }, brakelight: { color: [0.5, 0.012, 0.014, 1], glow: [1, 0.006, 0.004], rough: 0.2 }, crack: { color: [1, 1, 1, 0.3], rough: 0.4 },
 };
