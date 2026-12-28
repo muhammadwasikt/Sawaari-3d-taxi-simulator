@@ -23,11 +23,11 @@ const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 
 /** name: city, settings, preparation in the page, seconds, pace of the driver in m/s. */
 const CLIPS = {
-  newyork: { city: 'metro_central', sec: 4.2, pace: 13, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 13); __run(60, 13, () => __sawariEngine.speedKmh > 40); } },
-  offer: { city: 'london_thames', sec: 5, pace: 11, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.7: () => __sawariEngine.acceptDispatchOffer() } },
+  newyork: { city: 'metro_central', sec: 4.2, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(4, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 && __ahead(4, 26) === 0 && __oncoming() > 0 },
+  offer: { city: 'london_thames', sec: 5, pace: 8.3, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.4: () => __sawariEngine.acceptDispatchOffer() } },
   boarding: { city: 'london_thames', settings: { cameraDistance: 0.75 }, sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
-  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
-  wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
+  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 9.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(2, 9.5); }, ready: () => __turnIn() > 15 && __turnIn() < 40 && __sawariEngine.speedKmh > 25 },
+  wheel: { city: 'tokyo_shibuya', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(2, 9); }, ready: () => __turnIn() < 16 && __turnIn() > 9 && __sawariEngine.speedKmh > 20 && __ahead(5, 30) === 0 },
   // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
   reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 3.7, settle: 4000, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
     __run(1);
@@ -80,7 +80,7 @@ const CLIPS = {
     __run(1.5, 9);
     __run(25, 9, () => ahead() > 0 && e.speedKmh > 20);
   } },
-  cairo: { city: 'cairo_nile', sec: 3.8, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3.5, 11); } },
+  cairo: { city: 'cairo_nile', sec: 4.6, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 },
   paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },
   garage: { city: 'metro_central', title: true, sec: 4.4, before: () => document.querySelector('[data-open-modal=garage]').click(), at: { 1.4: () => __sawariUi.garage.step(2), 2.9: () => __sawariUi.garage.step(3) } },
   accident: { city: 'london_thames', car: 'classic_sedan', sec: 6, before: () => {
@@ -97,8 +97,72 @@ const CLIPS = {
     w.fallTimer = w.hitCooldown = 3;
     e.handlePedestrianAccidentResponse(0, w.worldX, w.worldZ, P.x, P.z, h);
   }, settle: 3500, then: () => __run(25, 0, () => __sawariEngine.emergency.rescue?.timeline.is('lift')), at: { 3.1: () => { __run(40, 0, () => __sawariEngine.emergency.stop?.timeline.is('say')); } } },
-  rain: { city: 'metro_central', settings: { timeOfDay: 'night', weather: 'rain' }, car: 'gt_sport_coupe', sec: 4.2, pace: 13, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 13); __run(60, 13, () => __sawariEngine.speedKmh > 38); } },
+  rain: { city: 'metro_central', settings: { timeOfDay: 'night', weather: 'rain' }, car: 'gt_sport_coupe', sec: 4.2, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(4, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 && __ahead(4, 26) === 0 && __oncoming() > 0 },
 };
+
+/** In the page: who is in front, and whether anything happens that a good driver would not show. */
+function watchDriver() {
+  const e = window.__sawariEngine;
+  const place = (a) => {
+    const [dx, dz, h] = [a.x - e.lastPlayerX, a.z - e.lastPlayerZ, e.getPlayerHeadingRad()];
+    return [dx * Math.sin(h) + dz * Math.cos(h), dx * Math.cos(h) - dz * Math.sin(h)];
+  };
+  const count = (wide, near, far, same) => e.traffic.agents.filter((a) => {
+    const [along, aside] = place(a);
+    const faces = Math.cos(a.headingRad - e.getPlayerHeadingRad());
+    return !a.resting && along > near && along < far && Math.abs(aside) < wide && (same ? true : faces < -0.7);
+  }).length;
+  window.__ahead = (wide, far) => count(wide, 0, far, true);
+  window.__oncoming = () => count(12, 12, 70, false);
+  /** Whoever would hold the taxi up in its own lane drives somewhere else. */
+  window.__clearAhead = (far) => {
+    for (const a of e.traffic.agents) {
+      const [along, aside] = place(a);
+      if (along > 0 && along < far && Math.abs(aside) < 5 && Math.cos(a.headingRad - e.getPlayerHeadingRad()) > 0.7) e.traffic.clearAway({ x: a.x, z: a.z, headingRad: a.headingRad, halfW: 1, halfL: 2 }, e.roadGraph);
+    }
+  };
+  let tick = 0;
+  let bad = -1e9;
+  window.__why = '';
+  let told = null;
+  const tell = e.callbacks.onTelemetry;
+  e.callbacks.onTelemetry = (t) => ((told = t), tell(t));
+  /** Metres to the next corner to turn at. */
+  window.__turnIn = () => (/left|right/.test(told?.navInstruction?.maneuver ?? '') ? told.navInstruction.distanceToTurnM : Infinity);
+  const rule = e.callbacks.onRule;
+  e.callbacks.onRule = (...x) => ((bad = tick), (window.__why = `rule ${x[1]}`), rule(...x));
+  /** Before a signal that is not green it waits near the corner. */
+  const drive = window.__drive;
+  window.__drive = (pace) => {
+    drive(pace);
+    if (window.__free()) return;
+    const v = Math.abs(e.speedKmh) / 3.6;
+    let near = Infinity;
+    for (const node of e.roadGraph.nodesById.values()) {
+      const [along, aside] = place(node);
+      if (along > 0 && Math.abs(aside) < 9) near = Math.min(near, along);
+    }
+    if (near < 13 + v * 1.3) Object.assign(e.touchInput, { throttle: 0, brake: v > 0.2 ? 0.8 : 0, handbrake: v < 0.5 });
+  };
+  const step = window.__step;
+  window.__step = (...x) => {
+    step(...x);
+    tick++;
+    if (document.querySelector('#hud-limit.over:not([hidden])')) (bad = tick), (window.__why = 'too fast');
+  };
+  /** The signal ahead, if there is one, is green. */
+  window.__free = () => {
+    const s = document.getElementById('hud-signal');
+    return s.hidden || s.dataset.colour === 'green';
+  };
+  /** Nothing to be ashamed of for the last `seconds`. */
+  /** A take begins at the beginning of a green, as long as every other. */
+  window.__freshGreen = () => {
+    const s = document.getElementById('hud-signal');
+    if (!s.hidden && s.dataset.colour === 'green') e.traffic.signals.reset(e.traffic.signals.colour(true) === 'green' ? 0 : 14.2);
+  };
+  window.__clean = (seconds) => tick - bad > seconds * 30;
+}
 
 fs.mkdirSync(out, { recursive: true });
 for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.split(',').includes(n))) {
@@ -119,29 +183,51 @@ for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.s
   }, clip.car);
   if (clip.settings?.cameraMode === 'inside') await page.waitForFunction(() => document.body.dataset.view === 'inside', null, { timeout: 60000 });
   await page.waitForTimeout(clip.title ? 3000 : 12000);
-  if (!clip.title) await page.evaluate(autodrive);
+  if (!clip.title) {
+    await page.evaluate(autodrive);
+    await page.evaluate(watchDriver);
+  }
   await page.evaluate(clip.before);
   await page.waitForTimeout(clip.settle ?? 1500);
   if (clip.then) await page.evaluate(clip.then);
   const dir = path.join(out, name);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
   const events = Object.entries(clip.at ?? {}).map(([t, fn]) => [Math.round(Number(t) * FPS), fn]);
   const began = Date.now();
   const pictures = Math.round(clip.sec * FPS);
-  await page.evaluate(startSound, [pictures / FPS, FPS]);
-  for (let i = 0; i < pictures; i++) {
-    await page.evaluate((i) => window.__sound.at(i), i);
-    for (const [t, fn] of events) if (t === i) await page.evaluate(fn);
-    if (clip.title) await page.waitForTimeout(1);
-    else await page.evaluate(([pace, keys, stopAt]) => {
-      if (!keys) return window.__step(true, pace);
-      const { behindM } = window.__sawariEngine.cockpitState;
-      if (behindM !== null && behindM < stopAt + 0.8) window.__halt = true;
-      window.__step(true, pace, 1 / 30, (k) => Object.assign(k, keys, window.__halt ? { brake: 0, handbrake: true } : {}));
-    }, [clip.pace ?? 0, clip.keys, clip.stopAt]);
-    await page.evaluate(() => window.__sound.go());
-    await page.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 93 });
+  // A drive in which a rule is broken, or the limit, is thrown away and the next one taken
+  for (let take = 1; ; take++) {
+    if (clip.ready) {
+      const there = await page.evaluate(([pace, ready]) => {
+        const good = (0, eval)(ready);
+        const there = window.__run(150, pace, () => window.__clean(8) && window.__free() && good());
+        window.__freshGreen();
+        return there;
+      }, [clip.pace, String(clip.ready)]);
+      if (!there) console.log(name, 'no good moment found');
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    await page.evaluate(startSound, [pictures / FPS, FPS]);
+    let spoilt = '';
+    for (let i = 0; i < pictures && !spoilt; i++) {
+      await page.evaluate((i) => window.__sound.at(i), i);
+      for (const [t, fn] of events) if (t === i) await page.evaluate(fn);
+      if (clip.title) await page.waitForTimeout(1);
+      else spoilt = await page.evaluate(([pace, keys, stopAt, strict]) => {
+        if (!keys) window.__step(true, pace);
+        else {
+          const { behindM } = window.__sawariEngine.cockpitState;
+          if (behindM !== null && behindM < stopAt + 0.8) window.__halt = true;
+          window.__step(true, pace, 1 / 30, (k) => Object.assign(k, keys, window.__halt ? { brake: 0, handbrake: true } : {}));
+        }
+        return strict && !window.__clean(0.05) ? window.__why : '';
+      }, [clip.pace ?? 0, clip.keys, clip.stopAt, Boolean(clip.pace)]);
+      await page.evaluate(() => window.__sound.go());
+      await page.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 93 });
+    }
+    if (!spoilt) break;
+    console.log(name, `take ${take}: ${spoilt}`);
+    if (take === 8 || !clip.ready) throw new Error(`${name}: no clean take`);
   }
   const wav = path.join(out, `${name}.wav`);
   fs.writeFileSync(wav, Buffer.from(await page.evaluate(takeSound), 'base64'));

@@ -958,4 +958,5 @@ Against the live build 5561a5b:
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
 - `check-panels`: 3 faults (motorcycle, motor rickshaw and bus in traffic), the live build has 28. `check-camera`: 12 jumps in tight corners, as before.
 - The gameplay video on `/gameplay.html` was recorded anew the same day (45 s, 14 MB, high step, picture by picture), and the five pictures in `docs/launch` are those of the guides.
-  Still of the old picture: `docs/launch/cover-630x500.png` and `docs/launch/devlog`.
+  Takes in which the driver breaks a rule or the limit are thrown away by the recorder; the accident was set up, the lane ahead in New York cleared, and signals begin with green.
+  Cover and devlog pictures in `docs/launch` are of the present game too.
