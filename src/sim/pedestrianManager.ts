@@ -608,6 +608,8 @@ export class PedestrianManager {
     }
     const along = way.path.project(spot.x, spot.z, 3)!.along;
     const pose = way.path.poseAt(along);
+    // The way may pass the spot a step or two beside it, just round the corner
+    if (!anywhere && [0, 2, -2].some((d) => view.seen(pose.x + pose.dirX * d, pose.z + pose.dirZ * d, DRAW_RANGE_M))) return false;
     if (!this.isFree(pose.x, pose.z) || this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - pose.x, o.worldZ - pose.z) < 1.2)) return false;
     w.edge = spot.edge;
     w.sideSign = spot.sideSign;

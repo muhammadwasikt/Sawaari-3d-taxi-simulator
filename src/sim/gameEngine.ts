@@ -2571,8 +2571,9 @@ export class SawariGameEngine {
     // The field of view with room for a whole vehicle
     if (ahead < Math.cos(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect) + 5 / far)) return false;
     void cy;
-    const n = Math.ceil(far / 1.5);
-    for (let i = 1; i < n; i++) if (this.streets?.ground.isSolid(cx + ((x - cx) * i) / n, cz + ((z - cz) * i) / n)) return false;
+    // Only houses are in the way: over water and beyond the fences at the edge of the map one can see
+    const n = Math.ceil(far / 1);
+    for (let i = 1; i < n; i++) if (this.cityWorld?.isInsideBuilding?.(cx + ((x - cx) * i) / n, cz + ((z - cz) * i) / n)) return false;
     return true;
   };
 
