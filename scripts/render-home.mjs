@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * The pictures of the start page, taken from the running game: a ride from the offer to the bill with the buttons as
- * a player sees them, an accident, and one street of every city.
+ * The pictures of the start page and of the guides, taken from the running game: a ride from the offer to the bill with
+ * the buttons as a player sees them, an accident, one street of every city, the tuk-tuk and the view from the seat.
+ * Those of the guides are cut for messengers as well (public/social), and so are the four of `render-screens.mjs`.
  *
  * Usage: node scripts/render-home.mjs <url of the game> <folder> [picture,picture]      Needs playwright and sharp (TOOLS_DIR).
  */
@@ -24,23 +25,42 @@ const PICTURES = {
   'city-london': { city: 'london_thames', time: 'day', street: true },
   'city-tokyo': { city: 'tokyo_shibuya', time: 'day', street: true },
   'city-cairo': { city: 'cairo_nile', time: 'day', street: true },
+  'new-york-taxi-game': { city: 'metro_central', time: 'day', guide: 7 },
+  'london-taxi-game': { city: 'london_thames', time: 'day', guide: 7 },
+  'tokyo-taxi-game': { city: 'tokyo_shibuya', time: 'day', guide: 4 },
+  'cairo-taxi-game': { city: 'cairo_nile', time: 'day', guide: 5 },
+  'tuk-tuk-driving-game-cairo': { city: 'cairo_nile', time: 'day', guide: 7, car: 'city_tuk_tuk' },
+  'tuk-tuk-cabin-view': { city: 'cairo_nile', time: 'day', guide: 5, car: 'city_tuk_tuk', settings: { cameraMode: 'inside' } },
+  'tokyo-night-driver-seat': { city: 'tokyo_shibuya', time: 'night', guide: 5, settings: { cameraMode: 'inside' } },
+  'touch-steering-wheel-on-phone': { city: 'metro_central', time: 'day', guide: 6, touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' } },
+  'passenger-pays-rickshaw-driver': { city: 'cairo_nile', time: 'day', guide: 0, car: 'city_tuk_tuk', as: 'pays' },
+  'police-officer-and-taxi-driver': { city: 'metro_central', time: 'day', guide: 0, as: 'police' },
 };
-fs.mkdirSync(`${out}/640`, { recursive: true });
+for (const folder of ['640', 'social']) fs.mkdirSync(`${out}/${folder}`, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
-  const { city, time, street } = PICTURES[name];
+  const { city, time, street, guide, car, touch, settings = {}, as } = PICTURES[name];
   // Without motion the bill shows its sums at once
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: Boolean(touch), isMobile: Boolean(touch) });
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-  await page.addInitScript(pretendGpu, { graphicsQuality: 'high', trafficDensity: 0.8 });
+  await page.addInitScript(pretendGpu, { graphicsQuality: 'high', trafficDensity: 0.8, ...settings });
   await page.goto(`${url}?debug=1&autostart=1&city=${city}${process.env.MORE ?? ''}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 180000 });
   await page.waitForTimeout(6000);
   await page.evaluate(autodrive);
-  const note = await page.evaluate(async ([name, time, street]) => {
+  if (car) {
+    await page.evaluate((v) => {
+      const ui = window.__sawariUi;
+      const save = ui.saveData;
+      ui.onSaveUpdated({ ...save, selectedVehicleId: v, ownedVehicles: { ...save.ownedVehicles, [v]: { ...Object.values(save.ownedVehicles)[0], id: v } } });
+      window.__sawariEngine.refreshPlayerAppearance(ui.saveData);
+    }, car);
+    await page.waitForFunction((v) => window.__sawariEngine.carFrame?.spec.id === v, car, { timeout: 30000 });
+  }
+  const note = await page.evaluate(async ([name, time, street, guide, cameraMode]) => {
     const e = window.__sawariEngine;
-    Object.assign(e.settings, { timeOfDay: time, weather: 'clear', cameraMode: 'chase' });
+    Object.assign(e.settings, { timeOfDay: time, weather: 'clear', cameraMode });
     e.applyAtmosphere();
     const still = (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true });
     const wait = (n, until) => { for (let k = 0; k < n && !until?.(); k++) window.__step(false, 0, 1 / 30, still); };
@@ -50,20 +70,24 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     const [x, z] = [e.lastPlayerX, e.lastPlayerZ];
     // Another offer is another passenger
     const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? (name === 'pays' ? 2 : 0))];
-    if (street || name === 'drive') {
+    if (street || guide || name === 'drive') {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
-      window.__run(name === 'drive' ? 13 : 6, 11);
+      window.__run(guide || (name === 'drive' ? 13 : 6), 11);
     } else if (name === 'offer') {
       for (let k = 0; k < 3000 && !e.jobs.pendingDispatchOffer; k++) window.__step(false, 0, 1 / 30, still);
       wait(20);
-    } else if (name === 'accident') {
+    } else if (name === 'accident' || name === 'police') {
       const h = e.getPlayerHeadingRad();
       const [px, pz] = [x + Math.sin(h) * 5 + Math.cos(h) * 1.4, z + Math.cos(h) * 5 - Math.sin(h) * 1.4];
       e.handlePedestrianAccidentResponse(e.pedestrians.casualty(px, pz, 1, 0), px, pz, x, z, h);
       wait(600, () => e.emergency.scenePlace.includes('care'));
       // They lift the patient, and the stretcher hides nobody
       wait(Number(new URLSearchParams(location.search).get('wait') ?? 150));
+      if (name === 'police') {
+        wait(1500, () => /police $/.test(e.emergency.scenePlace));
+        wait(40);
+      }
     } else {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
@@ -87,14 +111,16 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     }
     window.__step(true, 0, 1 / 30, still);
     return [state(), document.body.dataset.state, e.emergency.scenePlace].join(' ');
-  }, [name, time, Boolean(street)]);
-  if (street || name === 'accident') await page.addStyleTag({ content: '#ui-fit{visibility:hidden!important}' });
+  }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase']);
+  if (street || name === 'accident' || as === 'police') await page.addStyleTag({ content: '#ui-fit{visibility:hidden!important}' });
   await page.waitForTimeout(1500);
   await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__step(true, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); });
   await page.waitForTimeout(400);
   const shot = await page.screenshot();
-  await sharp(shot).webp({ quality: 78, effort: 6 }).toFile(`${out}/home-${name}.webp`);
-  await sharp(shot).resize(640).webp({ quality: 74, effort: 6 }).toFile(`${out}/640/home-${name}.webp`);
+  const file = guide === undefined ? `home-${name}` : name;
+  await sharp(shot).webp({ quality: 78, effort: 6 }).toFile(`${out}/${file}.webp`);
+  await sharp(shot).resize(640).webp({ quality: 74, effort: 6 }).toFile(`${out}/640/${file}.webp`);
+  if (guide !== undefined) await sharp(shot).resize(1200, 630, { fit: 'cover' }).jpeg({ quality: 80, mozjpeg: true }).toFile(`${out}/social/${file}.jpg`);
   console.log(name, note);
   await page.close();
 }

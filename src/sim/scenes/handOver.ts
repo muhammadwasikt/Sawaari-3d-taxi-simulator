@@ -92,6 +92,12 @@ export class HandOver {
     const { car, side } = this;
     const { cabin, driverSeat: seat } = car;
     const own = side === car.driverSide;
+    // Whoever stands beside a rickshaw is taller than its roof: seen from before it both faces are free
+    if (car.spec.vehicleClass === 'tuk_tuk') return {
+      eye: car.model.root.localToWorld(new THREE.Vector3(side, cabin.base + 0.75, cabin.cowl + 1.5)),
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.4, cabin.base + 0.35, seat.z + 0.1)),
+      fov: 46,
+    };
     return {
       eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.12 : -side * 0.3, cabin.base + (own ? 0.6 : 0.56), cabin.cowl + (own ? 1.02 : 0.78))),
       aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.17), seat.z + 0.25)),

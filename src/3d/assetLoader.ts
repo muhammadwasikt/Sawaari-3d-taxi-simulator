@@ -12,10 +12,10 @@ import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } fr
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
 
-/** Vehicles that have a finer body for `?look=hd`. */
+/** Vehicles that have a finer body; the other one is only for `?look=old`. */
 const HD_MODELS = new Set(['hatchback']);
 const FIRST_PEOPLE = 1;
-/** The figures of `?look=hd`; six of them stand in for the nine. */
+/** The figures; six of them stand in for the nine. */
 const HD_PEOPLE: Record<string, string> = { man_a: 'man_a', woman_a: 'woman_a', man_c: 'man_c', woman_c: 'woman_c', man_b: 'man_b', woman_b: 'woman_b', man_e: 'man_c', woman_d: 'woman_b', man_d: 'man_b' };
 const personUrl = (seed: number, count: number) => {
   const who = PEOPLE[seed % count];

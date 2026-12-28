@@ -97,7 +97,8 @@ for (const city of wanted('cards') ? ['metro_central', 'london_thames', 'tokyo_s
 }
 
 if (wanted('shared')) {
-  const shared = await open('tokyo_shibuya', { w: 1200, h: 630, timeOfDay: 'day' });
+  const shared = await open('tokyo_shibuya', { w: 1200, h: 630, timeOfDay: 'day', trafficDensity: 0 });
+  await sunOnTaxi(shared);
   await portrait(shared, [0.5, 6.9, 1.5, 50, 2.1]);
   await shared.evaluate(() => {
     const card = document.createElement('div');
@@ -113,7 +114,10 @@ if (wanted('shared')) {
 }
 
 const save = async (page, name) => {
-  await sharp(await page.screenshot()).webp({ quality: 82 }).toFile(`${out}/assets/ui/screens/${name}.webp`);
+  const shot = await page.screenshot();
+  await sharp(shot).webp({ quality: 82 }).toFile(`${out}/assets/ui/screens/${name}.webp`);
+  await sharp(shot).resize(640).webp({ quality: 74 }).toFile(`${out}/assets/site/640/${name}.webp`);
+  await sharp(shot).resize(1200, 630, { fit: 'cover' }).jpeg({ quality: 80, mozjpeg: true }).toFile(`${out}/social/${name}.jpg`);
   await page.close();
 };
 const ride = async (page) => {

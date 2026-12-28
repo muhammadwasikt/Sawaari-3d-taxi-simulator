@@ -259,7 +259,7 @@ export function creditsScreen(ctx: ScreenContext): string {
         .replace('[2]', out('https://opendatacommons.org/licenses/odbl/1-0/', '<bdi>Open Database License</bdi>'))
         .replace('[3]', out(asset('assets/cities/README.txt'), '<bdi>README</bdi>'))}</p>
       <p>${t('creditInvented')}</p>
-      <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), '<bdi>MakeHuman (CC0)</bdi>.')} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier</bdi>.')} ${t('creditSound')}</p></div>`);
+      <p>${line(t('creditPhotos'), '<bdi>Poly Haven (CC0)</bdi>.')} ${line(t('creditPeople'), `<bdi>Microsoft Rocketbox (${out(asset('assets/people/hd/LICENSE.txt'), 'MIT, © 2020 Microsoft')}), MakeHuman (CC0)</bdi>.`)} ${line(t('creditLetters'), '<bdi>Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1)</bdi>.')} ${line(t('creditSoftware'), '<bdi>Three.js, Rapier</bdi>.')} ${t('creditSound')}</p></div>`);
 }
 
 export function installScreen(ctx: ScreenContext): string {

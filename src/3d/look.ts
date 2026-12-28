@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 
 /**
- * The natural picture: lower sun, haze, worn ground, dirt on houses, darker trees, wet reflections.
- * `?look=old` shows the one before, to compare the two at the same place.
+ * `?look=old` shows the picture from before December 2026, to compare the two at the same place. Its people and its
+ * hatchback are not stored for playing offline.
  */
+const old = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'old';
 export const look = {
   /** Weak phones: the ground is worn too, but reckoned with a tenth of the work. */
   lean: false,
   /** The very weakest begin with a city in which everything without a picture of its own is one draw call. */
   plainest: false,
-  /** The sample of the sharper, photographed picture: `?look=hd`. */
-  hd: typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'hd',
-  next: typeof location === 'undefined' || new URLSearchParams(location.search).get('look') !== 'old',
+  /** Photographed skies and leaves, finer figures and hatchback, kerbs and bricks with relief. */
+  hd: !old,
+  /** Lower sun, haze, worn ground, dirt on houses, darker trees, wet reflections. */
+  next: !old,
 };
 
 /** Takes some of the mirrored sky off a material; three.js itself has one strength for the whole scene. */

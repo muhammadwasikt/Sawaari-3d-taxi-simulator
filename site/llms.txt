@@ -38,7 +38,7 @@ Phones, tablets and computers with a current browser (from about 2023) that has 
 The first visit needs a connection. It stores about 15 MB. After that New York and Tokyo work offline; London and Cairo have to be downloaded once under Cities (200 to 400 KB each). Safari on iPhone and iPad installs through Share → Add to Home Screen.
 
 ## Credits
-City files: Open Database License (ODbL) 1.0. Surface photos: Poly Haven (CC0). People: MakeHuman (CC0). Lettering: Barlow Condensed (SIL Open Font License 1.1). Figures in the preview of the sharper picture: changed avatars from Microsoft Rocketbox (MIT, Copyright (c) 2020 Microsoft). Full list with sources and licences: __SAWARI_BASE__/credits.html
+City files: Open Database License (ODbL) 1.0. Surface photos: Poly Haven (CC0). People: changed avatars from Microsoft Rocketbox (MIT, Copyright (c) 2020 Microsoft). Driver’s arms: MakeHuman (CC0). Lettering: Barlow Condensed (SIL Open Font License 1.1). Full list with sources and licences: __SAWARI_BASE__/credits.html
 
 ## Pages
 {{pages}}
