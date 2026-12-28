@@ -16,10 +16,14 @@ export const look = {
   next: !old,
 };
 
-/** Takes some of the mirrored sky off a material; three.js itself has one strength for the whole scene. */
+/**
+ * Takes some of the mirrored sky off a wall of glass; three.js itself has one strength for the whole scene.
+ * Seen along the street such a wall would mirror nothing but bright sky and stand there white, without windows:
+ * there it mirrors less, and panes and frames mirror differently.
+ */
 export function lessSky(material: THREE.MeshStandardMaterial, share: number): void {
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance *= ${share.toFixed(2)};\n#endif`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance *= ${share.toFixed(2)} * mix( 0.3, 1.0, smoothstep( 0.02, 0.4, saturate( dot( geometryNormal, geometryViewDir ) ) ) ) * ( 0.45 + 1.5 * min( 0.6, luminance( diffuseColor.rgb ) ) );\n#endif`);
   };
   material.customProgramCacheKey = () => `less-sky-${share}`;
 }

@@ -160,11 +160,14 @@ function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): S
   return trial.hd && skyPhoto(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
 }
 
+const EVENING_HAZE = new THREE.Color('#a79aa6');
+
 /** Light out of a photographed sky, 1 on average: little is left for the even light from above. */
 function photoLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook): SkyLook {
   if (time === 'night') return { ...base, envIntensity: weather === 'rain' ? 0.3 : 0.22 };
   if (weather === 'rain') return { ...base, hemiIntensity: 0.4, envIntensity: time === 'sunset' ? 0.46 : 0.95, exposure: time === 'sunset' ? base.exposure : 1.12 };
-  if (time === 'sunset') return { ...base, hemiIntensity: 0.7, envIntensity: 0.62 };
+  // The haze takes the grey violet of the photographed evening: towers far away stood orange before it
+  if (time === 'sunset') return { ...base, hemiIntensity: 0.7, envIntensity: 0.62, fog: `#${new THREE.Color(base.fog).lerp(EVENING_HAZE, 0.65).getHexString()}`, fogFar: base.fogFar * 1.3 };
   return { ...base, hemiIntensity: 0.55, envIntensity: 0.68 };
 }
 

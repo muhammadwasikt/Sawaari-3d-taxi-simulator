@@ -927,7 +927,10 @@ Against the live build 5561a5b:
   on the slowed processor, one run each; so it stays.
 - **Name of one city, streets of another**, found by the owner: whoever chose another city while the game was still starting saw "Tokyo" and yen over the streets of New York.
   The start wrote its own city over the choice. The last choice counts now, one city is built after the other, and if one cannot be built the game goes back to the former city
-  with its name and money. `check-city-pick`: chosen early, two chosen in a row, building breaks off. A plain white wall that was seen in the same picture was not found again.
+  with its name and money. `check-city-pick`: chosen early, two chosen in a row, building breaks off.
+- **A plain white wall in New York**, in the same picture: the street front of a glass tower by day. Seen along the street the glass mirrored nothing but bright sky, and its windows
+  were gone; by day that was so while driving too. Such walls mirror less at a flat angle now, and panes and frames differently.
+- Towers at the end of the street stood orange before a grey violet evening sky. The evening haze has the colour of the photographed sky now, in all four cities.
 - Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
