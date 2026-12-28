@@ -193,7 +193,8 @@ chassis.set('canopy', shaded(chassis.get('canopy'), 48));
 // The reflector is a mirror; what shines is a small disc in the middle of it
 for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) {
   const m = chassis.get(name), all = chassis.get('chrome'), base = all.v.length, back = Math.min(...m.v.map((p) => p[2]));
-  all.v.push(...m.v.map((p) => [...p.slice(0, 8), 1, 1, 1]));
+  // Greyer than its ring, and darker towards the middle: without mirrors it would be a plain white disc
+  all.v.push(...m.v.map((p) => { const g = 0.09 + 0.2 * Math.min(1, Math.hypot(p[0] - s * LAMP[0], p[1] - LAMP[1]) / 0.08); return [...p.slice(0, 8), g, g, g * 1.04]; }));
   all.t.push(...m.t.map((q) => q.map((i) => i + base)));
   const disc = solid(new THREE.CircleGeometry(0.03, 14), { at: [s * LAMP[0], LAMP[1], back + 0.014] });
   chassis.set(name, { v: disc.v.map((p) => [...p.slice(0, 6), 0, 0, 1, 1, 1]), t: disc.t });
