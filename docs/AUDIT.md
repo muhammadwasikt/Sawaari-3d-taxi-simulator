@@ -868,13 +868,19 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
   slowed processor scatters too much to show a gain.
 - All nine vehicles on the lowest step beside 908ed33, front and rear: the paint is the clear yellow of the joined car from the first picture on; before, it was more orange until the parts were joined.
 
-### Finer bodies, 28 December 2026: saloon and modern taxi
+### Finer bodies, 28 December 2026: saloon and modern taxi, and the hatchback once more
 
-- Built like the hatchback by `scripts/build-cars.mjs`: rolled panel edges, a shoulder and hollowed doors, square mirrors, tail lamps with depth, two-tone rims. Each has its own line along the side.
-  28,100 and 25,600 triangles near. `src/config/hdModels.ts` lists them; the old bodies are only for `?look=old` and are not stored or shipped to portals.
-- The same drive in New York, one run each before and after: lowest 27 and 26 calls, 100 and 101 thousand triangles; low 68 and 65, 147 and 143; high 131 and 137, 537 and 572.
-- `check-car`, `check-holes`, `check-headlights` ok; `check-panels` 3 faults, the known ones in other vehicles; `check-windows` 14 faults in both builds, the same ones, not looked into.
-- With the hatchback three of the player's nine vehicles have it now; six still have the old kind of body.
+- Built by `scripts/build-cars.mjs`: rolled panel edges, a shoulder and hollowed doors, square mirrors, tail lamps with depth. New for all three: wheels whose hub lies inside the rim, deeper grilles, panes
+  that mirror more the flatter one looks at them, joints that take on the paint the more of the car one pixel covers. The saloon has a framed mesh grille, the taxi a lower intake.
+  28,900, 26,300 and 28,700 triangles near. `src/config/hdModels.ts` lists them; the old bodies are only for `?look=old` and are not stored or shipped to portals.
+- **Fault, also on the live site since 67470ca:** the simple shape of the finer hatchback, seen in traffic and at the kerb, was crumpled: with the rolled edges in it there were too many triangles for its limit,
+  and pressed under it they folded. The simple shape comes from the plain body now. Looked at from the side at 4, 6 and 10 m in dark and light paint: saloon and hatchback; the taxi's is built the same way but
+  was not seen there by itself.
+- Seen on high and lowest, by day, at dusk and in rain at night; from the seat on high by day. Thin joints still break into dots close by, on the edge of the bonnet.
+- Calls and triangles of the same drive in New York were measured with the first version of the two bodies (one run each): lowest 27 and 26 calls, 100 and 101 thousand triangles; low 147 and 143; high 537 and 572.
+- `check-windows` had 14 faults on two cars because the check was older than the scenes: it stopped after 25 s, before the officer takes the money, and allowed 6.3 s for paying and leaving. Mended, all nine
+  cars: hands meet, panes are down. Left: leaving the 4x4 takes 7.2 to 7.3 s (limit now 6.8).
+- With the hatchback three of the player's nine vehicles have finer bodies; six still have the old kind.
 
 ### The game step on the plainest step, 28 December 2026
 

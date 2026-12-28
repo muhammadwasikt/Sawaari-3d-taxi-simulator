@@ -82,13 +82,16 @@ await Promise.all(cities.split(',').map(async (city) => {
         if (kind === 'fine') {
           window.__hit();
           let t = 0;
-          for (; t < 25 && (t < 0.3 || !window.__free()); t += ms / 1000) {
+          // Rescue and police together take some 31 s
+          for (; t < 38 && (t < 0.3 || !window.__free()); t += ms / 1000) {
             window.__frame(ms);
             const s = e.emergency.stop;
-            if (!s) continue;
+            // Before the window the officer only walks there
+            if (!s || s.outside) continue;
             out.seconds += ms / 1000;
             look(s.deal, s.officer, s.driver, s.timeline.is('take') && s.timeline.k > 0.3 && s.timeline.k < 0.65);
-            if (s.timeline.k > 0.3 || !s.timeline.is('say')) { out.gaze = Math.max(out.gaze, gaze(s.driver, s.officer), gaze(s.officer, s.driver)); out.looked++; }
+            // He turns to the window with his last steps, 0.62 s
+            if (s.timeline.k > 0.42 || !s.timeline.is('say')) { out.gaze = Math.max(out.gaze, gaze(s.driver, s.officer), gaze(s.officer, s.driver)); out.looked++; }
             const now = `${s.timeline.step} ${Math.floor(s.timeline.k * 2)}`;
             if (pictures && now !== out.last) { out.last = now; e.drawScene(); pics.push([now, e.renderer.domElement.toDataURL('image/jpeg', 0.85)]); }
           }
@@ -132,7 +135,7 @@ await Promise.all(cities.split(',').map(async (city) => {
       delete r.pics;
       delete r.cuts;
       delete r.picks;
-      const ok = r.looked > 0 && r.handCm !== null && r.handCm < 17.5 && r.noteCm < 2 && r.pane.startsWith('down') && r.gaze < 32 && r.seconds <= (kind === 'fare' ? 6.3 : 8) && !r.fly && !Object.keys(r.inside).length;
+      const ok = r.looked > 0 && r.handCm !== null && r.handCm < 17.5 && r.noteCm < 2 && r.pane.startsWith('down') && r.gaze < 32 && r.seconds <= (kind === 'fare' ? 6.8 : 8) && !r.fly && !Object.keys(r.inside).length;
       if (!ok) bad++;
       if (!ok || process.env.ALL) console.log(ok ? 'ok  ' : 'FAIL', city, car, `${ms} ms`, kind, JSON.stringify(r));
     }

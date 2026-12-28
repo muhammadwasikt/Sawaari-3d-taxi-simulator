@@ -158,10 +158,11 @@ function buildCar(file, c) {
     let area;
     [area, shell] = take(shell, hole);
     const frame = cut(area, (p) => -(shape(Math.abs(p.s), p.y) + 0.011));
-    trim('bumper_front', part === c.grille && part.pattern !== 'mesh' ? 'chrome' : 'blackGloss', frame[0]);
+    trim('bumper_front', part === c.grille && (part.pattern !== 'mesh' || part.framed) ? 'chrome' : 'blackGloss', frame[0]);
     const inner = frame[1];
-    trim('bumper_front', 'underbody', offset(inner, -0.045));
-    trim('bumper_front', 'blackMatte', rim(inner, 0.045));
+    const deep = c.hd ? 0.085 : 0.045;
+    trim('bumper_front', 'underbody', offset(inner, -deep));
+    trim('bumper_front', 'blackMatte', rim(inner, deep));
     if (part === c.slots) continue;
     const diagonal = (v) => Math.abs(((((v / 0.046) % 1) + 1) % 1) - 0.5) * 0.046;
     const wave = part.pattern === 'wave'
@@ -1027,6 +1028,8 @@ const MATERIALS = {
 
 async function write(id, c, file) {
   const nodes = buildCar(id, c);
+  // From afar the plain body of the same outline: with the fine edges in it there are too many triangles, and pressed into few they crumple
+  if (c.hd) nodes.set('far', buildCar(id.replace(/_hd$/, ''), CLASSES[id.replace(/_hd$/, '')]).get('far'));
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(id);

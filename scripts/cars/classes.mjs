@@ -136,12 +136,14 @@ const saloon = vary(sedan, {
 
 /** The saloon of the sharper picture: one straight shoulder from lamp to lamp, a calm door with a step above the sill. */
 const saloonHd = vary(saloon, {
+  grille: { points: [[-0.1, 0.565], [-0.1, 0.735], [0.4, 0.735], [0.47, 0.7], [0.45, 0.61], [0.36, 0.565]], y: 0.65, w: 0.46, h: 0.085, pattern: 'mesh', framed: true },
   hd: true, crease: 0.017, flare: 0.02, flareWidth: 0.065, archRadius: 0.386, edge: 0.05, spokes: 10, rim: { size: 0.68, twoTone: true },
   side: [[0, 0.062], [0.06, 0.032], [0.12, 0.009], [0.17, 0.004], [0.22, 0.014], [0.3, 0.024], [0.45, 0.026], [0.6, 0.02], [0.72, 0.005], [0.75, -0.003], [0.775, 0.004], [0.81, 0.018], [0.89, 0.021], [0.95, 0.025], [1, 0.034]],
 });
 
 /** The electric taxi of the sharper picture: muscles over the wheels and a deep scoop low in the doors. */
 const taxiHd = vary(taxi, {
+  intake: { points: [[-0.1, 0.285], [-0.1, 0.365], [0.62, 0.365], [0.72, 0.335], [0.66, 0.285]], y: 0.32, w: 0.68, h: 0.04, pattern: 'mesh' },
   hd: true, crease: 0.028, flare: 0.03, flareWidth: 0.085, archRadius: 0.378, edge: 0.058,
   side: [[0, 0.055], [0.06, 0.026], [0.12, 0.006], [0.19, 0.003], [0.25, 0.024], [0.34, 0.044], [0.46, 0.038], [0.58, 0.022], [0.67, 0.006], [0.72, -0.003], [0.76, 0.003], [0.8, 0.012], [0.88, 0.017], [0.95, 0.024], [1, 0.036]],
 });

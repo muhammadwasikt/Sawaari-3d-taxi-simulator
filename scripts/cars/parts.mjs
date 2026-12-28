@@ -37,15 +37,18 @@ export function wheel(R, W, spokes, heavy, style = {}) {
   const side = (s) => turned([[R * 0.95, s * h * 0.98], [R * 0.88, s * h * 1.03], [R * 0.79, s * h * 1.0], [rim0 * 1.02, s * h * 0.9], [rim0 * 0.985, s * h * 0.84]], S);
   const lip = turned([[rim0 * 0.985, h * 0.84], [rim0 * 0.985, h * 0.92], [rim0 * 0.94, h * 0.92], [rim0 * 0.9, h * 0.7]], S);
   const barrel = turned([[rim0 * 0.9, h * 0.7], [rim0 * 0.86, -h * 0.4], [rim0 * 0.86, -h * 0.9]], S);
-  const back = turned([[rim0 * 0.86, -h * 0.5], [0, -h * 0.5]], S);
-  const disc = turned([[rim0 * 0.74, h * 0.02], [rim0 * 0.74, h * 0.1], [rim0 * 0.36, h * 0.1], [rim0 * 0.34, h * 0.24], [0, h * 0.24]], S);
+  const back = turned([[rim0 * 0.86, h * (style.fine ? -0.62 : -0.5)], [0, h * (style.fine ? -0.62 : -0.5)]], S);
+  const inward = style.fine ? 0.24 : 0;
+  const X = (x) => h * (x - inward);
+  const disc = turned([[rim0 * 0.74, X(0.02)], [rim0 * 0.74, X(0.1)], [rim0 * 0.36, X(0.1)], [rim0 * 0.34, X(0.24)], [0, X(0.24)]], S);
   const faces = [], behind = [];
   const twin = spokes >= 10;
   for (let i = 0; i < spokes; i++) {
     const a = ((twin ? Math.floor(i / 2) * 2 + 0.5 + (i % 2 ? 0.27 : -0.27) * 2 : i) / spokes) * Math.PI * 2;
     // A spoke is a tapered bar that dishes inwards from rim to hub
     const bar = (wide, back) => {
-    const steps = [[0.16, 0.44, 0.5], [0.34, 0.58, 0.42], [0.62, 0.74, 0.34], [0.95, 0.86, 0.44]];
+    // On the finer wheels the hub lies well inside the rim, so that one looks into them
+    const steps = style.fine ? [[0.16, 0.2, 0.5], [0.34, 0.32, 0.4], [0.62, 0.6, 0.32], [0.95, 0.88, 0.46]] : [[0.16, 0.44, 0.5], [0.34, 0.58, 0.42], [0.62, 0.74, 0.34], [0.95, 0.86, 0.44]];
     const width = (twin ? 0.075 : 1.05 / (spokes + 1.2)) * rim0 * wide;
     const m = empty();
     for (const [r, x, w] of steps) {
@@ -64,12 +67,12 @@ export function wheel(R, W, spokes, heavy, style = {}) {
     faces.push(bar(1, 0));
     if (style.twoTone) behind.push(bar(1.75, 0.07));
   }
-  const hub = turned([[rim0 * 0.23, h * 0.3], [rim0 * 0.22, h * 0.5], [rim0 * 0.17, h * 0.56]], 18);
-  const cap = turned([[rim0 * 0.17, h * 0.56], [rim0 * 0.1, h * 0.6], [0, h * 0.61]], 18);
+  const hub = turned([[rim0 * 0.23, X(0.3)], [rim0 * 0.22, X(0.5)], [rim0 * 0.17, X(0.56)]], 18);
+  const cap = turned([[rim0 * 0.17, X(0.56)], [rim0 * 0.1, X(0.6)], [0, X(0.61)]], 18);
   const nuts = [];
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
-    nuts.push(turned([[0.011, h * 0.36], [0.011, h * 0.53], [0, h * 0.54]], 6, true));
+    nuts.push(turned([[0.011, X(0.36)], [0.011, X(0.53)], [0, X(0.54)]], 6, true));
     nuts.at(-1).v.forEach((v) => { v[1] += Math.cos(a) * rim0 * 0.265; v[2] += Math.sin(a) * rim0 * 0.265; });
   }
   // Closed towards the car, where one looks at it under the bumper
