@@ -189,7 +189,7 @@ test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
   const map = site.get('sitemap.xml')!;
   for (const [, loc] of map.matchAll(/<(?:image:loc|video:thumbnail_loc|video:content_loc)>https:\/\/example\.org([^<]+)</g)) assert.ok(fs.existsSync(`public${loc}`), loc);
   assert.equal(map.match(/<url>/g)?.length, PAGES.filter((p) => !p.noindex).length + 2);
-  assert.match(map, /<video:duration>56</);
+  assert.match(map, /<video:duration>45</);
   const [short, full] = [site.get('llms.txt')!, site.get('llms-full.txt')!];
   for (const text of [short, full]) assert.ok(text.includes(SUMMARY) && !/\{\{|__SAWARI|undefined|<\/?[a-z]/.test(text));
   for (const p of PAGES) if (!p.noindex) assert.ok(short.includes(`/${p.file})`), p.file);

@@ -872,9 +872,10 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything
   but the physics engine 3.50 and 3.62 -> 3.15 and 3.11 times its time, so about 12 % less; walkers about a quarter less; choosing the pieces of the city 0.28 -> 0.03. No real phone.
+  **Not seen in the whole:** a second measurement, processor six times slower, four runs each in turn, found 4.7 ms for the game step before and 4.6 after, with single runs 1 to 2 ms apart.
 - Done: walkers look closely only at cars that are near; the pieces of the city are chosen again after a metre of way; the driver is not moved behind panes that nobody sees through (after the measurement).
 - What is left is spread out: physics engine a quarter, walkers 15 %, traffic 12 %, all others below 6 % each.
-- `check-pops`: twice in about 35 runs of five minutes in one city a person stood somewhere else at once, 31 and 59 m away; it did not come back in 18 runs made to catch it. Cause not found.
+- `check-pops`: twice in about 35 runs of five minutes in one city a person stood somewhere else at once, 31 and 59 m away; it did not come back in 18 runs made to catch it. Cause not found: open.
 
 ### After an accident, and the camera, 28 December 2026
 
@@ -956,4 +957,5 @@ Against the live build 5561a5b:
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
 - `check-panels`: 3 faults (motorcycle, motor rickshaw and bus in traffic), the live build has 28. `check-camera`: 12 jumps in tight corners, as before.
-- The gameplay video (`/promo`) still shows the old picture.
+- The gameplay video on `/gameplay.html` was recorded anew the same day (45 s, 14 MB, high step, picture by picture), and the five pictures in `docs/launch` are those of the guides.
+  Still of the old picture: `docs/launch/cover-630x500.png` and `docs/launch/devlog`.

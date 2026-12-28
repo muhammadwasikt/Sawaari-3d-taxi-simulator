@@ -10,19 +10,18 @@ const AMBER = '#ffb21a';
 
 /** Clips from scripts/record-clips.mjs, in seconds, with what is said about them. */
 const CLIPS: [name: string, seconds: number, title: string, line: string, high?: boolean][] = [
-  ['newyork', 4.5, 'New York', 'Real street maps, driven on the right'],
-  ['offer', 6, 'London', 'Take the ride and follow the arrows, on the left'],
-  ['boarding', 5.5, 'Passengers get in', 'They walk over, open the door and sit down'],
-  ['inside', 5, 'Tokyo at night', 'Drive from the seat of the driver'],
-  ['wheel', 5, 'Steer your way', 'Arrows, tilt, or the wheel of the car itself'],
-  ['reversing', 3.6, 'Mirrors and a rear camera', 'See your passenger, and what stands behind you'],
-  ['cairo', 4.5, 'Cairo', 'Palms, balconies and painted trucks'],
-  ['paying', 5.5, 'Fares', 'Paid at the window, with a tip for a smooth ride'],
-  ['garage', 5, 'Nine vehicles', 'Upgrade, repaint and repair them', true],
-  ['accident', 7, 'Drive with care', 'After an accident come the ambulance and the police', true],
-  ['rain', 4.5, 'Night and rain', 'Choose the time and the weather'],
+  ['newyork', 4.2, 'New York', 'Real street maps, driven on the right'],
+  ['offer', 5, 'London', 'Take the ride and follow the arrows, on the left'],
+  ['boarding', 5, 'Passengers get in', 'They walk over, open the door and sit down'],
+  ['inside', 4, 'Tokyo at night', 'Drive from the seat of the driver'],
+  ['wheel', 4, 'Steer your way', 'Arrows, tilt, or the wheel of the car itself'],
+  ['cairo', 3.8, 'Cairo', 'Palms, balconies and painted trucks'],
+  ['paying', 5, 'Fares', 'Paid at the window, with a tip for a smooth ride'],
+  ['garage', 4.4, 'Nine vehicles', 'Upgrade, repaint and repair them', true],
+  ['accident', 6, 'Drive with care', ''],
+  ['rain', 4.2, 'Night and rain', 'Choose the time and the weather'],
 ];
-const END = 4;
+const END = 2.7;
 
 export const STREETS_FRAMES = Math.round((CLIPS.reduce((n, c) => n + c[1], 0) + END) * FPS - CLIPS.length * BLEND);
 
@@ -33,7 +32,7 @@ const Lettering: React.FC = () => (
   `}</style>
 );
 
-/** Words at the bottom, or at the top where the game has its own words below. */
+/** Words at the bottom, or at the top where the game has its own words below. Never over a face: then only the short title. */
 const Words: React.FC<{ title: string; line: string; high?: boolean }> = ({ title, line, high }) => {
   const frame = useCurrentFrame();
   const shift = interpolate(frame, [6, 18], [-30, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: (t) => 1 - (1 - t) ** 3 });
@@ -41,7 +40,7 @@ const Words: React.FC<{ title: string; line: string; high?: boolean }> = ({ titl
   return (
     <div style={{ position: 'absolute', left: 48, ...(high ? { top: 92 } : { bottom: 44 }), opacity: shown, transform: `translateX(${shift}px)`, background: 'rgba(14,17,22,0.88)', borderLeft: `9px solid ${AMBER}`, padding: '14px 26px 17px', color: INK, fontFamily: 'Sawari Display' }}>
       <div style={{ fontWeight: 800, fontStyle: 'italic', fontSize: 58, lineHeight: 1 }}>{title}</div>
-      <div style={{ fontWeight: 700, fontSize: 28, lineHeight: 1.15, marginTop: 4 }}>{line}</div>
+      {line && <div style={{ fontWeight: 700, fontSize: 28, lineHeight: 1.15, marginTop: 4 }}>{line}</div>}
     </div>
   );
 };
@@ -76,7 +75,7 @@ export const SawariStreets: React.FC = () => {
           </TransitionSeries.Sequence>,
           <TransitionSeries.Transition key={`${name}-out`} timing={linearTiming({ durationInFrames: BLEND })} presentation={fade()} />,
         ])}
-        <TransitionSeries.Sequence durationInFrames={END * FPS}>
+        <TransitionSeries.Sequence durationInFrames={Math.round(END * FPS)}>
           <End />
         </TransitionSeries.Sequence>
       </TransitionSeries>

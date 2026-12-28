@@ -23,11 +23,11 @@ const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 
 /** name: city, settings, preparation in the page, seconds, pace of the driver in m/s. */
 const CLIPS = {
-  newyork: { city: 'metro_central', sec: 4.5, pace: 13, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(5, 13); } },
-  offer: { city: 'london_thames', sec: 6, pace: 11, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.7: () => __sawariEngine.acceptDispatchOffer() } },
-  boarding: { city: 'london_thames', car: 'classic_sedan', sec: 5.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
-  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
-  wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 5, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
+  newyork: { city: 'metro_central', sec: 4.2, pace: 13, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 13); __run(60, 13, () => __sawariEngine.speedKmh > 40); } },
+  offer: { city: 'london_thames', sec: 5, pace: 11, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.7: () => __sawariEngine.acceptDispatchOffer() } },
+  boarding: { city: 'london_thames', settings: { cameraDistance: 0.75 }, sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
+  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 11); } },
+  wheel: { city: 'metro_central', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(60, 11, () => __sawariEngine.jobs.activeJob && Math.abs(__sawariUi.controls.wheel.angle) > 0.5); } },
   // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
   reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 3.7, settle: 4000, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
     __run(1);
@@ -80,10 +80,10 @@ const CLIPS = {
     __run(1.5, 9);
     __run(25, 9, () => ahead() > 0 && e.speedKmh > 20);
   } },
-  cairo: { city: 'cairo_nile', sec: 4.5, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3.5, 11); } },
-  paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },
-  garage: { city: 'metro_central', title: true, sec: 5, before: () => document.querySelector('[data-open-modal=garage]').click(), at: { 1.6: () => __sawariUi.garage.step(2), 3.3: () => __sawariUi.garage.step(3) } },
-  accident: { city: 'london_thames', car: 'classic_sedan', sec: 7, before: () => {
+  cairo: { city: 'cairo_nile', sec: 3.8, pace: 11, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3.5, 11); } },
+  paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },
+  garage: { city: 'metro_central', title: true, sec: 4.4, before: () => document.querySelector('[data-open-modal=garage]').click(), at: { 1.4: () => __sawariUi.garage.step(2), 2.9: () => __sawariUi.garage.step(3) } },
+  accident: { city: 'london_thames', car: 'classic_sedan', sec: 6, before: () => {
     __run(1);
     const e = __sawariEngine;
     const P = e.playerModel.root.position;
@@ -96,8 +96,8 @@ const CLIPS = {
     w.knockOffsetZ = w.worldZ - q.z;
     w.fallTimer = w.hitCooldown = 3;
     e.handlePedestrianAccidentResponse(0, w.worldX, w.worldZ, P.x, P.z, h);
-  }, settle: 3500, then: () => __run(25, 0, () => __sawariEngine.emergency.rescue?.timeline.is('lift')), at: { 3.6: () => { __run(40, 0, () => __sawariEngine.emergency.stop?.timeline.is('accuse')); } } },
-  rain: { city: 'metro_central', settings: { timeOfDay: 'night', weather: 'rain' }, car: 'gt_sport_coupe', sec: 4.5, pace: 14, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(4, 14); } },
+  }, settle: 3500, then: () => __run(25, 0, () => __sawariEngine.emergency.rescue?.timeline.is('lift')), at: { 3.1: () => { __run(40, 0, () => __sawariEngine.emergency.stop?.timeline.is('say')); } } },
+  rain: { city: 'metro_central', settings: { timeOfDay: 'night', weather: 'rain' }, car: 'gt_sport_coupe', sec: 4.2, pace: 13, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 13); __run(60, 13, () => __sawariEngine.speedKmh > 38); } },
 };
 
 fs.mkdirSync(out, { recursive: true });

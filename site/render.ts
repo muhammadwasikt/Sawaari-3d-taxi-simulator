@@ -176,7 +176,7 @@ function layout(p: Page, s: SiteSettings): string {
     ...(p.file === 'about.html' ? [{ '@context': 'https://schema.org', '@type': 'AboutPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: authorEntity(s) }] : []),
     ...(questions.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: questions.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : []),
     ...(p.file === 'contact.html' ? [{ '@context': 'https://schema.org', '@type': 'ContactPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: { '@type': 'Organization', name: 'Sawari', email: s.email, url: `${s.base}/` } }] : []),
-    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', '@id': `${s.base}/gameplay.html#video`, name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-24T12:00:00Z', duration: 'PT56S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
+    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', '@id': `${s.base}/gameplay.html#video`, name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-28T12:00:00Z', duration: 'PT45S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
   ];
   const related = (p.related ?? []).map((f) => {
     const q = PAGES.find((x) => x.file === f);
@@ -249,7 +249,7 @@ export function renderSite(s: SiteSettings): Map<string, string> {
   const open = PAGES.filter((p) => !p.noindex);
   const picture = (src: string) => `\n    <image:image><image:loc>${s.base}${src}</image:loc></image:image>`;
   const video = PAGES.find((p) => p.file === 'gameplay.html')!;
-  const film = `\n    <video:video><video:thumbnail_loc>${s.base}/promo/poster.jpg</video:thumbnail_loc><video:title>${esc(video.h1)}</video:title><video:description>${esc(video.description)}</video:description><video:content_loc>${s.base}/promo/sawari-promo.mp4</video:content_loc><video:duration>56</video:duration><video:publication_date>2026-12-23</video:publication_date></video:video>`;
+  const film = `\n    <video:video><video:thumbnail_loc>${s.base}/promo/poster.jpg</video:thumbnail_loc><video:title>${esc(video.h1)}</video:title><video:description>${esc(video.description)}</video:description><video:content_loc>${s.base}/promo/sawari-promo.mp4</video:content_loc><video:duration>45</video:duration><video:publication_date>2026-12-28</video:publication_date></video:video>`;
   const url = (loc: string, mod: string, more = '') => `  <url>\n    <loc>${s.base}${loc}</loc>\n    <lastmod>${mod}</lastmod>${more}\n  </url>`;
   const latest = PAGES.map((p) => p.updated).sort().at(-1)!;
   const pictures = (p: Page) => [...new Set([...bodyOf(p, s).matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]))].map(picture).join('');
