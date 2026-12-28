@@ -33,12 +33,19 @@ type Point = { x: number; y: number; z: number };
 const MIDDLE_M = 1.2;
 /** How far a lens keeps from everything, so that nothing is cut open by the picture. */
 const LENS_M = 0.38;
-const SIDES = [0, 0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8];
-const RISES = [0, 0.18, 0.4, 0.65, 0.9, 1.15];
+const SIDES = [0, 0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.2, -2.2];
+/** Steeper than this it looks down on the roof: only where no other place at all is left. */
+const STEEP = 0.61;
 const HIGHEST = 1.42;
+/** It climbs and sinks at a metre and a half a second. */
+const CLIMB_MS = 1.5;
+/** Where neither side nor height helps it may come as near as this, slowly, and slower back. */
+const NEAREST_M = 5.2;
 /** So long a better place has to stay free before it goes back there. */
 const STAYS_S = 1.5;
 const FOLLOW_S = 0.35;
+/** Radians a second at which it goes round to another side, at most. */
+const ROUND_S = 1.2;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -78,6 +85,9 @@ export class Orbit {
   /** What it goes for. */
   private side = 0;
   private lift = 0;
+  private near = 0;
+  /** Metres to the lens now. */
+  private reach = 0;
   /** How long straight behind has been free. */
   private freeS = 0;
   private heldS = 0;
@@ -89,9 +99,11 @@ export class Orbit {
     const { dt, rise } = w;
     this.y = w.cut ? w.car.y : follow(this.y, this.y, w.car.y, 15, dt);
     if (w.cut) {
-      this.side = this.lift = this.heldS = 0;
+      this.side = this.lift = this.near = this.heldS = 0;
       this.freeS = STAYS_S;
+      this.reach = w.reach;
       this.choose(w);
+      this.reach = w.reach - this.near;
       this.bearing = w.headingRad + Math.PI + this.side;
       this.up = rise + this.lift;
       this.round.set(this.side);
@@ -99,47 +111,73 @@ export class Orbit {
       this.lastHeading = w.headingRad;
     } else {
       this.searchedS += dt;
-      const off = this.side !== 0 || this.lift !== 0;
+      const off = this.side !== 0 || this.lift !== 0 || this.near !== 0;
       const spoilt = this.spoilt(w, this.side, this.lift);
       if (spoilt >= 1 || (spoilt > 0.5 && this.searchedS > 0.3)) this.choose(w);
       else if (off && this.searchedS > 0.2) {
         // Back to the middle only once that has been free for a while: no to and fro
-        this.freeS = this.spoilt(w, 0, 0) === 0 ? this.freeS + this.searchedS : 0;
+        this.freeS = this.spoilt(w, 0, 0) === 0 && this.leads(w, 0, 0) ? this.freeS + this.searchedS : 0;
         this.searchedS = 0;
-        if (this.freeS >= STAYS_S) this.side = this.lift = 0;
+        if (this.freeS >= STAYS_S) this.side = this.lift = this.near = 0;
       }
       // Softly after the turn of the taxi, the same way however unevenly the pictures come
       const from = this.bearing;
       const turned = wrap(w.headingRad - this.lastHeading);
       this.lastHeading = w.headingRad;
       const moved = -this.round.at;
-      this.round.take(this.round.after(this.side, 3.4, dt));
+      const next = this.round.after(this.side, 3.4, dt);
+      const swing = ROUND_S * dt;
+      if (Math.abs(next.at - this.round.at) > swing) Object.assign(next, { at: this.round.at + Math.sign(next.at - this.round.at) * swing, speed: Math.sign(next.at - this.round.at) * ROUND_S });
+      this.round.take(next);
       const to = from + wrap(w.headingRad + Math.PI + this.round.at - from);
       this.bearing = follow(from, to - turned - moved - this.round.at, to, w.rate / FOLLOW_S, dt);
       const wanted = rise + this.lift;
       this.heldS = Math.max(0, this.heldS - dt);
       const goal = wanted < this.up && this.heldS > 0 ? this.up : wanted;
-      const next = this.high.after(goal, goal > this.up ? 4.5 : 2.2, dt);
-      if (next.at >= this.up || this.free(w, this.bearing, next.at, 0)) this.high.take(next);
+      const height = this.high.after(goal, goal > this.up ? 4.5 : 2.2, dt);
+      const most = (CLIMB_MS / this.reach) * dt;
+      if (Math.abs(height.at - this.up) > most) Object.assign(height, { at: this.up + Math.sign(height.at - this.up) * most, speed: (Math.sign(height.at - this.up) * most) / dt });
+      const back = w.reach - this.near - this.reach;
+      this.reach += Math.max(-1.5 * dt, Math.min(0.8 * dt, back));
+      if (height.at >= this.up || this.free(w, this.bearing, height.at, 0)) this.high.take(height);
       else this.high.set(this.up);
       this.up = this.high.at;
     }
-    // The last word: nothing between the taxi and the lens. Higher, never nearer
+    // The last word: nothing between the taxi and the lens. Round it by the shortest way, never nearer
     if (!this.free(w, this.bearing, this.up, 0)) {
-      let up = this.up;
-      while (up < HIGHEST && !this.free(w, this.bearing, up, 0)) up = Math.min(HIGHEST, up + 0.06);
-      if (up >= HIGHEST && !this.free(w, this.bearing, up, 0)) {
-        // Shut in on this side even from above: round to the nearest side that is open
-        const open = SIDES.flatMap((s) => [0.6, 1.1, HIGHEST].map((u) => ({ b: this.bearing + s * 1.7, u }))).find((o) => this.free(w, o.b, o.u, 0));
-        if (open) [this.bearing, up] = [open.b, open.u];
-      }
       const at = this.place(w, this.bearing, this.up);
-      const inside = w.cut || nearWall(w.isWall, at.x, at.z, 0.2);
-      this.up = inside ? up : Math.min(up, this.up + 2.6 * dt);
+      const inside = w.cut || nearWall(w.isWall, at.x, at.z, 0.2) || w.boxes.some((b) => at.y - this.y < (b.height ?? 1.5) + 0.2 && toBox(b, at.x, at.z) < 0.2);
+      let best: { b: number; u: number; cost: number } | null = null;
+      for (let u = this.up; u <= Math.max(STEEP, this.up); u += 0.09) for (let d = 0; d <= 2.2; d += 0.06) {
+        const cost = d + (u - this.up) * 2.5;
+        if (best && cost >= best.cost) break;
+        for (const s of d ? [1, -1] : [1]) if (this.free(w, this.bearing + s * d, u, 0)) {
+          best = { b: this.bearing + s * d, u, cost };
+          break;
+        }
+      }
+      if (!best) {
+        // Shut in on all sides: from above
+        let u = this.up;
+        while (u < HIGHEST && !this.free(w, this.bearing, u, 0)) u = Math.min(HIGHEST, u + 0.06);
+        best = { b: this.bearing, u, cost: 9 };
+      }
+      const [round, climb] = inside ? [9, 9] : [2.2 * dt, (CLIMB_MS / this.reach) * dt];
+      const by = Math.max(-round, Math.min(round, best.b - this.bearing));
+      this.bearing += by;
+      this.round.set(this.round.at + by);
+      this.up += Math.min(climb, best.u - this.up);
       this.high.set(this.up);
       this.heldS = STAYS_S;
+      // The way to where it wanted to go leads through a wall: it stays where there is room
+      if (inside && best.cost < 9) [this.side, this.lift, this.freeS] = [this.round.at, this.up - rise, 0];
     }
     Object.assign(this.eye, this.place(w, this.bearing, this.up));
+    // Whatever happens, never inside a house, and be it for one picture
+    for (let k = 0.95; k > 0.3 && nearWall(w.isWall, this.eye.x, this.eye.z, 0.1); k -= 0.05) {
+      const at = this.place(w, this.bearing, this.up);
+      for (const d of ['x', 'y', 'z'] as const) this.eye[d] = (d === 'y' ? this.y + MIDDLE_M : w.car[d]) * (1 - k) + at[d] * k;
+    }
     // The taxi stays at the same spot of the picture, however high the camera stands
     const [h, v] = [w.reach * Math.cos(rise), w.reach * Math.sin(rise)];
     const down = this.up - (rise - Math.atan2(v, h + 6.5));
@@ -150,10 +188,10 @@ export class Orbit {
   }
 
   private place(w: OrbitWish, bearing: number, up: number, ahead = 0): Point {
-    const flat = w.reach * Math.cos(up);
+    const flat = this.reach * Math.cos(up);
     return {
       x: w.car.x + Math.sin(w.headingRad) * ahead + Math.sin(bearing) * flat,
-      y: this.y + MIDDLE_M + w.reach * Math.sin(up),
+      y: this.y + MIDDLE_M + this.reach * Math.sin(up),
       z: w.car.z + Math.cos(w.headingRad) * ahead + Math.cos(bearing) * flat,
     };
   }
@@ -179,7 +217,7 @@ export class Orbit {
   /** Trunks and leaves in the picture, from 0 to 1. */
   private veiled(w: OrbitWish, bearing: number, up: number, ahead: number): number {
     const eye = this.place(w, bearing, up, ahead);
-    const [cx, cz] = [eye.x - Math.sin(bearing) * w.reach * Math.cos(up), eye.z - Math.cos(bearing) * w.reach * Math.cos(up)];
+    const [cx, cz] = [eye.x - Math.sin(bearing) * this.reach * Math.cos(up), eye.z - Math.cos(bearing) * this.reach * Math.cos(up)];
     const [dx, dz] = [eye.x - cx, eye.z - cz];
     const l2 = dx * dx + dz * dz || 1;
     for (const p of w.posts) {
@@ -203,19 +241,37 @@ export class Orbit {
     return (this.veiled(w, bearing, up, 0) + this.veiled(w, bearing, up, soon) + this.veiled(w, bearing, up, soon * 2)) / 3;
   }
 
+  /** Whether nothing solid stands on the way round to a side. */
+  private leads(w: OrbitWish, side: number, lift: number): boolean {
+    const [from, far] = [this.round.at, side - this.round.at];
+    const n = Math.ceil(Math.abs(far) / 0.18);
+    for (let i = 1; i < n; i++) if (!this.free(w, w.headingRad + Math.PI + from + (far * i) / n, w.rise + lift, 0)) return false;
+    return true;
+  }
+
   private choose(w: OrbitWish): void {
     this.searchedS = 0;
     this.freeS = 0;
-    const lifts = [...RISES, -Math.min(0.13, w.rise - 0.1), -Math.min(0.2, w.rise - 0.1)];
-    const ways = SIDES.flatMap((side) => lifts.map((lift) => ({ side, lift, cost: Math.abs(side) * 0.8 + Math.abs(lift) * (lift < 0 ? 1.5 : 1) + (w.cut ? 0 : Math.abs(side - this.side) * 0.5 + Math.abs(lift - this.lift) * 0.3) })));
+    const lifts = [0, 0.18, STEEP - w.rise, -Math.min(0.13, w.rise - 0.1), -Math.min(0.2, w.rise - 0.1)];
+    const ways = SIDES.flatMap((side) => lifts.map((lift) => ({ side, lift, near: 0, cost: Math.abs(side) * 0.6 + Math.abs(lift) * 1.5 + (w.cut ? 0 : Math.abs(side - this.side) * 0.5 + Math.abs(lift - this.lift) * 0.3) })));
     ways.sort((a, b) => a.cost - b.cost);
-    let best = { side: this.side, lift: HIGHEST - w.rise, cost: 2.4 };
-    for (const way of ways) {
-      if (way.cost >= best.cost) break;
-      const spoilt = this.spoilt(w, way.side, way.lift);
-      const cost = way.cost + spoilt * 1.2;
-      if (spoilt < 2 && cost < best.cost) best = { ...way, cost };
+    let best = { side: this.side, lift: STEEP - w.rise, near: 0, cost: 9 };
+    const now = this.reach;
+    // Nearer only where that finds a free place and the whole distance does not
+    for (const near of [0, Math.max(0, w.reach - NEAREST_M)]) {
+      this.reach = w.reach - near;
+      for (const way of ways) {
+        if (way.cost >= best.cost) break;
+        const spoilt = this.spoilt(w, way.side, way.lift);
+        let cost = way.cost + spoilt * 1.2;
+        // A place on the far side of a wall is not reached by gliding round
+        if (!w.cut && spoilt < 1.5 && cost < best.cost && !this.leads(w, way.side, way.lift)) cost += 1.6;
+        if (spoilt < 1.5 && cost < best.cost) best = { ...way, near, cost };
+      }
+      if (best.cost < 9) break;
     }
+    this.reach = now;
+    this.near = best.near;
     this.side = best.side;
     this.lift = best.lift;
   }

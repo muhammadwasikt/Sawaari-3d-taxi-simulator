@@ -34,7 +34,7 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
     const input = { throttle: 1, brake: 0, steer: 0, handbrake: false };
     let [change, last, near, pumps, fastest, inside, still, n, hidden] = [0, null, 99, 0, 0, 0, 0, 0, 0];
     let mark = null;
-    let worst = 0;
+    let [flatMark, flats, steep, climb] = [null, 0, 0, 0];
     const times = [];
     for (let t = 0; t < seconds; t += ms / 1000) {
       if ((change -= ms / 1000) <= 0) {
@@ -46,12 +46,16 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
       e.touchInput = { ...input };
       e.advanceFrame(now);
       if (Math.floor(t * 10) % 40 === 0) await new Promise((g) => setTimeout(g, 0));
-      if (e.sceneBusy || e.emergency.isStopSequenceActive()) { last = mark = null; continue; }
+      if (e.sceneBusy || e.emergency.isStopSequenceActive()) { last = mark = flatMark = null; continue; }
       const at = e.playerModel.root.position;
       const c = e.camera.position;
       const d = Math.hypot(c.x - at.x, c.y - at.y - 1.2, c.z - at.z);
       e.camera.updateMatrixWorld();
       e.camera.matrixWorldInverse.copy(e.camera.matrixWorld).invert();
+      const flat = Math.hypot(c.x - at.x, c.z - at.z);
+      if (Math.asin((c.y - at.y - 1.2) / Math.max(1, d)) > 0.66) steep++;
+      if (last && Math.hypot(at.x - last.x, at.z - last.z) < 4) climb = Math.max(climb, (Math.abs(c.y - at.y - last.up) / ms) * 1000);
+      if (Math.abs(flat - (flatMark ??= flat)) > 1) { flats++; flatMark = flat; }
       const y = new V(at.x, at.y + 0.8, at.z).project(e.camera).y / 2;
       n++;
       near = Math.min(near, d);
@@ -61,12 +65,12 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
         fastest = Math.max(fastest, (Math.abs(d - last.d) / ms) * 1000);
         if (Math.abs(input.steer) < 0.05 && Math.abs(w - last.w) < 0.002) { still = Math.max(still, (Math.abs(y - last.y) / ms) * 100000); times.push((Math.abs(y - last.y) / ms) * 100000); }
       }
-      last = { d, x: at.x, z: at.z, y, w };
+      last = { up: c.y - at.y, d, x: at.x, z: at.z, y, w };
       mark ??= d;
       if (Math.abs(d - mark) > 0.5) { pumps++; mark = d; }
     }
     times.sort((a, b) => a - b);
-    return { pictures: n, inOrOutAMinute: +((pumps * 60000) / (n * ms)).toFixed(1), nearest: +near.toFixed(2), fastestMs: +fastest.toFixed(2), inAHouse: inside, movesInPictureMedian: +(times[times.length >> 1] ?? 0).toFixed(2), moves95: +(times[Math.floor(times.length * 0.95)] ?? 0).toFixed(1) };
+    return { pictures: n, inOrOutAMinute: +((pumps * 60000) / (n * ms)).toFixed(1), nearest: +near.toFixed(2), fastestMs: +fastest.toFixed(2), inAHouse: inside, flatAMinute: +((flats * 60000) / (n * ms)).toFixed(1), steepPercent: +((100 * steep) / n).toFixed(1), climbMs: +climb.toFixed(1), movesInPictureMedian: +(times[times.length >> 1] ?? 0).toFixed(2), moves95: +(times[Math.floor(times.length * 0.95)] ?? 0).toFixed(1) };
   }, [+ms, +seconds, mode]);
   const ok = r.inOrOutAMinute <= 1 && r.nearest >= 4.95 && r.fastestMs <= 1.5 && r.inAHouse === 0 && r.moves95 <= 3;
   if (!ok) bad++;

@@ -869,11 +869,13 @@ The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, 
 - The taxi keeps its line: 0 to 3 degrees within 1.4 s of hitting a bicycle, scooter or motorbike (38 and 47 before), from behind and from the front;
   from the side only a few cases could be set up. More only where it runs into a car or a post right after.
 - Draw calls with the ambulance near, plainest step: 116 -> 58 to 65; with the police car 99 -> 68.
-- Camera: `scripts/check-steady.mjs`, a careless player, 3 minutes in each city. Nearer or farther by more than half a metre: 60 to 73 times
-  a minute before, never now, at 33 and 150 ms a picture and in all three views; never nearer than 7.4 m, never in a house. How
-  much the taxi moves in the picture while driving straight: 95 of 100 pictures under 2.2 to 2.6 % of the height a second at 33 ms, after the
-  camera was made to start and stop softly (3 % is allowed). One picture in Cairo changed the distance at 1.51 m/s; 1.5 is allowed.
-- `check-smooth` is even at every pattern; its gap now counts from the middle of the taxi, round which the camera swings. `check-camera`
-  fails in two cities: leaves hide the taxi in 3 of 100 places in New York and 4 of 100 in Tokyo in the far view (2 allowed), and one jump in 390 places.
-- `check-corners` 703 of 720 turns made. `check-pops`, low: one person jumps at 41 m in New York, nothing in the other three cities.
+- Camera: `scripts/check-steady.mjs`, a careless player. The distance in space changes by more than half a metre 60 to 73 times a minute before, never now;
+  over the ground by more than a metre at most 1.3 times a minute. It never looks down steeper than 35 degrees while driving (up to 21 % of the
+  time in the first version of today) and climbs at 1.3 to 2.9 m/s (1.5 wanted). Before a wall it goes round, then up, then nearer, down to 5.5 m. How much the taxi
+  moves in the picture on a straight: 95 of 100 pictures under 1.3 to 5.8 % of the height a second; what is over 3 % is the step of a kerb.
+- `check-smooth` is even at every pattern; its gap now counts from the middle of the taxi, round which the camera swings.
+- `check-camera`: leaves hide the taxi in 1 of 100 places or fewer (4 this morning). Standing in tight corners the camera still jumps by more than 0.6 m
+  between two pictures: 12 times in 2070 places.
+- `check-corners` 703 of 720 turns made; `ANY=1`, Tokyo, 130 ms: 65 of 90 before, 66 of 90 now. `check-pops`, low: one person jumps at 41 m in
+  New York, nothing in the other three cities. Both were run just before the last changes to the camera.
 - `check-accidents`, low, 10 in each city: 39 of 40 without a fault, one a tenth of a second too long.

@@ -40,7 +40,7 @@ test('beside and before walls it goes round or up, never through and never near'
       for (let i = 0; i < 60; i++) {
         o.update(wish({ isWall, cut: i === 0 }));
         assert.ok(!isWall(o.eye.x, o.eye.z), `${gap}`);
-        assert.ok(reachOf(o, { x: 0, y: 0, z: 0 }) > 7.5);
+        assert.ok(reachOf(o, { x: 0, y: 0, z: 0 }) > 5.1);
       }
     }
   }
