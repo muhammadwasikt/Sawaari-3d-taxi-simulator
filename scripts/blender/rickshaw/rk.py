@@ -1,3 +1,4 @@
+import os;HERE=os.path.dirname(os.path.abspath(__file__))+'/'
 import bpy,bmesh,math,sys,numpy as np
 from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -239,7 +240,7 @@ for s in(-1,1):
 yw=lambda x,z:yfront(x,z)-.016
 tube('wiper',[(.05,yw(.05,1.09),1.09),(.09,yw(.09,1.22),1.22),(.13,yw(.13,1.33),1.33)],.0055,RUB);tube('blade',[(.075,yw(.075,1.19)+.004,1.19),(.13,yw(.13,1.33)+.004,1.33),(.175,yw(.175,1.47)+.004,1.47)],.005,RUB);cyl('pivot',(.05,yw(.05,1.085),1.085),.014,.03,RUB,'y',20,.003)
 # ---------- decoration, own drawings
-M=D.materials.new('sticker');M.use_nodes=True;tn=M.node_tree;im=tn.nodes.new('ShaderNodeTexImage');im.image=D.images.load('/tmp/claude-0/s/883794108286/scratchpad/bl/sticker.png');pb=tn.nodes['Principled BSDF'];tn.links.new(im.outputs[0],pb.inputs['Base Color']);tn.links.new(im.outputs[1],pb.inputs['Alpha']);pb.inputs['Roughness'].default_value=.35
+M=D.materials.new('sticker');M.use_nodes=True;tn=M.node_tree;im=tn.nodes.new('ShaderNodeTexImage');im.image=D.images.load(HERE+'sticker.png');pb=tn.nodes['Principled BSDF'];tn.links.new(im.outputs[0],pb.inputs['Base Color']);tn.links.new(im.outputs[1],pb.inputs['Alpha']);pb.inputs['Roughness'].default_value=.35
 def decal(n,P,m,flip=False):
     a,b=len(P),len(P[0]);o=obj(n,[p for r in P for p in r],[(j*b+i,j*b+i+1,(j+1)*b+i+1,(j+1)*b+i) for j in range(a-1) for i in range(b-1)],m);u=o.data.uv_layers.new()
     for l in o.data.loops:j,i=divmod(l.vertex_index,b);u.data[l.index].uv=((1-i/(b-1)) if flip else i/(b-1),j/(a-1))
@@ -258,6 +259,6 @@ for s in(-1,1):
 box('lid',(0,1.345,.80),(.70,.012,.26),BLACK,.006)
 for i in range(7):
     for s in(-1,1):box('slot',(s*.17,1.351,.72+i*.026),(.24,.008,.009),DARK,.002)
-box('plate',(0,1.352,.625),(.34,.010,.11),WH,.004);P=D.materials.new('plate_tex');P.use_nodes=True;pn=P.node_tree;pi=pn.nodes.new('ShaderNodeTexImage');pi.image=D.images.load('/tmp/claude-0/s/883794108286/scratchpad/bl/plate.png');pn.links.new(pi.outputs[0],pn.nodes['Principled BSDF'].inputs['Base Color']);decal('platef',[[(x,1.3585,z) for x in(.165,-.165)] for z in(.575,.675)],P);tube('exhaust',[(.25,1.0,.25),(.28,1.3,.24),(.28,1.43,.235)],.02,STEEL)
+box('plate',(0,1.352,.625),(.34,.010,.11),WH,.004);P=D.materials.new('plate_tex');P.use_nodes=True;pn=P.node_tree;pi=pn.nodes.new('ShaderNodeTexImage');pi.image=D.images.load(HERE+'plate.png');pn.links.new(pi.outputs[0],pn.nodes['Principled BSDF'].inputs['Base Color']);decal('platef',[[(x,1.3585,z) for x in(.165,-.165)] for z in(.575,.675)],P);tube('exhaust',[(.25,1.0,.25),(.28,1.3,.24),(.28,1.43,.235)],.02,STEEL)
 if __name__=='__main__':
-    bpy.ops.wm.save_as_mainfile(filepath='/tmp/claude-0/s/883794108286/scratchpad/bl/rk.blend')
+    bpy.ops.wm.save_as_mainfile(filepath=HERE+'rk.blend')
