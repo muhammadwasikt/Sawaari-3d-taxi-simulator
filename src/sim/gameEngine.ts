@@ -2557,7 +2557,7 @@ export class SawariGameEngine {
     this.wipers = null;
     if (rest || this.carFrame.spec.vehicleClass === 'tuk_tuk') {
       const { cabin, driverSide } = this.carFrame;
-      if (rest) rest.visible = false;
+      if (rest) rest.visible = this.carFrame.spec.vehicleClass === 'tuk_tuk';
       this.barWiper = this.carFrame.spec.vehicleClass === 'tuk_tuk' ? rest ?? null : null;
       this.wipers = new Wipers(cabin.wipers, driverSide, Wipers.outside(model.chassisGroup, cabin), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.8, side: THREE.DoubleSide }));
       this.wipers.group.name = 'wipers';

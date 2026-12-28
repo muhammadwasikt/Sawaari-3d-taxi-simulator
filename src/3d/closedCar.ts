@@ -239,7 +239,7 @@ export class ClosedCar {
     if (steeringWheelPivot) keep.add(steeringWheelPivot);
     const parts: THREE.Mesh[] = [];
     const visit = (o: THREE.Object3D): void => {
-      if (keep.has(o) || !o.visible || (o as THREE.LOD).isLOD || o.name.startsWith('wiper')) return;
+      if (keep.has(o) || !o.visible || (o as THREE.LOD).isLOD || (o.name.startsWith('wiper') && !(plain && o.name === 'wipers_rest'))) return;
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && !Array.isArray(mesh.material) && mesh.geometry.getAttribute('position')) parts.push(mesh);
       o.children.forEach(visit);

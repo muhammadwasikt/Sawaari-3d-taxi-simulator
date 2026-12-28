@@ -930,6 +930,13 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - The paint goes on the front of the roof and round the windscreen. The two looks by paint are gone.
 - Measures in the game: wheelbase 2.1 m, 2.78 by 1.29 m for collisions. Seats, handlebar, view from the seat, wiper, payment, fine, getting in and out follow it; passengers duck under the hood.
 - `check-limbs` finds an arm in the body or hood by up to 7 cm in a few pictures, and a foot 7 cm under the floor in one. `check-rims` looks at the front wheel from both sides.
+- Plainest step, Cairo, the same drive, against d66679e: 28 draw calls before and now (most 32 and 32); 110 -> 114 to 117 thousand triangles,
+  so **about 5 % more triangles** than before. Offline store 14,863 kB, all nine vehicles together about 424 kB more than d66679e.
+- Full round on 490242e; after it sticker and flowers became one picture and the dry wiper part of the joined car, and holes, damage, rims, headlights, crashes,
+  drop-off with the rickshaw, update, home and portal ran again. Not clean: `check-accidents` 1 of 80 (Cairo, 0.3 s of a car's way jumps 4.8 m);
+  `check-windows` the 4x4 leaves after 7.2 and 7.3 s (6.8 allowed); `check-panels` motorcycle, small rickshaw and bus of the traffic;
+  `check-dropoff` with the rickshaw says getting in takes 1.9 s, 3 are asked of cars with doors, and it has none. `check-rims` said "never joined" with two
+  browsers running; the coupe passes alone.
 
 ### The game step on the plainest step, 28 December 2026
 

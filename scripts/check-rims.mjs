@@ -82,7 +82,7 @@ await Promise.all(tiers.split(',').map(async (tier) => {
       const e = window.__sawariEngine;
       // A whole car is joined to a few shapes after a while; its wheels are one of them
       const joined = () => { let is = false; e.playerModel.root.traverse((o) => { is ||= o.isInstancedMesh && o.visible; }); return is; };
-      for (const end = Date.now() + 9000; whole && !joined() && Date.now() < end;) { window.__step(false, 0, 1 / 30, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); e.drawScene(); await new Promise((done) => setTimeout(done, 20)); }
+      for (const end = Date.now() + 25000; whole && !joined() && Date.now() < end;) { window.__step(false, 0, 1 / 30, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); e.drawScene(); await new Promise((done) => setTimeout(done, 20)); }
       if (whole && !joined()) return 'never joined';
       for (let i = 0; i < 20; i++) { window.__step(false, 0, 1 / 30, (k) => Object.assign(k, { throttle: 0.4, brake: 0, steer: 0.2, handbrake: false })); e.drawScene(); }
       return window.__rims(e.playerModel);

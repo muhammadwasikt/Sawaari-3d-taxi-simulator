@@ -90,6 +90,17 @@ if (wanted('loading')) {
 const VIEW = [0.5, 6.4, 1.5, 52, 0.6];
 for (const city of wanted('cards') ? ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile'] : []) {
   const page = await open(city, { timeOfDay: 'day' });
+  // Cairo shows what only Cairo has
+  if (city === 'cairo_nile') {
+    await page.evaluate(() => {
+      const [ui, e, id] = [window.__sawariUi, window.__sawariEngine, 'city_tuk_tuk'];
+      const save = ui.saveData;
+      ui.onSaveUpdated({ ...save, selectedVehicleId: id, ownedVehicles: { ...save.ownedVehicles, [id]: { ...Object.values(save.ownedVehicles)[0], id, paintHex: e.getVehicleSpec(id).defaultPaintHex } } });
+      e.refreshPlayerAppearance(ui.saveData);
+    });
+    await page.waitForFunction(() => window.__sawariEngine.carFrame?.spec.id === 'city_tuk_tuk', null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+  }
   await sunOnTaxi(page);
   await portrait(page, VIEW);
   await sharp(await page.screenshot()).resize(960, 540).webp({ quality: 80 }).toFile(`${out}/assets/ui/cities/${city}.webp`);

@@ -268,9 +268,26 @@ const material = (name) => {
   return materials.get(name);
 };
 doc.createExtension(EXTTextureWebP).setRequired(true);
-for (const [name, wide] of [['sticker', 320], ['flower', 128]]) {
-  const picture = await sharp(new URL(`./blender/rickshaw/${name}.png`, import.meta.url).pathname).resize(wide).webp({ quality: 82 }).toBuffer();
-  material(name).setBaseColorTexture(doc.createTexture(name).setImage(picture).setMimeType('image/webp')).setAlphaMode('BLEND').setRoughnessFactor(0.4);
+// Both pictures side by side in one, so that they are one surface
+{
+  const GAP = 16, parts = [];
+  for (const [name, wide] of [['sticker', 320], ['flower', 128]]) {
+    const { data, info } = await sharp(new URL(`./blender/rickshaw/${name}.png`, import.meta.url).pathname).ensureAlpha().resize(wide).png().toBuffer({ resolveWithObject: true });
+    parts.push({ name, input: data, left: parts.length ? parts[0].width + GAP : 0, top: 0, width: info.width, height: info.height });
+  }
+  const [W, H] = [parts[1].left + parts[1].width, Math.max(...parts.map((p) => p.height))];
+  const picture = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } } }).composite(parts).webp({ quality: 82 }).toBuffer();
+  material('sticker').setBaseColorTexture(doc.createTexture('sticker').setImage(picture).setMimeType('image/webp')).setAlphaMode('BLEND').setRoughnessFactor(0.4);
+  const both = { v: [], t: [] };
+  for (const p of parts) {
+    const m = near.get(p.name);
+    if (!m) throw new Error(`no ${p.name}`);
+    const base = both.v.length;
+    both.v.push(...m.v.map((q) => [...q.slice(0, 6), (p.left + q[6] * p.width) / W, (q[7] * p.height) / H, ...q.slice(8)]));
+    both.t.push(...m.t.map((q) => q.map((i) => i + base)));
+  }
+  near.delete('flower');
+  near.set('sticker', both);
 }
 const count = { near: 0, far: 0 };
 const PAINTED = new Set(['body', 'dull', 'chrome', 'canopy', 'paint_body']);
@@ -281,7 +298,7 @@ function add(node, mesh, name, { uv = null, at = [0, 0, 0] } = {}) {
   const prim = doc.createPrimitive().setMaterial(material(name)).setIndices(accessor('SCALAR', new Uint32Array(mesh.t.flat())))
     .setAttribute('POSITION', accessor('VEC3', arr(mesh.v.map((p) => [0, 1, 2].map((k) => Math.round((p[k] - at[k]) * 8192) / 8192)))))
     .setAttribute('NORMAL', accessor('VEC3', arr(mesh.v.map((p) => { const l = Math.hypot(p[3], p[4], p[5]) || 1; return [p[3] / l, p[4] / l, p[5] / l]; }))));
-  if (uv || name === 'sticker' || name === 'flower') prim.setAttribute('TEXCOORD_0', accessor('VEC2', arr(mesh.v.map((p) => (uv ? uv(p) : [p[6], p[7]])))));
+  if (uv || name === 'sticker') prim.setAttribute('TEXCOORD_0', accessor('VEC2', arr(mesh.v.map((p) => (uv ? uv(p) : [p[6], p[7]])))));
   if (PAINTED.has(name)) prim.setAttribute('COLOR_0', accessor('VEC3', arr(mesh.v.map((p) => p.slice(8, 11).map((c) => Math.min(1, Math.max(0, c)))))));
   const id = `${node.getName()}_${GAME[name] ?? name}`;
   node.addChild(doc.createNode(id).setMesh(doc.createMesh(id).addPrimitive(prim)));

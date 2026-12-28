@@ -29,17 +29,17 @@ const PICTURES = {
   'london-taxi-game': { city: 'london_thames', time: 'day', guide: 7 },
   'tokyo-taxi-game': { city: 'tokyo_shibuya', time: 'day', guide: 4 },
   'cairo-taxi-game': { city: 'cairo_nile', time: 'day', guide: 5 },
-  'tuk-tuk-driving-game-cairo': { city: 'cairo_nile', time: 'day', guide: 7, car: 'city_tuk_tuk' },
-  'tuk-tuk-cabin-view': { city: 'cairo_nile', time: 'day', guide: 5, car: 'city_tuk_tuk', settings: { cameraMode: 'inside' } },
+  'tuk-tuk-driving-game-cairo': { city: 'cairo_nile', time: 'day', guide: 7, car: 'city_tuk_tuk', offer: 1 },
+  'tuk-tuk-cabin-view': { city: 'cairo_nile', time: 'day', guide: 3, car: 'city_tuk_tuk', offer: 1, settings: { cameraMode: 'inside' } },
   'tokyo-night-driver-seat': { city: 'tokyo_shibuya', time: 'night', guide: 5, settings: { cameraMode: 'inside' } },
   'touch-steering-wheel-on-phone': { city: 'metro_central', time: 'day', guide: 6, touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' } },
-  'passenger-pays-rickshaw-driver': { city: 'cairo_nile', time: 'day', guide: 0, car: 'city_tuk_tuk', as: 'pays' },
+  'passenger-pays-rickshaw-driver': { city: 'cairo_nile', time: 'day', guide: 0, car: 'city_tuk_tuk', offer: 1, as: 'pays' },
   'police-officer-and-taxi-driver': { city: 'metro_central', time: 'day', guide: 0, as: 'police' },
 };
 for (const folder of ['640', 'social']) fs.mkdirSync(`${out}/${folder}`, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
-  const { city, time, street, guide, car, touch, settings = {}, as } = PICTURES[name];
+  const { city, time, street, guide, car, touch, settings = {}, as, offer } = PICTURES[name];
   // Without motion the bill shows its sums at once
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: Boolean(touch), isMobile: Boolean(touch) });
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
@@ -53,12 +53,12 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     await page.evaluate((v) => {
       const ui = window.__sawariUi;
       const save = ui.saveData;
-      ui.onSaveUpdated({ ...save, selectedVehicleId: v, ownedVehicles: { ...save.ownedVehicles, [v]: { ...Object.values(save.ownedVehicles)[0], id: v } } });
+      ui.onSaveUpdated({ ...save, selectedVehicleId: v, ownedVehicles: { ...save.ownedVehicles, [v]: { ...Object.values(save.ownedVehicles)[0], id: v, paintHex: window.__sawariEngine.getVehicleSpec(v).defaultPaintHex } } });
       window.__sawariEngine.refreshPlayerAppearance(ui.saveData);
     }, car);
     await page.waitForFunction((v) => window.__sawariEngine.carFrame?.spec.id === v, car, { timeout: 30000 });
   }
-  const note = await page.evaluate(async ([name, time, street, guide, cameraMode]) => {
+  const note = await page.evaluate(async ([name, time, street, guide, cameraMode, offer]) => {
     const e = window.__sawariEngine;
     Object.assign(e.settings, { timeOfDay: time, weather: 'clear', cameraMode });
     e.applyAtmosphere();
@@ -69,7 +69,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     window.__run(0.3, 0);
     const [x, z] = [e.lastPlayerX, e.lastPlayerZ];
     // Another offer is another passenger
-    const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? (name === 'pays' ? 2 : 0))];
+    const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? offer ?? (name === 'pays' ? 2 : 0))];
     if (street || guide || name === 'drive') {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
@@ -111,7 +111,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     }
     window.__step(true, 0, 1 / 30, still);
     return [state(), document.body.dataset.state, e.emergency.scenePlace].join(' ');
-  }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase']);
+  }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase', offer]);
   if (street || name === 'accident' || as === 'police') await page.addStyleTag({ content: '#ui-fit{visibility:hidden!important}' });
   await page.waitForTimeout(1500);
   await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__step(true, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); });
