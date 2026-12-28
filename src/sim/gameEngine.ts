@@ -813,7 +813,7 @@ export class SawariGameEngine {
     bendOn();
     // In a scene one looks at those inside, through real panes
     this.closedCar?.update(!this.cockpit?.shown && !(this.sceneBusy && this.tier === 'lowest') && !(this.playerModel && isBending(this.playerModel)));
-    if (this.wipers) this.wipers.group.visible = this.tier !== 'lowest' || this.settings.weather === 'rain' || Boolean(this.cockpit?.shown);
+    if (this.wipers) this.wipers.group.visible = this.tier !== 'lowest' || Boolean(this.cockpit?.shown);
     this.footShadows?.update();
     this.crowd?.update(this.camera, Boolean(this.cockpit?.shown));
     this.drawStandingShade();
@@ -920,6 +920,7 @@ export class SawariGameEngine {
     this.flatMaterials.clear();
     await breathe();
     look.lean = this.smallTextures;
+    look.plainest = this.tier === 'lowest';
     this.textures = await createTextureBundle(
       maxAniso,
       this.currentCity.palette.asphalt,

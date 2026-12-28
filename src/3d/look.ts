@@ -7,6 +7,8 @@ import * as THREE from 'three';
 export const look = {
   /** Weak phones: the ground is worn too, but reckoned with a tenth of the work. */
   lean: false,
+  /** The very weakest begin with a city in which everything without a picture of its own is one draw call. */
+  plainest: false,
   /** The sample of the sharper, photographed picture: `?look=hd`. */
   hd: typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'hd',
   next: typeof location === 'undefined' || new URLSearchParams(location.search).get('look') !== 'old',

@@ -6,7 +6,7 @@ import { asset } from '../config/paths';
 import * as THREE from 'three';
 import { freeze } from './skipHidden';
 import { CityBatch, Field } from './cityBatches';
-import { layeredWalls, withColour, withLayer } from './layered';
+import { layeredCity, layeredWalls, withColour, withLayer } from './layered';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { limitOnSign, usesMiles } from '../game/units';
 import { cityEdge } from './cityEdge';
@@ -1056,7 +1056,7 @@ export async function buildMappedCity(
     return merged;
   };
   await rest();
-  field(
+  if (!look.plainest) field(
     steelMat,
     [[merge([
       new THREE.CylinderGeometry(0.06, 0.11, 6.3, look.lean ? 5 : 8, 1, true).translate(0, 3.15, 0),
@@ -1080,7 +1080,7 @@ export async function buildMappedCity(
   leafMat.vertexColors = !palms;
   await rest();
   const lean = look.lean;
-  field(
+  if (!look.plainest) field(
     barkMat,
     palms ? [[new THREE.CylinderGeometry(0.16, 0.22, 6.4, lean ? 6 : 8, 1, true).translate(0, 3.2, 0), Infinity]] : lean ? [[treeWood(true), SMALL_M]] : [[treeWood(false), 60], [treeWood(true), Infinity]],
     trees, true, 3.6, 3.2
@@ -1128,6 +1128,10 @@ export async function buildMappedCity(
   const wallMat = track(layeredWalls(wallKinds, surfaces.facades[0]));
   const stone = track(new THREE.MeshStandardMaterial({ name: 'stone', vertexColors: true, roughness: 0.86 }));
   const lines = track(new THREE.MeshStandardMaterial({ name: 'lines', vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const one = look.plainest ? layeredCity([surfaces.asphalt.map!, surfaces.paving.map!, grassMat.map!], 256) : null;
+  if (one) track(one.material);
+  /** The same material, for what lies flat: that is never hidden behind houses. */
+  const flatOne = one ? one.material.clone() : null;
   const kerbStone = track(new THREE.MeshStandardMaterial({ name: 'kerbs', vertexColors: true, roughness: 0.85 }));
   if (look.hd) wearGround(kerbStone, 'paving');
   const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, lines, kerbStone]);
@@ -1137,6 +1141,7 @@ export async function buildMappedCity(
   const trifles = new Map<Group, THREE.BufferGeometry[]>();
   const bake = (shape: THREE.BufferGeometry, colour: number, places: readonly THREE.Matrix4[], small = false) => {
     const into = small ? trifles : baked;
+    if (!shape.index) shape.setIndex([...Array(shape.getAttribute('position').count).keys()]);
     const coloured = withColour(shape, new THREE.Color(colour));
     for (const m of places) {
       const g = groupAt(m.elements[12], m.elements[14]);
@@ -1154,6 +1159,11 @@ export async function buildMappedCity(
   bake(new THREE.BoxGeometry(1.5, 0.09, 0.09).translate(0, 8.4, 0), 0x9c9a94, polePlaces);
   bake(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 8).translate(0.42, 7.2, 0), 0x9c9a94, polePlaces);
   bake(new THREE.BoxGeometry(1.15, 0.46, 0.3).translate(1.7 * side, 5, 0), 0x6d7479, signalPosts);
+  if (look.plainest) {
+    // Lamp posts and trunks stand still as well
+    bake(merge([new THREE.CylinderGeometry(0.06, 0.11, 6.3, 3, 1, true).translate(0, 3.15, 0), new THREE.CylinderGeometry(0.035, 0.045, 1.9, 3, 1, true).rotateZ(Math.PI / 2).translate(0.9, 6.35, 0), new THREE.BoxGeometry(0.7, 0.1, 0.26).translate(1.75, 6.36, 0)]), 0x6d7479, lampPosts);
+    bake(palms ? new THREE.CylinderGeometry(0.16, 0.22, 6.4, 6, 1, true).translate(0, 3.2, 0) : new THREE.CylinderGeometry(0.11, 0.17, 3.6, 4, 1, true).translate(0, 1.8, 0), 0x6a5a4a, trees);
+  }
   /** Every piece of the city by the material it will wear. */
   const pieces = new Map<THREE.Material, { geometry: THREE.BufferGeometry; x: number; z: number; piece: number }[]>();
   for (const g of groups.values()) {
@@ -1169,20 +1179,34 @@ export async function buildMappedCity(
       const layer = look.lean && material === glassMat ? surfaces.facades.length : surfaces.facades.indexOf(material as THREE.MeshStandardMaterial);
       const { color } = material as THREE.MeshStandardMaterial;
       if (layer >= 0) add(wallMat, withLayer(b.build(), layer));
+      else if (one && (upright.has(material) || material === kerbMat)) add(one.material, withLayer(withColour(b.build(), color), 0));
+      else if (one && [surfaces.asphalt, surfaces.paving, grassMat, waterMat, whitePaint, yellowPaint].includes(material as THREE.MeshStandardMaterial)) {
+        const picture = [surfaces.asphalt, surfaces.paving, grassMat].indexOf(material as THREE.MeshStandardMaterial) + 1;
+        const geometry = b.build();
+        // Paint lies a finger higher here: there is no second material to keep it above the road
+        if (material === whitePaint || material === yellowPaint) geometry.translate(0, 0.03, 0);
+        // Colours that change with the weather come from `tones`
+        add(flatOne!, withLayer(withColour(geometry, picture === 1 || picture === 2 ? new THREE.Color(1, 1, 1) : color), picture));
+      }
       else if (upright.has(material)) add(stone, withColour(b.build(), color));
       else if (material === kerbMat) add(kerbStone, withColour(b.build(), color));
       else if (material === whitePaint || material === yellowPaint) add(lines, withColour(b.build(), color));
       else add(material, b.build());
     }
     g.buffers.clear();
-    for (const geometry of baked.get(g) ?? []) add(stone, geometry);
-    for (const geometry of trifles.get(g) ?? []) add(kerbStone, geometry);
+    for (const geometry of baked.get(g) ?? []) add(one?.material ?? stone, one ? withLayer(geometry, 0) : geometry);
+    for (const geometry of trifles.get(g) ?? []) add(one?.material ?? kerbStone, one ? withLayer(geometry, 0) : geometry);
     for (const [material, list] of parts) {
       const geometry = list.length > 1 ? mergeGeometries(list)! : list[0];
       if (list.length > 1) list.forEach((p) => p.dispose());
       if (!pieces.has(material)) pieces.set(material, []);
-      pieces.get(material)!.push({ geometry, x, z, piece: insight?.pieceAt(x, z) ?? -1 });
+      pieces.get(material)!.push({ geometry, x, z, piece: material === flatOne ? -1 : insight?.pieceAt(x, z) ?? -1 });
     }
+  }
+  if (one && flatOne) {
+    pieces.get(one.material)?.push(...(pieces.get(flatOne) ?? []));
+    pieces.delete(flatOne);
+    flatOne.dispose();
   }
   const batches: CityBatch[] = [];
   for (const [material, list] of pieces) {
@@ -1264,6 +1288,10 @@ export async function buildMappedCity(
       kit?.material.setNight(darkness);
       lines.roughness = conditions.wet ? 0.3 : 0.7;
       wallMat.emissiveIntensity = darkness * 0.95;
+      if (one) {
+        one.tones[1].copy(surfaces.asphalt.color);
+        one.tones[2].copy(surfaces.paving.color);
+      }
     },
     whileThin(x, z, draw) {
       const hidden: THREE.Object3D[] = [];
