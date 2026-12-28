@@ -2,7 +2,8 @@ import { Crowd } from '../3d/crowd';
 import { ClosedCar } from '../3d/closedCar';
 import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
-import { HandSteering } from './steering';
+import { HandSteering, lockAt, steerFor } from './steering';
+import { TurnGuide } from './turnGuide';
 import { look, WetGlints } from '../3d/look';
 import { belowCrowns, chasePlace, follow, freeWay, giveWay, keepOff } from './scenes/chase';
 import { Puffs } from '../3d/puffs';
@@ -180,6 +181,8 @@ export class SawariGameEngine {
   private analogSteer = 0;
   /** Arrows and keys reach full lock after a moment. */
   private handSteering = new HandSteering();
+  private turnGuide = new TurnGuide();
+  private hardOverS = 0;
   private handWheel: { angle: number; held: boolean } | null = null;
   private hornHeld = false;
 
@@ -1540,15 +1543,33 @@ export class SawariGameEngine {
     const [tx, tz] = !job ? [Infinity, Infinity] : job.state === 'EN_ROUTE_PICKUP' ? [job.pickupX, job.pickupZ] : [job.dropoffX, job.dropoffZ];
     // Not where the taxi is to stop at the kerb, and never beside a wheel or a tilted phone
     const helps = this.analogSteer === 0 && !this.handWheel && this.settings.steeringMode !== 'tilt' && !brakeKey && this.touchInput.brake < 0.1 && Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 28;
+    const demand = THREE.MathUtils.clamp(wanted + this.analogSteer, -1, 1);
+    const reversing = this.lastForwardMs < -0.5 || brakeKey && this.lastForwardMs < 1;
+    const turn = this.playerModel && !reversing && !handbrakeKey && !this.touchInput.handbrake
+      ? this.turnGuide.step({ dt, wanted: demand, x: this.lastPlayerX, z: this.lastPlayerZ, headingRad: this.getPlayerHeadingRad(), speedMs: this.lastForwardMs, route: this.jobs.activeJob?.routeNodeIds ?? [] }, this.roadGraph)
+      : { bend: null, mostMs: null };
     const steered = this.handSteering.step({
       dt, wanted, speedMs: this.lastForwardMs, sensitivity: sens, maxAngleRad: spec.maxSteerAngleRad, wheelbase: spec.wheelbase, lane: helps ? this.place?.lane ?? null : null,
     });
-    const steerCombined = THREE.MathUtils.clamp(steered + this.analogSteer, -1, 1);
+    // A wheel or a tilted phone can ask for the whole lock at any speed; more than the tyres hold is of no use
+    const lock = Math.min(1, lockAt(this.lastForwardMs, spec.maxSteerAngleRad, spec.wheelbase) * 1.4);
+    let steerCombined = THREE.MathUtils.clamp(steered + THREE.MathUtils.clamp(this.analogSteer, -lock, lock), -1, 1);
+    let mostMs = turn.mostMs;
+    if (turn.bend !== null) {
+      steerCombined = steerFor(turn.bend, this.lastForwardMs, spec.maxSteerAngleRad, spec.wheelbase);
+      // Goes on from here when the turn is done
+      if (wanted !== 0) this.handSteering.steer = steerCombined;
+    } else {
+      // Anywhere else, too, somebody who holds the steering hard over wants to get round and not to lift the foot
+      this.hardOverS = Math.abs(demand) > 0.6 && !this.place?.lane ? this.hardOverS + dt : 0;
+      if (this.hardOverS > 0.35) mostMs = 6.4;
+    }
 
     return {
       throttle: Math.max(throttleKey ? 1 : 0, this.touchInput.throttle),
       brake: Math.max(brakeKey ? 1 : 0, this.touchInput.brake),
       steer: steerCombined,
+      mostMs,
       handbrake: handbrakeKey || this.touchInput.handbrake,
     };
   }

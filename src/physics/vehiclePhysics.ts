@@ -11,6 +11,8 @@ export interface VehicleControlInput {
   brake: number; // 0..1
   steer: number; // -1 (right) .. +1 (left)
   handbrake: boolean;
+  /** Before and in a turn: the car holds itself to this speed although the gas is held, m/s. */
+  mostMs?: number | null;
 }
 
 export interface CollisionImpactEvent {
@@ -114,6 +116,7 @@ export class PhysicsSimulation {
 
   /** Short steps of the car in the last picture, for `?fps=1`. */
   lastSteps = 0;
+  private easing = 0;
   private stepS = STEP_S;
   set coarse(on: boolean) {
     this.stepS = on ? COARSE_STEP_S : STEP_S;
@@ -896,6 +899,14 @@ export class PhysicsSimulation {
           } else if (vFwd > -14) {
             driveForce = -accelScale * 0.66 * damageEngineMult * input.brake * bodyMass;
           }
+        }
+
+        // Taken off softly by itself; the brakes make no sound and the lamps stay dark
+        const over = input.mostMs == null ? -1 : vFwd - input.mostMs;
+        this.easing += ((over > -0.6 ? 1 : 0) - this.easing) * Math.min(1, subDt * 14);
+        if (over > -0.6 && vFwd > 1) {
+          const slower = Math.min(11.5, Math.max(0, over + 0.15) * 7) * this.easing;
+          driveForce = Math.min(driveForce * Math.max(0, Math.min(1, -over / 0.6)), driveForce) - slower * bodyMass;
         }
 
         if (input.handbrake) {

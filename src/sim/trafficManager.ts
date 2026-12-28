@@ -1257,7 +1257,7 @@ export class TrafficManager {
   }
 
   getTrafficPositions(): { x: number; z: number }[] {
-    return this.agents.map((a) => ({ x: a.x, z: a.z }));
+    return this.agents.filter((a) => !a.resting).map((a) => ({ x: a.x, z: a.z }));
   }
 
   getTrafficColliders(): TrafficColliderBox[] {

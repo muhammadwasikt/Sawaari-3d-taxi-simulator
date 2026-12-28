@@ -29,6 +29,12 @@ export function lockAt(speedMs: number, maxAngleRad: number, wheelbase: number):
   return Math.min(1, Math.max(0.07, Math.atan((EASY * wheelbase * 0.78) / (1.12 * v * v)) / maxAngleRad));
 }
 
+/** The steering, -1 to 1, that drives a bend of this inverse radius; the counterpart of what the physics makes of it. */
+export function steerFor(bend: number, speedMs: number, maxAngleRad: number, wheelbase: number): number {
+  const fast = 1 - Math.min(0.46, Math.max(0, (Math.abs(speedMs) - 11) / 46));
+  return Math.max(-1, Math.min(1, Math.atan((bend * wheelbase * 0.78) / 1.12) / (maxAngleRad * fast)));
+}
+
 export class HandSteering {
   steer = 0;
   private idleS = 0;

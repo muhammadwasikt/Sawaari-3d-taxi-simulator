@@ -78,7 +78,7 @@ async function open(mode, camera, { sensor = true, w = 844, h = 390 } = {}) {
       const c = window.__sawariUi.controls;
       const i = e.gatherControlInput(0.016);
       const u = e.cockpit;
-      return { steer: i.steer, gas: i.throttle, brake: i.brake, park: i.handbrake, horn: e.hornHeld, angle: (c.wheel.angle * 180) / Math.PI, held: c.wheel.held, drawn: u?.shown ? (u.wheel.rotation.z * 180) / Math.PI || (-u.wheel.rotation.y * 180) / Math.PI : null, hands: u?.shown ? u.hands.some((h) => h.arm.visible) : null, heading: e.getPlayerHeadingRad(), speed: e.speedKmh };
+      return { hand: e.analogSteer, steer: i.steer, gas: i.throttle, brake: i.brake, park: i.handbrake, horn: e.hornHeld, angle: (c.wheel.angle * 180) / Math.PI, held: c.wheel.held, drawn: u?.shown ? (u.wheel.rotation.z * 180) / Math.PI || (-u.wheel.rotation.y * 180) / Math.PI : null, hands: u?.shown ? u.hands.some((h) => h.arm.visible) : null, heading: e.getPlayerHeadingRad(), speed: e.speedKmh };
     }),
     middle: (selector) => page.evaluate((s) => {
       const r = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width > 0).getBoundingClientRect();
@@ -138,6 +138,7 @@ async function wheel(camera, size, flip = false) {
   await page.waitForTimeout(900);
   await g.down(2, await rim(from));
   await page.waitForTimeout(80);
+  const straight = (await g.state()).heading;
   check(`${tag}: no jump at touch`, Math.abs((await g.state()).angle) < 1.5, round((await g.state()).angle));
   for (let d = 0; d <= turn; d += turn / 10) await g.move(2, await rim(from + d));
   await page.waitForTimeout(400);
@@ -156,10 +157,9 @@ async function wheel(camera, size, flip = false) {
   s = await g.state();
   check(`${tag}: and it still follows, outside the rim too`, Math.abs(s.angle - turn * 1.5) < 6, `${round(s.angle)} of ${turn * 1.5}`);
   await g.shot(`${camera}_turned`);
-  const heading = s.heading;
   await page.waitForTimeout(500);
   const later = await g.state();
-  check(`${tag}: the car turns right`, Math.sin(later.heading - heading) < -0.01, `${round(((later.heading - heading) * 180) / Math.PI)} deg at ${round(later.speed)} km/h`);
+  check(`${tag}: the car turns right`, Math.sin(later.heading - straight) < -0.01, `${round(((later.heading - straight) * 180) / Math.PI)} deg at ${round(later.speed)} km/h`);
   await g.up(2);
   const path = [];
   for (let i = 0; i < 12; i++) {
@@ -247,35 +247,36 @@ async function settled(page) {
   });
 }
 
+// What the hand asks for; how much of it the tyres hold depends on the speed
 async function tilt(camera, size, flip = false) {
   const g = await open('tilt', camera, size);
   if (flip) await otherWay(g.page);
   const tag = `tilt ${camera}${size ? ' upright phone' : ''}${flip ? ', other way round' : ''}`;
   const { page } = g;
   let s = await g.state();
-  check(`${tag}: works from the start, straight`, s.steer === 0 && (await page.evaluate(() => window.__sawariUi.controls.tilt.hasData)));
+  check(`${tag}: works from the start, straight`, s.hand === 0 && (await page.evaluate(() => window.__sawariUi.controls.tilt.hasData)));
   await g.down(1, await g.middle('.gas'));
   await page.evaluate(() => (window.__turn = 20));
   await settled(page);
   s = await g.state();
-  check(`${tag}: turned right steers right`, s.steer < -0.2 && s.gas === 1, round(s.steer));
+  check(`${tag}: turned right steers right`, s.hand < -0.2 && s.gas === 1, round(s.hand));
   await g.shot(`${camera}_tilt${size ? '_upright' : ''}`);
-  const right = s.steer;
+  const right = s.hand;
   await page.evaluate(() => (window.__turn = -20));
   await settled(page);
   s = await g.state();
-  check(`${tag}: left is the same the other way`, Math.abs(s.steer + right) < 0.05, round(s.steer));
+  check(`${tag}: left is the same the other way`, Math.abs(s.hand + right) < 0.05, round(s.hand));
   await g.down(2, await g.middle('.tilt-centre'));
   await g.up(2);
   await page.waitForTimeout(700);
-  check(`${tag}: Centre makes this straight ahead`, (await g.state()).steer === 0);
+  check(`${tag}: Centre makes this straight ahead`, (await g.state()).hand === 0);
   await page.evaluate(() => (window.__turn = 0));
   await page.waitForTimeout(400);
   await page.evaluate(() => { window.__sawariEngine.setGameState('paused'); window.__turn = 10; });
   await page.waitForTimeout(200);
   await page.evaluate(() => window.__sawariEngine.setGameState('playing'));
   await page.waitForTimeout(900);
-  check(`${tag}: centred again after a pause`, (await g.state()).steer === 0);
+  check(`${tag}: centred again after a pause`, (await g.state()).hand === 0);
   await g.context.close();
 }
 
