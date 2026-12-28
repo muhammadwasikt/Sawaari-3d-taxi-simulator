@@ -225,15 +225,19 @@ export class PWAManager {
         getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
       };
       if (typeof navWithRelated.getInstalledRelatedApps === 'function') {
-        try {
-          const apps = await navWithRelated.getInstalledRelatedApps();
-          if (Array.isArray(apps) && apps.length > 0) {
-            this.setInstalledFlag(true);
-            this.deferredPrompt = null;
-          }
-        } catch {
-          // Unsupported in cross-origin / iframe contexts
-        }
+        // The browser reads the manifest first, which comes after everything else: the city does not wait for that.
+        // Unsupported in cross-origin / iframe contexts
+        void Promise.resolve()
+          .then(() => navWithRelated.getInstalledRelatedApps!())
+          .then(
+            (apps) => {
+              if (!Array.isArray(apps) || apps.length === 0) return;
+              this.setInstalledFlag(true);
+              this.deferredPrompt = null;
+              this.emit();
+            },
+            () => {}
+          );
       }
     }
 
@@ -399,7 +403,8 @@ export class PWAManager {
     }
   }
 
-  async downloadCity(cityId: string): Promise<boolean> {
+  /** `atOnce`: for the start of the game, where nobody watches a bar fill. */
+  async downloadCity(cityId: string, atOnce = false): Promise<boolean> {
     const city = getCityDefinition(cityId);
     if (city.bundledOffline) return true;
     const current = this.getCityDownloadState(cityId);
@@ -432,7 +437,7 @@ export class PWAManager {
       this.cityStates.set(cityId, { status: 'downloading', progress: 8 });
       this.emit();
 
-      await delayTick(60, controller.signal);
+      if (!atOnce) await delayTick(60, controller.signal);
       const geo = MAPPED_CITY_IDS.has(cityId)
         ? await fetchCityMap(cityId, controller.signal)
         : buildCityGeography(cityId);
@@ -451,7 +456,7 @@ export class PWAManager {
 
         this.cityStates.set(cityId, { status: 'downloading', progress: 55 });
         this.emit();
-        await delayTick(90, controller.signal);
+        if (!atOnce) await delayTick(90, controller.signal);
 
         if (!verifyCityGeography(geo)) {
           throw new Error('City package integrity checksum failed.');

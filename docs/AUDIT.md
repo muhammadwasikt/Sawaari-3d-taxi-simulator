@@ -907,13 +907,22 @@ Against the live build 5561a5b:
 - Memory on the lowest step, New York: 161 MB, before 164 (counted from what the game asks for, no real phone).
 - **The first start is slower**: imitated phone, 9 Mbit, processor 4 times slower, until driving 23 to 24 s, before 17; second visit 12.5 to 14 s, before 10. `?look=old` is as
   slow, so it is not the picture but the work that is done before driving instead of during it.
-- **A shorter start, afterwards.** Same imitated phone, one run each: first start 21.6 s (24.2 before this change), second visit 12.4 s (13.7). Drawn at a quarter of the
-  points, where the missing graphics chip weighs less: 15 s instead of 18, live 12. So it is faster, but not as fast as live.
-  Taken away: lists made a hundred thousand times while the pavements are laid out; clouds painted behind a photographed sky; cylinders calculated only to be copied over;
-  the same sky unpacked twice, and the skies of the other weathers during the start; waiting for files one after the other (cars, people and the city's parts now come while
-  the houses are built); asking the graphics chip for messages about every program (now once, six seconds later).
-  Tried without gain: making the city's programs earlier, not waiting for the programs of each car. Not waiting for cars and people at all would save about another 1.5 s, but
-  they would then be built while one drives: 134 pictures instead of 153 in the first twelve seconds on the slowed processor, one run each; so it stays.
+- **A shorter start, afterwards.** Seconds from pressing Drive until the loading picture is gone; imitated phone, processor 4 times slower, 9 Mbit, 80 ms, software
+  graphics, builds measured in turn, three runs each (two for the last one after 8 s), all within 0.6 s of each other. No real phone.
+
+  | | 5561a5b (old picture) | 2258dc7 | 0c3ce6b | now |
+  | --- | --- | --- | --- | --- |
+  | pressed at once | 10.4 to 10.6 | 16.3 to 16.8 | 14.5 to 14.6 | 13.0 to 13.2 |
+  | after 8 s in the menu | 0.4 to 0.5 | 7.6 to 7.8 | 5.7 to 6.1 | 4.6 |
+
+  So it is shorter, and still longer than before the sharper picture. An earlier number for 0c3ce6b (21.6 s against 24.2) was one run each and is withdrawn.
+  A second measurement by hand with other settings found no difference between 2258dc7 and 0c3ce6b.
+  Done: the city's map no longer waits until the browser has read the manifest to answer whether the app is installed; the first picture is drawn behind the loading picture
+  while cars and people are being built, with the canvas taken out of the page meanwhile, because the page otherwise waits for the chip and the building with it; files of cars,
+  people and the city's parts come while the houses are built; no lists made a hundred thousand times for the pavements; no clouds painted behind a photographed sky; no sky
+  unpacked twice; the graphics chip is asked for messages once, six seconds later, instead of for every program.
+  Not waiting for cars and people at all would save about another 1.5 s, but they would then be built while one drives: 134 pictures instead of 153 in the first twelve seconds
+  on the slowed processor, one run each; so it stays.
 - Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.

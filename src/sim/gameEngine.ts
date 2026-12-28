@@ -447,10 +447,18 @@ export class SawariGameEngine {
     this.callbacks.onLoadStep('light');
     await nextPaint();
     if (!this.isSoftwareGl) {
-      await this.compilePeople();
-      await this.waitForStreets();
+      // Out of the page meanwhile: a canvas that changes makes the page wait for the chip, and the building with it
+      const { style } = this.renderer.domElement;
+      style.display = 'none';
+      try {
+        const seen = this.firstLook().catch((err) => console.warn('The city was not drawn ahead:', err));
+        await this.compilePeople();
+        await this.waitForStreets();
+        await seen;
+      } finally {
+        style.display = '';
+      }
       await this.renderer.compileAsync(this.scene, this.camera);
-      await this.warmUp();
     }
     beforeDriving(false);
     if (look.hd) void this.loadOtherSkies();
@@ -463,6 +471,22 @@ export class SawariGameEngine {
     } else {
       this.renderer.setAnimationLoop(this.renderFrame);
     }
+  }
+
+  /**
+   * The city is drawn once behind the loading picture, so that the chip works on it while the processor builds
+   * cars and people; one after the other, the first picture alone would keep the player waiting.
+   */
+  private async firstLook(): Promise<void> {
+    if (this.light) return;
+    const lit = this.timeOfDayNow();
+    await this.renderer.compileAsync(this.scene, this.camera);
+    await this.warmUp();
+    await breathe();
+    if (this.disposed || this.contextLost) return;
+    // Drive was pressed meanwhile: the evening light of the menu is no longer wanted
+    if (this.timeOfDayNow() !== lit) this.applyAtmosphere();
+    this.drawScene();
   }
 
   /**
@@ -481,7 +505,7 @@ export class SawariGameEngine {
     });
     for (const picture of pictures) {
       await rest();
-      if (this.disposed || this.contextLost) return;
+      if (this.disposed || this.contextLost || this.firstState() === 'playing') return;
       this.renderer.initTexture(picture);
     }
     if (!this.cityWorld || this.post) return;
@@ -493,23 +517,23 @@ export class SawariGameEngine {
     const { worldGroup } = this.cityWorld;
     const pieces = worldGroup.children.filter((o) => o.visible);
     const others = this.scene.children.filter((o) => o.visible && o !== worldGroup && !(o as THREE.Light).isLight && o !== this.nightLights.root);
-    for (const o of others) o.visible = false;
     const view = this.renderer.getViewport(new THREE.Vector4());
-    this.renderer.setViewport(0, 0, 2, 2);
     const { autoUpdate } = this.renderer.shadowMap;
-    for (const o of pieces) o.visible = false;
     for (let i = 0; i < pieces.length; i += 6) {
       await breathe();
-      if (this.disposed || this.contextLost) break;
-      const some = pieces.slice(i, i + 6);
-      for (const o of some) o.visible = true;
+      // Whoever has pressed Drive is served best by the picture itself
+      if (this.disposed || this.contextLost || this.firstState() === 'playing') break;
+      // Cars and people are being built in between, so everything stands as it was after each piece
+      const some = new Set(pieces.slice(i, i + 6));
+      const hidden = [...others, ...pieces].filter((o) => o.visible && !some.has(o));
+      for (const o of hidden) o.visible = false;
+      this.renderer.setViewport(0, 0, 2, 2);
+      this.renderer.shadowMap.autoUpdate = autoUpdate && i === 0;
       this.renderer.render(this.scene, this.camera);
-      this.renderer.shadowMap.autoUpdate = false;
-      for (const o of some) o.visible = false;
+      this.renderer.setViewport(view);
+      this.renderer.shadowMap.autoUpdate = autoUpdate;
+      for (const o of hidden) o.visible = true;
     }
-    for (const o of [...pieces, ...others]) o.visible = true;
-    this.renderer.setViewport(view);
-    this.renderer.shadowMap.autoUpdate = autoUpdate;
     await breathe();
   }
 

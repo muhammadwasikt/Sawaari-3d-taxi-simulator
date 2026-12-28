@@ -3,7 +3,7 @@ import type { CityGeographyData } from '../types';
 
 export interface CitySource {
   getCityGeography(cityId: string): Promise<CityGeographyData | null>;
-  downloadCity(cityId: string): Promise<boolean>;
+  downloadCity(cityId: string, atOnce?: boolean): Promise<boolean>;
 }
 
 const FALLBACK_CITY_ID = 'tokyo_shibuya';
@@ -21,17 +21,17 @@ export async function resolveStartCity(
   const requested = GLOBAL_CITIES.some((c) => c.id === requestedCityId) ? requestedCityId : null;
   if (requested) {
     let geography = await source.getCityGeography(requested);
-    if (!geography && (await source.downloadCity(requested))) {
+    if (!geography && (await source.downloadCity(requested, true))) {
       geography = await source.getCityGeography(requested);
     }
     if (geography) return { cityId: requested, geography };
   }
 
   let saved = await source.getCityGeography(savedCityId);
-  if (!saved && (await source.downloadCity(savedCityId))) saved = await source.getCityGeography(savedCityId);
+  if (!saved && (await source.downloadCity(savedCityId, true))) saved = await source.getCityGeography(savedCityId);
   let result = { cityId: savedCityId, geography: saved };
   if (!saved) {
-    await source.downloadCity(FALLBACK_CITY_ID);
+    await source.downloadCity(FALLBACK_CITY_ID, true);
     result = {
       cityId: FALLBACK_CITY_ID,
       geography: await source.getCityGeography(FALLBACK_CITY_ID),
