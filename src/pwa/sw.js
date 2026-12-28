@@ -49,7 +49,9 @@ async function keep(cache, name, pathname, answer) {
   return cache.put(name, again);
 }
 
-const isHome = (pathname) => pathname === '/' || pathname === '/index.html';
+/** The page at the root is one to read, the game is at /play. Both are stored under the names of their files. */
+const FILE_OF = { '/': '/index.html', '/play': '/play.html', '/play/': '/play.html' };
+const isHome = (pathname) => pathname in FILE_OF || pathname === '/index.html' || pathname === '/play.html';
 /** The stores of the versions before this kind of worker. */
 const isOldCache = (name) => name.startsWith('workbox-precache');
 
@@ -135,10 +137,19 @@ self.addEventListener('fetch', (event) => {
 });
 
 const kept = async (pathname) => {
-  const name = stored.get(isHome(pathname) ? '/index.html' : pathname);
+  const file = FILE_OF[pathname] ?? pathname;
+  const name = stored.get(file);
   if (!name) return undefined;
-  const hit = await (await caches.open(FILE_CACHE)).match(name);
-  return hit && (await isWhole(name, hit.clone())) ? hit : undefined;
+  const cache = await caches.open(FILE_CACHE);
+  const hit = await cache.match(name);
+  if (hit && (await isWhole(name, hit.clone()))) return hit;
+  if (!isHome(pathname)) return undefined;
+  // This version is not stored yet, but the game of the one before may be: until the 28th of December 2026 it stood at the root
+  for (const old of file === '/play.html' ? [file, '/index.html'] : [file]) {
+    const before = await cache.match(old, { ignoreSearch: true });
+    if (before && (file !== '/play.html' || (await before.clone().text()).includes('id="canvas-mount"'))) return before;
+  }
+  return undefined;
 };
 
 async function page(request, pathname, clientId) {
@@ -154,7 +165,7 @@ async function page(request, pathname, clientId) {
     return (await kept(pathname)) ?? (await network);
   } catch {
     return (await kept(pathname)) ?? new Response(
-      '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>No connection</title><body style="background:#0b0d11;color:#f4f1ea;font:18px/1.6 system-ui;padding:10vh 8vw"><h1>No connection</h1><p>This page is not stored on your device. <a style="color:#ffc14a" href="/">To the game</a></p>',
+      '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>No connection</title><body style="background:#0b0d11;color:#f4f1ea;font:18px/1.6 system-ui;padding:10vh 8vw"><h1>No connection</h1><p>This page is not stored on your device. <a style="color:#ffc14a" href="/play">To the game</a></p>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
     );
   } finally {

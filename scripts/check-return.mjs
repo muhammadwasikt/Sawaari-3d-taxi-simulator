@@ -19,7 +19,7 @@ const [newDir, ...oldDirs] = process.argv.slice(2).map((v) => path.resolve(v));
 const looks = (process.env.SECONDS ?? '0.5,1,3,6,10,15').split(',').map(Number);
 const times = Number(process.env.TIMES ?? 10);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
-const newCode = /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(newDir, 'index.html'), 'utf8'))[1];
+const newCode = /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(newDir, 'play.html'), 'utf8'))[1];
 const known = new Map();
 const load = (file) => {
   if (!known.has(file)) {
@@ -32,7 +32,7 @@ const load = (file) => {
 const server = http.createServer((req, res) => {
   const dir = [newDir, ...oldDirs][Number(/build=(\d+)/.exec(req.headers.cookie ?? '')?.[1] ?? 0)];
   const name = decodeURIComponent(req.url.split('?')[0]);
-  let file = path.join(dir, name === '/' ? 'index.html' : name);
+  let file = path.join(dir, name === '/' ? 'index.html' : name === '/play' ? 'play.html' : name);
   let status = 200;
   if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     status = 404;
@@ -83,7 +83,7 @@ async function visit(k, profile, look, n) {
   const context = await open(own, 0);
   try {
     const first = await context.newPage();
-    await first.goto(url, { waitUntil: 'commit' });
+    await first.goto(`${url}/play`, { waitUntil: 'commit' });
     await first.waitForTimeout(look * 1000);
     await first.close();
     for (const which of ['second', 'third']) {
@@ -92,7 +92,7 @@ async function visit(k, profile, look, n) {
       page.on('pageerror', (e) => errors.push(e.message.slice(0, 140)));
       page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && errors.push(m.text().slice(0, 140)));
       const began = Date.now();
-      await page.goto(url, { waitUntil: 'commit' });
+      await page.goto(`${url}/play`, { waitUntil: 'commit' });
       const there = await until(page, menu, 60000);
       const isNew = await page.evaluate((code) => Boolean(document.querySelector(`script[src="${code}"]`)), newCode).catch(() => false);
       words.push(`${which} ${there ? `${((Date.now() - began) / 1000).toFixed(1)} s` : 'STANDS'} ${isNew ? 'new' : 'old'}${there ? '' : ` ${errors.slice(0, 2).join(' | ')}`}`);

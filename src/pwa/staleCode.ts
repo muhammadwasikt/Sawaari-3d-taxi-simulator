@@ -15,7 +15,7 @@ export function watchForStaleCode(calm: () => boolean, save: () => Promise<unkno
   const check = async (): Promise<void> => {
     if (stale || !own) return;
     // Without a connection the file may only be out of reach
-    const page = await fetch('/', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
+    const page = await fetch('/play', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
     stale = page.includes('type="module"') && !page.includes(new URL(own).pathname);
   };
   addEventListener('vite:preloadError', () => void check());

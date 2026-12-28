@@ -70,7 +70,9 @@
       ]
     }
   ],
+  "rewrites": [{ "source": "/play", "destination": "/play.html" }],
   "redirects": [
+    { "source": "/play/", "destination": "/play", "permanent": true },
     { "source": "/features", "destination": "/about.html", "permanent": true },
     { "source": "/features.html", "destination": "/about.html", "permanent": true },
     { "source": "/promo", "destination": "/gameplay.html", "permanent": true },

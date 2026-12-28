@@ -29,7 +29,7 @@ async function site(dir, port = 0) {
   const server = http.createServer((q, r) => {
     const name = decodeURIComponent(q.url.split('?')[0]);
     if (name === '/empty-page') return r.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end('<title>x</title>');
-    const file = path.join(s.dir, name === '/' ? 'index.html' : name);
+    const file = path.join(s.dir, name === '/' ? 'index.html' : name === '/play' ? 'play.html' : name);
     if (!fs.existsSync(file)) return r.writeHead(404).end();
     let body = fs.readFileSync(file);
     const etag = `"${createHash('md5').update(body).digest('hex')}"`;
@@ -57,7 +57,7 @@ async function profile(dir) {
   const s = await site(dir);
   const context = await open(folder);
   const page = await context.newPage();
-  await page.goto(`${s.url}/?city=metro_central`);
+  await page.goto(`${s.url}/${fs.existsSync(path.join(dir, 'play.html')) ? 'play' : ''}?city=metro_central`);
   await page.waitForSelector('[data-start=true]', { timeout: 100000 });
   await page.evaluate(() => new Promise((done, fail) => {
     const ask = indexedDB.open('sawari_offline_db');
@@ -158,7 +158,7 @@ async function run(job, n) {
       const page = await context.newPage();
       await page.goto(`${s.url}/empty-page`);
       const hurt = await page.evaluate(damage, [FILES[job.file].source, job.how]);
-      const r = await drive(page, `${s.url}/`);
+      const r = await drive(page, `${s.url}/play`);
       const wallet = r.ok ? await money(page) : 0;
       ok = r.ok && r.styled && wallet === 4321;
       words = r.ok ? `drives after ${r.seconds.toFixed(1)} s, money ${wallet}${r.again ? ', at the second try: the first page was the old one' : ''}${r.old ? ', still in the old version' : ''}${r.styled ? '' : ', STYLE CUT'}${hurt ? '' : ' (not stored there)'}` : r.why;
@@ -167,7 +167,7 @@ async function run(job, n) {
       s.cut = FILES[job.cut];
       context = await open(folder);
       const page = await context.newPage();
-      const r = await drive(page, `${s.url}/?city=metro_central`);
+      const r = await drive(page, `${s.url}/play?city=metro_central`);
       ok = r.ok && r.styled;
       words = r.ok ? `drives after ${r.seconds.toFixed(1)} s${r.styled ? '' : ', STYLE CUT'}` : r.why;
     }

@@ -7,6 +7,7 @@
 | Search | Safha |
 | --- | --- |
 | taxi simulator online, free 3D taxi game, taxi game no download | Start page `/` |
+| (game khud, title menu) | `/play` |
 | tuk tuk driving game, rickshaw game online | `/tuk-tuk.html` |
 | offline taxi game, driving game for slow phone | `/phones-and-offline.html` |
 | driving game with steering wheel, tilt driving game | `/controls.html` |
@@ -22,6 +23,7 @@
 
 ## Kya bana hua hai
 
+- `/` ab ek halka parhne wala safha hai (`site/landing.ts`), game `/play` par hai. Purane links (`/?city=...`) aur installed app khud game par jate hain.
 - Har guide shuru mein do teen jumlon mein seedha jawab deti hai. Google aur ChatGPT jaise tools aisa jawab aasani se utha lete hain.
 - Jahan 3D nahi chalta (aksar Google ka robot bhi), wahan ab "Loading" ki jagah poora safha dikhta hai.
 - `sitemap.xml` mein tasveerein aur video bhi hain.

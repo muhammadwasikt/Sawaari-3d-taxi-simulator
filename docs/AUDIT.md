@@ -879,3 +879,14 @@ The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, 
 - `check-corners` 703 of 720 turns made; `ANY=1`, Tokyo, 130 ms: 65 of 90 before, 66 of 90 now. `check-pops`, low: one person jumps at 41 m in
   New York, nothing in the other three cities. Both were run just before the last changes to the camera.
 - `check-accidents`, low, 10 in each city: 39 of 40 without a fault, one a tenth of a second too long.
+
+### A page to read at the root, the game at /play, 28 December 2026
+
+- `scripts/check-home.mjs`, new build against the live one (5561a5b): a new visitor loads no line of the game; the film is the small one on phones
+  (1.7 MB, computers 3.5 MB), stops out of sight and stays away for those who want no motion or save data. Players of the live version see
+  "Continue playing" and find their money, online and offline. The installed game and old links with `?city=`, `?look=`, `?fps=`, `?debug=` go to `/play` once.
+- One rough edge: whoever looks at the new page once and loses the connection in the same moment still has the old worker. It answers `/play` with
+  "No connection" and a link, and one press more starts the old game.
+- First big picture on an imitated phone (4x and 6x slower processor, 1.6 Mbit): 1.1 s; at 0.7 Mbit 3.3 s. Not measured on a real phone.
+- A display-mode of an installed app was imitated in the test, not a real installation.
+- `check-update` with one and three tabs ok; the itch.io build has 117 files and `check-portal` is ok.

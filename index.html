@@ -7,8 +7,8 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- title and data -->
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <link rel="canonical" href="__SAWARI_BASE__/" />
-  <meta property="og:url" content="__SAWARI_BASE__/" />
+  <link rel="canonical" href="__SAWARI_BASE__/play" />
+  <meta property="og:url" content="__SAWARI_BASE__/play" />
   <meta property="og:site_name" content="Sawari" />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="__SAWARI_BASE__/social-preview.jpg" />
@@ -390,7 +390,7 @@
         if (to.origin === location.origin && PAGES.test(to.pathname)) {
           e.preventDefault();
           open(to.pathname, a.textContent.trim());
-        } else if (to.origin === location.origin && to.pathname === '/' && host.contains(a)) {
+        } else if (to.origin === location.origin && (to.pathname === '/play' || to.pathname === '/') && host.contains(a)) {
           e.preventDefault();
           close();
         } else {

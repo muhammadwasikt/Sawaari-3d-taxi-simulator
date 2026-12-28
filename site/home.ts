@@ -2,15 +2,18 @@ import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
 import { iconLinks } from './icons';
 import { fromPortal } from '../src/config/portal';
 import { AUTHOR, PAGES } from './pages';
-import { accountMeta, authorEntity, footer, header, publisherEntity, type SiteSettings } from './render';
+import { accountMeta, authorEntity, esc, footer, header, publisherEntity, type SiteSettings } from './render';
 import { withTagManager } from './tagManager';
 
 export const HOME_TITLE = 'Free 3D Taxi Simulator Game – Play Online, No Download | Sawari';
 export const HOME_DESCRIPTION = 'Drive a taxi through real streets of New York, London, Tokyo and Cairo. Free 3D browser game for computer and phone: nine cars, traffic rules, offline play.';
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** What the start page is, for search engines. Nothing in here that the page or the game does not show. */
-function data(s: SiteSettings): object {
+/** For the page of the game itself; what the game is stands on the page at the root (site/landing.ts). */
+export const GAME_TITLE = 'Play Sawari – 3D Taxi Simulator in the Browser';
+export const GAME_DESCRIPTION = 'The game itself: choose a city, press Drive and pick up your first passenger. Runs in the browser on computer and phone, free and without an account.';
+
+/** What the page at the root is, for search engines. Nothing in here that the page or the game does not show. */
+export function data(s: SiteSettings): object {
   const { base } = s;
   const updated = PAGES.map((p) => p.updated).sort().at(-1)!;
   return {
@@ -22,6 +25,7 @@ function data(s: SiteSettings): object {
         name: 'Sawari',
         alternateName: 'Sawari 3D Taxi Simulator',
         url: `${base}/`,
+        potentialAction: { '@type': 'PlayAction', target: `${base}/play` },
         description: SUMMARY,
         image: `${base}/social-preview.jpg`,
         screenshot: ['/assets/site/new-york-taxi-game.webp', '/assets/site/london-taxi-game.webp', '/assets/site/tokyo-taxi-game.webp', '/assets/site/cairo-taxi-game.webp', '/assets/ui/screens/garage.webp'].map((p) => base + p),
@@ -61,7 +65,7 @@ const plain = (): string => `<template id="plain">
       <li>Switch on graphics or hardware acceleration in the browser’s settings, then restart the browser.</li>
       <li>Close other tabs with games or video, or try another browser or device.</li>
     </ul>
-    <p><a class="cta" href="/">Try again</a></p></section>
+    <p><a class="cta" href="/play">Try again</a></p></section>
     <h1>${HEADING}</h1>
     <p>${SUMMARY}</p>
     <h2>What you do in the game</h2>
@@ -84,15 +88,15 @@ export function renderHome(html: string, s: SiteSettings, portal = ''): string {
     if (!html.includes(`<!-- ${name} -->`)) throw new Error(`index.html: no place for ${name}`);
     html = html.replace(`<!-- ${name} -->`, () => text);
   };
-  put('title and data', `<title>${esc(HOME_TITLE)}</title>
-  <meta name="description" content="${esc(HOME_DESCRIPTION)}" />
+  put('title and data', `<title>${esc(GAME_TITLE)}</title>
+  <meta name="description" content="${esc(GAME_DESCRIPTION)}" />
   <meta name="author" content="${AUTHOR}" />
-  <meta property="og:title" content="${esc(HOME_TITLE)}" />
-  <meta property="og:description" content="${esc(HOME_DESCRIPTION)}" />
-  <meta name="twitter:title" content="${esc(HOME_TITLE)}" />
-  <meta name="twitter:description" content="${esc(HOME_DESCRIPTION)}" />
+  <meta property="og:title" content="${esc(GAME_TITLE)}" />
+  <meta property="og:description" content="${esc(GAME_DESCRIPTION)}" />
+  <meta name="twitter:title" content="${esc(GAME_TITLE)}" />
+  <meta name="twitter:description" content="${esc(GAME_DESCRIPTION)}" />
   ${accountMeta(s)}
-  <script type="application/ld+json">${JSON.stringify(data(s))}</script>`);
+  <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', '@id': `${s.base}/play`, url: `${s.base}/play`, name: GAME_TITLE, description: GAME_DESCRIPTION, inLanguage: 'en', isPartOf: { '@id': `${s.base}/#site` }, about: { '@id': `${s.base}/#game` }, publisher: publisherEntity(s) })}</script>`);
   put('icons', iconLinks());
   put('introduction', `<h1>${HEADING}</h1>
       <p>${SUMMARY}</p>
@@ -106,7 +110,8 @@ export function renderHome(html: string, s: SiteSettings, portal = ''): string {
       .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
       .replace(/<meta name="google-adsense-account"[^>]*>/, '')
       .replace(/ href="(\/[\w-]+\.html)"/g, (_, path: string) => ` href="${esc(fromPortal(`${s.base}${path}`, portal))}"`)
-      .replace(/ href="\/"/g, ' href="./index.html"')
+      .replace(/ href="\/(?:play)?"/g, ' href="./index.html"')
+      .replaceAll('__SAWARI_BASE__/play', '__SAWARI_BASE__/')
       .replace(/ srcset="([^"]*)"/g, (_, set: string) => ` srcset="${set.replace(/(^|, )\//g, '$1./')}"`)
       .replace(/ (src|href)="\/(?!\/)/g, ' $1="./')
       .replace("css.href = '/site.css'", "css.href = './site.css'");

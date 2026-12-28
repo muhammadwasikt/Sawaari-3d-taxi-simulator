@@ -15,8 +15,10 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [newDir, ...oldDirs] = process.argv.slice(2).map((v) => path.resolve(v));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
-const PAGES = { '/': null, '/city-london.html': 'London taxi game', '/guide.html': 'Taxi game guide', '/privacy.html': 'Privacy policy', '/nothing-here.html': 'does not exist' };
-const codeOf = (dir) => /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))[1];
+const PAGES = { '/play': null, '/city-london.html': 'London taxi game', '/guide.html': 'Taxi game guide', '/privacy.html': 'Privacy policy', '/nothing-here.html': 'does not exist' };
+/** The page with the game: at /play since the 28th of December 2026, before that at the root. */
+const gameOf = (dir) => path.join(dir, fs.existsSync(path.join(dir, 'play.html')) ? 'play.html' : 'index.html');
+const codeOf = (dir) => /<script type="module"[^>]* src="([^"]+)"/.exec(fs.readFileSync(gameOf(dir), 'utf8'))[1];
 const newCode = codeOf(newDir);
 
 /** A site whose build can be changed, with the headers that matter here. */
@@ -24,7 +26,7 @@ async function site(first) {
   const s = { dir: first };
   const server = http.createServer((req, res) => {
     const name = decodeURIComponent(req.url.split('?')[0]);
-    let file = path.join(s.dir, name === '/' ? 'index.html' : name);
+    let file = name === '/play' ? gameOf(s.dir) : path.join(s.dir, name === '/' ? 'index.html' : name);
     let status = 200;
     if (!file.startsWith(s.dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       status = 404;
@@ -101,11 +103,9 @@ async function visit(oldDir, address, tabs, slow) {
     const began = Date.now();
     await page.goto(s.url + address, { waitUntil: 'commit' });
     const patience = 45000;
-    // The start page is left alone: Drive may just have been pressed there
-    const alone = address !== '/';
-    let ok = alone && (await isNew(page, address, patience));
+    let ok = await isNew(page, address, patience);
     let how = `on the first visit, after ${((Date.now() - began) / 1000).toFixed(1)} s`;
-    if (!ok && address === '/') {
+    if (!ok && address === '/play') {
       const took = await until(page, async () => (await caches.keys()).includes('sawari-worker-notes'), 60000);
       const waited = ((Date.now() - began) / 1000).toFixed(1);
       await page.reload({ waitUntil: 'commit' });
@@ -113,7 +113,7 @@ async function visit(oldDir, address, tabs, slow) {
       how = `at the next reload; the new worker was there after ${waited} s`;
     }
     out.push([ok, ok ? how : 'STILL THE OLD ONE']);
-    if (ok && address === '/') {
+    if (ok && address === '/play') {
       const icons = await page.evaluate(async () => {
         const { icons, id } = await (await fetch('/manifest.webmanifest', { cache: 'no-cache' })).json();
         const all = [...[...document.querySelectorAll('link[rel$=icon]')].map((l) => l.getAttribute('href')), ...icons.map((i) => i.src)];
@@ -122,11 +122,11 @@ async function visit(oldDir, address, tabs, slow) {
       });
       out.push([icons, icons ? 'new icons' : 'OLD ICONS']);
     }
-    if (address === '/') {
+    if (address === '/play') {
       const money = await hasMoney(page);
       out.push([money, money ? 'money there' : 'MONEY GONE']);
     }
-    if (address === '/' && tabs === 1 && !slow) {
+    if (address === '/play' && tabs === 1 && !slow) {
       // Offline, once everything is stored
       const all = await until(page, async ([code, oldCode]) => Boolean(await caches.match(code)) && !(code !== oldCode && (await caches.match(oldCode))) && (await (await caches.open('sawari-files-v3')).keys()).length > 60 && !(await caches.keys()).some((k) => k.startsWith('workbox-precache')), 100000, [newCode, codeOf(oldDir)]);
       if (!all) out.push([false, 'not everything stored, or old files left']);
@@ -136,7 +136,7 @@ async function visit(oldDir, address, tabs, slow) {
       const guide = await isNew(page, '/city-london.html', 8000);
       await page.goto(`${s.url}/nothing-here.html`, { waitUntil: 'commit' });
       const none = await page.evaluate(() => document.querySelector('h1')?.textContent);
-      await page.goto(`${s.url}/`, { waitUntil: 'commit' });
+      await page.goto(`${s.url}/play`, { waitUntil: 'commit' });
       const starts = await page.waitForFunction(() => document.body.dataset.state === 'title' && document.getElementById('loader').hidden, null, { timeout: 90000 }).then(() => true, () => false);
       out.push([guide && starts && none === 'No connection', `offline: guide ${guide}, game ${starts}, unknown "${none}"`]);
     }
@@ -153,8 +153,8 @@ async function visit(oldDir, address, tabs, slow) {
 const only = process.env.ONLY;
 const jobs = oldDirs.flatMap((dir) => [
   ...Object.keys(PAGES).map((address) => [dir, address, 1, false]),
-  [dir, '/', 3, false], [dir, '/city-london.html', 3, false],
-  [dir, '/', 1, true], [dir, '/city-london.html', 1, true],
+  [dir, '/play', 3, false], [dir, '/city-london.html', 3, false],
+  [dir, '/play', 1, true], [dir, '/city-london.html', 1, true],
 ]).filter((job) => !only || job.slice(1).join() === only);
 await Promise.all(Array.from({ length: Number(process.env.JOBS ?? 3) }, async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) await visit(...job);

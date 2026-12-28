@@ -23,7 +23,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const rules = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).headers.map((h) => [new RegExp(`^${h.source}$`), h.headers.find((x) => x.key === 'Cache-Control')?.value]);
 const ready = new Map();
 const server = http.createServer((q, r) => {
-  const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html');
+  const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html').replace(/^\/play$/, '/play.html');
   const file = path.join(root, p);
   if (!file.startsWith(root) || !fs.existsSync(file)) return r.writeHead(404).end();
   if (!ready.has(p)) {

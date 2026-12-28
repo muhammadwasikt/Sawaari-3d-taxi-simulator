@@ -43,14 +43,14 @@ async function run({ name, fault, later, upright, waits, offline, slow, stored }
   let count = new Map();
   let began = 0;
   const server = http.createServer((req, res) => {
-    const file = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html');
+    const file = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html').replace(/^\/play$/, '/play.html');
     const full = path.join(root, file);
     if (!fs.existsSync(full)) return res.writeHead(404).end();
     began ||= Date.now();
     const n = (count.get(file) ?? 0) + 1;
     count.set(file, n);
     // The page itself has arrived, or there would be nothing to look at
-    const what = file === '/index.html' && n === 1 ? null : now(file, n, Date.now() - began);
+    const what = file === '/play.html' && n === 1 ? null : now(file, n, Date.now() - began);
     if (what === 'reset') return res.destroy();
     if (what === '500') return res.writeHead(500).end('error');
     const body = fs.readFileSync(full);
@@ -62,7 +62,7 @@ async function run({ name, fault, later, upright, waits, offline, slow, stored }
     return res.writeHead(200, head).end(body);
   });
   await new Promise((done) => server.listen(0, done));
-  const url = `http://localhost:${server.address().port}/`;
+  const url = `http://localhost:${server.address().port}/play`;
   const context = await browser.newContext({ viewport: upright ? { width: 390, height: 844 } : { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await context.addInitScript(() => {

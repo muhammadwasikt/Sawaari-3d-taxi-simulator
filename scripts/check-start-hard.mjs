@@ -117,16 +117,16 @@ async function run({ name, how, end }) {
   const failed = new Map();
   let broken = how.net;
   const server = http.createServer((q, r) => {
-    const file = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html');
+    const file = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html').replace(/^\/play$/, '/play.html');
     const full = path.join(root, file);
     if (!fs.existsSync(full)) return r.writeHead(404).end();
-    if (broken && file !== '/index.html' && !failed.has(file)) return failed.set(file, 1), r.destroy();
+    if (broken && file !== '/play.html' && !failed.has(file)) return failed.set(file, 1), r.destroy();
     r.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(fs.readFileSync(full));
   });
   await new Promise((done) => server.listen(0, done));
   const context = await browser.newContext({ viewport: how.upright ? { width: 390, height: 844 } : { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: how.returning ? 'allow' : 'block' });
   await context.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-  const url = `http://localhost:${server.address().port}/?debug=1`;
+  const url = `http://localhost:${server.address().port}/play?debug=1`;
   const page = await context.newPage();
   const start = Date.now();
   let [state, detail, presses] = ['', '', 0];

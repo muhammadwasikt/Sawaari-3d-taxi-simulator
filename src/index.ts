@@ -18,6 +18,7 @@ import { VEHICLE_CATALOG } from './constants';
 import { driveWasPressed, NotReached, offerPatientFetch, onWeakConnection, patientBytes, pause, rememberDrive, restart, startedWell, wishLight } from './net/patient';
 import { PWAManager } from './pwa/pwaManager';
 import { homeCanonicalUrl } from './seo';
+import { PORTAL } from './config/paths';
 import { SoundEngine } from './audio/soundEngine';
 import type { EngineCallbacks, SawariGameEngine } from './sim/gameEngine';
 import { LateEngine } from './sim/lateEngine';
@@ -33,8 +34,9 @@ window.addEventListener('sawari:stage', fitInterface);
 
 function syncCanonicalAndSocialUrls(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const canonicalUrl = homeCanonicalUrl(MONETIZATION_CONFIG.siteUrl, window.location.origin);
-  const imageUrl = `${canonicalUrl}social-preview.jpg`;
+  const root = homeCanonicalUrl(MONETIZATION_CONFIG.siteUrl, window.location.origin);
+  const canonicalUrl = PORTAL ? root : `${root}play`;
+  const imageUrl = `${root}social-preview.jpg`;
 
   const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (canonicalEl) canonicalEl.href = canonicalUrl;

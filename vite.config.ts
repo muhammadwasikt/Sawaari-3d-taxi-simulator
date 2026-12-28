@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
 import { renderHome } from './site/home';
+import { renderLanding } from './site/landing';
 import { icon, iconFiles } from './site/icons';
 
 function normalizeSiteUrl(raw: string | undefined): string {
@@ -54,7 +55,13 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
+        const [address, query = ''] = (req.url ?? '').split('?');
+        const name = address.replace(/^\/+/, '');
+        if (name === '') return void res.setHeader('Content-Type', 'text/html; charset=utf-8').end(renderLanding(settings));
+        if (name === 'play' || name === 'play/') {
+          req.url = `/index.html${query && `?${query}`}`;
+          return next();
+        }
         const file = path.resolve(server.config.publicDir, name);
         const own = iconFiles().find((f) => f.fileName === name);
         if (own) return void res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : 'image/png').end(own.source);
@@ -64,13 +71,24 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
         res.end(text);
       });
     },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        req.url = req.url?.replace(/^\/play\/?(?=$|\?)/, '/play.html');
+        next();
+      });
+    },
     generateBundle() {
       for (const file of iconFiles()) this.emitFile({ type: 'asset', ...file });
       if (portal) return;
       for (const [fileName, source] of renderSite(settings)) this.emitFile({ type: 'asset', fileName, source });
     },
-    writeBundle() {
+    writeBundle(_, bundle) {
       if (portal) return;
+      // The game moves to /play, and the page that tells of it takes the root
+      const font = (what: string) => Object.keys(bundle).find((f) => f.includes(`barlow-condensed-latin-${what}`));
+      const at = (f?: string) => f && `/${f}`;
+      fs.renameSync(path.join(outDir, 'index.html'), path.join(outDir, 'play.html'));
+      fs.writeFileSync(path.join(outDir, 'index.html'), renderLanding(settings, { bold: at(font('700-normal')), heavy: at(font('800-italic')) }));
       for (const name of STATIC_TOKEN_FILES) {
         const target = path.join(outDir, name);
         fs.writeFileSync(target, applySitePlaceholders(fs.readFileSync(target, 'utf8'), base, email));
@@ -150,7 +168,8 @@ export default defineConfig(({ mode }) => {
               label,
             }))
           ),
-          start_url: '/',
+          // `id` keeps its name, so that an installed game stays the same one
+          start_url: '/play',
           scope: '/',
           prefer_related_applications: false,
           related_applications: [

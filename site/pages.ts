@@ -1,6 +1,11 @@
 import { SUMMARY } from '../src/config/about';
 
 export const AUTHOR = 'Muhammad Wasi Imran Khatri';
+export const AUTHOR_LINKS: [string, string][] = [
+  ['GitHub', 'https://github.com/muhammadwasikt'],
+  ['LinkedIn', 'https://www.linkedin.com/in/muhammadwasikt'],
+  ['Facebook', 'https://www.facebook.com/share/19EdaaFk27/'],
+];
 
 export interface Page {
   file: string;

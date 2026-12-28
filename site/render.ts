@@ -11,7 +11,7 @@ import type { VehicleSpec } from '../src/types';
 import { SUMMARY } from '../src/config/about';
 import { icon, iconLinks } from './icons';
 import { TAG_BODY, tagHead } from './tagManager';
-import { AUTHOR, FAQ, PAGES, type Page } from './pages';
+import { AUTHOR, AUTHOR_LINKS, FAQ, PAGES, type Page } from './pages';
 
 /**
  * Builds the information pages from `site/pages`: one menu, one footer, one style for all, and
@@ -28,8 +28,8 @@ export interface SiteSettings {
 
 const ROOT = path.resolve(import.meta.dirname ?? process.cwd(), '..');
 const here = fs.existsSync(path.join(process.cwd(), 'site/pages')) ? process.cwd() : ROOT;
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const n = (v: number) => Math.round(v).toLocaleString('en-US');
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const n = (v: number) => Math.round(v).toLocaleString('en-US');
 const table = (head: string[], rows: (string | number)[][]) =>
   `<div class="scroll"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 
@@ -107,7 +107,7 @@ const PARTS: Record<string, (arg: string) => string> = {
 
 const cards = (pages: Page[]) => `<ul class="cards">${pages.map((p) => `<li><a href="/${p.file}"><strong>${esc(p.name)}</strong><span>${esc(p.teaser)}</span></a></li>`).join('')}</ul>`;
 /** The maker and the publisher, the same on all pages. */
-export const authorEntity = (s: SiteSettings) => ({ '@type': 'Person', '@id': `${s.base}/about.html#author`, name: AUTHOR, url: `${s.base}/about.html`, description: 'Maker of the browser game Sawari' });
+export const authorEntity = (s: SiteSettings) => ({ '@type': 'Person', '@id': `${s.base}/about.html#author`, name: AUTHOR, url: `${s.base}/about.html`, description: 'Maker of the browser game Sawari', image: `${s.base}/assets/site/muhammad-wasi-imran-khatri.jpg`, sameAs: AUTHOR_LINKS.map(([, href]) => href) });
 export const publisherEntity = (s: SiteSettings) => ({ '@type': 'Organization', '@id': `${s.base}/#publisher`, name: 'Sawari', url: `${s.base}/`, logo: { '@type': 'ImageObject', url: `${s.base}${icon('large')}` }, email: s.email, founder: { '@id': `${s.base}/about.html#author` } });
 const strip = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -130,7 +130,7 @@ export const header = (current: string) => `<a class="skip" href="#text">To the 
   <header class="top">
     <a class="brand" href="/">SAWARI</a>
     <nav aria-label="Main">${MENU.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <a class="cta" href="/">Play now</a>
+    <a class="cta" data-play href="/play">Play now</a>
   </header>`;
 
 export const footer = () => `<footer class="foot">
@@ -157,6 +157,9 @@ function bodyOf(p: Page, s: SiteSettings): string {
     return `<img src="${src}" srcset="/assets/site/640/${path.basename(src)} 640w, ${src} 1280w" sizes="(max-width: 1040px) 100vw, 1000px"${size} ${when}`;
   });
 }
+
+/** On the page at the root (site/landing.ts). */
+const HOME_PICTURES = ['offer', 'pickup', 'drive', 'pays', 'bill', 'accident', 'city-new-york', 'city-london', 'city-tokyo', 'city-cairo'];
 
 /** Picture for links in messengers: a JPEG, because not all of them read WebP. */
 const social = (p: Page) => (p.image ? `/social/${path.basename(p.image).replace(/\.\w+$/, '')}.jpg` : '/social-preview.jpg');
@@ -250,7 +253,7 @@ export function renderSite(s: SiteSettings): Map<string, string> {
   const url = (loc: string, mod: string, more = '') => `  <url>\n    <loc>${s.base}${loc}</loc>\n    <lastmod>${mod}</lastmod>${more}\n  </url>`;
   const latest = PAGES.map((p) => p.updated).sort().at(-1)!;
   const pictures = (p: Page) => [...new Set([...bodyOf(p, s).matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]))].map(picture).join('');
-  out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${[url('/', latest, picture('/social-preview.jpg')), ...open.map((p) => url(`/${p.file}`, p.updated, pictures(p) + (p === video ? film : '')))].join('\n')}\n</urlset>\n`);
+  out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${[url('/', latest, HOME_PICTURES.map((p) => picture(`/assets/site/home-${p}.webp`)).join('')), url('/play', latest, picture('/social-preview.jpg')), ...open.map((p) => url(`/${p.file}`, p.updated, pictures(p) + (p === video ? film : '')))].join('\n')}\n</urlset>\n`);
   const facts = fs.readFileSync(path.join(here, 'site/llms.txt'), 'utf8')
     .replace('{{summary}}', SUMMARY)
     .replace('{{vehicles}}', byPrice.map((v, i) => `${i + 1}. **${v.name}**: ${v.topSpeedKmh} km/h, fare ×${v.baseFareMultiplier.toFixed(2)}, ${SEATS[v.id]} seats, level ${v.unlockLevel}, ${v.price ? `${n(v.price)} credits` : 'free'}`).join('\n'))

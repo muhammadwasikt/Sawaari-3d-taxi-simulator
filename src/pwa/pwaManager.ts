@@ -120,7 +120,7 @@ export class PWAManager {
     const code = new URL(document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? location.href).pathname;
     let tries = 0;
     // Stored before everything else: what this start has used
-    const first = ['/index.html', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin).map((u) => u.pathname)];
+    const first = ['/play.html', '/index.html', ...performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin).map((u) => u.pathname)];
     const store = async (): Promise<void> => {
       const { active } = await serviceWorker.ready;
       const { port1, port2 } = new MessageChannel();

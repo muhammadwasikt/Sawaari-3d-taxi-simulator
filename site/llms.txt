@@ -4,7 +4,8 @@
 
 Last updated {{updated}}. The full text of all guides: __SAWARI_BASE__/llms-full.txt
 
-- Play, free: __SAWARI_BASE__/
+- What it is: __SAWARI_BASE__/
+- Play, free: __SAWARI_BASE__/play
 - Developer / Publisher: Muhammad Wasi Imran Khatri
 - Contact: __SAWARI_EMAIL__
 

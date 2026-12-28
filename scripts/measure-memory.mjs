@@ -67,7 +67,7 @@ function count() {
 }
 
 const server = http.createServer((q, r) => {
-  const full = path.join(folder, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  const full = path.join(folder, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html').replace(/^\/play$/, '/play.html'));
   if (!fs.existsSync(full)) return r.writeHead(404).end();
   r.writeHead(200, { 'content-type': TYPES[path.extname(full)] ?? 'application/octet-stream' }).end(fs.readFileSync(full));
 });

@@ -5,14 +5,15 @@ import { PAGES } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
 import { iconFiles } from '../site/icons';
-import { HOME_DESCRIPTION, HOME_TITLE, renderHome } from '../site/home';
+import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderHome } from '../site/home';
+import { GAME_PARAMS, renderLanding } from '../site/landing';
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
 import { GTM_ID } from '../site/tagManager';
 import { homeCanonicalUrl } from './seo';
 
 const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as {
   redirects: { source: string; destination: string; permanent: boolean }[];
-  rewrites?: unknown[];
+  rewrites?: { source: string; destination: string }[];
 };
 
 test('home canonical is always the site root', () => {
@@ -24,12 +25,15 @@ test('home canonical is always the site root', () => {
 const SETTINGS = { base: 'https://example.org', email: 'somebody@example.org', adsense: '', adSlot: '' };
 const site = renderSite(SETTINGS);
 const rawHome = fs.readFileSync('index.html', 'utf8');
+/** The page to read at the root, and the game at /play. */
+const landing = renderLanding(SETTINGS);
 const home = renderHome(rawHome, SETTINGS);
+const front = [['index.html', landing], ['play.html', home]] as const;
 const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf('</main>'));
 const textOf = (html: string) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 test('unknown paths are not rewritten to the game', () => {
-  assert.equal(vercel.rewrites, undefined);
+  assert.deepEqual(vercel.rewrites, [{ source: '/play', destination: '/play.html' }]);
   assert.match(site.get('404.html')!, /name="robots" content="noindex"/);
 });
 
@@ -43,10 +47,10 @@ test('every page has a redirect from its address without .html, and merged pages
 
 test('no link inside the site leads nowhere, and no page is left without one', () => {
   const linked = new Set<string>();
-  for (const [file, html] of [...site, ['index.html', home] as const]) {
+  for (const [file, html] of [...site, ...front]) {
     if (!file.endsWith('.html')) continue;
     for (const [, href] of html.matchAll(/(?:href|src|poster)="(\/[^"#?]*)"/g)) {
-      if (href === '/' || href.startsWith('/src/')) continue;
+      if (href === '/' || href === '/play' || href.startsWith('/src/')) continue;
       const name = href.slice(1);
       assert.ok(site.has(name) || fs.existsSync(`public/${name}`) || iconFiles().some((f) => f.fileName === name), `${file} links to ${href}`);
       if (name !== file) linked.add(name);
@@ -56,8 +60,9 @@ test('no link inside the site leads nowhere, and no page is left without one', (
 });
 
 test('titles, descriptions and texts are the page\'s own and long enough', () => {
-  const seen = new Set<string>([HOME_TITLE, HOME_DESCRIPTION, HEADING]);
-  assert.ok(HOME_TITLE.length <= 65 && HOME_DESCRIPTION.length <= 160);
+  const seen = new Set<string>([HOME_TITLE, HOME_DESCRIPTION, GAME_TITLE, GAME_DESCRIPTION, HEADING]);
+  assert.equal(seen.size, 5);
+  for (const [title, text] of [[HOME_TITLE, HOME_DESCRIPTION], [GAME_TITLE, GAME_DESCRIPTION]]) assert.ok(title.length <= 65 && text.length <= 160);
   for (const p of PAGES) {
     for (const s of [p.title, p.description, p.h1]) {
       assert.ok(!seen.has(s), `used twice: ${s}`);
@@ -89,7 +94,7 @@ test('titles, descriptions and texts are the page\'s own and long enough', () =>
 });
 
 test('structured data parses, and answers are on the page as text', () => {
-  for (const [file, html] of [...site, ['index.html', home] as const]) {
+  for (const [file, html] of [...site, ...front]) {
     if (!file.endsWith('.html')) continue;
     const visible = textOf(html.slice(html.indexOf('<body')));
     for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
@@ -118,7 +123,7 @@ test('the publisher account stands in the head and in ads.txt only from the sett
 
 test('every page has the consent default and then Tag Manager, once each, from one source', () => {
   assert.ok(!rawHome.includes(GTM_ID), 'the ID stands only in site/tagManager.ts');
-  for (const [file, html] of [...site, ['index.html', home] as const]) {
+  for (const [file, html] of [...site, ...front]) {
     if (!file.endsWith('.html')) continue;
     const once = (what: string) => {
       assert.equal(html.split(what).length, 2, `${file}: ${what}`);
@@ -128,7 +133,7 @@ test('every page has the consent default and then Tag Manager, once each, from o
     assert.ok(consent < container && container < head && body < frame, file);
     assert.deepEqual([...new Set(html.match(/GTM-[A-Z0-9]+/g))], [GTM_ID]);
     // What a sheet in the game takes over holds none of it
-    if (file !== 'index.html') assert.doesNotMatch(mainOf(html), /<script|<noscript|gtag|GTM-/);
+    if (file !== 'index.html' && file !== 'play.html') assert.doesNotMatch(mainOf(html), /<script|<noscript|gtag|GTM-/);
   }
 });
 
@@ -145,7 +150,7 @@ test('the start page: one heading in the raw text, the same words everywhere, an
   assert.ok(before.includes(DETAILS));
   for (const [href] of HOME_LINKS) assert.ok(plain.includes(`href="${href}"`) && site.has(href.slice(1)), href);
   assert.ok(!/__SAWARI/.test(home));
-  const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(before)![1])['@graph'] as Record<string, unknown>[];
+  const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(landing)![1])['@graph'] as Record<string, unknown>[];
   const ids = new Set(graph.map((x) => x['@id']));
   const game = graph[0];
   for (const key of ['applicationCategory', 'browserRequirements', 'offers', 'playMode', 'inLanguage', 'screenshot', 'trailer', 'author', 'datePublished', 'dateModified']) assert.ok(game[key], key);
@@ -154,8 +159,23 @@ test('the start page: one heading in the raw text, the same words everywhere, an
   for (const url of [...(game.screenshot as string[]), game.image as string]) assert.ok(fs.existsSync(`public${url.slice(SETTINGS.base.length)}`), url);
 });
 
+test('the page at the root says what the game is without a line of its code, and leads to it', () => {
+  assert.equal(landing.match(/<h1/g)?.length, 1);
+  assert.doesNotMatch(landing, /type="module"|modulepreload|__SAWARI|undefined|NaN/);
+  assert.ok(landing.match(/href="\/play"/g)!.length >= 4);
+  assert.ok(landing.includes('<link rel="canonical" href="https://example.org/" />') && home.includes('<link rel="canonical" href="https://example.org/play" />'));
+  assert.doesNotMatch(landing + home, /name="robots" content="noindex/);
+  // Whoever comes with a wish for the game is sent on before anything is loaded
+  assert.ok(landing.indexOf("location.replace('/play'") < landing.indexOf('<title>'));
+  const read = ['src/index.ts', 'src/net/patient.ts', 'src/3d/look.ts', 'src/sim/gameEngine.ts', 'index.html'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  for (const [, name] of read.matchAll(/(?:params|searchParams|location\.search\))\.(?:get|has|set)\('(\w+)'/g)) assert.ok(GAME_PARAMS.includes(name), name);
+  for (const [, src] of landing.matchAll(/["' (](\/assets\/[\w./-]+\.(?:webp|mp4|jpg))/g)) assert.ok(fs.existsSync(`public${src}`), src);
+  for (const [tag] of landing.matchAll(/<img[^>]*>/g)) assert.match(tag, /width="\d+" height="\d+".*alt="[^"]{15,}"/, tag);
+  assert.ok(fs.statSync('public/assets/site/home-film-phone.mp4').size < 3e6);
+});
+
 test('every page is three clicks away at most, has a picture for messengers, and small pictures exist', () => {
-  let reached = new Set([...home.matchAll(/href="\/([\w-]+\.html)"/g)].map((m) => m[1]));
+  let reached = new Set([...landing.matchAll(/href="\/([\w-]+\.html)"/g)].map((m) => m[1]));
   for (let click = 1; click < 3; click++) reached = new Set([...reached, ...[...reached].flatMap((f) => [...(site.get(f) ?? '').matchAll(/href="\/([\w-]+\.html)"/g)].map((m) => m[1]))]);
   for (const p of PAGES) {
     if (!p.noindex) assert.ok(reached.has(p.file), p.file);
@@ -168,7 +188,7 @@ test('every page is three clicks away at most, has a picture for messengers, and
 test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
   const map = site.get('sitemap.xml')!;
   for (const [, loc] of map.matchAll(/<(?:image:loc|video:thumbnail_loc|video:content_loc)>https:\/\/example\.org([^<]+)</g)) assert.ok(fs.existsSync(`public${loc}`), loc);
-  assert.equal(map.match(/<url>/g)?.length, PAGES.filter((p) => !p.noindex).length + 1);
+  assert.equal(map.match(/<url>/g)?.length, PAGES.filter((p) => !p.noindex).length + 2);
   assert.match(map, /<video:duration>56</);
   const [short, full] = [site.get('llms.txt')!, site.get('llms-full.txt')!];
   for (const text of [short, full]) assert.ok(text.includes(SUMMARY) && !/\{\{|__SAWARI|undefined|<\/?[a-z]/.test(text));
@@ -196,7 +216,7 @@ test('the build for a portal carries the container, the name of the portal, and 
 
 test('no page names an icon that would keep its address with another picture', () => {
   const OLD = /["(/](?:favicon\.ico|icon-96\.png|icon\.svg|apple-touch-icon\.png|pwa-[\w-]+\.png)/;
-  const pages = [['index.html', home], ...[...site].filter(([name]) => name.endsWith('.html'))] as [string, string][];
+  const pages = [...front, ...[...site].filter(([name]) => name.endsWith('.html'))] as [string, string][];
   for (const [name, html] of pages) {
     assert.doesNotMatch(html, OLD, name);
     assert.equal(html.match(/<link rel="icon"[^>]* href="\/icons\/taxi-\w+-[0-9a-f]{8}\.\w+"/g)?.length, 4, name);
