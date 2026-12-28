@@ -2598,9 +2598,9 @@ export class SawariGameEngine {
     driver.rig.setDistance(this.shot || this.camera.position.distanceTo(driver.position) < 5 ? 0 : 30);
     driver.rig.shadowDisc.visible = false;
     if (busy) return;
-    // Seen from behind through a pane: on a weak device every third step is enough for hands on a wheel
+    // Seen from behind through a pane: on a weak device every third step is enough for hands on a wheel, and none behind dark panes
     this.driverDt += dt;
-    if (this.smallTextures && !this.shot && !this.sceneBusy && this.driverDt < (this.tier === 'lowest' ? 0.3 : 0.09)) {
+    if (this.smallTextures && !this.shot && !this.sceneBusy && (!driver.rig.root.visible || this.driverDt < (this.tier === 'lowest' ? 0.3 : 0.09))) {
       carFrame.seat(driver, carFrame.driverSeat);
       driver.follow();
       return;

@@ -196,11 +196,15 @@ export class ClosedCar {
 
   private still = '';
   private stillFor = 0;
+  private stillSince = 0;
   /** Joined anew only when it has stood like that for a while: not in the middle of a door that swings. */
   private settle(now: string): void {
-    this.stillFor = now === this.still ? this.stillFor + 1 : 0;
+    const at = performance.now();
+    if (now !== this.still) [this.stillFor, this.stillSince] = [0, at];
+    else this.stillFor++;
     this.still = now;
-    if (this.stillFor > 20) void this.build(now);
+    // Twenty pictures are a third of a second, but five seconds on a phone that needs this most
+    if (this.stillFor > 20 || (this.stillFor > 2 && at - this.stillSince > 400)) void this.build(now);
   }
 
   private show(on: boolean): void {

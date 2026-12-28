@@ -860,11 +860,21 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - New York, until 8 s into the drive: 51 programs instead of 57, 1 long one with shine instead of 21, text of all shaders 2,760 instead of 3,653 thousand letters. Cars, driver and
   people have no shine there now; outside, from the seat, in the accident scenes and in the garage the pictures look almost the same (gloves and stretcher included).
 - 26 to 28 draw calls while driving in New York and Cairo, 22 programs in one picture. Wanted: 20 to 25 calls, 6 to 8 programs.
-- Whether a phone with a weak chip starts sooner by it has not been measured. A start on a better step that falls to the lowest later still has about 120 calls until the next start.
+- Whether a phone with a weak chip starts sooner by it has not been measured. A start on low that falls to the lowest has 36 to 38 calls in New York once the parts of the taxi
+  are joined (with others being joined up to 61), against 26 to 28 when started there; about 120 is the picture right after the fall. Joining waited for twenty pictures, five seconds at four
+  pictures a second; now 0.4 s are enough.
 - Changing lowest, high, lowest, medium while driving: every shader was taken.
 - No work is added per picture: in 300 driven pictures no material changed, and the chip gets the same commands as from 908ed33 (22 programs, 18 plain draws, 57 matrices). Time on a
   slowed processor scatters too much to show a gain.
 - All nine vehicles on the lowest step beside 908ed33, front and rear: the paint is the clear yellow of the joined car from the first picture on; before, it was more orange until the parts were joined.
+
+### The game step on the plainest step, 28 December 2026
+
+- Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything
+  but the physics engine 3.50 and 3.62 -> 3.15 and 3.11 times its time, so about 12 % less; walkers about a quarter less; choosing the pieces of the city 0.28 -> 0.03. No real phone.
+- Done: walkers look closely only at cars that are near; the pieces of the city are chosen again after a metre of way; the driver is not moved behind panes that nobody sees through (after the measurement).
+- What is left is spread out: physics engine a quarter, walkers 15 %, traffic 12 %, all others below 6 % each.
+- `check-pops`: twice in about 35 runs of five minutes in one city a person stood somewhere else at once, 31 and 59 m away; it did not come back in 18 runs made to catch it. Cause not found.
 
 ### After an accident, and the camera, 28 December 2026
 

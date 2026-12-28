@@ -585,7 +585,12 @@ export class PedestrianManager {
 
   /** Nothing solid here: neither a house nor a tree nor a vehicle. */
   private isFree(x: number, z: number, room = BODY_M - 0.06): boolean {
-    return (this.ground?.clear(x, z, room) ?? true) && !this.around.some((b) => toBox(b, x, z) < room);
+    for (const b of this.around) {
+      // A box reaches no further than its two halves together; most cars are far away
+      const most = b.halfW + b.halfL + room;
+      if (Math.abs(b.x - x) < most && Math.abs(b.z - z) < most && toBox(b, x, z) < room) return false;
+    }
+    return this.ground?.clear(x, z, room) ?? true;
   }
 
   /** Puts somebody on a pavement near the player where he cannot see it, or `anywhere` before the first picture. */

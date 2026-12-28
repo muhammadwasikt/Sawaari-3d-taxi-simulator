@@ -32,13 +32,20 @@ export class CityBatch {
     const all = !this.hides || !seen;
     if (reach === Infinity && this.reach === Infinity && all && !this.thinned) return;
     this.thinned = !all;
-    this.places.forEach((p, i) => {
-      const on = Math.hypot(p.x - x, p.z - z) < reach && (all || p.piece < 0 || seen![p.piece] === 1);
+    // Standing, or a step further, changes nothing that one could see hundreds of metres away
+    const { last } = this;
+    if (last.reach === reach && last.seen === seen && Math.abs(last.x - x) < 1 && Math.abs(last.z - z) < 1) return;
+    this.last = { x, z, reach, seen };
+    for (let i = 0; i < this.places.length; i++) {
+      const p = this.places[i];
+      const [dx, dz] = [p.x - x, p.z - z];
+      const on = dx * dx + dz * dz < reach * reach && (all || p.piece < 0 || seen![p.piece] === 1);
       if (on !== p.on) this.mesh.setVisibleAt(i, (p.on = on));
-    });
+    }
   }
 
   private thinned = false;
+  private last: { x: number; z: number; reach: number; seen: Uint8Array | null } = { x: Infinity, z: 0, reach: 0, seen: null };
 
   dispose(): void {
     this.mesh.dispose();
