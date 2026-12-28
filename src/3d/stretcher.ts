@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { joinColours } from './closedCar';
+import { look } from './look';
 
 /** Length of a leg from its hinge to the axle, and where it hangs under the bed. */
 const LEG = 0.9;
@@ -91,6 +93,11 @@ export class Stretcher {
     mesh(new THREE.BoxGeometry(0.42, 0.24, 0.22), red, 0, 0.12, 0, this.bag);
     mesh(new THREE.BoxGeometry(0.43, 0.035, 0.225), grey, 0, 0.14, 0, this.bag);
     mesh(new THREE.TorusGeometry(0.07, 0.01, 5, 12, Math.PI), rubber, 0, 0.24, 0, this.bag);
+    // Where every draw call counts, what moves together is one
+    if (look.plainest) for (const o of [this.group, this.bag, ...this.legs.flatMap((l) => [l.pivot, l.axle])]) {
+      const joined = joinColours(o, [this.blanket, ...this.straps]);
+      if (joined) keep(joined);
+    }
     this.cover(0);
     this.stand(BED_HIGH, BED_HIGH);
   }

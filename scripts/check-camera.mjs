@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The driving camera. The taxi is put close to walls all over the city, and the chase camera must neither come nearer than 4.2 m
+ * The driving camera. The taxi is put close to walls all over the city, and the chase camera must neither come nearer than 5 m
  * nor stand in a wall. Last, a hundred trunks and posts of every city are set right between the camera
  * and the taxi: it has to give way by itself.
  *
@@ -29,7 +29,7 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
     const g = e.streets.ground;
     const crowns = g.source.crowns ?? [];
     // ---- The chase camera, close to walls
-    const chase = { places: 0, nearest: 99, inWall: 0, inCar: 0, jumps: 0, below42: 0 };
+    const chase = { places: 0, nearest: 99, inWall: 0, inCar: 0, jumps: 0, below5: 0 };
     let last = null;
     for (const mode of ['chase', 'far', 'cinematic']) {
       e.settings.cameraMode = mode;
@@ -56,14 +56,14 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
           const c = e.camPos;
           const d = c.distanceTo(at);
           chase.nearest = Math.min(chase.nearest, d);
-          if (d < 4.15) chase.below42++;
+          if (d < 5) chase.below5++;
           if (e.cityWorld.isInsideBuilding(c.x, c.z)) { chase.inWall++; (chase.where ??= []).push([mode, +at.x.toFixed(1), +at.z.toFixed(1), h, +c.x.toFixed(1), +c.y.toFixed(1), +c.z.toFixed(1), e.cityWorld.isInsideBuilding(at.x, at.z)]); }
         }
       }
     }
     chase.nearest = +chase.nearest.toFixed(2);
     // ---- Trunks and posts between the chase camera and the taxi: standing, then on a drive past them
-    const posts = { places: 0, covered: 0, most: 0, drive: 0, driveCovered: 0, fastest: 0, where: [] };
+    const posts = { places: 0, covered: 0, drive: 0, driveCovered: 0, where: [] };
     e.settings.cameraMode = 'chase';
     const between = (c, at) => g.postsNear(at.x, at.z, 12).some((q) => {
       const [dx, dz] = [at.x - c.x, at.z - c.z];
@@ -86,18 +86,15 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
       const at = e.playerModel.root.position.clone();
       const quat = e.playerModel.root.quaternion.clone();
       for (let k = 0; k < 90; k++) e.updateDrivingCamera(1 / 30, at, quat, 0, spec);
-      if (between(e.camPos, at)) { posts.covered++; if (posts.where.length < 4) posts.where.push([+at.x.toFixed(1), +at.z.toFixed(1), +spot.headingRad.toFixed(1), +e.chaseAside.toFixed(2)]); }
-      posts.most = Math.max(posts.most, Math.abs(e.chaseAside));
+      if (between(e.camPos, at)) { posts.covered++; if (posts.where.length < 4) posts.where.push([+at.x.toFixed(1), +at.z.toFixed(1), +spot.headingRad.toFixed(1)]); }
       // Off at 30 km/h with a bend, so that the camera passes what stood beside it
       const f = new V();
       for (let k = 0; k < 45; k++) {
-        const was = e.chaseAside;
         const turn = Math.sin(k / 14) * 0.03 * (i % 2 ? 1 : -1);
         quat.premultiply(e.playerModel.root.quaternion.clone().setFromAxisAngle(new V(0, 1, 0), turn));
         f.set(0, 0, 1).applyQuaternion(quat);
         at.addScaledVector(f, 8.3 / 30);
         e.updateDrivingCamera(1 / 30, at, quat, 30, spec);
-        posts.fastest = Math.max(posts.fastest, Math.abs(e.chaseAside - was) * 30);
         posts.drive++;
         if (between(e.camPos, at)) posts.driveCovered++;
       }
@@ -127,11 +124,9 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
       }
       if (hit) { leaves.covered++; if (leaves.where.length < 4) leaves.where.push([+at.x.toFixed(1), +at.z.toFixed(1), +eye.y.toFixed(2)]); }
     }
-    posts.most = +posts.most.toFixed(2);
-    posts.fastest = +posts.fastest.toFixed(2);
     return { chase, posts, leaves };
   });
-  const ok = r.chase.below42 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.leaves.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
+  const ok = r.chase.below5 === 0 && r.chase.inWall === 0 && r.chase.jumps === 0 && r.posts.covered <= 2 && r.leaves.covered <= 2 && r.posts.driveCovered < r.posts.drive * 0.02;
   if (!ok) bad++;
   console.log(ok ? 'ok  ' : 'FAIL', city, JSON.stringify(r));
   await page.close();

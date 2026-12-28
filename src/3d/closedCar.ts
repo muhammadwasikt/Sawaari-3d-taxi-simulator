@@ -31,6 +31,27 @@ function coloured(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMa
   return out;
 }
 
+/** Panes, paint, seams and trim become one mesh. Nobody sees in any more, so nothing is drawn of the inside. */
+export function joinPlain(copy: THREE.Group, shapes: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+  const all = copy.children as THREE.Mesh[];
+  const of = (m: THREE.Mesh) => m.material as THREE.MeshStandardMaterial;
+  const lens = all.filter((m) => of(m).name === 'lens' || of(m).name === 'lens_red');
+  const found = all.filter((m) => of(m).name === 'trim' || of(m).name === 'glass_tinted' || (!of(m).map && !of(m).transparent && !LAMPS.includes(of(m).name)));
+  const indexed = found.every((m) => m.geometry.index);
+  const parts = found.map((m) => coloured(m.geometry, of(m))).map((g) => (indexed || !g.index ? g : g.toNonIndexed()));
+  const joined = parts.length ? mergeGeometries(parts, false) : null;
+  if (!joined) return shapes;
+  joined.computeBoundingSphere();
+  const gone = new Set([...found, ...lens].map((m) => m.geometry));
+  for (const m of [...found, ...lens]) m.removeFromParent();
+  for (const g of gone) g.dispose();
+  plainSurface ??= new THREE.MeshLambertMaterial({ name: 'plain_car', vertexColors: true });
+  const mesh = new THREE.Mesh(joined, plainSurface);
+  mesh.receiveShadow = true;
+  copy.add(mesh);
+  return [...shapes.filter((g) => !gone.has(g)), joined];
+}
+
 const _back = new THREE.Matrix4();
 const _at = new THREE.Matrix4();
 
@@ -75,27 +96,6 @@ export class ClosedCar {
     this.wheels.castShadow = this.wheels.receiveShadow = true;
     this.wheels.frustumCulled = this.wheels.visible = false;
     model.root.add(this.wheels);
-  }
-
-  /** Panes, paint, seams and trim become one mesh. Nobody sees in any more, so nothing is drawn of the inside. */
-  private joinPlain(copy: THREE.Group, shapes: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
-    const all = copy.children as THREE.Mesh[];
-    const of = (m: THREE.Mesh) => m.material as THREE.MeshStandardMaterial;
-    const lens = all.filter((m) => of(m).name === 'lens' || of(m).name === 'lens_red');
-    const found = all.filter((m) => of(m).name === 'trim' || of(m).name === 'glass_tinted' || (!of(m).map && !of(m).transparent && !LAMPS.includes(of(m).name)));
-    const indexed = found.every((m) => m.geometry.index);
-    const parts = found.map((m) => coloured(m.geometry, of(m))).map((g) => (indexed || !g.index ? g : g.toNonIndexed()));
-    const joined = mergeGeometries(parts, false);
-    if (!joined) return shapes;
-    joined.computeBoundingSphere();
-    const gone = new Set([...found, ...lens].map((m) => m.geometry));
-    for (const m of [...found, ...lens]) m.removeFromParent();
-    for (const g of gone) g.dispose();
-    plainSurface ??= new THREE.MeshLambertMaterial({ name: 'plain_car', vertexColors: true });
-    const mesh = new THREE.Mesh(joined, plainSurface);
-    mesh.receiveShadow = true;
-    copy.add(mesh);
-    return [...shapes.filter((g) => !gone.has(g)), joined];
   }
 
   private wheelShape: THREE.BufferGeometry | null = null;
@@ -251,7 +251,7 @@ export class ClosedCar {
     if (this.stand() !== key) return step.value.forEach((g) => g.dispose());
     this.show(false);
     this.shapes.forEach((g) => g.dispose());
-    this.shapes = this.gatherLamps(copy, plain ? this.joinPlain(copy, step.value) : step.value);
+    this.shapes = this.gatherLamps(copy, plain ? joinPlain(copy, step.value) : step.value);
     this.dressWheels(plain);
     this.builtPlain = plain;
     this.parts = parts;
@@ -271,4 +271,66 @@ export class ClosedCar {
     this.wheels?.removeFromParent();
     this.wheels?.dispose();
   }
+}
+
+/**
+ * A car of the police or the ambulance on the plainest step. Its doors do open, and everybody sees in: whatever
+ * moves together is one shape with its colours in the points, and hangs where the parts themselves hung.
+ */
+export async function joinJointed(model: VehicleModelInstance): Promise<() => void> {
+  const find = (name: string) => model.root.getObjectByName(name);
+  const joints = [model.passengerDoorPivot, model.driverDoorPivot, find('pane_drv'), find('pane_kerb'), find('rear_door_l'), find('rear_door_r'), model.chassisGroup].filter((o): o is THREE.Object3D => Boolean(o));
+  const shapes: THREE.BufferGeometry[] = [];
+  model.root.updateWorldMatrix(true, true);
+  for (const joint of new Set(joints)) {
+    const parts: THREE.Mesh[] = [];
+    const visit = (o: THREE.Object3D): void => {
+      if ((o !== joint && joints.includes(o)) || !o.visible || (o as THREE.LOD).isLOD || o === model.windshieldCrackPlane || o === model.farModel || o === model.steeringWheelPivot) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && !Array.isArray(mesh.material) && mesh.geometry.getAttribute('position') && mesh.geometry.getAttribute('normal')) parts.push(mesh);
+      o.children.forEach(visit);
+    };
+    visit(joint);
+    if (parts.length < 2) continue;
+    const back = joint.matrixWorld.clone().invert();
+    const copy = new THREE.Group();
+    for (const m of parts) {
+      const { name } = m.material as THREE.Material;
+      if (name === 'engine_bay' || name === 'glass_inner') continue;
+      const twin = new THREE.Mesh(m.geometry, m.material);
+      back.clone().multiply(m.matrixWorld).decompose(twin.position, twin.quaternion, twin.scale);
+      twin.renderOrder = m.renderOrder;
+      copy.add(twin);
+    }
+    const work = mergeInSteps(copy);
+    let step = work.next();
+    while (!step.done) {
+      await slice();
+      step = work.next();
+    }
+    shapes.push(...joinPlain(copy, step.value));
+    for (const m of parts) m.layers.set(RESTING);
+    joint.add(...copy.children);
+  }
+  return () => shapes.forEach((g) => g.dispose());
+}
+
+/** The parts of one colour each that hang side by side on `parent`, as one shape. */
+export function joinColours(parent: THREE.Object3D, stays: readonly THREE.Object3D[] = []): THREE.BufferGeometry | null {
+  const parts = parent.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && !stays.includes(o));
+  if (parts.length < 2) return null;
+  const shapes = parts.map((m) => {
+    m.updateMatrix();
+    const g = coloured(m.geometry, m.material as THREE.MeshStandardMaterial);
+    // The points belong to the part itself, which stays as it is
+    g.setAttribute('position', g.getAttribute('position').clone());
+    g.setAttribute('normal', g.getAttribute('normal').clone());
+    return g.applyMatrix4(m.matrix);
+  });
+  const joined = mergeGeometries(shapes, false);
+  if (!joined) return null;
+  plainSurface ??= new THREE.MeshLambertMaterial({ name: 'plain_car', vertexColors: true });
+  for (const m of parts) m.removeFromParent();
+  parent.add(new THREE.Mesh(joined, plainSurface));
+  return joined;
 }

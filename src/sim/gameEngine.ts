@@ -5,7 +5,8 @@ import { Stance } from '../3d/vehicles/stance';
 import { HandSteering, lockAt, steerFor } from './steering';
 import { TurnGuide } from './turnGuide';
 import { look, WetGlints } from '../3d/look';
-import { belowCrowns, chasePlace, follow, freeWay, giveWay, keepOff } from './scenes/chase';
+import { freeWay } from './scenes/chase';
+import { Orbit } from './scenes/orbit';
 import { Puffs } from '../3d/puffs';
 import { spinOf } from './knock';
 import { slimTextures } from '../3d/slimTextures';
@@ -210,6 +211,7 @@ export class SawariGameEngine {
   private handSteering = new HandSteering();
   private turnGuide = new TurnGuide();
   private hardOverS = 0;
+  private afterHitS = 0;
   private handWheel: { angle: number; held: boolean } | null = null;
   private hornHeld = false;
 
@@ -619,6 +621,7 @@ export class SawariGameEngine {
   /** Whoever is near, and those who come to an accident, are built while the bar still runs; on a slow line no longer than this. */
   private async waitForStreets(): Promise<void> {
     await this.closedCar?.ready();
+    if (this.streets) await this.emergency.rehearse(this.streets, this.taxiBox(this.lastPlayerX, this.lastPlayerZ, this.getPlayerHeadingRad()), this.currentCity.id).catch(() => {});
     const wait = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => {}), new Promise((go) => window.setTimeout(go, ms))]);
     // On the plainest step there is little to build, and nothing may be left for later
     await wait(Promise.all([this.emergencyReady, this.pedestrians.ready, ...(this.traffic.onlyFar ? [] : [this.traffic.ready])]), this.tier === 'lowest' ? 45000 : 6000);
@@ -1579,11 +1582,14 @@ export class SawariGameEngine {
     const helps = this.analogSteer === 0 && !this.handWheel && this.settings.steeringMode !== 'tilt' && !brakeKey && this.touchInput.brake < 0.1 && Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 28;
     const demand = THREE.MathUtils.clamp(wanted + this.analogSteer, -1, 1);
     const reversing = this.lastForwardMs < -0.5 || brakeKey && this.lastForwardMs < 1;
-    const turn = this.playerModel && !reversing && !handbrakeKey && !this.touchInput.handbrake
+    // Whoever has just hit something keeps the line; no help steers then
+    this.afterHitS = Math.max(0, this.afterHitS - dt);
+    if (this.afterHitS > 0) this.turnGuide.reset();
+    const turn = this.playerModel && this.afterHitS <= 0 && !reversing && !handbrakeKey && !this.touchInput.handbrake
       ? this.turnGuide.step({ dt, wanted: demand, x: this.lastPlayerX, z: this.lastPlayerZ, headingRad: this.getPlayerHeadingRad(), speedMs: this.lastForwardMs, route: this.jobs.activeJob?.routeNodeIds ?? [] }, this.roadGraph)
       : { bend: null, mostMs: null };
     const steered = this.handSteering.step({
-      dt, wanted, speedMs: this.lastForwardMs, sensitivity: sens, maxAngleRad: spec.maxSteerAngleRad, wheelbase: spec.wheelbase, lane: helps ? this.place?.lane ?? null : null,
+      dt, wanted, speedMs: this.lastForwardMs, sensitivity: sens, maxAngleRad: spec.maxSteerAngleRad, wheelbase: spec.wheelbase, lane: helps && this.afterHitS <= 0 ? this.place?.lane ?? null : null,
     });
     // A wheel or a tilted phone can ask for the whole lock at any speed; more than the tyres hold is of no use
     const lock = Math.min(1, lockAt(this.lastForwardMs, spec.maxSteerAngleRad, spec.wheelbase) * 1.4);
@@ -2251,7 +2257,13 @@ export class SawariGameEngine {
     if (imp.isTraffic) {
       const after = this.traffic.crash(imp.trafficVehicleIndex, { ...taxi, vx, vz, massKg: spec.massKg + 160 }, nx, nz, { x, z });
       if (!after) return;
-      if (after.closing > 1.5) {
+      if (after.light) {
+        // A bicycle or scooter takes a little speed off a car and does not turn it
+        const was = Math.hypot(vx, vz) || 1;
+        const k = Math.max(0.6, Math.min(1, (after.vx * vx + after.vz * vz) / (was * was)));
+        this.physics.holdLine(vx * k, vz * k);
+        this.afterHitS = 1.5;
+      } else if (after.closing > 1.5) {
         const off = (x - taxi.x) * nz - (z - taxi.z) * nx;
         this.physics.carryOn(after.vx, after.vz, spinOf(Math.hypot(after.vx - vx, after.vz - vz), -off, spec.chassisLength) * 0.5);
       }
@@ -2270,7 +2282,8 @@ export class SawariGameEngine {
     if (!thing) return;
     this.streets?.ground.remove(thing);
     this.physics.removeSmall(thing.x, thing.z);
-    this.physics.carryOn(vx * 0.9, vz * 0.9);
+    this.physics.holdLine(vx * 0.93, vz * 0.93);
+    this.afterHitS = 0.8;
     imp.intensity = Math.min(imp.intensity, 2.6);
   }
 
@@ -2610,12 +2623,12 @@ export class SawariGameEngine {
     }
     if (pick) {
       world.boxes = [...world.boxes, ...this.emergency.claims];
-      const { eye, aim, fov } = pickShot(picture.people, aspect, world, picture);
+      const { eye, aim, fov } = pickShot(picture.people, aspect, world, { ...picture, last: this.shot ? { eye: this.camPos, aim: this.camTarget } : null });
       const from = new THREE.Vector3(eye.x, eye.y, eye.z);
       const to = new THREE.Vector3(aim.x, aim.y, aim.z);
       // A cut to nearly the same place looks like a jolt: then the old picture stays, if it shows them all
       const jolt = this.shot && this.shotPlace !== kind && from.distanceTo(this.camPos) < 4 && angleBetween(from, to, this.camPos, this.camTarget) < 0.52;
-      const stays = jolt && shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, picture.people, aspect, world) > 0.85;
+      const stays = jolt && shareSeen({ eye: this.camPos, aim: this.camTarget, fov: this.camera.fov }, picture.people, aspect, world) > 0.6;
       this.shotPlace = place;
       if (stays) this.shotDark = 0;
       else this.cutTo(kind, from, to, fov);
@@ -2749,8 +2762,8 @@ export class SawariGameEngine {
     if (this._fwd.lengthSq() > 0.0001) this._fwd.normalize();
 
     // The view opens up a little with speed
-    const wanted = this.baseFov + 7 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
-    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-2.5 * dt));
+    const wanted = this.baseFov + 3 * THREE.MathUtils.smoothstep(speedKmh, 25, 130);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, wanted, 1 - Math.exp(-0.8 * dt));
     if (Math.abs(fov - this.camera.fov) > 0.005) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -2779,84 +2792,34 @@ export class SawariGameEngine {
     else this.kerbFree ??= this.freeForKerb(pos, Math.atan2(this._fwd.x, this._fwd.z) + turn, mode === 'far' ? 9.2 : mode === 'cinematic' ? 7.8 : 6, (mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95) - 0.75);
     this.kerbTurn += ((this.kerbFree ? turn : 0) - this.kerbTurn) * (1 - Math.exp(-2.2 * dt));
     const aspectPullback = this.camera.aspect < 0.85 ? 1.15 : 1.0;
-    const baseBack = mode === 'far' ? 10.2 : mode === 'cinematic' ? 8.8 : 7.0;
-    const baseHeight = mode === 'far' ? 4.4 : mode === 'cinematic' ? 3.8 : 2.95;
-    // A step nearer and lower while somebody gets in or out: people are small beside a car
-    const close = this.carFrame ? Math.min(1, Math.abs(this.kerbTurn) / 0.21) : 0;
-    const desiredBack = baseBack * distScale * aspectPullback + Math.min(1.6, speedKmh * 0.012) - close;
-
+    const [reach, rise] = mode === 'far' ? [10.8, 0.3] : mode === 'cinematic' ? [9.2, 0.28] : [7.6, 0.24];
     const inside = this.cityWorld?.isInsideBuilding;
-    const cut = this.snapChase;
-    const wish = {
-      car: pos, headingRad: Math.atan2(this._fwd.x, this._fwd.z) + this.kerbTurn, back: desiredBack, height: baseHeight - close * 0.75, lastSide: this.chaseSide,
-      isWall: (x: number, z: number) => inside?.(x, z) ?? false,
-      tall: [...this.carsNear(pos.x, pos.z, 16), ...this.emergency.boxes].filter((b) => (b.height ?? 1.5) > 2.1),
-    };
-    let place = chasePlace(wish);
-    // Its place depends a little on the last one. Behind a cut there is none: it finds its rest before it is seen
-    for (let i = 0; cut && i < 12 && Math.abs(place.side - wish.lastSide) > 1e-3; i++) {
-      wish.lastSide = place.side;
-      place = chasePlace(wish);
-    }
-    this.chaseSide = place.side;
-    this._v1.set(place.x, pos.y + place.y, place.z);
-    // A trunk or a post is about to stand between: aside in good time, and back slowly
-    const v = speedKmh / 3.6;
     const ground = this.streets?.ground;
-    const posts = ground ? [...ground.postsNear(pos.x, pos.z, desiredBack + v + 2), ...ground.thingsNear(pos.x, pos.z, desiredBack + 4).filter((t) => (t.height ?? 1) > 2.2).map((t) => ({ x: t.x, z: t.z, radius: Math.min(t.halfW, t.halfL) }))] : [];
-    const aside = giveWay({ eye: place, car: pos, velocity: { x: this._fwd.x * v, z: this._fwd.z * v }, last: this.chaseAside, posts, isWall: (x, z) => inside?.(x, z) ?? false });
-    const pull = (aside - this.chaseAside) * (1 - Math.exp(-3.5 * dt));
-    this.chaseAside = cut ? aside : this.chaseAside + THREE.MathUtils.clamp(pull, -2.4 * dt, 2.4 * dt);
-    const reach = Math.hypot(pos.x - place.x, pos.z - place.z) || 1;
-    this._v1.x -= ((pos.z - place.z) / reach) * this.chaseAside;
-    this._v1.z += ((pos.x - place.x) / reach) * this.chaseAside;
-    // Leaves: under them in good time, and up again slowly
-    const crowns = (ground?.source.crowns ?? []).filter((c) => Math.abs(c.x - pos.x) < 26 && Math.abs(c.z - pos.z) < 26);
-    const lower = place.y - belowCrowns({ x: this._v1.x, y: place.y, z: this._v1.z }, pos, crowns, 0.6 + Math.min(3, v * 0.35));
-    if (cut) this.chaseLower = lower;
-    this.chaseLower += (lower - this.chaseLower) * (1 - Math.exp(-(lower > this.chaseLower ? 5 : 1.4) * dt));
-    this._v1.y -= this.chaseLower;
-    // Set down somewhere else: the camera is there at once, not on its way through the car
-    const snapped = this.snapChase || this.camPos.distanceTo(this._v1) > 9;
-    if (snapped) {
-      this.snapChase = false;
-      this.camPos.copy(this._v1);
-      this.camTarget.set(pos.x + this._fwd.x * 6.5, pos.y + 1.25, pos.z + this._fwd.z * 6.5);
-      this.camWish.copy(this._v1);
-      this.camAim.copy(this.camTarget);
-    }
-    const rate = 8.5 * this.settings.cameraSensitivity;
-    for (const k of ['x', 'y', 'z'] as const) this.camPos[k] = follow(this.camPos[k], this.camWish[k], this._v1[k], rate, dt);
-    this.camWish.copy(this._v1);
-    // On the way from one place to the next it does not go through a corner either
-    for (let i = 0; inside && i < 6 && inside(this.camPos.x, this.camPos.z); i++) this.camPos.lerp(this._v1, i === 5 ? 1 : 0.35);
-    keepOff(this.camPos, pos);
-
-    // From the side the taxi itself is in the middle, not the road ahead of it
-    const ahead = 6.5 * Math.max(0.1, 1 - Math.abs(place.side) * 1.1);
-    this._v2.set(pos.x + this._fwd.x * ahead, pos.y + 1.25, pos.z + this._fwd.z * ahead);
-    for (const k of ['x', 'y', 'z'] as const) this.camTarget[k] = follow(this.camTarget[k], this.camAim[k], this._v2[k], 12, dt);
-    this.camAim.copy(this._v2);
-
-    // The last word: nothing between the taxi and the lens, at once when something comes in, slowly out again
-    const above = this._v1.set(pos.x, pos.y + Math.max(2, spec.chassisHeight + 0.45), pos.z);
-    const around = {
-      isWall: (x: number, z: number) => inside?.(x, z) ?? false,
-      boxes: [...this.carsNear(pos.x, pos.z, 18), ...this.emergency.boxes, ...(ground?.thingsNear(pos.x, pos.z, 11).filter((b) => (b.height ?? 0) > 1.2) ?? [])],
-      people: this.peopleNear(pos.x, pos.z, 11),
-      ground: pos.y,
-    };
-    const free = freeWay(above, this.camPos, around);
-    this.chaseReach = snapped ? free : Math.min(free, this.chaseReach + dt * 0.5);
-    this.camera.position.lerpVectors(above, this.camPos, this.chaseReach);
-    // Shut in on all sides: from above, where there always is room, and back again without a jump
-    const high = this._v2.set(above.x - this._fwd.x * 1.2, above.y + 3.4, above.z - this._fwd.z * 1.2);
-    const shut = this.camera.position.distanceTo(above) < 2.4 && freeWay(above, high, around) > 0.95;
-    if (snapped) this.chaseHigh = shut ? 1 : 0;
-    this.chaseHigh += ((shut ? 1 : 0) - this.chaseHigh) * (1 - Math.exp(-(shut ? 9 : 2.5) * dt));
-    if (this.chaseHigh > 0.01) this.camera.position.lerp(high, this.chaseHigh);
-    if (this.trauma > 0.01) {
-      const shake = this.trauma * this.trauma * 0.35;
+    const far = reach * distScale * aspectPullback;
+    const v = Math.abs(speedKmh) / 3.6;
+    this.orbit.update({
+      car: pos,
+      headingRad: Math.atan2(this._fwd.x, this._fwd.z) + this.kerbTurn,
+      reach: Math.max(5, far),
+      rise,
+      speedMs: v,
+      rate: this.settings.cameraSensitivity,
+      dt,
+      cut: this.snapChase || this.orbitAt.distanceTo(pos) > 9,
+      roof: Math.max(2, spec.chassisHeight + 0.45),
+      isWall: (x, z) => inside?.(x, z) ?? false,
+      boxes: [...this.carsNear(pos.x, pos.z, far + 8), ...this.emergency.boxes, ...(ground?.thingsNear(pos.x, pos.z, far + 3) ?? [])].filter((b) => (b.height ?? 1.5) > 1.6),
+      posts: ground?.postsNear(pos.x, pos.z, far + v + 2) ?? [],
+      crowns: ground?.crownsNear(pos.x, pos.z, far + v + 4) ?? [],
+    });
+    this.snapChase = false;
+    this.orbitAt.copy(pos);
+    this.camPos.copy(this.orbit.eye);
+    this.camTarget.copy(this.orbit.aim);
+    this.camera.position.copy(this.camPos);
+    // Five centimetres at most, and none where every picture counts
+    if (this.trauma > 0.01 && !look.plainest) {
+      const shake = this.trauma * this.trauma * 0.1;
       this.camera.position.x += (Math.random() - 0.5) * shake;
       this.camera.position.y += (Math.random() - 0.5) * shake;
     }
@@ -2877,31 +2840,11 @@ export class SawariGameEngine {
   /** Whether the camera may go to the kerb side for the one who gets in or out; asked once for each. */
   private kerbFree: boolean | null = null;
 
-  /** Everybody on foot round a point. */
-  private peopleNear(x: number, z: number, reach: number): { x: number; z: number }[] {
-    const out: { x: number; z: number }[] = [];
-    for (const w of this.pedestrians.getWalkers()) if (Math.abs(w.worldX - x) < reach && Math.abs(w.worldZ - z) < reach) out.push({ x: w.worldX, z: w.worldZ });
-    const { rider } = this.pedestrians;
-    if (rider) out.push(rider);
-    for (const p of this.emergency.staff()) out.push({ x: p.worldX, z: p.worldZ });
-    return out;
-  }
-
   /** Seconds since the driving camera was last moved; it moves once in a picture. */
   private cameraDt = 0;
-  /** Where camera and look wanted to be in the last picture. */
-  private camWish = new THREE.Vector3();
-  private camAim = new THREE.Vector3();
-  /** Share of the way to its place that the camera may go. */
-  private chaseReach = 1;
-  /** 1 while it looks down from above. */
-  private chaseHigh = 0;
-  /** How far the camera has slid round the car. */
-  private chaseSide = 0;
-  /** How far it stands aside for a trunk or a post, in metres. */
-  private chaseAside = 0;
-  /** How far it has gone down for the leaves of a tree. */
-  private chaseLower = 0;
+  private orbit = new Orbit();
+  /** Where the taxi was when the camera was last set. */
+  private orbitAt = new THREE.Vector3(1e5, 0, 0);
 
   /** The taxi as the hero of the title screen, moved aside so the menu does not cover it. */
   private updateTitleCamera(dt: number, pos: THREE.Vector3, spec: VehicleSpec): void {

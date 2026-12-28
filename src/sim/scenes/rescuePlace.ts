@@ -1,6 +1,6 @@
 import type { Place, Size } from './drive';
-import { footpath, gapBetween, pathLength, toBox, type Box, type Ground } from './ground';
-import { choosePlaces, type Streets } from './responder';
+import { atOnce, footpathSteps, gapBetween, pathLength, toBox, type Box, type Ground } from './ground';
+import { chooseSteps, type Streets } from './responder';
 
 type Point = { x: number; z: number };
 
@@ -48,7 +48,9 @@ export function openSides(ground: Ground, patient: Box, others: readonly Box[]):
 }
 
 /** The way for the stretcher from an ambulance that stands at `box`. */
-export function stretcherWay(ground: Ground, box: Box, patient: Box, others: readonly Box[]): { way: Point[]; side: 1 | -1; alongside: boolean } | null {
+export const stretcherWay = (...args: Parameters<typeof stretcherSteps>): { way: Point[]; side: 1 | -1; alongside: boolean } | null => atOnce(stretcherSteps(...args));
+
+export function* stretcherSteps(ground: Ground, box: Box, patient: Box, others: readonly Box[]): Generator<void, { way: Point[]; side: 1 | -1; alongside: boolean } | null> {
   const [dock, turn] = [rearOf(box, DOCK_M), rearOf(box, TURN_M)];
   const all = [...others, { ...box, halfL: box.halfL - 0.1 }];
   type Found = { way: Point[]; side: 1 | -1; alongside: boolean; cost: number };
@@ -62,13 +64,13 @@ export function stretcherWay(ground: Ground, box: Box, patient: Box, others: rea
     for (const end of [1, -1]) {
       const entry = besideOf(patient, side, 1.2, end * 2.3);
       const free = ground.clear(entry.x, entry.z, 0.6) && all.every((o) => toBox(o, entry.x, entry.z) > 0.6);
-      const way = free && footpath(ground, turn, entry, [...all, lies], 0.42, 17);
+      const way = free && (yield* footpathSteps(ground, turn, entry, [...all, lies], 0.42, 17));
       if (!way) continue;
       const cost = pathLength(way) + 2.3;
       if (!best || cost < best.cost) best = { way: [dock, ...way, beside], side, alongside: true, cost };
     }
     if (best?.side === side) continue;
-    const way = footpath(ground, turn, beside, [...all, lies], 0.42, 17);
+    const way = yield* footpathSteps(ground, turn, beside, [...all, lies], 0.42, 17);
     if (way && (!best || pathLength(way) + 6 < best.cost)) best = { way: [dock, ...way], side, alongside: false, cost: pathLength(way) + 6 };
   }
   return best && { way: best.way, side: best.side, alongside: best.alongside };
@@ -86,15 +88,25 @@ export function plainWay(box: Box, patient: Box, planned: 1 | -1): { way: Point[
   return { way: [rearOf(box, DOCK_M), turn, besideOf(patient, side, 1.25, end * 2.3), besideOf(patient, side)], side, alongside: true };
 }
 
+/** The next one of `rescuePlans`, with its stops handed on. */
+export function* nextPlan(plans: Generator<RescuePlan | void, void>): Generator<void, RescuePlan | null> {
+  for (;;) {
+    const { done, value } = plans.next();
+    if (done) return null;
+    if (value) return value;
+    yield;
+  }
+}
+
 /**
  * Places for the ambulance, the best first. They are worked out one by one, because most are never needed.
- * What the caller adds to `failed` on the way keeps the neighbours of that place from being offered.
+ * In between it stops with nothing, see `atOnce`. What the caller adds to `failed` on the way keeps the neighbours of that place from being offered.
  */
-export function* rescuePlans(streets: Streets, patient: Box, size: Size, others: readonly Box[], failed: readonly Place[] = []): Generator<RescuePlan> {
+export function* rescuePlans(streets: Streets, patient: Box, size: Size, others: readonly Box[], failed: readonly Place[] = []): Generator<RescuePlan | void, void> {
   const { ground, graph } = streets;
   const kerbward = graph.drivingSide === 'right' ? 1 : -1;
   const all = [...others, patient];
-  const places = choosePlaces(streets, patient, 21, size, all, (p) => {
+  const places = yield* chooseSteps(streets, patient, 21, size, all, (p) => {
     const room = rearRoom(p.box);
     if (!ground.fits(room, 0) || others.some((o) => gapBetween(o, room) < 0.3) || gapBetween(patient, room) < 0.1) return null;
     const rear = rearOf(p.box, TURN_M);
@@ -109,7 +121,7 @@ export function* rescuePlans(streets: Streets, patient: Box, size: Size, others:
     if (failed.some((f) => f.edge === place.edge && Math.abs(f.along - place.along) < 5)) continue;
     last = place;
     if (++tried > 60) return;
-    const found = stretcherWay(ground, place.box, patient, others);
+    const found = yield* stretcherSteps(ground, place.box, patient, others);
     if (found) yield { place, ...found };
   }
 }

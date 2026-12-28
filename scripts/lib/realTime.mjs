@@ -32,7 +32,7 @@ export function realTime() {
     // A new place for the same part is a cut as well
     if (e.shotAge < lastAge) cuts++;
     lastAge = e.shotAge;
-    const at = { x: e.camera.position.x, z: e.camera.position.z, h: heading(), place: e.shot ? `${e.shotPlace} ${cuts}` : 'drive' };
+    const at = { x: e.camera.position.x, y: e.camera.position.y, z: e.camera.position.z, h: heading(), place: e.shot ? `${e.shotPlace} ${cuts}` : 'drive' };
     const w = window.__watch;
     w.jumps ??= [];
     if (last && last.place === at.place) {
@@ -47,7 +47,7 @@ export function realTime() {
       w.sinceCut = 0;
       // A cut to nearly the same place is a jolt
       const turn = Math.abs(Math.atan2(Math.sin(at.h - last.h), Math.cos(at.h - last.h)));
-      if (e.shot && last.place !== 'drive' && Math.hypot(at.x - last.x, at.z - last.z) < 2.6 && turn < 0.45 && Math.hypot(at.x - last.x, at.z - last.z) + turn > 0.05) (w.jolts ??= []).push([last.place, at.place, +Math.hypot(at.x - last.x, at.z - last.z).toFixed(1), Math.round(turn * 57)]);
+      if (e.shot && last.place !== 'drive' && Math.hypot(at.x - last.x, at.y - last.y, at.z - last.z) < 3 && turn < 0.45 && Math.hypot(at.x - last.x, at.z - last.z) + turn > 0.05) (w.jolts ??= []).push([last.place, at.place, +Math.hypot(at.x - last.x, at.z - last.z).toFixed(1), Math.round(turn * 57)]);
     }
     else if (w.sinceCut !== undefined && w.sinceCut < 1200 && last) {
       w.sinceCut += ms;

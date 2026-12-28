@@ -87,6 +87,25 @@ export class Ground {
     return out;
   }
 
+  private crownGrid: Map<number, { x: number; z: number; radius: number; from: number }[]> | null = null;
+  /** Crowns of trees within `r`; a city has over a thousand. */
+  crownsNear(x: number, z: number, r: number): { x: number; z: number; radius: number; from: number }[] {
+    if (!this.crownGrid) {
+      this.crownGrid = new Map();
+      for (const c of this.source.crowns ?? []) {
+        const key = Math.floor(c.x / 16) * 65536 + Math.floor(c.z / 16);
+        const list = this.crownGrid.get(key);
+        if (list) list.push(c);
+        else this.crownGrid.set(key, [c]);
+      }
+    }
+    const out: { x: number; z: number; radius: number; from: number }[] = [];
+    for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++) for (let j = Math.floor((z - r) / 16); j <= Math.floor((z + r) / 16); j++) {
+      for (const c of this.crownGrid.get(i * 65536 + j) ?? []) if (Math.abs(c.x - x) <= r && Math.abs(c.z - z) <= r) out.push(c);
+    }
+    return out;
+  }
+
   postsNear(x: number, z: number, r: number): Post[] {
     const out: Post[] = [];
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
@@ -135,27 +154,34 @@ export function toBox(box: Box, x: number, z: number): number {
   return Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - box.halfW), Math.max(0, Math.abs(dx * sin + dz * cos) - box.halfL));
 }
 
-function corners(b: Box): [number, number][] {
-  const [sin, cos] = [Math.sin(b.headingRad), Math.cos(b.headingRad)];
-  return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([s, k]) => [b.x + cos * b.halfW * s + sin * b.halfL * k, b.z - sin * b.halfW * s + cos * b.halfL * k]);
-}
-
 /** Free space between two boxes; 0 when they touch or overlap. Far apart a little less than there is. */
 export function gapBetween(a: Box, b: Box): number {
-  const rough = Math.hypot(b.x - a.x, b.z - a.z) - a.halfL - a.halfW - b.halfL - b.halfW;
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const rough = Math.hypot(dx, dz) - a.halfL - a.halfW - b.halfL - b.halfW;
   if (rough > 20) return rough;
-  const [ca, cb] = [corners(a), corners(b)];
-  let apart = false;
-  for (const box of [a, b]) {
-    for (const h of [box.headingRad, box.headingRad + Math.PI / 2]) {
-      const [ux, uz] = [Math.sin(h), Math.cos(h)];
-      const span = (c: [number, number][]) => c.reduce(([lo, hi], [x, z]) => [Math.min(lo, x * ux + z * uz), Math.max(hi, x * ux + z * uz)], [Infinity, -Infinity]);
-      const [[a0, a1], [b0, b1]] = [span(ca), span(cb)];
-      if (a1 < b0 || b1 < a0) apart = true;
-    }
-  }
+  const [sa, ca, sb, cb] = [Math.sin(a.headingRad), Math.cos(a.headingRad), Math.sin(b.headingRad), Math.cos(b.headingRad)];
+  // Turned against each other: how wide the one is in the directions of the other
+  const cross = Math.abs(sa * cb - ca * sb);
+  const same = Math.abs(sa * sb + ca * cb);
+  // The middle of the one, seen from the other, sideways and lengthwise
+  const [ax, az] = [Math.abs(dx * ca - dz * sa), Math.abs(dx * sa + dz * ca)];
+  const [bx, bz] = [Math.abs(dx * cb - dz * sb), Math.abs(dx * sb + dz * cb)];
+  const apart =
+    ax > a.halfW + b.halfW * same + b.halfL * cross ||
+    az > a.halfL + b.halfL * same + b.halfW * cross ||
+    bx > b.halfW + a.halfW * same + a.halfL * cross ||
+    bz > b.halfL + a.halfL * same + a.halfW * cross;
   if (!apart) return 0;
-  return Math.min(...ca.map(([x, z]) => toBox(b, x, z)), ...cb.map(([x, z]) => toBox(a, x, z)));
+  let least = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const [u, v] = [k & 1 ? 1 : -1, k & 2 ? 1 : -1];
+    least = Math.min(
+      least,
+      toBox(b, a.x + ca * a.halfW * u + sa * a.halfL * v, a.z - sa * a.halfW * u + ca * a.halfL * v),
+      toBox(a, b.x + cb * b.halfW * u + sb * b.halfL * v, b.z - sb * b.halfW * u + cb * b.halfL * v)
+    );
+  }
+  return least;
 }
 
 /** Whether `box` keeps `gap` metres from another, or a little from ground that people need. */
@@ -163,25 +189,38 @@ export const keeps = (box: Box, other: Box, gap: number): boolean =>
   Math.hypot(other.x - box.x, other.z - box.z) > box.halfL + other.halfL + box.halfW + other.halfW + gap || gapBetween(box, other) >= (other.soft ? Math.min(gap, 0.2) : gap);
 
 /** The nearest place where something of this size fits, turned as it is. */
-export function nearestRoom(ground: Ground, box: Box, others: readonly Box[], gap: number, reach = 6, also: (at: Box) => boolean = () => true): { x: number; z: number } | null {
+export const nearestRoom = (...args: Parameters<typeof nearestRoomSteps>): { x: number; z: number } | null => atOnce(nearestRoomSteps(...args));
+
+export function* nearestRoomSteps(ground: Ground, box: Box, others: readonly Box[], gap: number, reach = 6, also: (at: Box) => boolean = () => true): Generator<void, { x: number; z: number } | null> {
   const ok = (x: number, z: number) => {
     const at = { ...box, x, z };
-    return ground.fits(at) && others.every((o) => keeps(at, o, gap)) && also(at);
+    return others.every((o) => keeps(at, o, gap)) && ground.fits(at) && also(at);
   };
   if (ok(box.x, box.z)) return { x: box.x, z: box.z };
-  for (let r = 0.3; r <= reach; r += 0.3) {
-    const n = Math.max(8, Math.round(r * 10));
+  for (let r = 0.3; r <= reach; r += r < 1.5 ? 0.3 : 0.5) {
+    const n = Math.max(8, Math.round(r * 7));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const [x, z] = [box.x + Math.sin(a) * r, box.z + Math.cos(a) * r];
       if (ok(x, z)) return { x, z };
+      if (i % 6 === 5) yield;
     }
   }
   return null;
 }
 
+/** Long searches stop every now and then, so that they can be spread over several pictures. This does them in one go. */
+export function atOnce<T>(work: Generator<unknown, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
 /** A way on foot round everything, or null. `room` is what a person, or two with a stretcher, need to each side. */
-export function footpath(ground: Ground, from: { x: number; z: number }, to: { x: number; z: number }, others: readonly Box[], room = 0.45, longest = 18, also: (x: number, z: number) => boolean = () => true): { x: number; z: number }[] | null {
+export const footpath = (...args: Parameters<typeof footpathSteps>): { x: number; z: number }[] | null => atOnce(footpathSteps(...args));
+
+export function* footpathSteps(ground: Ground, from: { x: number; z: number }, to: { x: number; z: number }, others: readonly Box[], room = 0.45, longest = 18, also: (x: number, z: number) => boolean = () => true): Generator<void, { x: number; z: number }[] | null> {
   const STEP = 0.5;
   const margin = 7;
   const [x0, z0] = [Math.min(from.x, to.x) - margin, Math.min(from.z, to.z) - margin];
@@ -230,7 +269,9 @@ export function footpath(ground: Ground, from: { x: number; z: number }, to: { x
   state[start] = state[goal] = 1;
   cost[start] = 0;
   push(0, start);
+  let looked = 0;
   while (heap.length) {
+    if (++looked % 10 === 0) yield;
     const [, k] = pop();
     if (k === goal) break;
     const [i, j] = [k % nx, Math.floor(k / nx)];
@@ -260,6 +301,7 @@ export function footpath(ground: Ground, from: { x: number; z: number }, to: { x
   const out = [raw[0]];
   for (let i = 0; i < raw.length - 1; ) {
     let j = raw.length - 1;
+    yield;
     while (j > i + 1 && !straight(raw[i], raw[j])) j--;
     out.push(raw[j]);
     i = j;

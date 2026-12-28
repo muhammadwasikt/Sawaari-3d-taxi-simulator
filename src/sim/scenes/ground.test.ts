@@ -3,8 +3,8 @@ import test from 'node:test';
 import type { DirectedEdge, RoadGraph } from '../../game/navigation';
 import { RoadPath } from '../../game/roadPath';
 import { follow, placesNear, poseOn } from './drive';
-import { footpath, gapBetween, Ground, nearestRoom, pathLength, type Box } from './ground';
-import { lying, rearRoom, rescuePlans } from './rescuePlace';
+import { atOnce, footpath, gapBetween, Ground, nearestRoom, pathLength, type Box } from './ground';
+import { lying, rearRoom, rescuePlans , nextPlan } from './rescuePlace';
 import { pickShot, sees, shareSeen } from './shot';
 
 /** A street 9 m wide along Z with houses 3 m behind the kerbs. */
@@ -51,7 +51,7 @@ test('an ambulance stands on the road, clear of the taxi, with a way for the str
   const g = street();
   const taxi = car(-2.2, 0);
   const patient = lying(-1.5, 6, 0.4);
-  const plan = rescuePlans({ graph, ground: g }, patient, size, [taxi]).next().value!;
+  const plan = atOnce(nextPlan(rescuePlans({ graph, ground: g }, patient, size, [taxi])))!;
   assert.ok(plan);
   assert.ok(gapBetween(plan.place.box, taxi) >= 1.5);
   assert.ok(g.fits(rearRoom(plan.place.box), 0));

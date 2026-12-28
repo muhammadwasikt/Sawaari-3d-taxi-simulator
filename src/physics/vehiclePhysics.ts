@@ -353,6 +353,16 @@ export class PhysicsSimulation {
     }
   }
 
+  /** After something light: this speed, the heading from before the blow, and no turning. */
+  holdLine(vx: number, vz: number): void {
+    if (!this.playerBody) return;
+    const { x, y, z, w } = this._beforeQuat;
+    this.playerBody.setRotation({ x, y, z, w }, true);
+    this.playerBody.setLinvel({ x: vx, y: 0, z: vz }, true);
+    this.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.lastSpeedMs = Math.hypot(vx, vz);
+  }
+
   /** After a crash with something that gives way: the speed that is left, and a turn from a blow beside the middle. */
   carryOn(vx: number, vz: number, spin = 0): void {
     if (!this.playerBody) return;

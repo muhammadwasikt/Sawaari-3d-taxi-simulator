@@ -1,7 +1,7 @@
 import type { DirectedEdge, RoadGraph } from '../../game/navigation';
 import type { RoadPath } from '../../game/roadPath';
-import { chain, follow, headingOf, paceOn, placesNear, poseOn, wayFrom, wayOn, waysTo, type Drive, type Place, type Size } from './drive';
-import { gapBetween, type Box, type Ground } from './ground';
+import { chain, follow, followSteps, headingOf, paceOn, placesNearSteps, poseOn, wayFrom, wayOn, waysTo, type Drive, type Place, type Size } from './drive';
+import { atOnce, gapBetween, type Box, type Ground } from './ground';
 
 export interface Streets {
   graph: RoadGraph;
@@ -79,10 +79,15 @@ export class Responder {
   }
 
   /** Appears out of sight and takes the way to `place`. */
-  comeFromAfar(streets: Streets, place: Place, others: readonly Box[], cars: readonly Box[], seen: (x: number, z: number) => boolean, never: readonly Box[] = []): boolean {
+  comeFromAfar(...args: Parameters<Responder['comeInSteps']>): boolean {
+    return atOnce(this.comeInSteps(...args));
+  }
+
+  *comeInSteps(streets: Streets, place: Place, others: readonly Box[], cars: readonly Box[], seen: (x: number, z: number) => boolean, never: readonly Box[] = []): Generator<void, boolean> {
     const { graph, ground } = streets;
     const starts: { edges: DirectedEdge[]; path: RoadPath; starts: number[]; from: number; to: number; score: number }[] = [];
     for (const { edges } of waysTo(graph, place.edge, place.along, 130)) {
+      yield;
       const line = chain(graph, edges);
       const to = line.starts[line.starts.length - 1] + place.along;
       for (const [rank, away] of FROM_AFAR.entries()) {
@@ -101,12 +106,12 @@ export class Responder {
     for (const w of starts) {
       const tail = w.edges.slice(-2).map((e) => `${e.fromNodeId}>${e.toNodeId}`).join();
       if (dead.has(tail)) continue;
-      if (fits === 0 && !follow(ground, w.path, Math.max(w.from, w.to - 26), w.to, this.size, others, { start: 0, end: place.offset })) {
+      if (fits === 0 && !(yield* followSteps(ground, w.path, Math.max(w.from, w.to - 26), w.to, this.size, others, { start: 0, end: place.offset }))) {
         dead.add(tail);
         continue;
       }
       if (++fits > 14) return false;
-      const drive = follow(ground, w.path, w.from, w.to, this.size, others, { start: 0, end: place.offset });
+      const drive = yield* followSteps(ground, w.path, w.from, w.to, this.size, others, { start: 0, end: place.offset });
       if (!drive) continue;
       this.take(w.edges, w.path, w.starts, drive);
       this.place = place;
@@ -119,6 +124,18 @@ export class Responder {
       return true;
     }
     return false;
+  }
+
+  /** Whether a way leads from here to a place; nothing changes. */
+  *reachesSteps(streets: Streets, place: Place, others: readonly Box[]): Generator<void, boolean> {
+    const here = this.locate();
+    const edges = here && wayFrom(streets.graph, here.edge, here.along, (e) => (e === place.edge ? place.along : null));
+    if (!edges) return false;
+    const line = chain(streets.graph, edges);
+    const from = line.path.project(this.x, this.z, 9);
+    const to = line.starts[line.starts.length - 1] + place.along;
+    if (!from || from.along > to - 1) return false;
+    return (yield* followSteps(streets.ground, line.path, from.along, to, this.size, others, { start: this.offsetFrom(line.path, from.along), end: place.offset, from: { x: this.x, z: this.z, headingRad: this.headingRad } })) !== null;
   }
 
   /** From where it is now to a place, if there is a way. */
@@ -165,10 +182,21 @@ export class Responder {
   }
 
   /** Drives off along the street, or back the way it came where the street ends. */
-  leave(streets: Streets, others: readonly Box[]): void {
-    const here = this.locate();
+  leave(streets: Streets, others: readonly Box[], found: Parameters<Responder['take']> | null = atOnce(this.leaveSteps(streets, others))): void {
     this.place = null;
     this.backsUp = false;
+    if (found) {
+      this.take(...found);
+      this.stops = false;
+      return;
+    }
+    // Hemmed in, or at the end of a street: back the way it came, as far as it takes
+    this.backsUp = this.reverse(this.locate() && !this.reversing ? 8 : 60);
+  }
+
+  /** The way off along the street, for `leave`; nothing changes yet. */
+  *leaveSteps(streets: Streets, others: readonly Box[]): Generator<void, Parameters<Responder['take']> | null> {
+    const here = this.locate();
     if (here) {
       const edges = wayOn(streets.graph, here.edge, here.along, 130);
       const line = chain(streets.graph, edges);
@@ -176,15 +204,11 @@ export class Responder {
       for (const ahead of from ? [120, 70, 40] : []) {
         const to = Math.min(line.path.length - this.size.halfL, from!.along + ahead);
         if (to < from!.along + 18) continue;
-        const drive = follow(streets.ground, line.path, from!.along, to, this.size, others, { start: this.offsetFrom(line.path, from!.along), end: null, from: this });
-        if (!drive) continue;
-        this.take(edges, line.path, line.starts, drive);
-        this.stops = false;
-        return;
+        const drive = yield* followSteps(streets.ground, line.path, from!.along, to, this.size, others, { start: this.offsetFrom(line.path, from!.along), end: null, from: { x: this.x, z: this.z, headingRad: this.headingRad } });
+        if (drive) return [edges, line.path, line.starts, drive];
       }
     }
-    // Hemmed in, or at the end of a street: back the way it came, as far as it takes
-    this.backsUp = this.reverse(here && !this.reversing ? 8 : 60);
+    return null;
   }
 
   /** Stands at a place at once, when no way leads there. */
@@ -333,9 +357,13 @@ export class Responder {
 }
 
 /** The place on a street beside or behind a point that suits `score` best; lower is better, null is no. */
-export function choosePlaces(streets: Streets, at: { x: number; z: number }, reach: number, size: Size, others: readonly Box[], score: (p: Place) => number | null): Place[] {
+export const choosePlaces = (...args: Parameters<typeof chooseSteps>): Place[] => atOnce(chooseSteps(...args));
+
+export function* chooseSteps(streets: Streets, at: { x: number; z: number }, reach: number, size: Size, others: readonly Box[], score: (p: Place) => number | null): Generator<void, Place[]> {
   const rated: { place: Place; score: number }[] = [];
-  for (const place of placesNear(streets.graph, streets.ground, at, reach, size, others)) {
+  let n = 0;
+  for (const place of yield* placesNearSteps(streets.graph, streets.ground, at, reach, size, others)) {
+    if (++n % 8 === 0) yield;
     const s = score(place);
     if (s !== null) rated.push({ place, score: s + (place.edge.against ? 2.5 : 0) });
   }

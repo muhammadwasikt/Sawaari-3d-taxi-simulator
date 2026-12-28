@@ -854,3 +854,22 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - `check-pops`, low: people jump at about 49 m in Cairo, 7 in five minutes (3 before); one appears at 10 m in New York (none before).
 - Every pair of streets at 60 to 120 degrees, odd junctions too (`ANY=1`), keys, 33 ms: steered 2 to 12 m before the stop line 219 of 240 come round;
   steered at the line or up to 4 m behind it only 127 of 192. The usual set after the last change: 349 of 360.
+
+### After an accident, and the camera, 28 December 2026
+
+The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, the taxi turned away by itself, and help was "on its way" for ever.
+
+- Hang: the search for the places of ambulance and police was done in one picture. It now stops several hundred times a second of play and goes
+  on in the next picture. Longest step after hitting a two-wheeler on this computer: 210 ms before, 29 ms in 22 accidents now (median of the
+  longest 16 ms, two runs side by side). One search, for an ambulance whose place was taken, still took 1.4 s in one of 40 accidents at one place; it is spread too.
+  **The wanted 3 ms are not reached**: the picture of the cut itself takes 10 to 25 ms, and about 20 to 60 steps of an accident take more than 3 ms.
+- Stuck: `scripts/check-hang.mjs`, 25 accidents in each city on roads, pavements, in corners and off the road, half of them with the foot still down:
+  all 100 scenes begin and end; the taxi stands for at most 5.7 s before. On weak devices a rider who was hit could
+  vanish without any help coming, because no figure was free; that is mended.
+- The taxi keeps its line: 0 to 3 degrees within 1.4 s of hitting a bicycle, scooter or motorbike (38 and 47 before), from behind and from the front;
+  from the side only a few cases could be set up. More only where it runs into a car or a post right after.
+- Draw calls with the ambulance near, plainest step: 116 -> 58 to 65; with the police car 99 -> 68.
+- Camera: `scripts/check-steady.mjs`, a careless player, 3 minutes in each city. Nearer or farther by more than half a metre: 60 to 73 times
+  a minute before, never now, at 33 and 150 ms a picture and in all three views; never nearer than 7.4 m, never in a house. How
+  much the taxi moves in the picture while driving straight: 95 of 100 pictures under 2 to 4.5 % of the height a second (wanted 3).
+- `check-accidents`, low, 10 in each city: 39 of 40 without a fault, one a tenth of a second too long.

@@ -1136,12 +1136,14 @@ export class PedestrianManager {
     let best = -1;
     let bestBy = -1;
     this.walkers.forEach((w, i) => {
-      if (w.fallTimer > 0 || w.carried || !w.rig) return;
-      const by = w.resting ? 1e4 : w.hidden ? Math.hypot(w.worldX - x, w.worldZ - z) : -1;
+      if (w.fallTimer > 0 || w.carried) return;
+      // With few figures on the street nobody may be free: then one without a figure, which `reveal` gives it, or whoever is farthest
+      const by = Math.hypot(w.worldX - x, w.worldZ - z) + (w.resting || w.hidden ? 1e4 : 0) + (w.rig ? 1e3 : 0);
       if (by > bestBy) [best, bestBy] = [i, by];
     });
     const w = this.walkers[best];
     if (!w) return -1;
+    this.reveal(best);
     if (this.ground && !this.ground.clear(x, z, 0.3)) [vx, vz] = [0, 0];
     this.setPath(w, [{ x, z }, { x: x + 1, z }]);
     Object.assign(w, { resting: false, worldX: x, worldZ: z, toEnd: false, evade: 0, protest: 0, panicTimer: 0, knockVelX: vx, knockVelZ: vz, fallTimer: 50, hitCooldown: 50, placedSec: 0, headingRad: Math.atan2(vx, vz) });

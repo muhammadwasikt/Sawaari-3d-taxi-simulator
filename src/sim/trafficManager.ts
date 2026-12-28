@@ -827,7 +827,7 @@ export class TrafficManager {
    * The taxi has run into a vehicle: both go on as their weights decide. Returns the taxi's speed
    * afterwards, and who has fallen off two wheels.
    */
-  crash(index: number, taxi: Rolling & { x: number; z: number }, nx: number, nz: number, at: { x: number; z: number }): { vx: number; vz: number; closing: number; rider: { x: number; z: number; vx: number; vz: number } | null } | null {
+  crash(index: number, taxi: Rolling & { x: number; z: number }, nx: number, nz: number, at: { x: number; z: number }): { vx: number; vz: number; closing: number; /** A two-wheeler: hardly felt by a car. */ light: boolean; rider: { x: number; z: number; vx: number; vz: number } | null } | null {
     const a = this.agents[index];
     if (!a || a.resting) return null;
     const [sin, cos] = [Math.sin(a.headingRad), Math.cos(a.headingRad)];
@@ -835,6 +835,7 @@ export class TrafficManager {
     const mass = a.spec.massKg * (isHeavyVehicle(a.spec) ? 1.4 : 1) + (a.model?.isTwoWheeler ? 60 : 0);
     const after = crash(taxi, { ...before, massKg: mass }, nx, nz);
     const { closing } = after;
+    const light = /motorcycle|scooter|bicycle/.test(a.spec.vehicleClass);
     const dmg = Math.min(60, Math.round(closing * 4));
     const ahead = -(nx * sin + nz * cos);
     a.damage = {
@@ -847,7 +848,7 @@ export class TrafficManager {
     // A touch stops it for a moment, a blow pushes it away
     if (closing < 1.5) {
       if (a.shockCooldown <= 0) [a.damagedTimer, a.shockCooldown, a.speedMs] = [3, 14, 0];
-      return { vx: after.a.vx, vz: after.a.vz, closing, rider: null };
+      return { vx: after.a.vx, vz: after.a.vz, closing, light, rider: null };
     }
     const pushed = Math.hypot(after.b.vx - before.vx, after.b.vz - before.vz);
     const off = (at.x - a.x) * nz - (at.z - a.z) * nx;
@@ -873,7 +874,7 @@ export class TrafficManager {
       const side = Math.sign((a.x - taxi.x) * nz - (a.z - taxi.z) * nx) || 1;
       rider = { x: a.x + nx * 0.4 + nz * side * 0.7, z: a.z + nz * 0.4 - nx * side * 0.7, vx: after.b.vx * 0.55 + nz * side * 3.2, vz: after.b.vz * 0.55 - nx * side * 3.2 };
     }
-    return { vx: after.a.vx, vz: after.a.vz, closing, rider };
+    return { vx: after.a.vx, vz: after.a.vz, closing, light, rider };
   }
 
   private pickUp(a: TrafficAgent): void {

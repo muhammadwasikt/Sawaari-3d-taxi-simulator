@@ -1,6 +1,6 @@
 import type { DirectedEdge, RoadGraph } from '../../game/navigation';
 import { laneOffset, lanePath, RoadPath, turnPath } from '../../game/roadPath';
-import { gapBetween, keeps, type Box, type Ground } from './ground';
+import { atOnce, gapBetween, keeps, type Box, type Ground } from './ground';
 
 /** A way along the streets for a vehicle of a scene, from pose to pose. */
 export interface Drive {
@@ -46,7 +46,9 @@ export function chain(graph: RoadGraph, edges: readonly DirectedEdge[]): { path:
  * Follows `path` from `from` to `to` and swings out where something stands in the way. The offsets
  * are measured to the right of the lane. Null when there is no way through.
  */
-export function follow(ground: Ground, path: RoadPath, from: number, to: number, size: Size, others: readonly Box[], opts: { start?: number; end?: number | null; gap?: number; /** Where the vehicle is now, to begin exactly there. */ from?: { x: number; z: number; headingRad: number } } = {}): Drive | null {
+export const follow = (...args: Parameters<typeof followSteps>): Drive | null => atOnce(followSteps(...args));
+
+export function* followSteps(ground: Ground, path: RoadPath, from: number, to: number, size: Size, others: readonly Box[], opts: { start?: number; end?: number | null; gap?: number; /** Where the vehicle is now, to begin exactly there. */ from?: { x: number; z: number; headingRad: number } } = {}): Generator<void, Drive | null> {
   const n = Math.max(2, Math.round((to - from) / STATION));
   const step = (to - from) / n;
   const width = LANES * 2 + 1;
@@ -60,6 +62,12 @@ export function follow(ground: Ground, path: RoadPath, from: number, to: number,
   const first = path.poseAt(from);
   const start: Box = { x: first.x - first.dirZ * (opts.start ?? 0), z: first.z + first.dirX * (opts.start ?? 0), headingRad: headingOf(first.dirX, first.dirZ), ...size };
   const gaps = others.map((b) => Math.max(0.02, Math.min(gap, gapBetween(start, b) - 0.05)));
+  /** Those that can be in the way at all on each row. */
+  const rows: number[][] = [];
+  const nearRow = (i: number): number[] => {
+    const p = path.poseAt(from + i * step);
+    return (rows[i] ??= others.flatMap((b, k) => (Math.hypot(b.x - p.x, b.z - p.z) < LANES * SIDE + size.halfL + size.halfW + b.halfL + b.halfW + gap ? [k] : [])));
+  };
   const memo = new Map<number, number>();
   /** What it costs to be here; Infinity when there is no room. */
   const price = (i: number, o: number, move: number): number => {
@@ -68,7 +76,7 @@ export function follow(ground: Ground, path: RoadPath, from: number, to: number,
     if (known !== undefined) return known;
     const box = at(i, o, (move * SIDE) / step);
     let c = Infinity;
-    if (ground.fits(box, 0.12) && others.every((b, k) => keeps(box, b, gaps[k]))) c = ground.offRoad(box) * 6 + Math.abs(o - LANES) * 0.05;
+    if (nearRow(i).every((k) => keeps(box, others[k], gaps[k])) && ground.fits(box, 0.12)) c = ground.offRoad(box) * 6 + Math.abs(o - LANES) * 0.05;
     memo.set(key, c);
     return c;
   };
@@ -79,6 +87,7 @@ export function follow(ground: Ground, path: RoadPath, from: number, to: number,
   // Where it came from, for each place and each way it was moving
   const back: Int8Array[] = [];
   for (let i = 1; i <= n; i++) {
+    yield;
     const next = new Float64Array(width).fill(Infinity);
     const came = new Int8Array(width).fill(9);
     // Ways that already cost far more than the best are not worth looking at
@@ -122,6 +131,7 @@ export function follow(ground: Ground, path: RoadPath, from: number, to: number,
   // Only who stands in a tight place already may begin in one
   const tight = opts.from !== undefined && !ground.fits({ ...opts.from, ...size }, 0.03);
   for (const rounds of [3, 1, 0]) {
+    yield;
     const drive = smooth(line, rounds, facing, path.poseAt(to));
     const ok = drive.poses.every((p) => {
       const box = { ...p, ...size };
@@ -215,7 +225,9 @@ export interface Place {
 }
 
 /** Places on the streets round a point where a vehicle of this size has room, `gap` metres from any other. */
-export function placesNear(graph: RoadGraph, ground: Ground, at: { x: number; z: number }, reach: number, size: Size, others: readonly Box[], gap = 1.7): Place[] {
+export const placesNear = (...args: Parameters<typeof placesNearSteps>): Place[] => atOnce(placesNearSteps(...args));
+
+export function* placesNearSteps(graph: RoadGraph, ground: Ground, at: { x: number; z: number }, reach: number, size: Size, others: readonly Box[], gap = 1.7): Generator<void, Place[]> {
   const out: Place[] = [];
   for (const edges of graph.adjacency.values()) {
     for (const edge of edges) {
@@ -226,13 +238,14 @@ export function placesNear(graph: RoadGraph, ground: Ground, at: { x: number; z:
       for (let along = size.halfL + 0.3; along < lane.length - size.halfL * 0.6; along += 1) {
         const p = lane.poseAt(along);
         if (Math.hypot(p.x - at.x, p.z - at.z) > reach) continue;
+        yield;
         const most = Math.ceil(Math.max(0, room) / 0.5);
         // A one-way street has a kerb on both sides that may be stood at
         for (let k = edge.segment.oneWay ? -most : -3; k <= most; k++) {
           const offset = Math.max(-Math.max(1.5, room), Math.min(k * 0.5, Math.max(0, room))) * kerbward;
           const box: Box = { x: p.x - p.dirZ * offset, z: p.z + p.dirX * offset, headingRad: headingOf(p.dirX, p.dirZ), ...size };
-          if (ground.offRoad(box) > 0.14 || !ground.fits(box)) continue;
           if (!others.every((o) => keeps(box, o, gap))) continue;
+          if (ground.offRoad(box) > 0.14 || !ground.fits(box)) continue;
           out.push({ edge, along, offset, box });
         }
       }
