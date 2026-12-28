@@ -862,6 +862,9 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - 26 to 28 draw calls while driving in New York and Cairo, 22 programs in one picture. Wanted: 20 to 25 calls, 6 to 8 programs.
 - Whether a phone with a weak chip starts sooner by it has not been measured. A start on a better step that falls to the lowest later still has about 120 calls until the next start.
 - Changing lowest, high, lowest, medium while driving: every shader was taken.
+- No work is added per picture: in 300 driven pictures no material changed, and the chip gets the same commands as from 908ed33 (22 programs, 18 plain draws, 57 matrices). Time on a
+  slowed processor scatters too much to show a gain.
+- All nine vehicles on the lowest step beside 908ed33, front and rear: the paint is the clear yellow of the joined car from the first picture on; before, it was more orange until the parts were joined.
 
 ### After an accident, and the camera, 28 December 2026
 
