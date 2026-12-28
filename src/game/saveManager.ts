@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants
 import { computeGeographyChecksum } from '../data/cities';
 import type { CityGeographyData, DayBook, GameSettings, PlayerSaveData } from '../types';
 import { createDefaultSaveData } from './economy';
+import { mergeSaves } from './saveMerge';
 
 const DB_NAME = 'sawari_offline_db';
 const DB_VERSION = 1;
@@ -123,6 +124,13 @@ export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
     ...(validDay(obj.day) ? { day: validDay(obj.day)! } : {}),
     lastSavedAt: typeof obj.lastSavedAt === 'number' ? obj.lastSavedAt : Date.now(),
   };
+}
+
+const copyOf = (save: PlayerSaveData): PlayerSaveData => JSON.parse(JSON.stringify(save)) as PlayerSaveData;
+
+/** Something that a save can be read from: at the least the money is there. */
+function usable(raw: unknown): raw is object {
+  return typeof raw === 'object' && raw !== null && Number.isFinite((raw as Partial<PlayerSaveData>).wallet);
 }
 
 function validDay(raw: unknown): DayBook | null {
@@ -279,7 +287,7 @@ export function persistSettings(settings: GameSettings): void {
   }
 }
 
-class IndexedDBPersistence {
+export class IndexedDBPersistence {
   private dbPromise: Promise<IDBDatabase> | null = null;
 
   private openDB(): Promise<IDBDatabase> {
@@ -304,54 +312,124 @@ class IndexedDBPersistence {
     return this.dbPromise;
   }
 
+  /** The save as this tab last had it in common with the store. */
+  private seen: PlayerSaveData | null = null;
+  /** Saves of this tab that wait to be written, one after the other. */
+  private waiting: { mine: PlayerSaveData }[] = [];
+  private turn: Promise<void> = Promise.resolve();
+  /** Another tab has written since. The change is to be made to the save that this tab holds, at once. */
+  onOther: ((change: (held: PlayerSaveData) => PlayerSaveData) => void) | null = null;
+
   async loadSave(): Promise<PlayerSaveData> {
+    const save = await this.readSave();
+    this.seen = copyOf(save);
+    return save;
+  }
+
+  private async readSave(): Promise<PlayerSaveData> {
+    let unreadable: unknown;
     try {
       const db = await this.openDB();
-      const primary = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'primary');
-      if (primary?.data) {
-        return migrateAndValidateSaveData(primary.data);
-      }
-      const backup = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'backup');
-      if (backup?.data) {
-        return migrateAndValidateSaveData(backup.data);
+      for (const slot of ['primary', 'backup']) {
+        const record = await this.getRecord<{ slot: string; data: unknown }>(db, STORE_SAVES, slot);
+        if (usable(record?.data)) return migrateAndValidateSaveData(record.data);
+        unreadable ??= record?.data;
       }
     } catch {
       // Fallback to localStorage mirror if IndexedDB is blocked
     }
+    return this.readMirror() ?? (unreadable ? migrateAndValidateSaveData(unreadable) : createDefaultSaveData());
+  }
+
+  private readMirror(): PlayerSaveData | null {
     try {
-      const mirror = localStorage.getItem(SAVE_MIRROR_KEY);
-      if (mirror) {
-        return migrateAndValidateSaveData(JSON.parse(mirror));
-      }
+      const mirror: unknown = JSON.parse(localStorage.getItem(SAVE_MIRROR_KEY) ?? 'null');
+      return usable(mirror) ? migrateAndValidateSaveData(mirror) : null;
     } catch {
-      // ignore
+      return null;
     }
-    return createDefaultSaveData();
+  }
+
+  private writeMirror(save: PlayerSaveData): void {
+    try {
+      localStorage.setItem(SAVE_MIRROR_KEY, JSON.stringify(save));
+    } catch {
+      // ignore mirror quota errors
+    }
   }
 
   /** The map of the player's own city could not be had; the one that is shown is not written down as his choice. */
   standIn: { shown: string; own: string } | null = null;
 
-  async writeSave(save: PlayerSaveData): Promise<void> {
-    const validated = migrateAndValidateSaveData(save);
-    if (this.standIn?.shown === validated.selectedCityId) validated.selectedCityId = this.standIn.own;
+  writeSave(save: PlayerSaveData): Promise<void> {
+    const mine = { ...copyOf(migrateAndValidateSaveData(save)), lastSavedAt: Date.now() };
+    if (this.standIn?.shown === mine.selectedCityId) mine.selectedCityId = this.standIn.own;
     else this.standIn = null;
+    const job = { mine };
+    this.waiting.push(job);
+    return (this.turn = this.turn.then(() => this.write(job)));
+  }
+
+  private async write(job: { mine: PlayerSaveData }): Promise<void> {
+    // One that is older than what this tab has seen comes from a write that failed, or from an old version of the game
+    const joined = (stored: PlayerSaveData | null): PlayerSaveData =>
+      stored && this.seen && stored.lastSavedAt >= this.seen.lastSavedAt ? migrateAndValidateSaveData(mergeSaves(this.seen, job.mine, stored)) : job.mine;
+    let written: PlayerSaveData;
     try {
-      localStorage.setItem(SAVE_MIRROR_KEY, JSON.stringify(validated));
+      written = await this.exchange(await this.openDB(), joined);
     } catch {
-      // ignore mirror quota errors
+      // Without a database the mirror is the store
+      written = joined(this.readMirror());
     }
-    try {
-      const db = await this.openDB();
-      // Atomic two-slot write: backup previous, then commit primary
-      const existing = await this.getRecord<{ slot: string; data: PlayerSaveData }>(db, STORE_SAVES, 'primary');
-      if (existing?.data) {
-        await this.putRecord(db, STORE_SAVES, { slot: 'backup', data: existing.data });
+    this.writeMirror(written);
+    this.waiting.splice(this.waiting.indexOf(job), 1);
+    this.agree(job.mine, written);
+  }
+
+  /**
+   * Reads what is stored, joins it and writes it, in one transaction: no other tab gets in between.
+   * The save before goes to the backup.
+   */
+  private exchange(db: IDBDatabase, joined: (stored: PlayerSaveData | null) => PlayerSaveData): Promise<PlayerSaveData> {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_SAVES, 'readwrite');
+      const saves = tx.objectStore(STORE_SAVES);
+      const ask = saves.get('primary') as IDBRequest<{ slot: string; data: unknown } | undefined>;
+      let next: PlayerSaveData;
+      ask.onsuccess = () => {
+        const data = ask.result?.data;
+        next = joined(usable(data) ? migrateAndValidateSaveData(data) : null);
+        if (usable(data)) saves.put({ slot: 'backup', data });
+        saves.put({ slot: 'primary', data: next });
+      };
+      tx.oncomplete = () => resolve(next);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  /** This tab held `from`, the store holds `to`: from here on both start from the same again. */
+  private agree(from: PlayerSaveData, to: PlayerSaveData): void {
+    this.seen = to;
+    if (JSON.stringify(from) === JSON.stringify(to)) return;
+    // A copy, for the damage of a car is written into the save that the game holds
+    const change = (held: PlayerSaveData): PlayerSaveData => copyOf(mergeSaves(from, migrateAndValidateSaveData(held), to));
+    for (const job of this.waiting) job.mine = change(job.mine);
+    this.onOther?.(change);
+  }
+
+  /** Takes over what other tabs have written. For the moment this one comes to the front. */
+  catchUp(): Promise<void> {
+    return (this.turn = this.turn.then(async () => {
+      if (!this.seen) return;
+      let stored: PlayerSaveData | null;
+      try {
+        const record = await this.getRecord<{ slot: string; data: unknown }>(await this.openDB(), STORE_SAVES, 'primary');
+        stored = usable(record?.data) ? migrateAndValidateSaveData(record.data) : null;
+      } catch {
+        stored = this.readMirror();
       }
-      await this.putRecord(db, STORE_SAVES, { slot: 'primary', data: validated });
-    } catch {
-      // Mirror already updated
-    }
+      if (stored && stored.lastSavedAt >= this.seen.lastSavedAt) this.agree(this.seen, stored);
+    }));
   }
 
   /** Where a page may not store anything, as in some frames, downloaded cities last until it is closed. */

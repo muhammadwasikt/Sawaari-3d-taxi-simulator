@@ -914,6 +914,15 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - Same drive in New York, one run each, before and after: lowest 26 and 26 calls, 97 and 100 thousand triangles; high 136 and 112, 561 and 521. Offline store 14,828 kB, 389 more. FPS on a device not measured.
 - New pictures: garage strip of the eight, payment, accident and officer on the site. The picture of the garage screen follows with the new rickshaw.
 
+### The game in several tabs, 28 December 2026
+
+- **Fault, also on the live site:** every tab wrote its own whole save. One that had been open since before took away what another had earned or bought, as soon as it wrote anything.
+- Now a tab remembers the save it last had in common with the store. When it writes, it reads what is stored, adds what it has itself earned, spent and bought since, and writes that, all in one transaction
+  of the database (`saveMerge.ts`, `saveManager.ts`). When it comes to the front it takes over what is new; a drive goes on. Each tab keeps its own choice of city and vehicle. The form of the save is the same.
+- An unreadable save gives way to the backup, then to the copy in the local storage; before, the game began anew. A stored save that is older than the one the tab has seen is not joined.
+- `check-tabs.mjs`: two and three tabs, a car bought, during a drive, offline, without a database, a damaged save. The live build failed the first six that were run on it, the new one passes all eight. Saves of two earlier builds open as before (120 of 120 returns), update and home ok.
+- Limits: a tab with an older version of the game still writes over everything until it is loaded again. Two tabs that both spend more than there is end at nothing, with both purchases.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

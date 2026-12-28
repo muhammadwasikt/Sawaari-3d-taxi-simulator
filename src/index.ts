@@ -228,6 +228,16 @@ async function bootstrap(): Promise<void> {
     ui.setSaveData(saveData);
   });
 
+  // Another tab may have earned and spent meanwhile
+  saveManager.onOther = (change) => {
+    saveData = change(saveData);
+    engine.refreshPlayerAppearance(saveData);
+    ui.setSaveData(saveData);
+  };
+  const catchUp = (): void => void (document.visibilityState === 'visible' && saveManager.catchUp());
+  document.addEventListener('visibilitychange', catchUp);
+  window.addEventListener('focus', catchUp);
+
   ui.loader = loader;
   Object.assign(window, { __sawariLoader: loader });
   const autostart = params.get('autostart') === '1';
