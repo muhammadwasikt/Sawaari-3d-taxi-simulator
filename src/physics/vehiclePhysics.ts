@@ -39,6 +39,8 @@ const WALL_RANGE_M = 32;
 const ACTIVE_RANGE_M = 32;
 const CAR_RANGE_M = 36;
 const PERSON_RANGE_M = 24;
+/** Nothing covers more than this within one picture; what does has been set down there. */
+const SET_DOWN_M = 6;
 /** Slower than this, about 5 km/h, a touch does no harm. */
 const LIGHT_MS = 1.4;
 /** From this on the tyres lose their hold for a moment, and the car turns off what it hit. */
@@ -515,7 +517,11 @@ export class PhysicsSimulation {
       if (!body.isEnabled()) body.setEnabled(true);
       this.leaving.delete(body);
       body.setTranslation({ x, y, z }, false);
+      return true;
     }
+    // Set down somewhere else nearby: swept there within a step, at hundreds of metres a second, it would throw the taxi across the city
+    const at = body.translation();
+    if (Math.hypot(x - at.x, z - at.z) > SET_DOWN_M) body.setTranslation({ x, y, z }, false);
     return true;
   }
 

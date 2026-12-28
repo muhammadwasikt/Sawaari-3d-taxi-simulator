@@ -927,16 +927,25 @@ export class TrafficManager {
     if (a.fallen) physics.syncTrafficBody(a.index, 1e5, 0, 1e5, 0);
     else physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
     if (a.slide || a.damagedTimer > 0) return;
-    const pose = (a.inTurn ? a.turn : a.lane).poseAt(a.along);
     if (a.fallen) {
       // Somebody fetches it when nobody looks
       if (this.hides(a) && far > 30) this.settle(a, graph);
       return;
     }
     for (const w of a.model?.wheels ?? []) w.steerPivot.position.y = w.restLocalY;
-    // Drives on from where it stands
+    this.driveOn(a, graph);
+  }
+
+  /** After a crash: from where it was pushed to, not from where it was hit. */
+  private driveOn(a: TrafficAgent, graph: RoadGraph): void {
+    const path = a.inTurn ? a.turn : a.lane;
+    a.along = path.project(a.x, a.z, 9)?.along ?? a.along;
+    const pose = path.poseAt(a.along);
+    a.aside = 0;
     [a.offX, a.offZ] = [a.x - pose.x, a.z - pose.z];
-    if (Math.hypot(a.offX, a.offZ) > 9 && this.hides(a)) this.settle(a, graph);
+    if (Math.hypot(a.offX, a.offZ) <= 9) return;
+    // Too far off its lane to find back: it waits until nobody looks
+    if (!this.hides(a) || !this.settle(a, graph)) a.damagedTimer = 1;
   }
 
   private boxOf(a: TrafficAgent): Box {
@@ -1002,6 +1011,7 @@ export class TrafficManager {
           });
         }
         physics.syncTrafficBody(a.index, a.x, 0, a.z, a.headingRad);
+        if (a.damagedTimer <= 0) this.driveOn(a, graph);
         continue;
       }
 
@@ -1245,8 +1255,8 @@ export class TrafficManager {
     }
   }
 
-  /** A police car on patrol close by takes over the case: it leaves the traffic here. */
-  takePolice(x: number, z: number, reach: number, graph: RoadGraph): Box | null {
+  /** A police car on patrol close by takes over the case: it leaves the traffic here, if it `suits` where it is. */
+  takePolice(x: number, z: number, reach: number, graph: RoadGraph, suits: (box: Box) => boolean): (Box & { speedMs: number }) | null {
     let best: TrafficAgent | null = null;
     let far = reach;
     for (const a of this.agents) {
@@ -1255,8 +1265,8 @@ export class TrafficManager {
       [best, far] = [a, d];
     }
     if (!best) return null;
-    const box = this.boxOf(best);
-    return this.settle(best, graph) ? box : null;
+    const box = { ...this.boxOf(best), speedMs: best.speedMs };
+    return suits(box) && this.settle(best, graph) ? box : null;
   }
 
   /** Takes a car off the street that keeps an ambulance from getting through. */

@@ -71,7 +71,7 @@ export interface EmergencyStage {
   /** The player keeps a foot on the pedal. */
   drivesOn: boolean;
   /** A police car on patrol near the taxi, which then belongs to the case. */
-  takePolice: () => Box | null;
+  takePolice: (suits: (box: Box) => boolean) => (Box & { speedMs: number }) | null;
 }
 
 interface SirenBeacons {
@@ -188,7 +188,7 @@ export class EmergencyManager {
   /** The rescue of this accident is part of what is shown. */
   private whole = false;
   /** The last stretch before the place where a vehicle stands in the scene. */
-  private coming: { unit: EmergencyUnit; x: number; z: number; far: number; aside: number } | null = null;
+  private coming: { unit: EmergencyUnit; x: number; z: number; far: number; aside: number; off: boolean } | null = null;
   private policeAt = { x: 0, z: 0 };
   private awayFrom: { x: number; z: number; headingRad: number } | null = null;
   private officer: { actor: Actor; undress: () => void } | null = null;
@@ -497,6 +497,7 @@ export class EmergencyManager {
         this.policeEvadeTimer = 0;
         // After the ambulance, whose way it must not block
         this.policeWait = about === 'rules' ? 0.2 : 0.6;
+        this.seenStarts = 0;
         this.lostS = 0;
         this.respawns = 0;
         this.noWay = 0;
@@ -527,6 +528,7 @@ export class EmergencyManager {
     this.ambulanceState = 'en_route';
     // Until the injured person lies still
     this.ambulanceWait = 0.35;
+    this.seenStarts = 0;
     this.ambulanceTries = 0;
   }
 
@@ -810,7 +812,7 @@ export class EmergencyManager {
     const from = { x, z, headingRad: h };
     const { far, aside } = best;
     for (const c of stage.cars) for (let d = 0; d <= far; d += 2) if (gapBetween(c, { ...onTheWayIn(from, d, aside), ...size }) < 0.4) { stage.clearForCut(c); break; }
-    this.coming = far > 2 ? { unit, x, z, far, aside } : null;
+    this.coming = far > 2 ? { unit, x, z, far, aside, off: false } : null;
     this.comingHeading = h;
   }
   private comingHeading = 0;
@@ -830,6 +832,22 @@ export class EmergencyManager {
       unit.model.root.updateMatrixWorld(true);
     }
     if (k >= 1) this.coming = null;
+  }
+
+  /**
+   * The camera has chosen its place by where everybody will stand. Now, before the picture is drawn, whoever is seen
+   * to come goes back to where the way in begins: else it would stand at its end for one picture.
+   */
+  setOff(): void {
+    if (!this.coming || this.coming.off) return;
+    this.coming.off = true;
+    if (this.stop) {
+      this.rollIn(this.stop.arrival, 1.45);
+      this.stop.update(0);
+    } else if (this.rescue) {
+      this.rollIn(this.rescue.arrival, 2.5);
+      this.rescue.update(0);
+    }
   }
 
   private pay(callbacks: EmergencyCallbacks): void {
@@ -958,7 +976,7 @@ export class EmergencyManager {
   private bringPolice(dt: number, stage: EmergencyStage): void {
     const job = this.arrivals.police;
     if (job) {
-      if (this.workOn(job, dt, COME_STOPS_A_S)) this.policeFound(job.value);
+      if (this.workOn(job, dt, COME_STOPS_A_S)) this.policeFound(job.value, stage);
       return;
     }
     if ((this.policeWait -= dt) > 0 || !this.call) return;
@@ -969,16 +987,21 @@ export class EmergencyManager {
     const others = this.around('police', stage);
     const size = sizeOf(getSpec('police_sedan'));
     // One that is on patrol right here sees it and switches its lights on
-    const near = this.respawns === 0 ? stage.takePolice() : null;
-    if (near) {
-      const [place] = choosePlaces(streets, near, 8, size, [{ ...taxi, halfW: taxi.halfW + 1.6, halfL: taxi.halfL + 1.6 }, ...stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5)], (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
-      if (place) {
-        const unit = this.makeUnit('police');
-        unit.way = new Responder(size);
-        unit.way.putAt(streets, place);
-        unit.way.place = null;
-        return;
-      }
+    // It goes on from exactly where it is: a street under it is all that is looked for, and without one it stays a car like the others
+    let place: Place | undefined;
+    const near = this.respawns === 0 ? stage.takePolice((near) => {
+      [place] = choosePlaces(streets, near, 8, size, [{ ...taxi, halfW: taxi.halfW + 1.6, halfL: taxi.halfL + 1.6 }, ...stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5)], (p) => Math.hypot(p.box.x - near.x, p.box.z - near.z) + Math.abs(Math.atan2(Math.sin(p.box.headingRad - near.headingRad), Math.cos(p.box.headingRad - near.headingRad))) * 4);
+      return place !== undefined;
+    }) : null;
+    if (near && place) {
+      const unit = this.makeUnit('police');
+      unit.way = new Responder(size);
+      unit.way.putAt(streets, place);
+      Object.assign(unit.way, { place: null, x: near.x, z: near.z, headingRad: near.headingRad, speedMs: near.speedMs });
+      // Not in its own way
+      stage.cars = stage.cars.filter((c) => Math.hypot(c.x - near.x, c.z - near.z) > 0.5);
+      this.policeWait = 0;
+      return;
     }
     const behind = { x: taxi.x - Math.sin(taxi.headingRad) * 9, z: taxi.z - Math.cos(taxi.headingRad) * 9 };
     const { respawns, ambulanceLane: lane } = this;
@@ -1001,8 +1024,9 @@ export class EmergencyManager {
   }
 
   /** The search has come to its end. */
-  private policeFound(found: Arrival<null>): void {
+  private policeFound(found: Arrival<null>, stage: EmergencyStage): void {
     this.arrivals.police = null;
+    if (found && this.startSeen(found, stage)) return;
     if (found) {
       const unit = this.makeUnit('police');
       unit.way = found.way!;
@@ -1016,6 +1040,12 @@ export class EmergencyManager {
       this.makeshift.noPolice++;
       this.policeState = 'idle';
     }
+  }
+
+  private seenStarts = 0;
+  /** The search took some pictures, and the player looks elsewhere by now: a start in his sight is looked for anew, a few times. */
+  private startSeen({ way }: { way: Responder | null }, stage: EmergencyStage): boolean {
+    return way !== null && stage.seen(way.x, way.z) && this.seenStarts++ < 5;
   }
 
   private bringAmbulance(dt: number, callbacks: EmergencyCallbacks, stage: EmergencyStage): void {
@@ -1057,6 +1087,7 @@ export class EmergencyManager {
 
   private ambulanceFound(found: Arrival<RescuePlan>, callbacks: EmergencyCallbacks, stage: EmergencyStage): void {
     this.arrivals.ambulance = null;
+    if (found && this.startSeen(found, stage)) return;
     if (found) {
       this.plan = found.plan;
       const unit = this.makeUnit('ambulance');

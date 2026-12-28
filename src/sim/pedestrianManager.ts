@@ -593,6 +593,11 @@ export class PedestrianManager {
     return this.ground?.clear(x, z, room) ?? true;
   }
 
+  /** The line of sight to somebody's middle may just touch the corner of a house: a step to every side is looked at, too. */
+  private wellHidden(x: number, z: number): boolean {
+    return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => !this.view?.seen(x + dx, z + dz, DRAW_RANGE_M));
+  }
+
   /** Puts somebody on a pavement near the player where he cannot see it, or `anywhere` before the first picture. */
   private place(w: SidewalkWalker, graph: RoadGraph, anywhere = false): boolean {
     const { view } = this;
@@ -615,7 +620,7 @@ export class PedestrianManager {
     const along = way.path.project(spot.x, spot.z, 3)!.along;
     const pose = way.path.poseAt(along);
     // The way may pass the spot a step or two beside it, just round the corner
-    if (!anywhere && [0, 2, -2].some((d) => view.seen(pose.x + pose.dirX * d, pose.z + pose.dirZ * d, DRAW_RANGE_M))) return false;
+    if (!anywhere && ([2, -2].some((d) => view.seen(pose.x + pose.dirX * d, pose.z + pose.dirZ * d, DRAW_RANGE_M)) || !this.wellHidden(pose.x, pose.z))) return false;
     if (!this.isFree(pose.x, pose.z) || this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - pose.x, o.worldZ - pose.z) < 1.2)) return false;
     w.edge = spot.edge;
     w.sideSign = spot.sideSign;
@@ -650,7 +655,7 @@ export class PedestrianManager {
     const { view } = this;
     const staying = this.walkers.filter((o) => o.stay && !o.resting);
     if (!view || staying.length >= this.walkers.length * this.crowd * 0.4 || this.dice.next() > 0.55) return;
-    const unseen = (x: number, z: number) => anywhere || !view.seen(x, z, DRAW_RANGE_M);
+    const unseen = (x: number, z: number) => anywhere || this.wellHidden(x, z);
     const stand = (x: number, z: number, yaw: number, seat: Seat | null, partner: SidewalkWalker | null) => {
       w.stay = { x, z, yaw, seat, with: partner };
       const near = w.path.project(x, z, 6);
@@ -669,7 +674,7 @@ export class PedestrianManager {
     if (alone) {
       const { x, z, yaw } = alone.stay!;
       const [nx, nz] = [x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95];
-      if (!this.isFree(nx, nz) || !lonely(nx, nz)) return;
+      if (!this.isFree(nx, nz) || !lonely(nx, nz) || !unseen(nx, nz)) return;
       stand(nx, nz, yaw + Math.PI + 0.2, null, alone);
       alone.stay!.with = w;
       return;
@@ -679,7 +684,7 @@ export class PedestrianManager {
     for (const out of [1.5, 1.1]) {
       const [x, z] = [w.worldX - p.dirZ * out * w.sideSign, w.worldZ + p.dirX * out * w.sideSign];
       const yaw = Math.atan2(p.dirX, p.dirZ) + (this.dice.next() - 0.5) * 0.6;
-      if (lonely(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
+      if (unseen(x, z) && lonely(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
     }
   }
 
@@ -729,7 +734,7 @@ export class PedestrianManager {
     for (let i = this.animFrameTick % 8; i < this.walkers.length; i += 8) {
       const w = this.walkers[i];
       w.hidden = Math.hypot(w.worldX - view.x, w.worldZ - view.z) > DRAW_RANGE_M || !view.seen(w.worldX, w.worldZ, DRAW_RANGE_M);
-      if (w.hidden) w.fresh = false;
+      if (w.fresh && w.hidden && this.wellHidden(w.worldX, w.worldZ)) w.fresh = false;
     }
     this.talkS += dt;
     this.flowTimer -= dt;
@@ -748,7 +753,7 @@ export class PedestrianManager {
       const by = d + (bearing(view, w.worldX, w.worldZ) < 0 ? 45 : 0);
       if (by > idleBy) [idle, idleBy] = [w, by];
     }
-    if (idle && !view.seen(idle.worldX, idle.worldZ, DRAW_RANGE_M)) this.place(idle, graph);
+    if (idle && this.wellHidden(idle.worldX, idle.worldZ)) this.place(idle, graph);
   }
 
   updateRouteGuide(

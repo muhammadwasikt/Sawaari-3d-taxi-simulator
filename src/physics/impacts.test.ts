@@ -148,3 +148,17 @@ test('the same crash does the same damage at any length of frames, and a faster 
     }
   }
 });
+
+test('a car that is set down somewhere else does not throw the taxi in between', async () => {
+  for (const [name, frame] of Object.entries(FRAMES)) {
+    const p = await world([], VEHICLE_CATALOG[0]);
+    p.registerTrafficColliders([{ ...VEHICLE_CATALOG[2], chassisWidth: 1.8, chassisHeight: 1.5, chassisLength: 4.4 }]);
+    // Now on one side of the taxi, now on the other
+    for (let i = 0; i < 60; i++) {
+      p.syncTrafficBody(0, i % 20 < 10 ? 14 : -14, 0, 0, Math.PI / 2);
+      const { position, impacts } = p.step(frame(i), REST);
+      assert.equal(impacts.length, 0, name);
+      assert.ok(Math.hypot(position.x, position.z) < 0.3, `${name}: thrown to ${position.x.toFixed(1)}, ${position.z.toFixed(1)}`);
+    }
+  }
+});

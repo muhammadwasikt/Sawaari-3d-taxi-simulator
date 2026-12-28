@@ -949,6 +949,26 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - `check-limbs` finds dozens of hits on whichever car comes first in its list; as the second the same car has three. Read the first one with care.
 - `check-pops`, low: one person in Cairo jumped 54 m away in one run (the rare case noted above, cause not found).
 
+### What jumps, vanishes or appears: causes found, 28 December 2026
+
+`check-pops` now says what moved a thing, watches the ambulance and the police car and the taxi itself, too, and with `HITS=50` has somebody run over every 50 s.
+"Twice in about 35 runs", as said further down, was too kind: 5 minutes in one city had a hit in 3 of 24 runs on the live 56dc1a9 and 2 of 24 on 3a72862. With an accident every 50 s nearly every
+run had several, on the live code as well. Six causes, each seen in the log before it was mended:
+
+- **The taxi was thrown away at 400 m/s and more.** A car that was hit and pushed forgot where it had been pushed to: when it drove on it was back in its lane, up to 32 m away, in one step.
+  Its body in the physics engine was swept there and took the taxi along. It drives on from where it stands now, and whatever is set down more than 6 m away is set down in the physics
+  engine, too, not swept. A test holds this; it fails without the mend.
+- The patrol car that takes over an accident was taken off the street first and set down up to 8 m away, or nowhere if there was no place. It goes on from exactly where it is.
+- Ambulance and police stood at the end of their way in for one picture after the cut, then up to 17 m back to come in.
+- The search for a start out of sight takes several pictures, and the player looks elsewhere by then. It is looked at again at the end, up to five times.
+- People were put out of sight, then moved 1 to 1.5 m aside to stand or talk, into sight.
+- A line of sight that only just touched the corner of a house counted as hidden. A metre to every side has to be hidden as well.
+
+After it, on the final code: 5 minutes in one city, **0 of 40** runs with a hit; with an accident every 50 s 1 of 36. That one is open: the player had driven on, and the hurt person was gone 70 m
+away as the ambulance left. When no start out of sight is found in five tries the ambulance still appears in sight. All at the low step, by processor; no real phone.
+`check-accidents`, Tokyo and Cairo, three times: 7 of 120 with a fault before, 9 of 120 after, the same places (Tokyo #5, #9, #14, Cairo #11, #17); in Tokyo #9 no ambulance finds a way.
+`check-steady` fails in one or two cities by 3 to 4.2 % of movement in the picture, before and after.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

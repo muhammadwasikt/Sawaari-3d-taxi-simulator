@@ -2127,7 +2127,7 @@ export class SawariGameEngine {
       phys.speedKmh,
       this.lightsOn,
       this.getEmergencyCallbacks(),
-      { streets: this.streets!, taxi: playerBox, cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, shown: (x, z) => this.seenByPlayer(x, z, 170, 6), clearAway: this.clearAway, clearForCut: this.clearForCut, drivesOn: input.throttle > 0.05, takePolice: () => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
+      { streets: this.streets!, taxi: playerBox, cars: this.carsNear(phys.position.x, phys.position.z, 190), seen: this.seenByPlayer, shown: (x, z) => this.seenByPlayer(x, z, 170, 6), clearAway: this.clearAway, clearForCut: this.clearForCut, drivesOn: input.throttle > 0.05, takePolice: (suits) => this.traffic.takePolice(phys.position.x, phys.position.z, 75, this.roadGraph, suits), car: this.carFrame, driver: this.driver, floor: this.floorAt, holdWheel: this.holdWheel, occupied: this.farewell !== null || /BOARDING|EXITING/.test(this.jobs.activeJob?.state ?? '') }
     );
     this.pedestrians.attention = this.emergency.attention;
     this.lastEmergencyStatus = emergencyUpdate.status;
@@ -2273,6 +2273,7 @@ export class SawariGameEngine {
       this.updateDrivingCamera(this.cameraDt, phys.position, phys.quaternion, phys.speedKmh, spec);
       this.cameraDt = 0;
     }
+    this.emergency.setOff();
     // After the camera has its place: what is left out must fit this picture, not the last one
     this.camera.updateMatrixWorld(true);
     if (look.next && this.lastStep) {
