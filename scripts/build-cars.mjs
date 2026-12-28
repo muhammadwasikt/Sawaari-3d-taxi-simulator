@@ -67,7 +67,12 @@ function buildCar(file, c) {
     const corners = c.cart ? [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]] : [['wheel_fl', 0, 1], ['wheel_rl', 0, -1]];
     return finish(buildBike(c, { put, trim, node }), corners, () => c.cart ?? 0, z, null);
   }
-  if (c.kind === 'auto') return finish(buildRickshaw(c, { put, trim, node }), [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]], () => c.track, c.wheelbase / 2, null);
+  /** What a rickshaw is made of from afar: its thin sheets have two sides, which run into each other when they get few triangles. */
+  const distant = {
+    paint: (mesh) => distant.sheets.push(mesh), sheets: [],
+    trim: (colour, mesh) => distant.trims.push([colour, mesh]), trims: [],
+  };
+  if (c.kind === 'auto') return finish(buildRickshaw(c, { put, trim, node, distant }), [['wheel_fl', 0, 1], ['wheel_rl', 1, -1], ['wheel_rr', -1, -1]], () => c.track, c.wheelbase / 2, null);
 
   const L = c.length / 2;
   const half = c.width / 2;
@@ -79,6 +84,11 @@ function buildCar(file, c) {
   const tailS = (p) => total - Math.abs(p.s);
   const isWall = (p) => p.h <= 1.0001;
   const arch = (p) => Math.min(Math.hypot(p.z - axle, p.y - c.wheelRadius), Math.hypot(p.z + axle, p.y - c.wheelRadius)) - c.archRadius;
+
+  /** Where the driver sits over the front wheels, floor, sill and bulkhead leave room for them. */
+  const clearOfWheels = (mesh) => (c.hd && c.door.front > axle - c.archRadius
+    ? cut(refine(mesh, 5), (p) => Math.max(arch(p), half - 0.44 - Math.abs(p.x)))[1]
+    : mesh);
 
   node('bumper_front', 'chassis', [0, 0.45, L - 0.15]);
   node('bumper_rear', 'chassis', [0, 0.45, -L + 0.15]);
@@ -289,7 +299,13 @@ function buildCar(file, c) {
       trim(name, 'plastic', rest);
     } else trim(name, 'plastic', dark);
     if (name === 'bumper_rear') {
-      const [red, rest] = cut(painted, reflect);
+      let [red, rest] = cut(painted, reflect);
+      if (c.hd) {
+        // Smaller than the squares of the shell, so these are made finer around it first
+        const [near, others] = cut(painted, at(back, rrect(Math.min(0.74, half * 0.8), c.rearBumperY - 0.13, 0.1, 0.04, 0.01)));
+        [red, rest] = cut(refine(near, 3), reflect);
+        rest = join(others, rest);
+      }
       trim(name, 'reflector', red);
       put(name, 'paint_body', skin(rest));
     } else put(name, 'paint_body', skin(painted));
@@ -397,20 +413,21 @@ function buildCar(file, c) {
     const [z0, z1] = [c.door.front - 0.03, (c.twoDoor ? c.door.split : c.door.rear) + 0.06];
     const out = Math.min(body.flank(z0, y0 + 0.05)[0], body.flank(z1, y0 + 0.05)[0]) - 0.035;
     for (const s of [1, -1]) {
-      trim('chassis', 'cabin', box(0.2, y1 - y0 + 0.02, z0 - z1, 0.012, { at: [s * (out - 0.1), (y0 + y1) / 2, (z0 + z1) / 2] }));
-      trim('chassis', 'steel', box(0.07, 0.006, (z0 - z1) * 0.7, 0.002, { at: [s * (out - 0.045), y1 + 0.012, (z0 + z1) / 2] }));
+      trim('chassis', 'cabin', clearOfWheels(box(0.2, y1 - y0 + 0.02, z0 - z1, 0.012, { at: [s * (out - 0.1), (y0 + y1) / 2, (z0 + z1) / 2] })));
+      trim('chassis', 'steel', clearOfWheels(box(0.07, 0.006, (z0 - z1) * 0.7, 0.002, { at: [s * (out - 0.045), y1 + 0.012, (z0 + z1) / 2] })));
     }
     // A pickup's cab has a back wall
     if (c.bed) trim('chassis', 'cabin', box(half * 1.86, c.top[0][1] - y0, 0.03, 0.006, { at: [0, (c.top[0][1] + y0) / 2, wallsEnd + 0.02] }));
     // Bulkhead before the feet
     const top = c.top[Math.floor(c.top.length / 2)][1] - 0.06;
-    trim('chassis', 'cabin', box(half * 1.86, top - y0, 0.03, 0.006, { at: [0, (top + y0) / 2, Math.min(z0 + 0.12, axle - 0.05)] }));
-    trim('chassis', 'seat', box(out * 2 - 0.3, 0.02, z0 - wallsEnd, 0.004, { at: [0, floor + 0.012, (z0 + wallsEnd) / 2] }));
+    trim('chassis', 'cabin', clearOfWheels(box(half * 1.86, top - y0, 0.03, 0.006, { at: [0, (top + y0) / 2, Math.min(z0 + 0.12, axle - 0.05)] })));
+    trim('chassis', 'seat', clearOfWheels(box(out * 2 - 0.3, 0.02, z0 - wallsEnd, 0.004, { at: [0, floor + 0.012, (z0 + wallsEnd) / 2] })));
   }
 
   let inner = uncut;
   for (const h of holes) inner = cut(inner, h)[1];
-  put('chassis', 'seam', offset(inner, -0.022));
+  // Shallow in the finer bodies: looked at along the bonnet, a deep joint is hidden for a stretch and then not, and breaks up into dots
+  put('chassis', 'seam', offset(inner, c.hd ? -0.011 : -0.022));
   const floorLow = lowEdge + 0.03;
   // The floor pan has the outline of the body, so that no corner of it sticks out under a round bumper
   {
@@ -580,13 +597,14 @@ function buildCar(file, c) {
     trim(target, 'blackMatte', box(0.008, 0.06, 0.15, 0.003, { at: [sign * (wall(lever, belt - 0.12) - 0.003), belt - 0.12, lever] }));
     trim(target, 'chrome', box(0.014, 0.022, 0.115, 0.006, { at: [sign * (wall(lever, belt - 0.12) - 0.012), belt - 0.12, lever] }));
     // Darker upper edge and a pocket at the foot
-    trim(target, 'cabin', box(0.03, 0.06, zf - zr - 0.12, 0.014, { at: [sign * (wall(mid, belt - 0.045) - 0.004), belt - 0.045, (zf + zr) / 2] }));
-    trim(target, 'cabin', box(0.04, 0.13, long * 0.9, 0.016, { at: [sign * (wall(mid, arm - 0.3) - 0.012), arm - 0.3, mid] }));
+    trim(target, 'cabin', box(0.03, 0.06, zf - zr - 0.12, 0.014, { at: [sign * ((c.hd ? Math.min(...[mid, zf - 0.06, zr + 0.06].map((z) => wall(z, belt - 0.045))) : wall(mid, belt - 0.045)) - 0.004), belt - 0.045, (zf + zr) / 2] }));
+    trim(target, 'cabin', clearOfWheels(box(0.04, 0.13, long * 0.9, 0.016, { at: [sign * (wall(mid, arm - 0.3) - 0.012), arm - 0.3, mid] })));
   }
 
   // ---- Fittings --------------------------------------------------------------
   const cab = interior(c);
-  for (const [colour, mesh] of cab.parts) trim('chassis', colour, mesh);
+  // The first part is the floor
+  cab.parts.forEach(([colour, mesh], i) => trim('chassis', colour, i ? mesh : clearOfWheels(mesh)));
   // Left out for the player's car, whose driver is a real figure
   for (const [colour, mesh] of cab.driver) trim('driver', colour, mesh);
   nodes.set('steering_wheel', { at: cab.wheelAt, turn: [0.42, 0, 0], parent: 'chassis', meshes: new Map() });
@@ -596,7 +614,7 @@ function buildCar(file, c) {
   // Mirrors sit at the foot of the windscreen pillar
   const mirrorCol = cabin.plan.points.find((p) => p.s > frontCorner + 0.12);
   const mirrorAt = cabin.wallAt(mirrorCol, body.topAt(0.8 * half, cabin.wallAt(mirrorCol, g.base + 0.1)[2]) + 0.05);
-  const m = mirror(mirrorAt, c.height > 1.9, c.hd);
+  const m = mirror(mirrorAt, c.height > 1.9, c.hd && (c.mirror ?? 1));
   const mirrored = (mesh) => ({ v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [-x, y, z, -nx, ny, nz, s, h]), t: mesh.t.map(([a, b, d]) => [a, d, b]) });
   for (const [name, f] of [['left_side', (x) => x], ['right_side', mirrored]]) {
     if (c.blackMirrors) trim(name, 'blackGloss', f(m.paint));
@@ -963,12 +981,13 @@ function buildCar(file, c) {
   }
   if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.78, 0.3, c.length * 0.78), { at: [0, lowEdge + 0.2, 0] })]);
   if (whole) put('far', 'far_paint', simplify(join(whole.skins[0], ...(c.blackRoof ? [] : [whole.skins[1]])), 0.007, 900));
-  if (far.paint.length) put('far', 'far_paint', c.kind === 'auto' ? join(...far.paint.map((m) => simplify(m, 0.03, 60))) : simplify(join(...far.paint), 0.015));
+  if (far.paint.length) put('far', 'far_paint', c.kind === 'auto' ? join(...distant.sheets) : simplify(join(...far.paint), 0.015));
+  if (c.kind === 'auto') far.trim.push(...distant.trims);
   const byColour = new Map();
   for (const [colour, mesh] of far.trim) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
   for (const [colour, list] of byColour) {
     const [u, v] = swatch(colour);
-    put('far', 'far_trim', simplify(join(...list), colour === 'red' ? 0.001 : whole ? 0.006 : 0.02, 500), () => [u, v]);
+    put('far', 'far_trim', simplify(join(...list), colour === 'red' || (c.kind === 'auto' && colour === 'rubber') ? 0.001 : whole ? 0.006 : 0.02, 500), () => [u, v]);
   }
   for (const [colour, mesh] of far.wheel) {
     const [u, v] = swatch(colour);
@@ -1083,7 +1102,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.006) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

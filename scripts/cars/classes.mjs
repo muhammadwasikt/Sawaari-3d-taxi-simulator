@@ -148,6 +148,13 @@ const taxiHd = vary(taxi, {
   side: [[0, 0.055], [0.06, 0.026], [0.12, 0.006], [0.19, 0.003], [0.25, 0.024], [0.34, 0.044], [0.46, 0.038], [0.58, 0.022], [0.67, 0.006], [0.72, -0.003], [0.76, 0.003], [0.8, 0.012], [0.88, 0.017], [0.95, 0.024], [1, 0.036]],
 });
 
+/** The big car of the sharper picture: broad haunches, a deep door above the cladding, a flat shoulder. */
+const suvHd = vary(suv, {
+  intake: { points: [[-0.1, 0.475], [-0.1, 0.56], [0.6, 0.56], [0.7, 0.535], [0.64, 0.475]], y: 0.52, w: 0.66, h: 0.045, pattern: 'mesh' },
+  hd: true, crease: 0.03, flare: 0.034, flareWidth: 0.09, archRadius: 0.436, edge: 0.06, rim: { size: 0.73, twoTone: true },
+  side: [[0, 0.05], [0.06, 0.024], [0.12, 0.008], [0.2, 0.004], [0.26, 0.018], [0.34, 0.034], [0.48, 0.034], [0.6, 0.022], [0.7, 0.005], [0.745, -0.004], [0.775, 0.002], [0.81, 0.014], [0.88, 0.019], [0.95, 0.024], [1, 0.034]],
+});
+
 const police = fit(sedan, { length: 4.76, width: 1.88, height: 1.46, wheelbase: 2.84, wheelRadius: 0.36, wheelWidth: 0.24, archRadius: 0.402, police: true, spokes: 6 });
 
 const pickup = vary(fit(suv, { length: 5.1, width: 1.96, height: 1.74, wheelbase: 3.08, wheelRadius: 0.4, wheelWidth: 0.27, archRadius: 0.462 }), {
@@ -192,6 +199,13 @@ const van = vary(fit(suv, { length: 4.95, width: 1.98, height: 1.92, wheelbase: 
   lamp: [[0.58, 0.72], [0.58, 0.88], [0.8, 0.9], [0.94, 0.89], [0.96, 0.75], [0.86, 0.71]],
   grille: { y: 0.8, w: 0.5, h: 0.05, bars: 3 }, intake: { y: 0.44, w: 0.6, h: 0.06, bars: 2 }, bumperY: 0.66, plateFront: 0.56,
   tail: [[0.82, 0.74], [0.82, 1.0], [0.92, 1.005], [1.0, 1.0], [1.02, 0.98], [1.0, 0.74]], lid: { w: 0.74, y: 0.64 }, plateRear: 0.78, rearBumperY: 0.6,
+});
+
+/** The van of the sharper picture: flat steel sides with one long pressed channel under the windows. */
+const vanHd = vary(van, {
+  grille: { points: [[-0.1, 0.735], [-0.1, 0.865], [0.46, 0.865], [0.5, 0.84], [0.48, 0.735]], y: 0.8, w: 0.48, h: 0.065, pattern: 'mesh', framed: true },
+  hd: true, flare: 0.016, flareWidth: 0.06, archRadius: 0.424, edge: 0.056, spokes: 10, rim: { size: 0.64, twoTone: true }, mirror: 1.3,
+  side: [[0, 0.045], [0.06, 0.02], [0.12, 0.006], [0.2, 0.002], [0.4, 0.002], [0.56, 0.003], [0.64, 0.004], [0.68, 0.016], [0.76, 0.017], [0.8, 0.005], [0.84, 0.003], [0.92, 0.01], [1, 0.024]],
 });
 
 /** High-roof rescue van in one box, with twin rear doors that open. */
@@ -257,8 +271,8 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
 });
 
 export const CLASSES = {
-  tuk_tuk: RICKSHAW,
-  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, sedan_hd: saloonHd, taxi_modern: taxi, taxi_modern_hd: taxiHd, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
+  tuk_tuk: RICKSHAW, tuk_tuk_hd: { ...RICKSHAW, hd: true },
+  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, sedan_hd: saloonHd, taxi_modern: taxi, taxi_modern_hd: taxiHd, suv, suv_hd: suvHd, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, van_hd: vanHd, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
   art_truck: lorry(7.4, 4.2, 2.8, 0.47, { box: 'art' }),

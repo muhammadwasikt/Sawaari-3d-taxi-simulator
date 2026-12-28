@@ -14,19 +14,23 @@ import { ball, box, driverOf, rod, wheel } from './parts.mjs';
 
 /** A curved sheet from a function of two numbers between 0 and 1, seen from both sides. */
 function sheet(at, nu, nv, thick = 0.012) {
+  const m = leaf(at, nu, nv);
+  return join(m, flip(offset(m, -thick)), rim(m, thick), rim(m, thick, true));
+}
+/** The same with one side only, for the distant shape, which is drawn from both sides. */
+function leaf(at, nu, nv) {
   const m = empty();
   for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) m.v.push([...at(i / nu, k / nv), 0, 0, 0, 0, 0]);
   for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) {
     const p = i * (nv + 1) + k, q = p + nv + 1;
     m.t.push([p, q, q + 1], [p, q + 1, p + 1]);
   }
-  shade(m);
-  return join(m, flip(offset(m, -thick)), rim(m, thick), rim(m, thick, true));
+  return shade(m);
 }
 const tube = (points, r, steps = 24, around = 8, tension = 0.5) => solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', tension), steps, r, around));
 const both = (make) => join(make(1), make(-1));
 
-export function buildRickshaw(c, { put, trim, node }) {
+export function buildRickshaw(c, { put, trim, node, distant }) {
   const R = c.wheelRadius;
   const axle = c.wheelbase / 2;
   const floor = 0.33;
@@ -40,7 +44,7 @@ export function buildRickshaw(c, { put, trim, node }) {
     const low = Math.max(0, (0.62 - y) / 0.26);
     return { half: 0.6 - low * 0.09, z: face(0.96) + 0.015 - low * low * 0.07 };
   };
-  const panel = sheet((u, v) => {
+  const panelAt = (u, v) => {
     const y = lerp(0.36, 0.965, v);
     const { half, z } = plan(y);
     // Flat over most of the width, then a quarter turn backwards
@@ -49,7 +53,9 @@ export function buildRickshaw(c, { put, trim, node }) {
     const a = Math.max(0, (Math.abs(s) - flat) / (1 - flat)) * 1.45;
     const r = half * (1 - 0.7);
     return [Math.sign(s) * (Math.min(Math.abs(s) / flat, 1) * half * 0.7 + Math.sin(a) * r), y, z - (1 - Math.cos(a)) * r * 1.15 - 0.006 * s * s];
-  }, 36, 10);
+  };
+  const panel = sheet(panelAt, 36, 10);
+  distant.paint(leaf(panelAt, 18, 4));
   put('body_hull', 'paint_body', panel);
   // Pressed line across the panel, and the lower edge
   put('chassis', 'paint_body', tube([[-0.44, 0.955, face(0.96) + 0.02], [0, 0.962, face(0.96) + 0.028], [0.44, 0.955, face(0.96) + 0.02]], 0.014));
@@ -70,21 +76,25 @@ export function buildRickshaw(c, { put, trim, node }) {
   trim('chassis', 'blackMatte', join(rod([0.12, 0.985, face(0.98) + 0.03], [-0.24, 1.2, face(1.2) + 0.022], 0.007, 0.005, 6), ball(0.016, { at: [0.12, 0.985, face(0.98) + 0.025] }, 8)));
 
   // ---- Front wheel: fork, spring and the long mudguard --------------------------
-  const guard = sheet((u, v) => {
+  const guardAt = (u, v) => {
     // From the panel over the wheel to a tongue in front of it
     const a = lerp(2.55, 0.12, u);
     const r = R + 0.055 + 0.03 * Math.max(0, 0.9 - a);
     const s = v * 2 - 1;
     const width = lerp(0.115, 0.075, u);
     return [s * width, R + Math.sin(a) * r - 0.035 * s * s, axle + Math.cos(a) * r + (u > 0.75 ? (u - 0.75) * 0.22 : 0)];
-  }, 26, 8, 0.008);
+  };
+  const guard = sheet(guardAt, 26, 8, 0.008);
+  distant.paint(leaf(guardAt, 10, 4));
   put('chassis', 'paint_body', guard);
   // The ridge that joins it to the panel
-  put('chassis', 'paint_body', sheet((u, v) => {
+  const ridgeAt = (u, v) => {
     const z = lerp(0.8, axle + 0.12, u), a = (v * 2 - 1) * 1.45;
     const half = lerp(0.2, 0.1, u), y = lerp(0.62, R * 2 + 0.05, Math.sqrt(u));
     return [Math.sin(a) * half, y - (1 - Math.cos(a)) * lerp(0.22, 0.05, u), z];
-  }, 12, 12, 0.008));
+  };
+  put('chassis', 'paint_body', sheet(ridgeAt, 12, 12, 0.008));
+  distant.paint(leaf(ridgeAt, 4, 8));
   trim('chassis', 'blackMatte', both((s) => join(rod([s * 0.075, R, axle], [s * 0.075, 0.5, axle - 0.1], 0.017), rod([s * 0.075, 0.5, axle - 0.1], [0, 0.62, 0.79], 0.02))));
   const coils = [];
   for (let i = 0; i < 7; i++) coils.push(solid(new THREE.TorusGeometry(0.027, 0.006, 5, 12), { at: [0.105, R + 0.05 + i * 0.022, axle - 0.02 - i * 0.008], turn: [Math.PI / 2 + 0.35, 0, 0] }));
@@ -105,16 +115,26 @@ export function buildRickshaw(c, { put, trim, node }) {
     });
     const outer = { v: plate.v.map((v) => [s * 0.615, v[1], v[2], s, 0, 0, 0, 0]), t: s > 0 ? plate.t : plate.t.map(([a, b, d]) => [a, d, b]) };
     put('chassis', 'paint_body', join(outer, flip(offset(outer, -0.02)), rim(outer, 0.02), rim(outer, 0.02, true)));
+    // From afar: the plate with its sloping front, the rail as an edge, the wing
+    const corners = [[-1.33, 0.36], [-1.33, 0.935], [zf - 0.24, 0.935], [zf, 0.36]];
+    distant.paint({ v: corners.map(([z, y]) => [s * 0.615, y, z, s, 0, 0, 0, 0]), t: s > 0 ? [[0, 1, 2], [0, 2, 3]] : [[0, 2, 1], [0, 3, 2]] });
+    distant.paint(solid(new THREE.BoxGeometry(0.04, 0.035, 0.6), { at: [s * 0.603, 0.935, -1.03] }));
+    distant.paint(solid(new THREE.BoxGeometry(0.17, 0.09, 0.62), { at: [s * 0.578, R * 2 + 0.03, -axle] }));
+    distant.paint(solid(new THREE.BoxGeometry(0.05, 0.085, 1.5), { at: [s * 0.61, floor - 0.024, -0.05] }));
+    distant.trim('farHeadlamp', solid(new THREE.PlaneGeometry(0.2, 0.15), { at: [s * 0.235, 0.775, face(0.96) + 0.03] }));
+    distant.trim('farTaillamp', solid(new THREE.PlaneGeometry(0.08, 0.17), { at: [s * 0.5, 0.66, zr - 0.02], turn: [0, Math.PI, 0] }));
     // Rounded rail on top of it
     put('chassis', 'paint_body', tube([[s * 0.607, 0.9, zf - 0.23], [s * 0.607, 0.935, zf - 0.3], [s * 0.607, 0.935, -1.0], [s * 0.6, 0.93, -1.3]], 0.017));
     // Flat wing with its skirt
     const wing = both((k) => (k === s ? join(box(0.17, 0.035, 0.62, 0.014, { at: [s * 0.575, R * 2 + 0.055, -axle] }), box(0.02, 0.1, 0.62, 0.008, { at: [s * 0.652, R * 2 + 0.01, -axle] })) : empty()));
     put('chassis', 'paint_body', wing);
   }
-  const back = sheet((u, v) => {
+  const backAt = (u, v) => {
     const a = (u * 2 - 1), y = lerp(0.36, 0.93, v);
     return [a * 0.61, y, zr + 0.05 * Math.abs(a) ** 6 + 0.035 * (1 - v) * (1 - v)];
-  }, 24, 8);
+  };
+  const back = sheet(backAt, 24, 8);
+  distant.paint(flip(leaf(backAt, 8, 2)));
   put('chassis', 'paint_body', back);
   const louvres = [];
   for (let i = 0; i < 6; i++) louvres.push(box(0.5, 0.012, 0.012, 0.004, { at: [0, 0.66 + i * 0.03, zr - 0.006] }));
@@ -184,13 +204,39 @@ export function buildRickshaw(c, { put, trim, node }) {
 
   // ---- Lamps ------------------------------------------------------------------------
   const z0 = face(0.96) + 0.02;
-  for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) {
+  if (c.hd) {
+    // A housing one looks into: bowl, bulb and a pane in front
+    const bowl = (r, deep) => turned([[r, 0.012], [r * 0.93, 0.004], [r * 0.72, -deep * 0.55], [r * 0.4, -deep * 0.92], [0, -deep]], 28);
+    const facing = (m, x, y, z) => ({ v: m.v.map(([a, b, d, na, nb, nd, ...rest]) => [x - d, y + b, z + a, -nd, nb, na, ...rest]), t: m.t });
+    for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) {
+      const [ax, ay, bx, by] = [s * 0.235, 0.775, s * 0.29, 0.62];
+      trim('style_a_lamps', 'blackMatte', box(0.265, 0.21, 0.028, 0.05, { at: [ax, ay, z0 - 0.006] }));
+      const frame = solid(new THREE.PlaneGeometry(0.262, 0.207, 40, 32), { at: [ax, ay, z0 + 0.03] });
+      const [, border] = cut(frame, (p) => rrect(ax, ay, 0.111, 0.084, 0.03)(p.x, p.y));
+      const [bezel] = cut(border, (p) => rrect(ax, ay, 0.1305, 0.103, 0.045)(p.x, p.y));
+      trim('style_a_lamps', 'chrome', join(bezel, rim(bezel, 0.036), rim(bezel, 0.036, true)));
+      trim('style_a_lamps', 'chrome', facing(bowl(0.08, 0.018), ax, ay, z0 + 0.028));
+      put('style_a_lamps', name, ball(0.036, { at: [ax, ay, z0 + 0.02], scale: [1, 1, 0.45] }, 16));
+      put('style_a_lamps', 'lens', box(0.224, 0.17, 0.012, 0.03, { at: [ax, ay, z0 + 0.03] }));
+      trim('style_b_lamps', 'blackMatte', solid(new THREE.CylinderGeometry(0.084, 0.07, 0.05, 28), { at: [bx, by, z0 - 0.012], turn: [Math.PI / 2, 0, 0] }));
+      trim('style_b_lamps', 'chrome', join(solid(new THREE.TorusGeometry(0.083, 0.011, 10, 32), { at: [bx, by, z0 + 0.018] }), facing(bowl(0.078, 0.014), bx, by, z0 + 0.016)));
+      put('style_b_lamps', name, ball(0.034, { at: [bx, by, z0 + 0.02], scale: [1, 1, 0.5] }, 16));
+      put('style_b_lamps', 'lens', solid(new THREE.SphereGeometry(0.078, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), { at: [bx, by, z0 + 0.018], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.32] }));
+    }
+    // Pressed field between the lamps and one on each side panel, as thin sheet needs them
+    put('chassis', 'paint_body', both((s) => tube([[s * 0.615 + s * 0.002, 0.8, -0.86], [s * 0.617, 0.8, -1.2], [s * 0.617, 0.56, -1.24], [s * 0.617, 0.5, -0.78], [s * 0.617, 0.8, -0.86]], 0.007, 40, 6, 0.1)));
+    put('chassis', 'paint_body', tube([[-0.4, 0.5, z0 - 0.012], [-0.2, 0.52, z0 - 0.004], [0, 0.525, z0 - 0.002], [0.2, 0.52, z0 - 0.004], [0.4, 0.5, z0 - 0.012]], 0.008, 24, 6));
+    // Tail lamps on a black plate
+    trim('chassis', 'blackGloss', both((s) => box(0.1, 0.27, 0.014, 0.03, { at: [s * 0.5, 0.7, zr - 0.005] })));
+    trim('chassis', 'chrome', both((s) => join(...[0.79, 0.7, 0.61].map((y) => solid(new THREE.TorusGeometry(0.04, 0.004, 6, 22), { at: [s * 0.5, y, zr - 0.013] })))));
+  }
+  for (const [name, s] of c.hd ? [] : [['headlight_l', 1], ['headlight_r', -1]]) {
     put('style_a_lamps', name, box(0.225, 0.17, 0.03, 0.045, { at: [s * 0.235, 0.775, z0 + 0.008] }));
     put('style_b_lamps', name, solid(new THREE.SphereGeometry(0.078, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), { at: [s * 0.29, 0.62, z0 + 0.004], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.45] }));
   }
-  trim('style_a_lamps', 'blackGloss', both((s) => box(0.265, 0.21, 0.03, 0.055, { at: [s * 0.235, 0.775, z0 - 0.004] })));
-  trim('style_a_lamps', 'chrome', both((s) => solid(new THREE.TorusGeometry(0.062, 0.006, 6, 24), { at: [s * 0.235, 0.775, z0 + 0.024] })));
-  trim('style_b_lamps', 'chrome', both((s) => solid(new THREE.TorusGeometry(0.083, 0.011, 8, 26), { at: [s * 0.29, 0.62, z0 + 0.004] })));
+  if (!c.hd) trim('style_a_lamps', 'blackGloss', both((s) => box(0.265, 0.21, 0.03, 0.055, { at: [s * 0.235, 0.775, z0 - 0.004] })));
+  if (!c.hd) trim('style_a_lamps', 'chrome', both((s) => solid(new THREE.TorusGeometry(0.062, 0.006, 6, 24), { at: [s * 0.235, 0.775, z0 + 0.024] })));
+  if (!c.hd) trim('style_b_lamps', 'chrome', both((s) => solid(new THREE.TorusGeometry(0.083, 0.011, 8, 26), { at: [s * 0.29, 0.62, z0 + 0.004] })));
   for (const [name, s] of [['indicator_l', 1], ['indicator_r', -1]]) {
     put('chassis', name, join(box(0.075, 0.045, 0.03, 0.014, { at: [s * 0.44, 0.88, z0 - 0.022], turn: [0, s * 0.45, 0] }), ball(0.032, { at: [s * 0.5, 0.79, zr - 0.012], scale: [1, 1, 0.5] }, 12)));
   }
@@ -214,10 +260,10 @@ export function buildRickshaw(c, { put, trim, node }) {
   trim('taxi_sign_group', 'blackMatte', box(0.47, 0.025, 0.17, 0.01, { at: [0, y + 0.006, z] }));
 
   // Small wheels with a chrome cap, seen from both sides
-  const parts = wheel(R, c.wheelWidth, 6, false, { size: 0.6, open: true }).filter(([name]) => name === 'rubber' || name === 'sidewall');
+  const parts = wheel(R, c.wheelWidth, 6, false, { size: 0.6, open: true, fine: c.hd }).filter(([name]) => name === 'rubber' || name === 'sidewall');
   const h = c.wheelWidth / 2, rim0 = R * 0.62;
-  const dish = turned([[rim0, h * 0.86], [rim0 * 0.94, h * 0.9], [rim0 * 0.84, h * 0.45], [rim0 * 0.5, h * 0.34], [rim0 * 0.46, h * 0.62]], 26);
-  const cap = turned([[rim0 * 0.46, h * 0.62], [rim0 * 0.4, h * 0.86], [rim0 * 0.2, h * 0.98], [0, h]], 24);
+  const dish = turned([[rim0, h * 0.86], [rim0 * 0.94, h * 0.9], [rim0 * 0.84, h * (c.hd ? 0.12 : 0.45)], [rim0 * 0.5, h * (c.hd ? 0.02 : 0.34)], [rim0 * 0.46, h * (c.hd ? 0.4 : 0.62)]], c.hd ? 36 : 26);
+  const cap = turned((c.hd ? [[rim0 * 0.46, h * 0.4], [rim0 * 0.4, h * 0.62], [rim0 * 0.2, h * 0.74], [0, h * 0.76]] : [[rim0 * 0.46, h * 0.62], [rim0 * 0.4, h * 0.86], [rim0 * 0.2, h * 0.98], [0, h]]), 24);
   const other = (m) => ({ v: m.v.map(([x, a, b, nx, ny, nz, ...rest]) => [-x, a, b, -nx, ny, nz, ...rest]), t: m.t.map(([a, b, d]) => [a, d, b]) });
   return [...parts, ['alloy', join(dish, other(dish))], ['chrome', join(cap, other(cap))]];
 }

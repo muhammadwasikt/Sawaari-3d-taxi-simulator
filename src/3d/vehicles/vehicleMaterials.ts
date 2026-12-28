@@ -156,7 +156,7 @@ export function createSeam(paint: THREE.Color): THREE.MeshStandardMaterial {
   // The same colour object as the paint, so a respray reaches it too
   seam.color = paint;
   seam.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.03 + 0.62 * smoothstep(0.0012, 0.0065, length(vec2(length(dFdx(vViewPosition.xy)), length(dFdy(vViewPosition.xy)))) * 0.7);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.03 + 0.62 * smoothstep(0.0008, 0.0045, length(vec2(length(dFdx(vViewPosition.xy)), length(dFdy(vViewPosition.xy)))) * 0.7);');
   };
   seam.customProgramCacheKey = () => 'vehicle-seam';
   return seam;

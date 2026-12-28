@@ -882,6 +882,18 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
   cars: hands meet, panes are down. Left: leaving the 4x4 takes 7.2 to 7.3 s (limit now 6.8).
 - With the hatchback three of the player's nine vehicles have finer bodies; six still have the old kind.
 
+### Finer bodies, second part: rickshaw, SUV and van
+
+- Same builder, same kind of work. SUV: haunches, deeper doors, mesh intake. Van: flat sides with one pressed channel, framed grille, tall square mirrors. Rickshaw: lamps with housing, bowl, bulb and pane,
+  tail lamps on a plate, pressed fields, deeper wheels. 24,400, 44,000 and 29,400 triangles near. Garage pictures are new.
+- Mended on the van: floor, sill, bulkhead and door pocket went through the front wheels and showed as black bars; a strip under the window came through the front door. The old body has both.
+- **Fault, also on the live site:** the simple shape of the rickshaw showed patches of light and dark: its thin sheets have two sides, which ran into each other when reduced. It has its own single sheets
+  now, 1,677 triangles for 2,551.
+- The simple shapes of all six finer cars and of pickup, 4x4, coupe, police car and motor rickshaw were drawn straight from the files, in dark and white, from the side at 4, 6 and 10 m: smooth.
+- All six finer cars: the dark layer in the joints lies 11 mm deep in place of 22 and fades sooner. Most of the dots on the edge of the bonnet are gone.
+- Same drive in New York on the lowest step, one run each, against d66679e: 33 and 33 calls, 142 and 143 thousand triangles. FPS on a device was not measured.
+- Six of the player's nine vehicles are done; pickup, 4x4 and coupe follow.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

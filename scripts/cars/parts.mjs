@@ -188,7 +188,7 @@ export function steeringWheel() {
 
 /** Door mirror for the left side, at the front corner of the window. */
 export function mirror(at, big, hd = false) {
-  if (hd) return mirrorHd(at);
+  if (hd) return mirrorHd(at, Number(hd));
   const k = big ? 1.35 : 1;
   const c = [at[0] + 0.115 * k, at[1] + 0.075 * k, at[2] + 0.02];
   const shellGeo = new THREE.SphereGeometry(1, 16, 12);
@@ -204,9 +204,10 @@ export function mirror(at, big, hd = false) {
 }
 
 /** A mirror as cars have it: a flat-backed shell that narrows towards the door, on a short foot. */
-function mirrorHd(at) {
-  const c = [at[0] + 0.125, at[1] + 0.085, at[2] + 0.015];
-  const [w, h, d] = [0.112, 0.074, 0.062];
+function mirrorHd(at, k) {
+  const c = [at[0] + 0.125 * (0.5 + k / 2), at[1] + 0.085 * k, at[2] + 0.015];
+  // On a van it is taller, not wider
+  const [w, h, d] = [0.112, 0.074 * k * k, 0.062];
   const pow = (v, p) => Math.sign(v) * Math.abs(v) ** p;
   const body = empty();
   const [U, V] = [36, 18];
