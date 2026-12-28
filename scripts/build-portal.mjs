@@ -20,9 +20,10 @@ execFileSync('npx', ['vite', 'build', '--mode', 'portal', '--base', './', '--out
 for (const name of ['social', 'promo', 'ads.txt', 'robots.txt', 'social-preview.jpg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'icon-96.png', 'icon.svg', 'favicon.ico', 'apple-touch-icon.png']) fs.rmSync(path.join(out, name), { recursive: true, force: true });
 for (const name of fs.readdirSync(out)) if (/^[0-9a-f]{32}\.txt$/.test(name)) fs.rmSync(path.join(out, name));
 
-// People and hatchback of `?look=old`, which is only for comparing
+// People and cars of `?look=old`, which is only for comparing
 for (const name of fs.readdirSync(path.join(out, 'assets/people'))) if (/^(man|woman|medic|officer)[\w]*\.glb$/.test(name)) fs.rmSync(path.join(out, 'assets/people', name));
-fs.rmSync(path.join(out, 'assets/models/hatchback.glb'), { force: true });
+const models = path.join(out, 'assets/models');
+for (const name of fs.readdirSync(models)) if (name.endsWith('_hd.glb')) fs.rmSync(path.join(models, name.replace('_hd', '')), { force: true });
 
 // Of the site's pictures only those of the page for browsers without 3D
 const start = fs.readFileSync(path.join(out, 'index.html'), 'utf8');

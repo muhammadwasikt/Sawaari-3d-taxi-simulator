@@ -868,6 +868,14 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
   slowed processor scatters too much to show a gain.
 - All nine vehicles on the lowest step beside 908ed33, front and rear: the paint is the clear yellow of the joined car from the first picture on; before, it was more orange until the parts were joined.
 
+### Finer bodies, 28 December 2026: saloon and modern taxi
+
+- Built like the hatchback by `scripts/build-cars.mjs`: rolled panel edges, a shoulder and hollowed doors, square mirrors, tail lamps with depth, two-tone rims. Each has its own line along the side.
+  28,100 and 25,600 triangles near. `src/config/hdModels.ts` lists them; the old bodies are only for `?look=old` and are not stored or shipped to portals.
+- The same drive in New York, one run each before and after: lowest 27 and 26 calls, 100 and 101 thousand triangles; low 68 and 65, 147 and 143; high 131 and 137, 537 and 572.
+- `check-car`, `check-holes`, `check-headlights` ok; `check-panels` 3 faults, the known ones in other vehicles; `check-windows` 14 faults in both builds, the same ones, not looked into.
+- With the hatchback three of the player's nine vehicles have it now; six still have the old kind of body.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

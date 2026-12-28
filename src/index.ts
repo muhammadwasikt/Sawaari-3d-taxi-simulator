@@ -1,3 +1,4 @@
+import { HD_MODELS } from './config/hdModels';
 import { carForCity } from './game/homeCity';
 import { weightOf } from './ui/notices';
 import { MONETIZATION_CONFIG } from './config/monetization';
@@ -246,7 +247,7 @@ async function bootstrap(): Promise<void> {
   const car = VEHICLE_CATALOG.find((v) => v.id === saveData.selectedVehicleId) ?? VEHICLE_CATALOG[0];
   // Asked here without `3d/look`, which would draw the whole 3D code into the start
   const hd = new URLSearchParams(location.search).get('look') !== 'old';
-  for (const file of [`models/${car.vehicleClass}${hd && car.vehicleClass === 'hatchback' ? '_hd' : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
+  for (const file of [`models/${car.vehicleClass}${hd && HD_MODELS.has(car.vehicleClass) ? '_hd' : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: asset(`assets/${file}.glb`) }));
   }
 

@@ -134,6 +134,18 @@ const saloon = vary(sedan, {
   tail: [[0.52, 0.76], [0.5, 0.9], [0.8, 0.93], [1.12, 0.93], [1.17, 0.9], [0.9, 0.75]], lid: { w: 0.7, y: 0.66 }, plateRear: 0.76,
 });
 
+/** The saloon of the sharper picture: one straight shoulder from lamp to lamp, a calm door with a step above the sill. */
+const saloonHd = vary(saloon, {
+  hd: true, crease: 0.017, flare: 0.02, flareWidth: 0.065, archRadius: 0.386, edge: 0.05, spokes: 10, rim: { size: 0.68, twoTone: true },
+  side: [[0, 0.062], [0.06, 0.032], [0.12, 0.009], [0.17, 0.004], [0.22, 0.014], [0.3, 0.024], [0.45, 0.026], [0.6, 0.02], [0.72, 0.005], [0.75, -0.003], [0.775, 0.004], [0.81, 0.018], [0.89, 0.021], [0.95, 0.025], [1, 0.034]],
+});
+
+/** The electric taxi of the sharper picture: muscles over the wheels and a deep scoop low in the doors. */
+const taxiHd = vary(taxi, {
+  hd: true, crease: 0.028, flare: 0.03, flareWidth: 0.085, archRadius: 0.378, edge: 0.058,
+  side: [[0, 0.055], [0.06, 0.026], [0.12, 0.006], [0.19, 0.003], [0.25, 0.024], [0.34, 0.044], [0.46, 0.038], [0.58, 0.022], [0.67, 0.006], [0.72, -0.003], [0.76, 0.003], [0.8, 0.012], [0.88, 0.017], [0.95, 0.024], [1, 0.036]],
+});
+
 const police = fit(sedan, { length: 4.76, width: 1.88, height: 1.46, wheelbase: 2.84, wheelRadius: 0.36, wheelWidth: 0.24, archRadius: 0.402, police: true, spokes: 6 });
 
 const pickup = vary(fit(suv, { length: 5.1, width: 1.96, height: 1.74, wheelbase: 3.08, wheelRadius: 0.4, wheelWidth: 0.27, archRadius: 0.462 }), {
@@ -244,7 +256,7 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
 
 export const CLASSES = {
   tuk_tuk: RICKSHAW,
-  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, taxi_modern: taxi, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
+  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, sedan_hd: saloonHd, taxi_modern: taxi, taxi_modern_hd: taxiHd, suv, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
   art_truck: lorry(7.4, 4.2, 2.8, 0.47, { box: 'art' }),

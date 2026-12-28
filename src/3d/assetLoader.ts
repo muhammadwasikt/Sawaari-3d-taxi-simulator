@@ -1,5 +1,6 @@
 import { DamagedFile, isMemory } from '../start/failure';
 import { asset } from '../config/paths';
+import { HD_MODELS } from '../config/hdModels';
 import { PEOPLE } from '../data/people';
 import { look } from './look';
 import * as THREE from 'three';
@@ -11,9 +12,6 @@ import { adaptExternalVehicle, EXTERNAL_VEHICLES, type ExternalVehicleModel } fr
 
 export type AssetProgressCallback = (loaded: number, total: number, currentUrl: string) => void;
 
-
-/** Vehicles that have a finer body; the other one is only for `?look=old`. */
-const HD_MODELS = new Set(['hatchback']);
 const FIRST_PEOPLE = 1;
 /** The figures; six of them stand in for the nine. */
 const HD_PEOPLE: Record<string, string> = { man_a: 'man_a', woman_a: 'woman_a', man_c: 'man_c', woman_c: 'woman_c', man_b: 'man_b', woman_b: 'woman_b', man_e: 'man_c', woman_d: 'woman_b', man_d: 'man_b' };
