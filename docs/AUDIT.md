@@ -894,17 +894,12 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - Same drive in New York on the lowest step, one run each, against d66679e: 33 and 33 calls, 142 and 143 thousand triangles. FPS on a device was not measured.
 - Six of the player's nine vehicles are done; pickup, 4x4 and coupe follow.
 
-### Finer bodies, third part, and the rickshaw built anew
+### Finer bodies, third part
 
-- Pickup, 4x4 and coupe have finer bodies: all nine vehicles of the player are done. The engine room under the bonnet stood in the front wheels of the coupe; its walls end further in under a low bonnet.
+- Pickup, 4x4 and coupe have finer bodies: with them eight of the nine vehicles are done, the rickshaw is not. The engine room under the bonnet stood in the front wheels of the coupe; its walls end further in under a low bonnet.
   Behind a hanging bumper of the 4x4 the street showed where the lamp had been: the dark copy that stays has the lamp panes too.
-- **The rickshaw is a new design**, built by measures taken from photographs of rickshaws in Cairo (looked at only; nothing of them is in the repository). A first attempt kept seats, floor and outer
-  size of the old one and floated over its wheels; the second starts from the outside: 2.63 by 1.26 by 1.70 m, wheelbase 2.0 m, a black nose from 1.00 down to 0.25 m with lamps in it, a painted front from
-  there over the windscreen to the roof, closed side panels, one opening of 1 m on each side, cloth over three bows that comes down behind the bench. Tape, half an orange, tassel: own drawings. No maker's
-  name, badge or logo, no taxi sign. The two looks by paint are gone: the paint goes on the front and one band.
-- Seats, floor, handlebar, windscreen, wipers, mirrors, collision box, payment and boarding follow the new body; passengers duck under the edge of the hood. 37,000 triangles near, 1,698 far (2,551 before).
-- Looked at in the game: all sides by day, night in rain, damaged, with driver and passenger, on high and lowest; from the seat on high by day; payment, fine, getting in and out. `check-limbs` still finds
-  an arm in a post or in the hood by up to 7 cm and a foot 3 cm under the floor for one picture (the old one: the chest, up to 12 cm).
+- The rickshaw in the game is still the one of the second part, with its simple shape mended. A new body by measures taken from photographs was built and not accepted; it is complete in commit a11d622 as a
+  fallback (`docs/look/rickshaw-game.webp`), not in the game. A model by an artist, under a licence that allows it, is to take its place.
 - The number plate of the 4x4 sits under the left lamp, clear of the spare wheel.
 - **Fault, also on the live site:** the right wheels of the player's car showed their inner side as long as the car was whole. All four are drawn from the shape of the first, and the half turn of the right
   ones was lost. `check-rims.mjs` measures the rims as they are drawn.

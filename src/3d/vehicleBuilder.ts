@@ -7,7 +7,7 @@ import { createLicensePlateTexture, type TextureBundle } from './textures';
 import { mergeInSteps, mergeStaticMeshes } from './mergeStatic';
 import { CRACK_FROM, crackShows } from './vehicles/crack';
 import {
-  createCanvas, createGlass, createSeam,
+  createGlass, createSeam,
   createLens,
   createPaint,
   PAINT_ROUGHNESS,
@@ -336,9 +336,12 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
   for (const w of model.wheels) w.steerPivot.visible = near;
 }
 
-/** Cloth and windscreen frame colours of a rickshaw: the hood is dark with every paint. */
+/** Cloth and windscreen frame colours that go with a rickshaw's paint. */
 function rickshawTrim(paint: string): [string, string] {
-  return ['#33302d', paint];
+  const { r, g, b } = new THREE.Color(paint);
+  if (Math.max(r, g, b) < 0.06) return ['#34363a', '#dc9a14'];
+  if (g > r * 1.5 && g > b) return ['#d9a21b', paint];
+  return ['#1c2f5e', paint];
 }
 
 export function buildVehicleModelFromGLTF(
@@ -377,7 +380,7 @@ export function buildVehicleModelFromGLTF(
 
     let mat: THREE.Material;
     if (src.name === 'canopy' || src.name === 'frame_paint') {
-      mat = src.name === 'canopy' && spec.vehicleClass === 'tuk_tuk' ? createCanvas() : src.clone();
+      mat = src.clone();
       (mat as THREE.MeshStandardMaterial).color.set(spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
     } else if (src.name === 'far_paint') {
       mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3, side: THREE.DoubleSide });
@@ -400,8 +403,6 @@ export function buildVehicleModelFromGLTF(
       const lacquer = createPaint(paintColor, Boolean(options.isSoftwareGl));
       // The tall flat back of a bus or van would throw headlights straight back: working vehicles have plain paint
       if (WORKING.test(spec.vehicleClass)) lacquer.clearcoat = lacquer.userData.coat = 0.12;
-      // Painted by hand, not in a factory
-      if (spec.vehicleClass === 'tuk_tuk') { lacquer.clearcoat = lacquer.userData.coat = 0.35; lacquer.metalness = 0; lacquer.roughness = 0.42; }
       mat = lacquer;
       (mat as THREE.MeshPhysicalMaterial).color = paint;
     } else if (src.name === 'paint_body') {
@@ -477,6 +478,9 @@ export function buildVehicleModelFromGLTF(
   root.add(chassisGroup);
 
   if (options.noDriver) chassisGroup.getObjectByName('driver')?.removeFromParent();
+  // A rickshaw has two looks; a dark one has round lamps and its hood closed
+  const wrong = Math.max(paint.r, paint.g, paint.b) < 0.06 ? 'style_a' : 'style_b';
+  for (const part of ['hood', 'lamps']) chassisGroup.getObjectByName(`${wrong}_${part}`)?.removeFromParent();
 
   const ensureGroup = (name: string, parent: THREE.Object3D): THREE.Group => {
     const found = parent.getObjectByName(name);
@@ -895,8 +899,6 @@ export function applyVehicleDamageVisuals(
   // Vertex dent deformation on body hull vertices near damaged front/rear/left/right zones
   const hl = spec.chassisLength * 0.45;
   const hw = spec.chassisWidth * 0.42;
-  // What is above goes up, what is below goes down; on a rickshaw that is at the painted band, not across the lamps
-  const parting = spec.vehicleClass === 'tuk_tuk' ? 0.6 : 0.45;
   const bonnetZ = (model.hoodMesh?.userData.basePos as THREE.Vector3 | undefined)?.z ?? 0;
   const { engineBay: bay } = model;
   if (bay) bay.scale.z = 1 - (frontRatio * 0.17) / Math.max(0.3, bay.userData.long as number);
@@ -947,7 +949,7 @@ export function applyVehicleDamageVisuals(
         const w = Math.min(1, (z - hl * 0.45) / (hl * 0.55));
         const ripple = Math.sin(x * 7.5 + y * 5.0) * 0.025 * frontRatio;
         z -= frontRatio * 0.16 * w + ripple;
-        y += frontRatio * 0.04 * w * (y > spec.chassisHeight * parting ? 1 : -0.4);
+        y += frontRatio * 0.04 * w * (y > spec.chassisHeight * 0.45 ? 1 : -0.4);
       }
       if (rearRatio > 0.05 && z < -hl * 0.45) {
         const w = Math.min(1, (-hl * 0.45 - z) / (hl * 0.55));

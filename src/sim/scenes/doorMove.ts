@@ -10,8 +10,6 @@ const mix = THREE.MathUtils.lerp;
 /** A door opens at most so far, in radians; a long one less, or nobody could reach it from the seat. */
 const WIDE_RAD = 1.2;
 /** Room a body needs beyond the free edge of the door. */
-/** How far one bends to get under the hood of a rickshaw. */
-const DUCK_RAD = 1.15;
 const BEYOND_M = 0.25;
 /** From the side of the car to somebody who stands beside it. */
 const BESIDE_M = 0.35;
@@ -140,14 +138,12 @@ export class DoorMove {
     const { car, actor, side, seat, floor } = this;
     const [x, z] = this.before;
     const ground = floor(actor.position.x, actor.position.z);
-    // First down, then in under the edge of the hood, the head before the feet
-    const inward = THREE.MathUtils.smoothstep(k, 0.2, 1);
-    const p = car.world(side * mix(Math.abs(x), Math.abs(seat.x) + 0.04, inward), car.cabin.floor, z, _v);
-    actor.position.set(p.x, mix(ground, p.y, THREE.MathUtils.smoothstep(k, 0.3, 0.75)), p.z);
+    const p = car.world(side * mix(Math.abs(x), Math.abs(seat.x) + 0.04, k), car.cabin.floor, z, _v);
+    actor.position.set(p.x, mix(ground, p.y, THREE.MathUtils.smoothstep(k, 0, 0.3) + 0.12 * Math.sin(Math.min(1, k * 2.2) * Math.PI)), p.z);
     actor.tilt.identity();
     actor.seatLegs(0);
     actor.turnTo(car.heading - side * (Math.PI / 2) * (1 - THREE.MathUtils.smoothstep(k, 0.45, 0.9)), dt, 14);
-    actor.play(k < 0.8 ? { walk: 1 } : { idle: 1 }).bend(DUCK_RAD * THREE.MathUtils.smoothstep(k, 0, 0.3));
+    actor.play(k < 0.8 ? { walk: 1 } : { idle: 1 }).bend(0.75 * Math.sin(Math.min(1, k * 1.2) * (Math.PI / 2)));
     actor.reach('l', null).reach('r', null).lookAt(null);
   }
 
@@ -156,8 +152,8 @@ export class DoorMove {
     const { car, actor, side, seat, sillZ } = this;
     const x = side * mix(Math.abs(seat.x) + 0.04, Math.abs(seat.x), k);
     const down = THREE.MathUtils.smoothstep(k, 0.15, 1);
-    car.seat(actor, _v.set(x, Math.max(seat.y, mix(car.cabin.floor, seat.y, down) + 0.02 * Math.sin(down * Math.PI)), mix(sillZ, seat.z, THREE.MathUtils.smoothstep(k, 0, 0.7))), 0, down);
-    actor.play(k > 0.2 ? { sit: 1 } : { idle: 1 }).bend(DUCK_RAD * (1 - THREE.MathUtils.smoothstep(k, 0.25, 1))).lean(0);
+    car.seat(actor, _v.set(x, Math.max(seat.y, mix(car.cabin.floor, seat.y, down) + 0.14 * Math.sin(down * Math.PI)), mix(sillZ, seat.z, THREE.MathUtils.smoothstep(k, 0, 0.7))), 0, down);
+    actor.play(k > 0.2 ? { sit: 1 } : { idle: 1 }).bend(0.75 * (1 - k)).lean(0);
     actor.reach('l', null).reach('r', null).lookAt(null);
   }
 

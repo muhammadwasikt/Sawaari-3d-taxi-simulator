@@ -162,22 +162,6 @@ export function createSeam(paint: THREE.Color): THREE.MeshStandardMaterial {
   return seam;
 }
 
-/** Cloth of a hood: matt, with a weave one sees from close by, faded and dusty in patches. */
-export function createCanvas(): THREE.MeshStandardMaterial {
-  const cloth = new THREE.MeshStandardMaterial({ name: 'canopy', roughness: 1, metalness: 0 });
-  cloth.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCloth;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCloth;').replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 thread = vCloth * 1250.0;
-      float seen = 1.0 - smoothstep(0.9, 2.4, length(fwidth(thread)));
-      float weave = sin(thread.y + thread.x * 0.5) * sin(thread.z + thread.x * 0.5);
-      float worn = sin(vCloth.x * 5.1 + vCloth.z * 3.7) * sin(vCloth.y * 6.3 - vCloth.z * 4.9) + 0.5 * sin(vCloth.x * 13.0 + vCloth.y * 17.0 + vCloth.z * 11.0);
-      diffuseColor.rgb *= 1.0 + 0.3 * weave * seen + 0.13 * worn;`);
-  };
-  cloth.customProgramCacheKey = () => 'vehicle-canvas';
-  return cloth;
-}
-
 /** `inner` is the side towards the cabin, which hides nothing but still is seen as a pane. */
 export function createGlass(inner = false): THREE.MeshPhysicalMaterial {
   const glass = new THREE.MeshPhysicalMaterial({

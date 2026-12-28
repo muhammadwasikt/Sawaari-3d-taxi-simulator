@@ -15,7 +15,7 @@ const mirrored = (half: Outline): Outline => [...half, ...half.map(([x, z]) => [
 function mirrorsOf(spec: VehicleSpec): { out: number; z: number; from: number; to: number } {
   const l = spec.chassisLength;
   switch (spec.vehicleClass) {
-    case 'tuk_tuk': return { out: 0.14, z: l * 0.31, from: 1.2, to: 1.41 };
+    case 'tuk_tuk': return { out: 0.15, z: l * 0.29, from: 1.15, to: 1.4 };
     case 'moto_rickshaw': return { out: 0.02, z: l * 0.29, from: 1.1, to: 1.3 };
     case 'van': return { out: 0.13, z: l * 0.4, from: 0.95, to: 1.3 };
     case 'ambulance': return { out: 0.07, z: l * 0.36, from: 1, to: 1.4 };
