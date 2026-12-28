@@ -67,8 +67,7 @@ export function titleScreen(ctx: ScreenContext): string {
       <button type="button" class="g-chip" data-open-modal="cities">${icon('pin', 18)}${esc(city.name)}</button>
     </div>
     <footer class="title-foot"><details class="title-about"><summary><span class="long">${HEADING}</span><span class="short">${t('aboutGame')}</span></summary>
-        <div><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details>
-      <p>${MAP_CREDIT} · <a href="${page('/guide.html')}">${t('guide')}</a> · <a href="${page('/privacy.html')}">${t('privacy')}</a> · <a href="${page('/terms.html')}">${t('terms')}</a></p></footer>
+        <div><h1>${HEADING}</h1><p>${SUMMARY}</p><p>${DETAILS}</p><nav>${HOME_LINKS.map(([href, label]) => `<a href="${page(href)}">${label}</a>`).join('')}</nav></div></details></footer>
   </section>`;
 }
 

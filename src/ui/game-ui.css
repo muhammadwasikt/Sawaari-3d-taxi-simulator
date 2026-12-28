@@ -597,7 +597,6 @@ body[data-state="playing"] .small .toast { left: calc((var(--sl) + 286px + 100cq
 .small .news { font-size: 17px; gap: 4px; }
 .small .purse { padding: 4px 8px; gap: 8px; }
 .small .title-foot a { padding: 0; }
-.small .title-foot p { line-height: 1.3; }
 .small .set select { min-height: 57px; }
 .small .hint { width: 240px; border-top-width: 4px; padding: 0 0 0 10px; }
 .small .gar-panel { padding: 5px 10px; gap: 3px; }
