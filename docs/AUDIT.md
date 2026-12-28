@@ -846,9 +846,11 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 
 - Turning with the gas held (`scripts/check-corners.mjs`, four cities, 30, 40, 60 km/h, 33 and 130 ms a picture): keys 704 of 720, wheel
   702 of 720. Before: 4 of 720 (keys), with a few corners that the check leaves out since. No traffic; gamepad and a real phone not tested.
-- Plainest step, Tokyo, HD, processor slowed six times, 7efc397 against now, three runs each: drawing 12.1, 12.3, 12.5 -> 8.1, 8.2 ms (two
-  runs), game 7.2 to 7.5 -> 5.8 to 5.9 ms, draw calls 55 (up to 75) -> 35, triangles 137 000 -> 126 000 to 130 000. Wanted: 20 to 25 calls, 6 to 8 shaders;
+- Plainest step, Tokyo, HD, processor slowed six times, 7efc397 against now, three runs each: drawing 12.1, 12.3, 12.5 -> 8.1, 8.2, 9.3 ms
+  , game 7.2 to 7.5 -> 5.8 to 6.2 ms, draw calls 55 (up to 75) -> 35, triangles 137 000 -> 126 000 to 130 000. Wanted: 20 to 25 calls, 6 to 8 shaders;
   about 22 are used in one picture, 63 loaded.
 - What it costs to look at: other cars are always the simple model, the taxi's panes are dark and opaque outside scenes, three kinds of
   people instead of six.
 - `check-pops`, low: people jump at about 49 m in Cairo, 7 in five minutes (3 before); one appears at 10 m in New York (none before).
+- Every pair of streets at 60 to 120 degrees, odd junctions too (`ANY=1`), keys, 33 ms: steered 2 to 12 m before the stop line 219 of 240 come round;
+  steered at the line or up to 4 m behind it only 127 of 192. The usual set after the last change: 349 of 360.

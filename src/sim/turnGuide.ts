@@ -31,7 +31,7 @@ const MEANT = 0.42;
 /** Sideways push in a turn, m/s². A little more than a real driver would dare. */
 const GRIP = 5.6;
 /** How hard speed is taken off before the bend, m/s². */
-const SLOWING = 8.5;
+const SLOWING = 9.5;
 const LEAST_MS = 4.4;
 const MOST_MS = 7.2;
 const FREE: TurnOutput = { bend: null, mostMs: null };
