@@ -114,7 +114,7 @@ const TRAFFIC_COLORS = [
 ];
 const MOTORCYCLE_COLORS = ['#a3121a', '#15171b', '#a3121a'];
 /** Colour of the frame and the front of the roof; the rest of a rickshaw is black. */
-const RICKSHAW_COLORS = ['#dc9a14', '#e2a91c', '#dc9a14', '#b3261e', '#dc9a14', '#d98f12', '#dc9a14', '#1f6f86'];
+const RICKSHAW_COLORS = ['#f6c414', '#f2b90f', '#f6c414', '#b3261e', '#f6c414', '#f0c02c', '#f6c414', '#1f6f86'];
 
 /**
  * What drives past in each city, in this order again and again. A colour after the name

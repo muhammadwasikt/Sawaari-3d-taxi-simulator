@@ -50,7 +50,7 @@ export class HandOver {
   meet(out: THREE.Vector3): THREE.Vector3 {
     const { car, side } = this;
     const own = side === car.driverSide;
-    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), car.cabin.base + (own ? 0.17 : 0.23), car.driverSeat.z + (own ? 0.28 : 0.3), out);
+    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), (car.spec.vehicleClass === 'tuk_tuk' ? 0.93 : car.cabin.base) + (own ? 0.17 : 0.23), car.driverSeat.z + (own ? 0.28 : 0.3), out);
   }
 
   /** The driver leans to the window as far as the arm needs, `k` from 0 to 1, and holds out the hand. */
@@ -94,8 +94,8 @@ export class HandOver {
     const own = side === car.driverSide;
     // Whoever stands beside a rickshaw is taller than its roof: seen from before it both faces are free
     if (car.spec.vehicleClass === 'tuk_tuk') return {
-      eye: car.model.root.localToWorld(new THREE.Vector3(side, cabin.base + 0.75, cabin.cowl + 1.5)),
-      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.4, cabin.base + 0.35, seat.z + 0.1)),
+      eye: car.model.root.localToWorld(new THREE.Vector3(side * 1.05, 1.68, cabin.cowl + 1.4)),
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.42, 1.26, seat.z + 0.1)),
       fov: 46,
     };
     // The upright pillar of the 4x4 would stand before the passenger's face

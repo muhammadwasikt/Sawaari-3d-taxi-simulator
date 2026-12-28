@@ -265,7 +265,9 @@ function buildCar(file, c) {
   }
 
   // Number plate recess at the back, reflectors in the bumper
-  const plateHole = at(back, rrect(0, c.plateRear, 0.28, 0.065, 0.012));
+  const plateHole = c.plateX
+    ? (p) => (p.x > 0 ? at(back, rrect(c.plateX, c.plateRear, 0.25, 0.062, 0.012))(p) : 1)
+    : at(back, rrect(0, c.plateRear, 0.28, 0.065, 0.012));
   holes.push(plateHole);
   let plateArea;
   [plateArea, shell] = take(shell, plateHole);
@@ -673,9 +675,9 @@ function buildCar(file, c) {
     trim('bumper_rear', 'underbody', solid(new THREE.CircleGeometry(0.031, 14), { at: [-e[0], c.bottom[0][1] + 0.012, e[2] + 0.03], turn: [0, Math.PI, 0], scale: [1.3, 1, 1] }));
   }
   // Number plates: empty nodes, the game writes the text
-  const pf = body.end(0, c.plateFront, true), pr = body.end(0, c.plateRear, false);
+  const pf = body.end(0, c.plateFront, true), pr = body.end(c.plateX ?? 0, c.plateRear, false);
   node('plate_front', 'bumper_front', [0, c.plateFront, pf[2] + 0.012]);
-  node('plate_rear', 'chassis', [0, c.plateRear, pr[2] + 0.008]);
+  node('plate_rear', 'chassis', [c.plateX ?? 0, c.plateRear, pr[2] + 0.008]);
   nodes.get('plate_rear').turn = [0, Math.PI, 0];
   trim('bumper_front', 'plastic', box(0.46, 0.125, 0.02, 0.006, { at: [0, c.plateFront, pf[2] + 0.001] }));
 
@@ -1107,7 +1109,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.kind === 'auto' && ['blackGloss', 'canopy', 'paint_body'].includes(items[0].colour ?? mat) ? simplify(mesh, 0.0009, Infinity, 0.12) : c.kind === 'auto' && ['chrome', 'blackMatte'].includes(items[0].colour) ? simplify(mesh, 0.0016) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.kind === 'auto' && ['lampDark', 'canopy', 'paint_body'].includes(items[0].colour ?? mat) ? simplify(mesh, items[0].colour === 'lampDark' ? 0.0011 : 0.0018, Infinity, 0.09) : c.kind === 'auto' && ['chrome', 'blackMatte', 'red', 'alloyDark'].includes(items[0].colour) ? simplify(mesh, items[0].colour === 'chrome' ? 0.0022 : 0.0032) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {

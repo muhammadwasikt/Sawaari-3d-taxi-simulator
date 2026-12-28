@@ -345,36 +345,36 @@
     }
   },
   "tuk_tuk": {
-    "base": 0.93,
-    "cowl": 0.84,
-    "header": 0.72,
-    "rearHeader": -1.1,
-    "rearBase": -1.3,
-    "baseHalf": 0.6,
-    "roofHalf": 0.6,
-    "roofFront": 1.66,
-    "roof": 1.7,
-    "bonnet": 0.954,
-    "doorFront": 0.6,
-    "pillar": -0.13,
-    "floor": 0.37,
+    "base": 1.1,
+    "cowl": 0.955,
+    "header": 0.79,
+    "rearHeader": -1.18,
+    "rearBase": -1.31,
+    "baseHalf": 0.59,
+    "roofHalf": 0.575,
+    "roofFront": 1.615,
+    "roof": 1.675,
+    "bonnet": 0.997,
+    "doorFront": 0.5,
+    "pillar": 0.02,
+    "floor": 0.32,
     "seatX": 0,
     "seatY": 0.56,
     "seats": [
-      0.18,
+      0.24,
       -0.62
     ],
-    "wheelY": 1.02,
+    "wheelY": 1.03,
     "wipers": {
-      "low": 0.558,
-      "top": 0.558,
-      "high": 0.681,
+      "low": 0.549,
+      "top": 0.535,
+      "high": 0.479,
       "blades": [
         {
           "x": 0,
           "y": 0.03,
-          "long": 0.621,
-          "slide": 0.523
+          "long": 0.419,
+          "slide": 0.5
         }
       ]
     }

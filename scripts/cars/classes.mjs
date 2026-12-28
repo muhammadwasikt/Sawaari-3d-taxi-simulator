@@ -200,6 +200,8 @@ const pickupHd = vary(pickup, {
 
 /** The 4x4 of the sharper picture: flat doors with a pressed field, everything upright. */
 const jeepHd = vary(jeep, {
+  // Beside the spare wheel, under the lamp
+  plateRear: 0.71, plateX: 0.655,
   hd: true, crease: 0.018, flare: 0.056, archRadius: 0.48, edge: 0.05, spokes: 8, rim: { size: 0.62, twoTone: true }, mirror: 1.1,
   side: [[0, 0.04], [0.06, 0.018], [0.12, 0.005], [0.2, 0.002], [0.25, 0.004], [0.32, 0.013], [0.4, 0.016], [0.52, 0.015], [0.64, 0.009], [0.74, 0.001], [0.79, 0.001], [0.84, 0.008], [0.9, 0.011], [0.95, 0.018], [1, 0.028]],
 });

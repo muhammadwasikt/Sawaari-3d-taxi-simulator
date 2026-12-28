@@ -107,7 +107,7 @@ const headrest = (x, y, z) => box(0.25, 0.17, 0.1, 0.045, { at: [x, y + 0.7, z -
 
 /** Height of the cabin floor: low enough for legs, above the pan under the car. */
 export const floorOf = (c) => {
-  if (c.rickshaw || c.kind === 'auto') return 0.35;
+  if (c.rickshaw || c.kind === 'auto') return 0.3;
   const low = c.bottom[Math.floor(c.bottom.length / 2)][1];
   return Math.min(c.seatY - 0.1, Math.max(low + 0.075, c.seatY - 0.36));
 };
