@@ -3,7 +3,7 @@
  * Pictures for the start page's film, one after the other as the game draws them: a few seconds of driving in each
  * city, and a passenger who gets in. Nothing is added; only the buttons over the picture are left out.
  * ffmpeg makes the two films from a list of them (24 a second): `-c:v libx264 -preset slow -crf 31 -pix_fmt yuv420p
- * -movflags +faststart` for computers, and with `-crf 30 -vf crop=576:720:352:0` for phones. The first picture is the poster.
+ * -movflags +faststart` for computers, and with `-crf 30 -vf crop=576:720:392:0` for phones. The first picture is the poster.
  *
  * Usage: node scripts/film-home.mjs <url of the game> <folder> [shot,shot] [quality]
  */
@@ -15,8 +15,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, folder, only, quality = 'high'] = process.argv;
 const FPS = 24;
 const SHOTS = {
-  tokyo: { city: 'tokyo_shibuya', time: 'day', seconds: 3, lead: 3 },
   boards: { city: 'cairo_nile', time: 'day', seconds: 3.4, boards: true },
+  tokyo: { city: 'tokyo_shibuya', time: 'day', seconds: 3, lead: 3 },
   london: { city: 'london_thames', time: 'sunset', seconds: 2.8, lead: 4 },
   newyork: { city: 'metro_central', time: 'day', seconds: 2.8, lead: 4 },
   night: { city: 'tokyo_shibuya', time: 'night', weather: 'rain', seconds: 2.8, lead: 5 },

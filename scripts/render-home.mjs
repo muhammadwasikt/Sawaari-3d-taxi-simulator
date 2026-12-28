@@ -17,7 +17,7 @@ const PICTURES = {
   offer: { city: 'metro_central', time: 'day' },
   pickup: { city: 'london_thames', time: 'day' },
   drive: { city: 'tokyo_shibuya', time: 'day' },
-  pays: { city: 'metro_central', time: 'sunset' },
+  pays: { city: 'metro_central', time: 'day' },
   bill: { city: 'metro_central', time: 'day' },
   accident: { city: 'tokyo_shibuya', time: 'day' },
   'city-new-york': { city: 'metro_central', time: 'day', street: true },
@@ -34,7 +34,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
   await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
   await page.addInitScript(pretendGpu, { graphicsQuality: 'high', trafficDensity: 0.8 });
-  await page.goto(`${url}?debug=1&autostart=1&city=${city}`);
+  await page.goto(`${url}?debug=1&autostart=1&city=${city}${process.env.MORE ?? ''}`);
   await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.state === 'playing', null, { timeout: 180000 });
   await page.waitForTimeout(6000);
   await page.evaluate(autodrive);
@@ -48,7 +48,8 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     await e.spawnPlayerAtStart();
     window.__run(0.3, 0);
     const [x, z] = [e.lastPlayerX, e.lastPlayerZ];
-    const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[0];
+    // Another offer is another passenger
+    const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? (name === 'pays' ? 2 : 0))];
     if (street || name === 'drive') {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
@@ -61,7 +62,8 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
       const [px, pz] = [x + Math.sin(h) * 5 + Math.cos(h) * 1.4, z + Math.cos(h) * 5 - Math.sin(h) * 1.4];
       e.handlePedestrianAccidentResponse(e.pedestrians.casualty(px, pz, 1, 0), px, pz, x, z, h);
       wait(600, () => e.emergency.scenePlace.includes('care'));
-      wait(80);
+      // They lift the patient, and the stretcher hides nobody
+      wait(Number(new URLSearchParams(location.search).get('wait') ?? 150));
     } else {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);

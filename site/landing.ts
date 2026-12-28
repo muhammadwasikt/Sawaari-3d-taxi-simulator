@@ -75,6 +75,8 @@ const CITIES: Record<string, [string, string, string]> = {
   cairo_nile: ['city-cairo', 'Round Tahrir Square. Palms, one-way streets, and the only city with a tuk-tuk.', 'A yellow taxi in a Cairo street with palms'],
 };
 
+/** The others stand in the footer. */
+const GUIDES = ['/how-to-play.html', '/earn-more.html', '/traffic-rules.html', '/controls.html', '/tuk-tuk.html', '/making-of.html'];
 const ASKED = ['Do I have to download or pay for anything?', 'Does it work on phones?', 'It is slow on my phone. What can I do?', 'Can I play offline?', 'Where is my progress saved?', 'Are the cities real?', 'Is there advertising?'];
 
 /** One ride worked out by the game itself, so that the page cannot say something else than the bill. */
@@ -200,7 +202,7 @@ export function renderLanding(s: SiteSettings, fonts: { bold?: string; heavy?: s
   <section class="hero" aria-label="Sawari">
     <div class="shown"><picture>
       <source media="(max-width: 700px)" srcset="/assets/site/home-poster-phone.webp" width="576" height="720" />
-      <img src="/assets/site/home-poster.webp" width="1280" height="720" alt="A yellow taxi drives through a street in Tokyo, seen from behind" fetchpriority="high" />
+      <img src="/assets/site/home-poster.webp" width="1280" height="720" alt="A passenger walks up to a yellow taxi under palms in Cairo, seen from behind" fetchpriority="high" />
     </picture>
     <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
     <div class="hero-in">
@@ -244,7 +246,7 @@ export function renderLanding(s: SiteSettings, fonts: { bold?: string; heavy?: s
     </section>
     <section>
       <h2>Guides</h2>
-      <ul class="links">${HOME_LINKS.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul>
+      <ul class="links">${HOME_LINKS.filter(([href]) => GUIDES.includes(href)).map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul>
     </section>
     <section>
       <h2>Who made it</h2>
