@@ -17,6 +17,32 @@ export const look = {
 };
 
 /**
+ * For the plainest step: the surfaces of a car or a person are reckoned without shine, by a shader a fraction as long.
+ * A weak chip takes long to make each of the others, although nothing of them would be seen there. The materials stay
+ * the same objects, because paint, lamps and glass are changed while one drives.
+ */
+export function withoutShine(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const { material } = o as THREE.Mesh;
+    for (const m of (Array.isArray(material) ? material : material ? [material] : []) as THREE.MeshStandardMaterial[]) {
+      if (!m.isMeshStandardMaterial) continue;
+      Object.assign(m, { type: 'MeshLambertMaterial', isMeshStandardMaterial: false, isMeshPhysicalMaterial: false, isMeshLambertMaterial: true });
+      delete m.defines?.STANDARD;
+      delete m.defines?.PHYSICAL;
+      m.roughnessMap = m.metalnessMap = null;
+      // Dents and the driver's view set the lacquer anew; the short shader knows none
+      Object.defineProperty(m, 'clearcoat', { get: () => 0, set: () => {}, configurable: true });
+      // What these add is worked out in the shine; without it they share the shader of all the others
+      if (/^(paint_body|seam|trim|far_trim)$/.test(m.name)) {
+        m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+        m.customProgramCacheKey = THREE.Material.prototype.customProgramCacheKey;
+      }
+      m.needsUpdate = true;
+    }
+  });
+}
+
+/**
  * Takes some of the mirrored sky off a wall of glass; three.js itself has one strength for the whole scene.
  * Seen along the street such a wall would mirror nothing but bright sky and stand there white, without windows:
  * there it mirrors less, and panes and frames mirror differently.

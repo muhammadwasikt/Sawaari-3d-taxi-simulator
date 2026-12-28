@@ -855,6 +855,14 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - Every pair of streets at 60 to 120 degrees, odd junctions too (`ANY=1`), keys, 33 ms: steered 2 to 12 m before the stop line 219 of 240 come round;
   steered at the line or up to 4 m behind it only 127 of 192. The usual set after the last change: 349 of 360.
 
+### Shaders on the plainest step, 28 December 2026
+
+- New York, until 8 s into the drive: 51 programs instead of 57, 1 long one with shine instead of 21, text of all shaders 2,760 instead of 3,653 thousand letters. Cars, driver and
+  people have no shine there now; outside, from the seat, in the accident scenes and in the garage the pictures look almost the same (gloves and stretcher included).
+- 26 to 28 draw calls while driving in New York and Cairo, 22 programs in one picture. Wanted: 20 to 25 calls, 6 to 8 programs.
+- Whether a phone with a weak chip starts sooner by it has not been measured. A start on a better step that falls to the lowest later still has about 120 calls until the next start.
+- Changing lowest, high, lowest, medium while driving: every shader was taken.
+
 ### After an accident, and the camera, 28 December 2026
 
 The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, the taxi turned away by itself, and help was "on its way" for ever.

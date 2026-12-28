@@ -4,7 +4,7 @@ import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering, lockAt, steerFor } from './steering';
 import { TurnGuide } from './turnGuide';
-import { look, WetGlints } from '../3d/look';
+import { look, WetGlints, withoutShine } from '../3d/look';
 import { freeWay } from './scenes/chase';
 import { Orbit } from './scenes/orbit';
 import { Puffs } from '../3d/puffs';
@@ -480,6 +480,7 @@ export class SawariGameEngine {
   private async firstLook(): Promise<void> {
     if (this.light) return;
     const lit = this.timeOfDayNow();
+    if (look.plainest) withoutShine(this.scene);
     await this.renderer.compileAsync(this.scene, this.camera);
     await this.warmUp();
     await breathe();
@@ -641,6 +642,7 @@ export class SawariGameEngine {
     if (!rig || this.disposed) return rig?.dispose();
     const both = new THREE.Group();
     both.add(rig.root);
+    if (look.plainest) withoutShine(both);
     rig.root.traverse((o) => {
       const skin = o as THREE.SkinnedMesh;
       if (!skin.isSkinnedMesh) return;
@@ -666,6 +668,7 @@ export class SawariGameEngine {
   private prepareModel = async (root: THREE.Object3D): Promise<void> => {
     if (!isBeforeDriving()) await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
     slimTextures(root, this.pictureLimit);
+    if (look.plainest) withoutShine(root);
     if (this.disposed || this.isSoftwareGl || this.contextLost) return;
     // Most figures and cars use the shaders of the ones before them: then there is nothing to wait for
     const known = this.renderer.info.programs?.length ?? 0;
@@ -1204,6 +1207,7 @@ export class SawariGameEngine {
         this.scene.remove(this.playerModel.root);
         this.playerModel.dispose();
       }
+      if (look.plainest) withoutShine(built.root);
       this.playerModel = built;
       void this.manCar();
       this.scene.add(this.playerModel.root);
@@ -2553,6 +2557,7 @@ export class SawariGameEngine {
       this.wipers.group.name = 'wipers';
       model.chassisGroup.add(this.wipers.group);
     }
+    if (look.plainest) withoutShine(model.root);
     this.closedCar?.dispose();
     this.closedCar = this.onlyParts ? null : new ClosedCar(model, () => this.tier === 'lowest');
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
@@ -2560,6 +2565,7 @@ export class SawariGameEngine {
     const epoch = ++this.driverEpoch;
     const rig = await loadAndBuildHumanRig(0, this.textures);
     if (this.disposed || this.driverEpoch !== epoch) return rig.dispose();
+    if (look.plainest) withoutShine(rig.root);
     this.driver = new Actor(rig, 'sit');
     this.scene.add(rig.root);
   }

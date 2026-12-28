@@ -401,6 +401,11 @@ export class Atmosphere {
         if (this.clouds) this.clouds.visible = false;
       }
     }
+    // What is not shown is not in the scene, or its shader would be made with all the others
+    for (const o of [this.sky, this.dome]) {
+      if (o.visible) this.scene.add(o);
+      else this.scene.remove(o);
+    }
     this.scene.background = null;
     const far = Math.min(look.fogFar, this.viewRangeM);
     this.scene.fog = new THREE.Fog(look.fog, Math.min(look.fogNear, far * 0.35), far);
