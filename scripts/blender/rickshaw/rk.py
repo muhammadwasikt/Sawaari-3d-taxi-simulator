@@ -68,7 +68,7 @@ I=np.interp
 zz=[.24,.27,.32,.40,.60,.80,1.0,1.15,1.35,1.58,1.62]
 W=lambda z:I(z,zz,[.50,.548,.578,.597,.608,.612,.612,.606,.592,.572,.566])
 YF=lambda z:I(z,zz,[-.93,-.985,-1.03,-1.07,-1.115,-1.125,-1.11,-1.07,-1.0,-.90,-.882])
-YB=lambda z:I(z,[.24,.98,1.06,1.2,1.45,1.55,1.62],[-.40,-.40,-.47,-.63,-.68,-.62,-.56])
+YB=lambda z:I(z,[.24,.98,1.06,1.2,1.45,1.55,1.62],[-.40,-.40,-.402,-.41,-.43,-.435,-.44])
 def section(w,yf,yb,rc,b,ns=26,nc=26,nf=60):
     P=[]
     for t in np.linspace(0,1,ns,endpoint=False):P.append((-w,yb+(yf+rc+b-yb)*t))
@@ -80,7 +80,7 @@ rows=[];zs=list(np.linspace(.24,1.62,150))
 for z in zs:rows.append((z,section(W(z),YF(z),YB(z),I(z,[.24,.4,1,1.62],[.20,.22,.21,.17]),I(z,[.24,.6,1.6],[.03,.055,.05]))))
 w0,y0=W(1.62),YF(1.62)
 for a in np.linspace(.12,1,12)*math.pi/2:
-    q=.10*(1-math.cos(a));rows.append((1.62+.085*math.sin(a),section(w0-q,y0+q*1.2,-.56,.17,.05)))
+    q=.10*(1-math.cos(a));rows.append((1.62+.085*math.sin(a),section(w0-q,y0+q*1.2,-.44,.17,.05)))
 top=rows[-1][1]
 for k in np.linspace(1,0,20)[1:]:rows.append((1.705+.014*(1-k*k),np.array([(x*k,y) for x,y in top])))
 G=np.array([[(x,y,z) for x,y in P] for z,P in rows]);nr,nu,_=G.shape
@@ -170,7 +170,7 @@ for v in rear.data.vertices:
 mod(rear,'SOLIDIFY',thickness=.02,offset=-1)
 for s in(-1,1):cut(rear,cyl('k',(s*.62,1.0,.215),.262,.36,DARK,'x',64))
 smooth(rear)
-hood=rbox('hood',.628,-.625,1.350,.975,1.712,.10,.10,.05,CLOTH)
+hood=rbox('hood',.628,-.475,1.350,.975,1.712,.10,.10,.05,CLOTH)
 for v in hood.data.vertices:v.co.y-=.13*float(S(.98,1.70,v.co.z))*float(S(.3,1.3,v.co.y))
 import random
 for v in hood.data.vertices:
@@ -187,15 +187,14 @@ kw=prism(rrect(.33,.31,1.20,1.46,.06),1.0,1.7);cut(hood,kw)
 smooth(hood,50)
 # hem over the opening
 for s in(-1,1):
-    tube('hem',[(s*(.592),y,1.527+.007*math.sin(y*14)) for y in np.linspace(-.58,.66,28)],.011,CLOTH)
+    tube('hem',[(s*(.592),y,1.527+.007*math.sin(y*14)) for y in np.linspace(-.44,.66,26)],.011,CLOTH)
     tube('seam',[(s*.634,y,.992) for y in np.linspace(.56,1.22,8)]+[(s*.60,1.31,.992),(s*.51,1.343,.992)],.008,CLOTH)
 tube('seamb',[(x,1.340,.992) for x in np.linspace(-.46,.46,5)],.008,CLOTH)
 # ---------- floor, sill, posts
-box('floor',(0,-.02,.275),(1.14,1.0,.03),DARK,.004);box('floor2',(0,-.62,.285),(1.04,.40,.02),DARK,.004);box('hump',(0,-.86,.42),(.40,.30,.26),DARK,.06)
+box('floor',(0,-.02,.275),(1.14,1.0,.03),DARK,.004);box('floor2',(0,-.60,.285),(1.02,.36,.02),DARK,.004);box('hump',(0,-.86,.42),(.40,.30,.26),DARK,.06)
 for s in(-1,1):
-    box('sill',(s*.588,-.02,.272),(.045,.84,.065),BLACK,.012);box('step',(s*.592,-.02,.307),(.045,.76,.008),STEEL,.003)
+    box('sill',(s*.548,-.02,.272),(.050,.80,.056),BLACK,.014)
     tube('post',[(s*.585,-.03,.95),(s*.582,-.03,1.2),(s*.575,-.03,1.53)],.012,TUBE)
-    tube('postf',[(s*.575,-.44,.95),(s*.565,-.50,1.2),(s*.55,-.55,1.50)],.012,TUBE)
     tube('postb',[(s*.60,.70,.98),(s*.59,.685,1.25),(s*.575,.655,1.53)],.011,TUBE)
 box('partition',(0,.0,.62),(1.17,.035,.66),BLACK,.012)
 for q in range(-3,4):box('prib',(q*.15,-.022,.55),(.018,.012,.40),BLACK,.004)
