@@ -113,7 +113,8 @@ const TRAFFIC_COLORS = [
   '#8d9296',
 ];
 const MOTORCYCLE_COLORS = ['#a3121a', '#15171b', '#a3121a'];
-const RICKSHAW_COLORS = ['#dc9a14', '#141517'];
+/** Colour of the frame and the front of the roof; the rest of a rickshaw is black. */
+const RICKSHAW_COLORS = ['#ffa800', '#f7b500', '#ffa800', '#b3261e', '#ffa800', '#f2a30a', '#ffa800', '#1f6f86'];
 
 /**
  * What drives past in each city, in this order again and again. A colour after the name
@@ -316,7 +317,7 @@ export class TrafficManager {
         : FIXED_PAINT_CLASSES.has(spec.vehicleClass)
           ? spec.defaultPaintHex
           : spec.vehicleClass === 'tuk_tuk'
-            ? RICKSHAW_COLORS[rickshaws++ % 2]
+            ? RICKSHAW_COLORS[rickshaws++ % RICKSHAW_COLORS.length]
             : spec.vehicleClass === 'motorcycle'
               ? spec.model ? '#12307a' : MOTORCYCLE_COLORS[i % 3]
               : TRAFFIC_COLORS[(i * 3) % TRAFFIC_COLORS.length];

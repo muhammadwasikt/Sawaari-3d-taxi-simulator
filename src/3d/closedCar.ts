@@ -16,6 +16,7 @@ const RESTING = 31;
 let plainSurface: THREE.MeshLambertMaterial | null = null;
 const PALETTE = Object.values(trimPalette) as { color: number[] }[];
 const PANE = [0.035, 0.05, 0.066];
+const SKY = [0.8, 0.92, 1.05];
 
 function coloured(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
@@ -26,7 +27,16 @@ function coloured(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMa
   const uv = geometry.getAttribute('uv');
   const colour = new Float32Array(position.count * 3);
   const whole = material.name.startsWith('glass') ? PANE : material.color.toArray();
-  for (let i = 0; i < position.count; i++) colour.set(material.name === 'trim' ? PALETTE[Math.min(PALETTE.length - 1, Math.floor(uv.getX(i) * PALETTE.length))].color : whole, i * 3);
+  const own = material.vertexColors ? geometry.getAttribute('color') : undefined;
+  for (let i = 0; i < position.count; i++) colour.set(material.name === 'trim' ? PALETTE[Math.min(PALETTE.length - 1, Math.floor(uv.getX(i) * PALETTE.length))].color : own ? [whole[0] * own.getX(i), whole[1] * own.getY(i), whole[2] * own.getZ(i)] : whole, i * 3);
+  // Without mirrors black sheet would be a hole in the picture: the light of the sky on it, by where it looks
+  if (material.name === 'painted_body') {
+    const n = geometry.getAttribute('normal');
+    for (let i = 0; i < position.count; i++) {
+      const sheen = 0.012 + 0.075 * Math.max(0, 0.35 + 0.65 * n.getY(i)) ** 2;
+      for (let k = 0; k < 3; k++) colour[i * 3 + k] += sheen * SKY[k];
+    }
+  }
   out.setAttribute('color', new THREE.BufferAttribute(colour, 3));
   return out;
 }

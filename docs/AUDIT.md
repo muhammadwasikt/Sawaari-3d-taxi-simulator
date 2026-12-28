@@ -898,8 +898,7 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 
 - Pickup, 4x4 and coupe have finer bodies: with them eight of the nine vehicles are done, the rickshaw is not. The engine room under the bonnet stood in the front wheels of the coupe; its walls end further in under a low bonnet.
   Behind a hanging bumper of the 4x4 the street showed where the lamp had been: the dark copy that stays has the lamp panes too.
-- The rickshaw in the game is still the one of the second part, with its simple shape mended. A new body by measures taken from photographs was built and not accepted; it is complete in commit a11d622 as a
-  fallback (`docs/look/rickshaw-game.webp`), not in the game. A model by an artist, under a licence that allows it, is to take its place.
+- The rickshaw is a new model, see below. The attempt made with `build-cars.mjs` before it was not accepted; it is in commit a11d622.
 - The number plate of the 4x4 sits under the left lamp, clear of the spare wheel.
 - **Fault, also on the live site:** the right wheels of the player's car showed their inner side as long as the car was whole. All four are drawn from the shape of the first, and the half turn of the right
   ones was lost. `check-rims.mjs` measures the rims as they are drawn.
@@ -922,6 +921,15 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - An unreadable save gives way to the backup, then to the copy in the local storage; before, the game began anew. A stored save that is older than the one the tab has seen is not joined.
 - `check-tabs.mjs`: two and three tabs, a car bought, during a drive, offline, without a database, a damaged save. The live build failed the first six that were run on it, the new one passes all eight. Saves of two earlier builds open as before (120 of 120 returns), update and home ok.
 - Limits: a tab with an older version of the game still writes over everything until it is loaded again. Two tabs that both spend more than there is end at nothing, with both purchases.
+
+### The rickshaw from Blender, 28 December 2026
+
+- Own model, built in Blender (`scripts/blender/rickshaw`) by measures and looks of rickshaws in Cairo; no maker's name, badge or logo, no taxi sign. The photographs are not in the repository.
+- `scripts/fit-rickshaw.mjs` makes the game's file from it: turns surfaces that look inwards, takes out what cannot be seen, thins the rest (44,173 to 25,456 triangles with three wheels, 225 kB), lays the
+  wiper low, and makes the simple shape for traffic from the same outline (1,551 triangles; the rickshaw before had 1,677). Dust and tone are in the points; the weave of the canvas is in the shader.
+- The paint goes on the front of the roof and round the windscreen. The two looks by paint are gone.
+- Measures in the game: wheelbase 2.1 m, 2.78 by 1.29 m for collisions. Seats, handlebar, view from the seat, wiper, payment, fine, getting in and out follow it; passengers duck under the hood.
+- `check-limbs` finds an arm in the body or hood by up to 7 cm in a few pictures, and a foot 7 cm under the floor in one.
 
 ### The game step on the plainest step, 28 December 2026
 

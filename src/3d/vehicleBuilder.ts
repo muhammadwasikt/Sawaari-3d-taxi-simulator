@@ -7,7 +7,7 @@ import { createLicensePlateTexture, type TextureBundle } from './textures';
 import { mergeInSteps, mergeStaticMeshes } from './mergeStatic';
 import { CRACK_FROM, crackShows } from './vehicles/crack';
 import {
-  createGlass, createSeam,
+  createCanvas, createGlass, createSeam,
   createLens,
   createPaint,
   PAINT_ROUGHNESS,
@@ -336,12 +336,31 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
   for (const w of model.wheels) w.steerPivot.visible = near;
 }
 
-/** Cloth and windscreen frame colours that go with a rickshaw's paint. */
+/** Cloth and windscreen frame colours of a rickshaw: the hood is dark with every paint. */
 function rickshawTrim(paint: string): [string, string] {
-  const { r, g, b } = new THREE.Color(paint);
-  if (Math.max(r, g, b) < 0.06) return ['#34363a', '#dc9a14'];
-  if (g > r * 1.5 && g > b) return ['#d9a21b', paint];
-  return ['#1c2f5e', paint];
+  return ['#33302d', paint];
+}
+
+const PAINTED = /^painted_/;
+const painted = new Map<string, THREE.MeshStandardMaterial>();
+function paintedMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  let m = painted.get(src.name);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ name: src.name, vertexColors: true, roughness: src.roughness, metalness: src.metalness, envMapIntensity: src.name === 'painted_body' ? 1.7 : 1 });
+    if (src.name === 'painted_body') {
+      // Without shine, on the plainest step, black sheet gets a little of the sky by where it looks; joined cars have it in their points
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          #ifndef STANDARD
+            float skyward = max(0.0, 0.35 + 0.65 * dot(normalize(vNormal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+            diffuseColor.rgb += vec3(0.8, 0.92, 1.05) * (0.012 + 0.075 * skyward * skyward);
+          #endif`);
+      };
+      m.customProgramCacheKey = () => 'painted-body';
+    }
+    painted.set(src.name, m);
+  }
+  return m;
 }
 
 export function buildVehicleModelFromGLTF(
@@ -378,10 +397,21 @@ export function buildVehicleModelFromGLTF(
       return shared;
     }
 
+    // The rickshaw's parts have their colours in the points; one material of a kind for all of them
+    if (PAINTED.test(src.name)) {
+      const shared = paintedMaterial(src as THREE.MeshStandardMaterial);
+      materialMap.set(src, shared);
+      return shared;
+    }
+
     let mat: THREE.Material;
     if (src.name === 'canopy' || src.name === 'frame_paint') {
-      mat = src.clone();
+      mat = src.name === 'canopy' && spec.vehicleClass === 'tuk_tuk' ? createCanvas() : src.clone();
       (mat as THREE.MeshStandardMaterial).color.set(spec.vehicleClass === 'moto_rickshaw' ? '#e0a010' : rickshawTrim(paintColor)[src.name === 'canopy' ? 0 : 1]);
+      if ((src as THREE.MeshStandardMaterial).vertexColors) {
+        mat.vertexColors = true;
+        (mat as THREE.MeshStandardMaterial).color.set(0xffffff);
+      }
     } else if (src.name === 'far_paint') {
       mat = new THREE.MeshStandardMaterial({ name: 'far_paint', color: paintColor, metalness: 0.2, roughness: 0.3, side: THREE.DoubleSide });
     } else if (src.name === 'seam') {
@@ -403,6 +433,10 @@ export function buildVehicleModelFromGLTF(
       const lacquer = createPaint(paintColor, Boolean(options.isSoftwareGl));
       // The tall flat back of a bus or van would throw headlights straight back: working vehicles have plain paint
       if (WORKING.test(spec.vehicleClass)) lacquer.clearcoat = lacquer.userData.coat = 0.12;
+      // Painted by hand, not in a factory
+      if (spec.vehicleClass === 'tuk_tuk') { lacquer.clearcoat = lacquer.userData.coat = 0.35; lacquer.metalness = 0; lacquer.roughness = 0.42; }
+      // Dust along the edges is in the points
+      lacquer.vertexColors = (src as THREE.MeshStandardMaterial).vertexColors;
       mat = lacquer;
       (mat as THREE.MeshPhysicalMaterial).color = paint;
     } else if (src.name === 'paint_body') {
@@ -478,9 +512,6 @@ export function buildVehicleModelFromGLTF(
   root.add(chassisGroup);
 
   if (options.noDriver) chassisGroup.getObjectByName('driver')?.removeFromParent();
-  // A rickshaw has two looks; a dark one has round lamps and its hood closed
-  const wrong = Math.max(paint.r, paint.g, paint.b) < 0.06 ? 'style_a' : 'style_b';
-  for (const part of ['hood', 'lamps']) chassisGroup.getObjectByName(`${wrong}_${part}`)?.removeFromParent();
 
   const ensureGroup = (name: string, parent: THREE.Object3D): THREE.Group => {
     const found = parent.getObjectByName(name);
@@ -899,6 +930,8 @@ export function applyVehicleDamageVisuals(
   // Vertex dent deformation on body hull vertices near damaged front/rear/left/right zones
   const hl = spec.chassisLength * 0.45;
   const hw = spec.chassisWidth * 0.42;
+  // What is above goes up, what is below goes down; on a rickshaw that is at the painted band, not across the lamps
+  const parting = spec.vehicleClass === 'tuk_tuk' ? 0.6 : 0.45;
   const bonnetZ = (model.hoodMesh?.userData.basePos as THREE.Vector3 | undefined)?.z ?? 0;
   const { engineBay: bay } = model;
   if (bay) bay.scale.z = 1 - (frontRatio * 0.17) / Math.max(0.3, bay.userData.long as number);
@@ -949,7 +982,7 @@ export function applyVehicleDamageVisuals(
         const w = Math.min(1, (z - hl * 0.45) / (hl * 0.55));
         const ripple = Math.sin(x * 7.5 + y * 5.0) * 0.025 * frontRatio;
         z -= frontRatio * 0.16 * w + ripple;
-        y += frontRatio * 0.04 * w * (y > spec.chassisHeight * 0.45 ? 1 : -0.4);
+        y += frontRatio * 0.04 * w * (y > spec.chassisHeight * parting ? 1 : -0.4);
       }
       if (rearRatio > 0.05 && z < -hl * 0.45) {
         const w = Math.min(1, (-hl * 0.45 - z) / (hl * 0.55));

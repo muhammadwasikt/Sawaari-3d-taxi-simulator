@@ -53,16 +53,18 @@ export function* mergeInSteps(
     const name = same && `${same}:${number++}:${material.name}:${meshes.length}`;
     const old = name ? known.get(name) : undefined;
     const join = (): THREE.BufferGeometry => {
+    // Colours in the points, as the rickshaw has them
+    const colours = meshes.some((m) => m.geometry.hasAttribute('color'));
     const parts = meshes.map((mesh) => {
       const part = new THREE.BufferGeometry();
       part.setIndex(mesh.geometry.index?.clone() ?? null);
-      for (const name of ['position', 'normal', 'uv']) {
+      for (const name of colours ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']) {
         const source = mesh.geometry.getAttribute(name);
         if (!source) {
           // Untextured parts may lack UVs; the merged mesh needs one layout
           const size = name === 'uv' ? 2 : 3;
           const count = mesh.geometry.getAttribute('position').count;
-          part.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size));
+          part.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size).fill(name === 'color' ? 1 : 0), size));
           continue;
         }
         const plain = new Float32Array(source.count * source.itemSize);
