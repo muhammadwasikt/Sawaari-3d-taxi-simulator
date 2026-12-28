@@ -346,7 +346,7 @@ const painted = new Map<string, THREE.MeshStandardMaterial>();
 function paintedMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   let m = painted.get(src.name);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ name: src.name, vertexColors: true, roughness: src.roughness, metalness: src.metalness, envMapIntensity: src.name === 'painted_body' ? 1.7 : 1 });
+    m = new THREE.MeshStandardMaterial({ name: src.name, vertexColors: true, roughness: src.roughness, metalness: src.metalness });
     if (src.name === 'painted_body') {
       // Without shine, on the plainest step, black sheet gets a little of the sky by where it looks; joined cars have it in their points
       m.onBeforeCompile = (shader) => {
@@ -354,6 +354,10 @@ function paintedMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMat
           #ifndef STANDARD
             float skyward = max(0.0, 0.35 + 0.65 * dot(normalize(vNormal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
             diffuseColor.rgb += vec3(0.8, 0.92, 1.05) * (0.012 + 0.075 * skyward * skyward);
+          #endif`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+          // The pressed panel and the bowls round the lamps are seen by what they mirror
+          #ifdef USE_ENVMAP
+            radiance *= 2.2;
           #endif`);
       };
       m.customProgramCacheKey = () => 'painted-body';

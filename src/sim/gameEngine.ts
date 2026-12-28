@@ -888,7 +888,12 @@ export class SawariGameEngine {
     bendOn();
     // In a scene one looks at those inside, through real panes
     this.closedCar?.update(!this.cockpit?.shown && !(this.sceneBusy && this.tier === 'lowest') && !(this.playerModel && isBending(this.playerModel)));
-    if (this.wipers) this.wipers.group.visible = this.tier !== 'lowest' || Boolean(this.cockpit?.shown);
+    if (this.wipers) {
+      // The rickshaw's one blade runs from side to side and stands at the edge of the glass; in dry weather its own wiper is there instead
+      const dry = this.barWiper !== null && this.wipers.time === 0 && !this.cockpit?.shown;
+      this.wipers.group.visible = !dry && (this.tier !== 'lowest' || Boolean(this.cockpit?.shown));
+      if (this.barWiper) this.barWiper.visible = !this.wipers.group.visible;
+    }
     this.footShadows?.update();
     this.crowd?.update(this.camera, Boolean(this.cockpit?.shown));
     this.drawStandingShade();
@@ -2553,6 +2558,7 @@ export class SawariGameEngine {
     if (rest || this.carFrame.spec.vehicleClass === 'tuk_tuk') {
       const { cabin, driverSide } = this.carFrame;
       if (rest) rest.visible = false;
+      this.barWiper = this.carFrame.spec.vehicleClass === 'tuk_tuk' ? rest ?? null : null;
       this.wipers = new Wipers(cabin.wipers, driverSide, Wipers.outside(model.chassisGroup, cabin), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.8, side: THREE.DoubleSide }));
       this.wipers.group.name = 'wipers';
       model.chassisGroup.add(this.wipers.group);
@@ -2570,6 +2576,8 @@ export class SawariGameEngine {
     this.scene.add(rig.root);
   }
 
+  private barWiper: THREE.Object3D | null = null;
+
   /** Hands on the rim, which slips through them after the first part of a turn. */
   private holdWheel = (driver: Actor): void => {
     const pivot = this.playerModel?.steeringWheelPivot;
@@ -2585,7 +2593,8 @@ export class SawariGameEngine {
     }
     for (const side of ['l', 'r'] as const) {
       const a = (side === 'l' ? 0.35 : Math.PI - 0.35) + follow;
-      if (bar) this._v2.set(side === 'l' ? 0.25 : -0.25, 0.02, -0.05);
+      // The grips of the rickshaw's bar
+      if (bar) this._v2.set(side === 'l' ? 0.3 : -0.3, -0.055, -0.14);
       else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0);
       driver.reach(side, pivot.localToWorld(this._v2));
     }

@@ -12,7 +12,7 @@ import { autodrive, pretendGpu } from './lib/autodrive.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, tiers = 'lowest,high'] = process.argv;
 const palette = Object.keys(JSON.parse(fs.readFileSync(new URL('../src/3d/vehicles/trimPalette.json', import.meta.url))));
-const CARS = ['compact_hatch', 'classic_sedan', 'modern_taxi', 'urban_suv', 'city_van', 'utility_pickup', 'rubicon_4x4', 'gt_sport_coupe', 'city_tuk_tuk'];
+const CARS = process.env.CARS?.split(',') ?? ['compact_hatch', 'classic_sedan', 'modern_taxi', 'urban_suv', 'city_van', 'utility_pickup', 'rubicon_4x4', 'gt_sport_coupe', 'city_tuk_tuk'];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
 // The steps beside each other: one waits for the joined car most of the time
@@ -34,6 +34,22 @@ await Promise.all(tiers.split(',').map(async (tier) => {
       const drawn = [];
       root.traverse((o) => o.isInstancedMesh && o.visible && o.count === model.wheels.length && drawn.push(o));
       const first = model.wheels[0].spinMesh.children.find((o) => o.isMesh);
+      // The rickshaw's wheels have their colours in the points: how much of the rim's circle is closed by faces that look at one.
+      // The front wheel is open to view from both sides
+      if (first?.geometry.getAttribute('color')) return model.wheels.flatMap((w) => {
+        const mesh = w.spinMesh.children.find((o) => o.isMesh), p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
+        const at = mesh.matrixWorld.clone().premultiply(back), middle = root.worldToLocal(w.steerPivot.getWorldPosition(new V()));
+        const [a, b, c] = [new V(), new V(), new V()];
+        const closed = { 1: 0, [-1]: 0 };
+        for (let i = 0; i < index.count; i += 3) {
+          [a, b, c].forEach((q, k) => q.fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(at));
+          if (Math.hypot((a.y + b.y + c.y) / 3 - middle.y, (a.z + b.z + c.z) / 3 - middle.z) > 0.12) continue;
+          const x = b.sub(a).cross(c.sub(a)).x / 2;
+          closed[Math.sign(x) || 1] += Math.abs(x);
+        }
+        const share = (side) => (closed[side] / (Math.PI * 0.12 ** 2) > 0.85 ? 1 : -1);
+        return Math.abs(middle.x) < 0.2 ? [share(1), share(-1)] : [share(Math.sign(middle.x))];
+      });
       if (!first?.geometry.getAttribute('uv')) return null;
       return model.wheels.map((w, i) => {
         const own = w.spinMesh.children.find((o) => o.isMesh);

@@ -68,7 +68,7 @@ I=np.interp
 zz=[.24,.27,.32,.40,.60,.80,1.0,1.15,1.35,1.58,1.62]
 W=lambda z:I(z,zz,[.50,.548,.578,.597,.608,.612,.612,.606,.592,.572,.566])
 YF=lambda z:I(z,zz,[-.93,-.985,-1.03,-1.07,-1.115,-1.125,-1.11,-1.07,-1.0,-.90,-.882])
-YB=lambda z:I(z,[.24,.98,1.06,1.2,1.45,1.55,1.62],[-.40,-.40,-.402,-.41,-.43,-.435,-.44])
+YB=lambda z:I(z,[.24,.98,1.06,1.2,1.45,1.55,1.62],[-.72,-.715,-.712,-.705,-.685,-.67,-.66])
 def section(w,yf,yb,rc,b,ns=26,nc=26,nf=60):
     P=[]
     for t in np.linspace(0,1,ns,endpoint=False):P.append((-w,yb+(yf+rc+b-yb)*t))
@@ -80,7 +80,7 @@ rows=[];zs=list(np.linspace(.24,1.62,150))
 for z in zs:rows.append((z,section(W(z),YF(z),YB(z),I(z,[.24,.4,1,1.62],[.20,.22,.21,.17]),I(z,[.24,.6,1.6],[.03,.055,.05]))))
 w0,y0=W(1.62),YF(1.62)
 for a in np.linspace(.12,1,12)*math.pi/2:
-    q=.10*(1-math.cos(a));rows.append((1.62+.085*math.sin(a),section(w0-q,y0+q*1.2,-.44,.17,.05)))
+    q=.10*(1-math.cos(a));rows.append((1.62+.085*math.sin(a),section(w0-q,y0+q*1.2,-.645,.17,.05)))
 top=rows[-1][1]
 for k in np.linspace(1,0,20)[1:]:rows.append((1.705+.014*(1-k*k),np.array([(x*k,y) for x,y in top])))
 G=np.array([[(x,y,z) for x,y in P] for z,P in rows]);nr,nu,_=G.shape
@@ -170,7 +170,7 @@ for v in rear.data.vertices:
 mod(rear,'SOLIDIFY',thickness=.02,offset=-1)
 for s in(-1,1):cut(rear,cyl('k',(s*.62,1.0,.215),.262,.36,DARK,'x',64))
 smooth(rear)
-hood=rbox('hood',.628,-.475,1.350,.975,1.712,.10,.10,.05,CLOTH)
+hood=rbox('hood',.628,-.675,1.350,.975,1.712,.10,.10,.05,CLOTH)
 for v in hood.data.vertices:v.co.y-=.13*float(S(.98,1.70,v.co.z))*float(S(.3,1.3,v.co.y))
 import random
 for v in hood.data.vertices:
@@ -187,13 +187,13 @@ kw=prism(rrect(.33,.31,1.20,1.46,.06),1.0,1.7);cut(hood,kw)
 smooth(hood,50)
 # hem over the opening
 for s in(-1,1):
-    tube('hem',[(s*(.592),y,1.527+.007*math.sin(y*14)) for y in np.linspace(-.44,.66,26)],.011,CLOTH)
+    tube('hem',[(s*(.592),y,1.527+.007*math.sin(y*14)) for y in np.linspace(-.655,.66,30)],.011,CLOTH)
     tube('seam',[(s*.634,y,.992) for y in np.linspace(.56,1.22,8)]+[(s*.60,1.31,.992),(s*.51,1.343,.992)],.008,CLOTH)
 tube('seamb',[(x,1.340,.992) for x in np.linspace(-.46,.46,5)],.008,CLOTH)
 # ---------- floor, sill, posts
-box('floor',(0,-.02,.275),(1.14,1.0,.03),DARK,.004);box('floor2',(0,-.60,.285),(1.02,.36,.02),DARK,.004);box('hump',(0,-.86,.42),(.40,.30,.26),DARK,.06)
+box('floor',(0,-.115,.275),(1.12,1.21,.03),DARK,.004);box('floor2',(0,-.83,.285),(.94,.24,.02),DARK,.004);box('hump',(0,-.86,.42),(.40,.30,.26),DARK,.06)
 for s in(-1,1):
-    box('sill',(s*.548,-.02,.272),(.050,.80,.056),BLACK,.014)
+    box('sill',(s*.545,-.17,.272),(.050,1.08,.056),BLACK,.014)
     tube('post',[(s*.585,-.03,.95),(s*.582,-.03,1.2),(s*.575,-.03,1.53)],.012,TUBE)
     tube('postb',[(s*.60,.70,.98),(s*.59,.685,1.25),(s*.575,.655,1.53)],.011,TUBE)
 box('partition',(0,.0,.62),(1.17,.035,.66),BLACK,.012)
@@ -250,7 +250,10 @@ def decal(n,P,m,flip=False):
     a,b=len(P),len(P[0]);o=obj(n,[p for r in P for p in r],[(j*b+i,j*b+i+1,(j+1)*b+i+1,(j+1)*b+i) for j in range(a-1) for i in range(b-1)],m);u=o.data.uv_layers.new()
     for l in o.data.loops:j,i=divmod(l.vertex_index,b);u.data[l.index].uv=((1-i/(b-1)) if flip else i/(b-1),j/(a-1))
     return o
-for s in(-1,1):decal('sticker',[[(s*(float(W(z))+.006),y,z) for y in np.linspace(-.86,-.45,16)] for z in np.linspace(.46,.735,10)],M,s<0)
+def onside(z,ls,out):
+    P=section(W(z),YF(z),YB(z),I(z,[.24,.4,1,1.62],[.20,.22,.21,.17]),I(z,[.24,.6,1.6],[.03,.055,.05]));P=P[:80];a=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))];T=np.gradient(P,axis=0);T/=np.linalg.norm(T,axis=1)[:,None];Q=P+out*np.c_[T[:,1],-T[:,0]]
+    return [(float(np.interp(l,a,Q[:,0])),float(np.interp(l,a,Q[:,1])),z) for l in ls]
+for s in(-1,1):decal('sticker',[[(x if s<0 else -x,y,z) for x,y,z in onside(z,np.linspace(.42,.045,18),.007)] for z in np.linspace(.45,.70,10)],M,s<0)
 F=D.materials.new('flower');F.use_nodes=True;fn=F.node_tree;fi=fn.nodes.new('ShaderNodeTexImage');fi.image=D.images.load(HERE+'flower.png');fb=fn.nodes['Principled BSDF'];fn.links.new(fi.outputs[0],fb.inputs['Base Color']);fn.links.new(fi.outputs[1],fb.inputs['Alpha'])
 decal('flower',[[(x,yfront(x,z)+.006,z) for x in np.linspace(-.44,-.28,6)] for z in np.linspace(1.24,1.48,8)],F)
 decal('gdec',[[(x,-1.12-.270*math.cos(math.radians(a))*1.03,.222+.270*math.sin(math.radians(a))) for x in np.linspace(-.06,.06,4)] for a in np.linspace(38,66,8)],M)

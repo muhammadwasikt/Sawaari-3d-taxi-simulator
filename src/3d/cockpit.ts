@@ -701,7 +701,7 @@ export class Cockpit {
     holder.add(this.wheel);
     this.group.add(holder);
     // Black panel under the windscreen, and the closed sides of the front
-    for (const s of [-1, 1]) box(0.02, 0.76, 0.52, 0.01, M.trim, [s * 0.605, 0.62, 0.71]);
+    for (const s of [-1, 1]) box(0.02, 0.76, 0.24, 0.01, M.trim, [s * 0.605, 0.62, 0.88]);
     box(c.baseHalf * 1.7, 0.42, 0.05, 0.03, M.trim, [0, c.base - 0.19, c.cowl - 0.14], [-0.2, 0, 0]);
     box(c.baseHalf * 1.4, 0.03, 0.14, 0.012, M.soft, [0, c.base + 0.02, c.cowl - 0.16]);
     const pod = new THREE.Group();
@@ -784,8 +784,8 @@ export class Cockpit {
     }
     frame.computeVertexNormals();
     add(frame, colour);
-    // The painted pillars beside the driver, narrower than outside: the whole of them would hide the mirrors
-    const behind = c.cowl - 0.3;
+    // The painted pillars beside the glass
+    const behind = c.cowl - 0.14;
     for (const s of [-1, 1]) {
       const pillar = new THREE.BufferGeometry();
       pillar.setAttribute('position', new THREE.Float32BufferAttribute([s * 0.61, 0.99, behind, s * 0.605, 0.99, c.cowl - 0.05, s * 0.565, c.roofFront, c.header - 0.03, s * 0.575, c.roofFront, behind], 3));
@@ -882,7 +882,8 @@ export class Cockpit {
     tube([top.clone().add(at(0, 0.03, 0.03)), top.clone().add(at(0, 0.16, 0.05))], 0.009, M.gloss, this.mirrorGroup);
     for (const s of [side, -side]) {
       const beside = Math.abs(s * (c.baseHalf + 0.1) - this.eye.x);
-      const angle = s !== side ? 0.72 : side > 0 ? 0.53 : 0.4;
+      // Beside a rickshaw's broad pillars they stand further out
+      const angle = this.isTuk ? 0.74 : s !== side ? 0.72 : side > 0 ? 0.53 : 0.4;
       const pos = inView(-s * angle, s === side ? 0.0 : -0.02, beside / Math.tan(angle));
       make(pos, 0.2, 0.14, false);
       tube([pos.clone().add(at(-s * 0.02, -0.06, 0.02)), at(s * c.baseHalf * 0.97, c.base, Math.min(pos.z - 0.02, c.cowl))], 0.014, M.lower, this.mirrorGroup);

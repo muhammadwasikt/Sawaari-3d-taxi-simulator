@@ -355,13 +355,13 @@
     "roofFront": 1.64,
     "roof": 1.74,
     "bonnet": 1,
-    "doorFront": 0.45,
+    "doorFront": 0.74,
     "pillar": -0.03,
     "floor": 0.29,
     "seatX": 0,
     "seatY": 0.54,
     "seats": [
-      0.1,
+      0.23,
       -0.62
     ],
     "wheelY": 0.958,

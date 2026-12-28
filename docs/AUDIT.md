@@ -925,11 +925,11 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 ### The rickshaw from Blender, 28 December 2026
 
 - Own model, built in Blender (`scripts/blender/rickshaw`) by measures and looks of rickshaws in Cairo; no maker's name, badge or logo, no taxi sign. The photographs are not in the repository.
-- `scripts/fit-rickshaw.mjs` makes the game's file from it: turns surfaces that look inwards, takes out what cannot be seen, thins the rest (44,173 to 25,456 triangles with three wheels, 225 kB), lays the
-  wiper low, and makes the simple shape for traffic from the same outline (1,551 triangles; the rickshaw before had 1,677). Dust and tone are in the points; the weave of the canvas is in the shader.
+- `scripts/fit-rickshaw.mjs` makes the game's file from it: turns surfaces that look inwards, takes out what cannot be seen, thins the rest (44,533 to 28,620 triangles with three wheels, 244 kB), lays the
+  wiper low, and makes the simple shape for traffic from the same outline (1,671 triangles; the rickshaw before had 1,677). Dust and tone are in the points; the weave of the canvas is in the shader.
 - The paint goes on the front of the roof and round the windscreen. The two looks by paint are gone.
 - Measures in the game: wheelbase 2.1 m, 2.78 by 1.29 m for collisions. Seats, handlebar, view from the seat, wiper, payment, fine, getting in and out follow it; passengers duck under the hood.
-- `check-limbs` finds an arm in the body or hood by up to 7 cm in a few pictures, and a foot 7 cm under the floor in one.
+- `check-limbs` finds an arm in the body or hood by up to 7 cm in a few pictures, and a foot 7 cm under the floor in one. `check-rims` looks at the front wheel from both sides.
 
 ### The game step on the plainest step, 28 December 2026
 

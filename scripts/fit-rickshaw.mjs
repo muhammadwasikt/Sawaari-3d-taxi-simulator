@@ -25,14 +25,22 @@ const [, , from, outDir] = process.argv;
 const PALETTE = Object.keys(JSON.parse(fs.readFileSync(new URL('../src/3d/vehicles/trimPalette.json', import.meta.url))));
 const swatch = (name) => [(PALETTE.indexOf(name) + 0.5) / PALETTE.length, 0.5];
 
-/** Bodies whose surface looks inwards are turned inside out, each connected one by itself. */
-function turnedOut(v, t) {
-  const ids = new Map(), up = [];
-  const id = v.map((p) => { const k = p.slice(0, 3).map((c) => Math.round(c * 2e4)).join(); if (!ids.has(k)) { ids.set(k, up.length); up.push(up.length); } return ids.get(k); });
+/**
+ * Bodies whose surface looks inwards are turned inside out, each connected one by itself. Open sheets, such as stickers,
+ * tape and the two dishes of a rim, are turned to look away from the middle of the car, or of the wheel.
+ */
+function turnedOut(v, t, wheel) {
+  const ids = new Map(), up = t.map((_, f) => f);
+  const id = v.map((p) => { const k = p.slice(0, 3).map((c) => Math.round(c * 2e4)).join(); if (!ids.has(k)) ids.set(k, ids.size); return ids.get(k); });
   const top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  for (const [a, b, c] of t) { up[top(id[a])] = top(id[b]); up[top(id[b])] = top(id[c]); }
+  // Faces belong together that share an edge and look the same way over it. Where three meet, as tyre and rim, bodies end
+  const edges = new Map(), uses = new Map();
+  const both = (i, j) => (i < j ? `${i}_${j}` : `${j}_${i}`);
+  for (const q of t) q.forEach((i, k) => { const e = both(id[i], id[q[(k + 1) % 3]]); uses.set(e, (uses.get(e) ?? 0) + 1); });
+  t.forEach((q, f) => q.forEach((i, k) => edges.set(`${id[i]}>${id[q[(k + 1) % 3]]}`, f)));
+  t.forEach((q, f) => q.forEach((i, k) => { const g = edges.get(`${id[q[(k + 1) % 3]]}>${id[i]}`); if (g !== undefined && uses.get(both(id[i], id[q[(k + 1) % 3]])) === 2) up[top(f)] = top(g); }));
   const bodies = new Map();
-  for (const q of t) { const k = top(id[q[0]]); bodies.set(k, [...(bodies.get(k) ?? []), q]); }
+  t.forEach((q, f) => { const k = top(f); bodies.set(k, [...(bodies.get(k) ?? []), q]); });
   let turned = 0;
   for (const list of bodies.values()) {
     const mid = [0, 0, 0];
@@ -42,11 +50,26 @@ function turnedOut(v, t) {
       const [a, b, c] = q.map((i) => [0, 1, 2].map((k) => v[i][k] - mid[k]));
       volume += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
     }
-    if (volume >= -1e-7) continue;
+    // What all faces together look at: nothing for a closed body, one side for a sheet
+    const net = [0, 0, 0];
+    let area = 0;
+    for (const q of list) {
+      const [a, b, c] = q.map((i) => new THREE.Vector3(...v[i].slice(0, 3)));
+      const n = b.sub(a).cross(c.sub(a));
+      area += n.length();
+      n.toArray().forEach((x, k) => (net[k] += x));
+    }
+    if (Math.hypot(...net) > 0.35 * area) {
+      const from = wheel ? [0, mid[1], mid[2]] : [0, mid[1], Math.max(-0.9, Math.min(0.7, mid[2]))];
+      if (net.reduce((s, n, k) => s + n * (mid[k] - from[k]), 0) >= 0) continue;
+    } else if (volume >= -1e-7) continue;
     turned++;
-    const used = new Set(list.flat());
-    for (const i of used) for (const k of [3, 4, 5]) v[i][k] *= -1;
-    for (const q of list) q.reverse();
+    // Points of its own, for a neighbour may keep its normals
+    const own = new Map();
+    for (const q of list) {
+      q.forEach((i, k) => { if (!own.has(i)) own.set(i, v.push(v[i].map((c, n) => (n > 2 && n < 6 ? -c : c))) - 1); q[k] = own.get(i); });
+      q.reverse();
+    }
   }
   if (turned) console.log('turned inside out:', turned, 'of', bodies.size);
 }
@@ -91,7 +114,7 @@ for (const node of source.getRoot().listNodes()) {
       const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
       if (n[0] * (a[3] + b[3] + c[3]) + n[1] * (a[4] + b[4] + c[4]) + n[2] * (a[5] + b[5] + c[5]) < 0) q.reverse();
     }
-    if (/^(dull|body|chrome|paint_body|canopy)/.test(p.getMaterial().getName())) turnedOut(v, t);
+    if (/^(dull|body|chrome|paint_body|canopy|sticker|flower)/.test(p.getMaterial().getName())) turnedOut(v, t, node.getName().startsWith('wheel'));
     const key = node.getName();
     if (!parts.has(key)) parts.set(key, { at, meshes: new Map() });
     parts.get(key).meshes.set(p.getMaterial().getName().replace(/\.\d+$/, ''), { v, t });
@@ -172,12 +195,12 @@ for (const [name, s] of [['headlight_l', 1], ['headlight_r', -1]]) {
   const m = chassis.get(name), all = chassis.get('chrome'), base = all.v.length, back = Math.min(...m.v.map((p) => p[2]));
   all.v.push(...m.v.map((p) => [...p.slice(0, 8), 1, 1, 1]));
   all.t.push(...m.t.map((q) => q.map((i) => i + base)));
-  const disc = solid(new THREE.CircleGeometry(0.046, 16), { at: [s * LAMP[0], LAMP[1], back + 0.014] });
+  const disc = solid(new THREE.CircleGeometry(0.03, 14), { at: [s * LAMP[0], LAMP[1], back + 0.014] });
   chassis.set(name, { v: disc.v.map((p) => [...p.slice(0, 6), 0, 0, 1, 1, 1]), t: disc.t });
 }
 const see = seen(chassis);
 const near = new Map(), report = [];
-const ERROR = { body: 0.0016, paint_body: 0.0014, dull: 0.0018, canopy: 0.0008, chrome: 0.0014, glass_tinted: 0.001 };
+const ERROR = { body: 0.0009, paint_body: 0.0014, dull: 0.0018, canopy: 0.0008, chrome: 0.0014, glass_tinted: 0.001 };
 for (const [name, m] of chassis) {
   const out = pack(m.v, m.t.filter((_, i) => see.get(name)[i]));
   const light = ERROR[name] ? thin(out, ERROR[name]) : out;
@@ -225,8 +248,8 @@ const scene = doc.createScene('tuk_tuk');
 const root = doc.createNode('tuk_tuk');
 scene.addChild(root);
 const LOOK = {
-  body: { rough: 0.32 }, dull: { rough: 0.62 }, chrome: { rough: 0.16, metal: 1 }, canopy: { rough: 1 }, paint_body: { color: [1, 0.392, 0, 1], rough: 0.3 }, glass_tinted: { color: [0.02, 0.03, 0.03, 0.4], rough: 0.05 },
-  lens: { color: [1, 1, 1, 0.2], rough: 0.05 }, headlight_l: { color: [0.8, 0.83, 0.85, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 }, headlight_r: { color: [0.8, 0.83, 0.85, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 },
+  body: { rough: 0.35 }, dull: { rough: 0.62 }, chrome: { rough: 0.16, metal: 1 }, canopy: { rough: 1 }, paint_body: { color: [1, 0.54, 0.01, 1], rough: 0.3 }, glass_tinted: { color: [0.02, 0.03, 0.03, 0.4], rough: 0.05 },
+  lens: { color: [1, 1, 1, 0.2], rough: 0.05 }, headlight_l: { color: [0.3, 0.31, 0.33, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 }, headlight_r: { color: [0.3, 0.31, 0.33, 1], glow: [1, 0.95, 0.86], rough: 0.18, metal: 0.9 },
   indicator_l: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 }, indicator_r: { color: [0.62, 0.22, 0.02, 1], glow: [1, 0.42, 0.02], rough: 0.25 },
   taillight: { color: [0.42, 0.01, 0.012, 1], glow: [1, 0.004, 0.003], rough: 0.2 }, brakelight: { color: [0.5, 0.012, 0.014, 1], glow: [1, 0.006, 0.004], rough: 0.2 }, crack: { color: [1, 1, 1, 0.3], rough: 0.4 },
 };
@@ -271,7 +294,8 @@ const child = (parent, name, at = [0, 0, 0], turn = null) => {
 const car = child(root, 'chassis');
 for (const [name, m] of near) { add(car, m, name); count.near += m.t.length; }
 const wiper = parts.get('wiper');
-for (const [name, m] of wiper.meshes) { const l = thin(m, 0.001); add(child(car, 'wiper', [wiper.at[0], wiper.at[1], wiper.at[2] + 0.012], [-0.34, 0, 1.05]), l, name); count.near += l.t.length; }
+for (const [name, m] of wiper.meshes) { const l = thin(m, 0.001); // By this name the game takes it away where its own wipers move
+  add(child(car, 'wipers_rest', [wiper.at[0], wiper.at[1], wiper.at[2] + 0.012], [-0.34, 0, 1.05]), l, name); count.near += l.t.length; }
 // Steers about the column, which leans back
 const bar = parts.get('steering_wheel'), LEAN = 0.42;
 const straight = new THREE.Matrix4().makeRotationX(-LEAN);
@@ -285,9 +309,9 @@ child(car, 'plate_rear', parts.get('plate_rear').at, [0, Math.PI, 0]);
 const pane = near.get('glass_tinted');
 const screen = pack(pane.v, pane.t.filter((t) => t.every((i) => pane.v[i][2] > 0.6)));
 add(child(car, 'windscreen_crack'), { t: screen.t, v: screen.v.map((p) => [p[0] + p[3] * 0.004, p[1] + p[4] * 0.004, p[2] + p[5] * 0.004, ...p.slice(3)]) }, 'crack', { uv: (p) => [0.5 + p[0] / 1.116, (p[1] - 1.12) / 0.485] });
-const C = { seatY: 0.54, seats: [0.1, -0.62], wheelY: 0.958, reach: 0.48 };
+const C = { seatY: 0.54, seats: [0.23, -0.62], wheelY: 0.958, reach: 0.35 };
 const driver = child(car, 'driver');
-driver.setExtras({ figure: { hip: [0, C.seatY + 0.17, C.seats[0] - 0.02], hands: [0.3, 0.965, 0.57], feet: [0.17, 0.34, C.seats[0] + 0.46], lean: 0.1, knees: 0.12 } });
+driver.setExtras({ figure: { hip: [0, C.seatY + 0.17, C.seats[0] - 0.02], hands: [0.3, 0.965, 0.57], feet: [0.15, 0.33, 0.56], lean: 0.08, knees: 0.12 } });
 const byColour = new Map();
 for (const [colour, mesh] of driverOf(C, 0).driver) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
 const trim = (node, list, name) => {
