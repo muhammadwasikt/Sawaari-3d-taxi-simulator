@@ -124,7 +124,20 @@ async function visit(oldDir, address, tabs, slow) {
     }
     if (address === '/play') {
       const money = await hasMoney(page);
-      out.push([money, money ? 'money there' : 'MONEY GONE']);
+      if (money) out.push([true, 'money there']);
+      else {
+        // Only slow to appear, or not in the save either?
+        const wallet = await page.evaluate(() => new Promise((done) => {
+          const open = indexedDB.open('sawari_offline_db');
+          open.onerror = () => done('no answer');
+          open.onsuccess = () => {
+            const ask = open.result.transaction('saves').objectStore('saves').get('primary');
+            ask.onerror = () => done('no answer');
+            ask.onsuccess = () => { open.result.close(); done(ask.result?.data?.wallet ?? 'nothing'); };
+          };
+        }));
+        out.push([false, `MONEY GONE (in the save: ${wallet}; the page is at "${await page.evaluate(() => document.body.dataset.state)}")`]);
+      }
     }
     if (address === '/play' && tabs === 1 && !slow) {
       // Offline, once everything is stored

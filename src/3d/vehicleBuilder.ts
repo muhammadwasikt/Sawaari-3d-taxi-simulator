@@ -526,16 +526,17 @@ export function buildVehicleModelFromGLTF(
       const bay = engineBay(hoodMesh, track);
       hoodMesh.parent!.add(bay);
       room = bay;
-      // A dark copy of the bumper stays where the bumper was, a finger's breadth further in
+      // A dark copy of the bumper stays where the bumper was, a finger's breadth further in; that of the lamp panes behind their housings
       frontBumper.traverse((o) => {
         const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh || (mesh.material as THREE.Material).name !== 'paint_body') return;
+        const of = mesh.isMesh ? (mesh.material as THREE.Material).name : '';
+        if (of !== 'paint_body' && of !== 'lens') return;
         const back = new THREE.Mesh(mesh.geometry, bay.material);
         back.name = 'engine_bay';
         mesh.updateWorldMatrix(true, false);
         back.applyMatrix4(frontBumper.parent!.matrixWorld.clone().invert().multiply(mesh.matrixWorld));
-        back.scale.multiplyScalar(0.965);
-        back.position.z -= 0.035;
+        back.scale.multiplyScalar(of === 'lens' ? 0.985 : 0.965);
+        back.position.z -= of === 'lens' ? 0.06 : 0.035;
         behind.push(back);
       });
       frontBumper.parent!.add(...behind);
@@ -770,8 +771,9 @@ function engineBay(hood: THREE.Mesh, track: <T extends { dispose: () => void }>(
   const out: number[] = [];
   const add = (i: number, down: number) => {
     const [x, y, z] = point(i);
-    // Below, the walls stand further in: a wide low car has its front wheels where they would go straight down
-    out.push(down > 0.1 ? x * 0.7 : x, y - down, z);
+    // Under a low bonnet the walls end further in: straight down they would stand in the front wheels
+    const inwards = down > 0.1 ? 0.3 * THREE.MathUtils.clamp((0.62 - (hood.position.y + y - down)) / 0.12, 0, 1) : 0;
+    out.push(x * (1 - inwards), y - down, z);
   };
   for (let t = 0; t < corners.length; t += 3) {
     for (let k = 0; k < 3; k++) {
