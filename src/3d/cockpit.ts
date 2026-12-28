@@ -170,7 +170,7 @@ export class Cockpit {
     this.isTuk = vehicleClass === 'tuk_tuk';
     this.crack = this.keep(new THREE.MeshBasicMaterial({ map: crackMap, transparent: true, opacity: 0, depthWrite: false }));
     const { c } = this;
-    this.eye.set(side * c.seatX, Math.min(c.seatY + 0.76, c.roof - 0.13), c.seats[0] - EYE_BACK);
+    this.eye.set(side * c.seatX, Math.min(c.seatY + 0.76, c.roof - 0.13), c.seats[0] - EYE_BACK - (this.isTuk ? 0.07 : 0));
     this.build(arms);
     this.underBonnet();
     model.chassisGroup.add(this.group);
@@ -830,7 +830,7 @@ export class Cockpit {
         grip,
         arm,
         // Left of the driver is +x
-        elbow: new THREE.Vector3(side * c.seatX + s * (this.isTuk ? 0.36 : 0.3), c.seatY + 0.24, c.seats[0] + 0.02),
+        elbow: new THREE.Vector3(side * c.seatX + s * (this.isTuk ? 0.36 : 0.3), c.seatY + 0.24, c.seats[0] + (this.isTuk ? -0.05 : 0.02)),
         angle: this.isTuk ? 0 : s > 0 ? 0.32 : Math.PI - 0.32,
         wrist: wrist.setX(wrist.x * s),
       });

@@ -933,10 +933,20 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - Plainest step, Cairo, the same drive, against d66679e: 28 draw calls before and now (most 32 and 32); 110 -> 114 to 117 thousand triangles,
   so **about 5 % more triangles** than before. Offline store 14,863 kB, all nine vehicles together about 424 kB more than d66679e.
 - Full round on 490242e; after it sticker and flowers became one picture and the dry wiper part of the joined car, and holes, damage, rims, headlights, crashes,
-  drop-off with the rickshaw, update, home and portal ran again. Not clean: `check-accidents` 1 of 80 (Cairo, 0.3 s of a car's way jumps 4.8 m);
+  drop-off with the rickshaw, update, home and portal ran again. Not clean: `check-accidents` 1 of 80 (Cairo #17, every time: for three pictures after the hit the camera moves 0.3 m each, 6 m/s and a little; no car jumps);
   `check-windows` the 4x4 leaves after 7.2 and 7.3 s (6.8 allowed); `check-panels` motorcycle, small rickshaw and bus of the traffic;
   `check-dropoff` with the rickshaw says getting in takes 1.9 s, 3 are asked of cars with doors, and it has none. `check-rims` said "never joined" with two
   browsers running; the coupe passes alone.
+
+### Small things after the release, 28 December 2026
+
+- Slow leaving, not only of the 4x4 but of the SUV at 100 ms too: a door stood still when the hand was more than 3 cm from the handle, and the scene waited 1.7 s for it. A moving door
+  may now pull a little ahead, and whose arm is too short takes a step of up to 9 cm. 7.2 and 7.3 s before, 5.5 to 5.8 now; `check-windows` passes everywhere for the first time.
+- Rickshaw: the yellow roof goes in under the canvas; the bulbs are no white dots by day; the driver sits 7 cm further forward, his back came out through the partition behind him.
+  The eye in the view from the seat stays where it was.
+- Open: passengers of the rickshaw, arm and leg up to 7 cm in the body for one or two pictures. The opening is 40 cm wide. Tried and worse: getting in 6 cm further back and 7 cm
+  further forward, turning before the step, more bending. The camera after the hit in Cairo #17 belongs to the work on tight corners.
+- `check-limbs` finds dozens of hits on whichever car comes first in its list; as the second the same car has three. Read the first one with care.
 
 ### The game step on the plainest step, 28 December 2026
 

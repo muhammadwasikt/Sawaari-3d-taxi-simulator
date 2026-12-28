@@ -51,6 +51,8 @@ export interface VehicleModelInstance {
   windshieldCrackPlane: THREE.Mesh;
   paintMaterial: THREE.MeshPhysicalMaterial;
   headlightMaterials: THREE.MeshStandardMaterial[];
+  /** The bulbs are seen behind clear glass. */
+  clearLamps: boolean;
   taillightMaterial: THREE.MeshStandardMaterial;
   brakeLightMaterial: THREE.MeshStandardMaterial;
   reverseLightMaterial: THREE.MeshStandardMaterial;
@@ -773,6 +775,7 @@ export function buildVehicleModelFromGLTF(
     windshieldCrackPlane,
     paintMaterial,
     headlightMaterials,
+    clearLamps: spec.vehicleClass === 'tuk_tuk',
     taillightMaterial,
     brakeLightMaterial,
     reverseLightMaterial,
@@ -1046,9 +1049,11 @@ export function updateVehicleLights(
   const frontBrokenL = params.damage.front > 45;
   const frontBrokenR = params.damage.front > 72;
   const rearBroken = params.damage.rear > 75;
+  // A bulb behind clear glass would be a white dot by day
+  const unlit = model.clearLamps ? 0.06 : 0.7;
 
-  model.headlightMaterials[0].emissiveIntensity = frontBrokenL ? 0 : params.headlightsOn ? 6 : 0.7;
-  model.headlightMaterials[1].emissiveIntensity = frontBrokenR ? 0 : params.headlightsOn ? 6 : 0.7;
+  model.headlightMaterials[0].emissiveIntensity = frontBrokenL ? 0 : params.headlightsOn ? 6 : unlit;
+  model.headlightMaterials[1].emissiveIntensity = frontBrokenR ? 0 : params.headlightsOn ? 6 : unlit;
 
   model.brakeLightMaterial.emissiveIntensity = rearBroken ? 0 : params.braking ? (params.headlightsOn ? 2.6 : 1.5) : params.headlightsOn ? 0.45 : 0.06;
   model.taillightMaterial.emissiveIntensity = rearBroken ? 0 : params.headlightsOn ? 2.2 : 0.25;

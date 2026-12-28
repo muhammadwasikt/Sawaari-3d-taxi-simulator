@@ -122,6 +122,10 @@ for (const node of source.getRoot().listNodes()) {
   if (!node.getMesh()) parts.set(node.getName(), { at, meshes: new Map() });
 }
 const chassis = parts.get('chassis').meshes;
+// The rear edge of the painted roof goes in under the canvas and does not stand above it
+for (const p of chassis.get('paint_body').v) if (p[2] < 0.72 && p[1] > 1.6) {
+  p[1] = Math.min(p[1], 1.712 - 0.092 * p[0] ** 2 - 0.022 * Math.min(1, Math.max(0, (0.66 - p[2]) / 0.06)));
+}
 
 /** Which triangles can be seen from anywhere outside: every one is held against depth pictures from all round. */
 function seen(meshes, see = []) {
@@ -327,9 +331,9 @@ child(car, 'plate_rear', parts.get('plate_rear').at, [0, Math.PI, 0]);
 const pane = near.get('glass_tinted');
 const screen = pack(pane.v, pane.t.filter((t) => t.every((i) => pane.v[i][2] > 0.6)));
 add(child(car, 'windscreen_crack'), { t: screen.t, v: screen.v.map((p) => [p[0] + p[3] * 0.004, p[1] + p[4] * 0.004, p[2] + p[5] * 0.004, ...p.slice(3)]) }, 'crack', { uv: (p) => [0.5 + p[0] / 1.116, (p[1] - 1.12) / 0.485] });
-const C = { seatY: 0.54, seats: [0.23, -0.62], wheelY: 0.958, reach: 0.35 };
+const C = { seatY: 0.54, seats: [0.3, -0.62], wheelY: 0.958, reach: 0.28 };
 const driver = child(car, 'driver');
-driver.setExtras({ figure: { hip: [0, C.seatY + 0.17, C.seats[0] - 0.02], hands: [0.3, 0.965, 0.57], feet: [0.15, 0.33, 0.56], lean: 0.08, knees: 0.12 } });
+driver.setExtras({ figure: { hip: [0, C.seatY + 0.17, C.seats[0] - 0.02], hands: [0.3, 0.965, 0.57], feet: [0.15, 0.33, 0.6], lean: 0.08, knees: 0.12 } });
 const byColour = new Map();
 for (const [colour, mesh] of driverOf(C, 0).driver) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
 const trim = (node, list, name) => {

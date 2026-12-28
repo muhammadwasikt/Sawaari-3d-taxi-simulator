@@ -35,12 +35,16 @@ export class DoorMove {
       this.amount = to;
       return true;
     }
-    const held = this.gripped && this.actor.hand(this.near, _w).distanceTo(this.grip) < 0.03;
+    // Closes round the handle first; a moving door may pull a few centimetres ahead of the hand without standing still again
+    const held = this.gripped && this.actor.hand(this.near, _w).distanceTo(this.grip) < (this.pace > 0 ? 0.07 : 0.045);
     this.pace = held ? Math.min(1, this.pace + dt * 7) : 0;
     const step = ((dt * this.pace) / seconds) * (0.45 + 0.9 * Math.sin(Math.PI * this.amount));
     this.amount = to ? Math.min(1, this.amount + step) : Math.max(0, this.amount - step);
     return this.amount === to;
   }
+
+  /** A little step towards the door, on the ground. */
+  private closer = new THREE.Vector2();
 
   readonly side: 1 | -1;
   /** The hand next to the hinge. */
@@ -104,6 +108,17 @@ export class DoorMove {
     const yaw = this.door ? Math.atan2(p.x - at.x, p.z - at.z) - this.side * 0.25 : car.heading - this.side * (Math.PI / 2);
     car.stand(actor, x, z, yaw, dt, floor);
     if (!this.door) return;
+    // Whose arm is too short for a wide door comes closer
+    if (holds && this.gripped) {
+      const hand = actor.hand(near, _w);
+      const [gx, gz] = [this.grip.x - hand.x, this.grip.z - hand.z];
+      if (Math.hypot(gx, gz) > 0.05) {
+        const more = Math.min(1, dt * 6);
+        this.closer.set(this.closer.x + gx * more, this.closer.y + gz * more).clampLength(0, 0.09);
+      }
+    }
+    actor.position.x += this.closer.x;
+    actor.position.z += this.closer.y;
     actor.bend(holds ? mix(0.72, 0.5, k) + Math.max(0, 0.78 - this.door.closed.y) * 3.2 : 0).lean(0);
     this.gripped = holds;
     if (holds) actor.reach(near, this.grip.copy(p), 22, true).lookAt(p);
@@ -122,6 +137,8 @@ export class DoorMove {
     // Turns the back to the seat before the last step
     const yaw = leaving ? (k > 0.5 ? out : -side * 0.9) : k > 0.35 ? out : side * -2;
     car.stand(actor, q(ax, bx, cx), q(az, bz, cz), car.heading + yaw, dt, floor);
+    actor.position.x += this.closer.x * (1 - k);
+    actor.position.z += this.closer.y * (1 - k);
     // The arm on the side of the door does not swing against it
     const { x: px, y: py, z: pz } = actor.position;
     actor.bend(0).lean(0).reach('l', null).reach('r', null).lookAt(null);
