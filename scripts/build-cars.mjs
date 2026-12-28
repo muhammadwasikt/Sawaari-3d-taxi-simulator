@@ -97,6 +97,9 @@ function buildCar(file, c) {
   const archCut = (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? arch(p) : 1);
   shell = cut(shell, archCut)[1];
   const uncut = shell;
+  // Cut out of the shell or put into its holes; the distant model has a shell without holes and joints instead, see `finish`
+  const fromShell = new Set();
+  const skin = (mesh) => (fromShell.add(mesh), mesh);
 
   // Dark surface behind the panels, seen only through the joints
   const holes = [];
@@ -261,7 +264,7 @@ function buildCar(file, c) {
   // Bonnet
   let hood;
   [hood, shell] = take(shell, (p) => Math.max(1.07 - p.h, c.cowl + 0.04 - p.z), JOINT);
-  if (!c.bus && !c.box) put('hood', 'paint_body', hood);
+  if (!c.bus && !c.box) put('hood', 'paint_body', skin(hood));
   else shell = join(shell, hood);
   // Drain panel between bonnet and windscreen
   let cowlPanel;
@@ -287,12 +290,12 @@ function buildCar(file, c) {
     if (name === 'bumper_rear') {
       const [red, rest] = cut(painted, reflect);
       trim(name, 'reflector', red);
-      put(name, 'paint_body', rest);
-    } else put(name, 'paint_body', painted);
+      put(name, 'paint_body', skin(rest));
+    } else put(name, 'paint_body', skin(painted));
   }
   let sill;
   [sill, shell] = cut(shell, (p) => (isWall(p) ? p.y - lowEdge - skirt : 1));
-  trim('chassis', 'plastic', sill);
+  trim('chassis', 'plastic', skin(sill));
 
   // Boot lid or tailgate joint
   const lid = (p) => (isWall(p)
@@ -332,7 +335,7 @@ function buildCar(file, c) {
       shell = rest;
     } else shell = join(rest, panel);
   }
-  put('body_hull', 'paint_body', shell);
+  put('body_hull', 'paint_body', skin(shell));
   const rearZ = body.end(0, 1, false)[2];
   if (c.rearDoors) {
     holes.push(lid);
@@ -368,11 +371,11 @@ function buildCar(file, c) {
       trim(name, 'blackMatte', rim(leaf, 0.04, true));
     }
   }
-  for (const { name, sign, shape, skin } of hinged) {
+  for (const { name, sign, shape, skin: panel } of hinged) {
     holes.push(onFlank(shape, sign));
-    put(name, 'paint_body', skin);
-    trim(name, 'seat', flip(offset(skin, -0.05)));
-    trim(name, 'blackMatte', rim(skin, 0.05, true));
+    put(name, 'paint_body', skin(panel));
+    trim(name, 'seat', flip(offset(panel, -0.05)));
+    trim(name, 'blackMatte', rim(panel, 0.05, true));
   }
 
   // What one sees of the body from inside: the lining of the walls. Without it one looks through an
@@ -439,7 +442,7 @@ function buildCar(file, c) {
       }
     }
     if (c.archTrim) trim('chassis', 'plastic', both(lip));
-    else put('chassis', 'paint_body', both(lip));
+    else put('chassis', 'paint_body', skin(both(lip)));
     trim('chassis', 'underbody', both(tub));
     trim('chassis', 'underbody', both(solid(new THREE.CircleGeometry(c.archRadius, 24), { at: [sign * (half - 0.4), c.wheelRadius, zc], turn: [0, (sign * Math.PI) / 2, 0] })));
   }
@@ -499,11 +502,11 @@ function buildCar(file, c) {
         const xOf = (y) => Math.max(...slides.v.filter((v) => Math.abs(v[1] - y) < 0.05).map((v) => Math.abs(v[0])));
         const [below, above] = [xOf(low), xOf(high)];
         node(own, target, [s * below, low, (Math.min(...zs) + Math.max(...zs)) / 2]).extras = { slide: high - low + 0.02, lean: Math.atan2(below - above, high - low) };
-        put(own, 'glass_tinted', slides);
+        put(own, 'glass_tinted', skin(slides));
         put(own, 'glass_inner', flip(offset(slides, -0.004)));
         trim(own, 'blackMatte', rim(slides, 0.004, true));
       }
-      put(target, 'glass_tinted', fixed);
+      put(target, 'glass_tinted', skin(fixed));
       // From inside one sees a pane as well, only lighter
       put(target, 'glass_inner', flip(offset(fixed, -0.004)));
       if (d === windscreen) {
@@ -511,15 +514,15 @@ function buildCar(file, c) {
         const y0 = Math.min(...pane.v.map((v) => v[1])), y1 = Math.max(...pane.v.map((v) => v[1]));
         put('windscreen_crack', 'crack', offset(pane, 0.004), (v) => [0.5 + v[0] / (g.baseHalf * 1.9), (v[1] - y0) / (y1 - y0)]);
       }
-      trim(target, 'blackGloss', surround);
+      trim(target, 'blackGloss', skin(surround));
       // Pillars and frames have an inner side as well
       trim(target, 'cabin', flip(offset(surround, -0.014)));
     }
     return rest;
   };
   const roofPaint = glaze(house, 'chassis');
-  if (c.blackRoof) trim('chassis', 'blackGloss', roofPaint);
-  else put('roof_cap', 'paint_body', roofPaint);
+  if (c.blackRoof) trim('chassis', 'blackGloss', skin(roofPaint));
+  else put('roof_cap', 'paint_body', skin(roofPaint));
   let lining = housePlain;
   for (const d of [windscreen, rearGlass, sideGlass, ...hinged.map((d) => d.upper), ...(rearUpper ? [rearUpper] : [])]) lining = cut(lining, d)[1];
   if (c.ambulance) {
@@ -536,11 +539,30 @@ function buildCar(file, c) {
   }
   for (const { name, top } of hinged) {
     const frame = glaze(top, name);
-    if (c.blackRoof) trim(name, 'blackGloss', frame);
-    else put(name, 'paint_body', frame);
+    if (c.blackRoof) trim(name, 'blackGloss', skin(frame));
+    else put(name, 'paint_body', skin(frame));
     trim(name, 'cabin', flip(offset(cut(top, sideGlass)[1], -0.03)));
     trim(name, 'blackMatte', rim(cut(top, sideGlass)[1], 0.03, true));
   }
+  // The distant model: one closed skin, and everything on it laid on top. Nothing gapes, however few triangles it has
+  const patches = [];
+  {
+    const lay = (colour, mesh, area, out = 0.012) => {
+      const [piece] = cut(mesh, area);
+      if (piece.t.length) patches.push([colour, offset(piece, out)]);
+    };
+    const wide = (shape, by) => (p) => shape(p) - by;
+    for (const part of [c.grille, c.intake]) if (part) lay('plastic', uncut, at(front, part.points ? poly(part.points, 0.012) : rrect(0, part.y, part.w, part.h, Math.min(0.035, part.h * 0.7))));
+    if (c.mask) lay('blackGloss', uncut, at(front, poly(c.mask.points, 0.03)), 0.01);
+    lay('farHeadlamp', uncut, wide(lamp, 0.004), 0.014);
+    if (c.lamp2) for (const sign of [1, -1]) for (const s of c.lamp2.beams) lay('farHeadlamp', uncut, at(front, (u, y) => Math.hypot(u - s, y - c.lamp2.y) - 0.045), 0.018);
+    lay('farTaillamp', uncut, wide(tail, 0.004), 0.014);
+    lay('plastic', uncut, at(back, rrect(0, c.plateRear, 0.26, 0.06, 0.01)));
+    lay('plastic', uncut, (p) => (isWall(p) ? p.y - lowEdge - skirt : 1), 0.006);
+    for (const [, area] of bumpers) lay('plastic', uncut, (p) => (isWall(p) ? Math.max(area(p), valance(p)) : 1), 0.008);
+    for (const d of [windscreen, rearGlass, sideGlass]) lay('farGlass', housePlain, d, 0.01);
+  }
+
   // Armrest, handle and pull of every door
   if (closed) for (const sign of [1, -1]) for (const [zf, zr, isRear] of c.twoDoor ? [[c.door.front, c.door.split, false]] : [[c.door.front, c.door.split, false], [c.door.mid ?? c.door.split, c.door.rear, true]]) {
     const own = hinged.find((o) => o.sign === sign && (o.shape === rearDoor) === isRear);
@@ -883,10 +905,10 @@ function buildCar(file, c) {
     nodes.set(id, { at: [sx * wx(sz), c.wheelRadius, sz * axle], parent: null, meshes: new Map() });
     trim(id, 'caliper', box(0.05, c.wheelRadius * 0.52, 0.07, 0.02, { at: [sx * (wx(sz) + c.wheelWidth * 0.1), c.wheelRadius, sz * axle - c.wheelRadius * 0.46] }));
   }
-  return finish(wheelParts, corners, wx, axle, lowEdge);
+  return finish(wheelParts, corners, wx, axle, lowEdge, { skins: [uncut, housePlain], fromShell, patches });
 
   /** Adds the wheels, then the distant version: two materials and no moving parts. */
-  function finish(wheelParts, corners, wx, axle, lowEdge) {
+  function finish(wheelParts, corners, wx, axle, lowEdge, whole = null) {
   for (const [name, sx, sz] of corners) {
     nodes.set(name, { at: [sx * wx(sz), c.wheelRadius, sz * axle], turn: [0, sx < 0 ? Math.PI : 0, 0], parent: null, meshes: new Map(), share: 'wheel' });
   }
@@ -895,12 +917,13 @@ function buildCar(file, c) {
     return { mesh, uv: () => [u, v] };
   }));
 
-  const far = { paint: [], trim: [] };
+  const far = { paint: [], trim: [], wheel: [] };
   const near = [...nodes];
   node('far', null);
   for (const [name, n] of near) {
     if (name.startsWith('wheel_') || name.startsWith('caliper_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack' || name.startsWith('style_b')) continue;
     for (const [material, list] of n.meshes) for (const { mesh, uv } of list) {
+      if (whole && (whole.fromShell.has(mesh) || ['bumper_front', 'bumper_rear', 'body_lamps', 'hood'].includes(name)) && !material.startsWith('livery')) continue;
       if (material === 'paint_body') far.paint.push(mesh);
       else if (material === 'canopy' || material === 'frame_paint') put('far', material, c.kind === 'auto' ? simplify(mesh, 0.03, material === 'canopy' ? 120 : 90) : simplify(mesh, 0.012));
       else if (material.startsWith('livery') && (c.box === 'art' || c.cart || c.ambulance || c.module)) put('far', material, c.ambulance ? simplify(offset(mesh, 0.014), 0.003) : mesh, uv);
@@ -912,18 +935,43 @@ function buildCar(file, c) {
       }
     }
   }
+  if (whole) {
+    far.trim.push(...whole.patches);
+    if (c.blackRoof) far.trim.push(['blackGloss', whole.skins[1]]);
+  }
   for (const [, sx, sz] of corners) {
     const at = [sx * wx(sz), c.wheelRadius, sz * axle];
     far.trim.push(['rubber', solid(new THREE.CylinderGeometry(c.wheelRadius, c.wheelRadius, c.wheelWidth, 14), { at, turn: [0, 0, Math.PI / 2] })]);
-    far.trim.push(['alloy', solid(new THREE.CircleGeometry(c.wheelRadius * 0.62, 12), { at: [at[0] + sx * (c.wheelWidth / 2 + 0.004), at[1], at[2]], turn: [0, (sx * Math.PI) / 2, 0] })]);
+    // A dark rim with five spokes: a plain bright disc looks like a toy
+    const face = at[0] + sx * (c.wheelWidth / 2 + 0.004);
+    const flat = { turn: [0, (sx * Math.PI) / 2, 0] };
+    far.wheel.push(['blackMatte', solid(new THREE.CircleGeometry(c.wheelRadius * 0.66, 14), { at: [face, at[1], at[2]], ...flat })]);
+    const star = new THREE.BufferGeometry();
+    const [points, order] = [[], []];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      for (const [d, w] of [[0.1, -0.2], [0.1, 0.2], [0.64, 0.17], [0.64, -0.17]]) points.push(Math.cos(a + (d < 0.2 ? w * 3 : w)) * c.wheelRadius * d, Math.sin(a + (d < 0.2 ? w * 3 : w)) * c.wheelRadius * d, 0);
+      order.push(k * 4, k * 4 + 2, k * 4 + 1, k * 4, k * 4 + 3, k * 4 + 2);
+      order.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+    }
+    star.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    star.setAttribute('normal', new THREE.Float32BufferAttribute(points.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+    star.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((points.length / 3) * 2), 2));
+    star.setIndex(order);
+    far.wheel.push(['steel', solid(star, { at: [face + sx * 0.006, at[1], at[2]], ...flat })]);
   }
-  if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.82, 0.3, c.length * 0.9), { at: [0, lowEdge + 0.2, 0] })]);
-  put('far', 'far_paint', c.kind === 'auto' ? join(...far.paint.map((m) => simplify(m, 0.03, 60))) : simplify(join(...far.paint), 0.015));
+  if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.78, 0.3, c.length * 0.78), { at: [0, lowEdge + 0.2, 0] })]);
+  if (whole) put('far', 'far_paint', simplify(join(whole.skins[0], ...(c.blackRoof ? [] : [whole.skins[1]])), 0.007, 900));
+  if (far.paint.length) put('far', 'far_paint', c.kind === 'auto' ? join(...far.paint.map((m) => simplify(m, 0.03, 60))) : simplify(join(...far.paint), 0.015));
   const byColour = new Map();
   for (const [colour, mesh] of far.trim) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
   for (const [colour, list] of byColour) {
     const [u, v] = swatch(colour);
-    put('far', 'far_trim', simplify(join(...list), colour === 'red' ? 0.001 : 0.02, 500), () => [u, v]);
+    put('far', 'far_trim', simplify(join(...list), colour === 'red' ? 0.001 : whole ? 0.006 : 0.02, 500), () => [u, v]);
+  }
+  for (const [colour, mesh] of far.wheel) {
+    const [u, v] = swatch(colour);
+    put('far', 'far_trim', mesh, () => [u, v]);
   }
   // The distant model is drawn from both sides, see farFleet.ts
   return nodes;
