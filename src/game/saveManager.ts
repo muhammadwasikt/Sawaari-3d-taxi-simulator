@@ -2,7 +2,7 @@ import { graphicsChip } from '../start/graphics';
 import { hasFailed, isLight } from '../start/light';
 import { DEFAULT_SETTINGS, PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { computeGeographyChecksum } from '../data/cities';
-import type { CityGeographyData, GameSettings, PlayerSaveData } from '../types';
+import type { CityGeographyData, DayBook, GameSettings, PlayerSaveData } from '../types';
 import { createDefaultSaveData } from './economy';
 
 const DB_NAME = 'sawari_offline_db';
@@ -120,8 +120,16 @@ export function migrateAndValidateSaveData(raw: unknown): PlayerSaveData {
       : [],
     rideHistory: Array.isArray(obj.rideHistory) ? obj.rideHistory.slice(0, 30) : [],
     transactions: Array.isArray(obj.transactions) ? obj.transactions.slice(0, 50) : [],
+    ...(validDay(obj.day) ? { day: validDay(obj.day)! } : {}),
     lastSavedAt: typeof obj.lastSavedAt === 'number' ? obj.lastSavedAt : Date.now(),
   };
+}
+
+function validDay(raw: unknown): DayBook | null {
+  const d = raw as Partial<DayBook> | null | undefined;
+  if (!d || typeof d !== 'object' || typeof d.date !== 'string') return null;
+  const sum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+  return { date: d.date, rides: sum(d.rides), fares: sum(d.fares), tips: sum(d.tips), bonuses: sum(d.bonuses), damage: sum(d.damage), platform: sum(d.platform), fuel: sum(d.fuel), repairs: sum(d.repairs), fines: sum(d.fines) };
 }
 
 function clampUpgrade(v: unknown): number {

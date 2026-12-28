@@ -14,6 +14,7 @@ import { icon } from './icons';
 import { MenuKeys } from './menuKeys';
 import {
   careerScreen,
+  dayScreen,
   citiesScreen,
   creditsScreen,
   feedbackScreen,
@@ -39,6 +40,7 @@ type ActiveModal =
   | 'cities'
   | 'garage'
   | 'career'
+  | 'day'
   | 'settings'
   | 'credits'
   | 'feedback'
@@ -290,6 +292,8 @@ export class SawariUI {
         return citiesScreen(ctx);
       case 'career':
         return careerScreen(ctx, this.careerTab);
+      case 'day':
+        return dayScreen(ctx);
       case 'settings':
         return settingsScreen(ctx, this.settingsTab);
       case 'more':
@@ -600,6 +604,9 @@ export class SawariUI {
         this.engine.jobs.resetShift();
         void this.engine.spawnPlayerAtStart(false);
         this.engine.setGameState('playing');
+      } else if (action === 'end-shift') {
+        this.activeModal = 'day';
+        this.render();
       } else if (action === 'back-to-title') {
         this.activeModal = 'none';
         this.engine.setGameState('title');

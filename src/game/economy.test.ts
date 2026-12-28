@@ -8,6 +8,10 @@ import {
   calculateUpgradeCost,
   computeOverallCondition,
   createDefaultSaveData,
+  dayBook,
+  keptOf,
+  payFine,
+  payFuel,
   purchaseVehicleInSave,
   repairVehicleInSave,
   upgradeVehicleInSave,
@@ -122,4 +126,30 @@ test('career ride completion updates wallet, level, achievements, and garage rep
   assert.equal(bought.ok, true);
   assert.equal(bought.updated.selectedVehicleId, sedan.id);
   assert.ok(bought.updated.ownedVehicles[sedan.id]);
+});
+
+test('the bill of a day adds up to what the wallet gained, and every fine is in it', () => {
+  const now = Date.now();
+  let save = { ...createDefaultSaveData(now), wallet: 1000, unlockedAchievements: ['first_fare', 'five_rides', 'smooth_operator', 'collector', 'distance_10km'] };
+  const starter = VEHICLE_CATALOG[0];
+  save.ownedVehicles[starter.id].damage = { ...save.ownedVehicles[starter.id].damage, front: 40, overallCondition: 70 };
+  const ride = (hits: number, clean: boolean) => calculateFareBreakdown({ jobId: 'j', passengerName: 'A', pickupLabel: 'x', dropoffLabel: 'y', distanceM: 700, durationSec: 50, baseFare: 300, timeBonusThresholdSec: 80, vipMultiplier: 1, satisfaction: clean ? 100 : 60, collisionsDuringRide: hits, vehicleBaseFareMultiplier: 1, cleanDrive: clean, timestamp: now });
+  save = applyCompletedRideToSave(save, ride(0, true)).updated;
+  save = applyCompletedRideToSave(save, ride(2, false)).updated;
+  save = payFuel(save, 7, now);
+  save = payFine(save, 15, 'traffic_fine', 'red', now);
+  save = payFine(save, 80, 'accident_penalty', 'police', now);
+  const repair = repairVehicleInSave(save, starter);
+  assert.ok(repair.ok);
+  save = repair.updated;
+  const day = dayBook(save);
+  assert.equal(day.rides, 2);
+  assert.equal(day.fines, 95);
+  assert.equal(keptOf(day), save.wallet - 1000);
+  assert.equal(save.transactions.filter((t) => /fine|penalty/.test(t.type)).length, 2);
+  // Nobody pays more than there is, and tomorrow begins with an empty book
+  const poor = payFine({ ...save, wallet: 10 }, 80, 'accident_penalty', 'police', now);
+  assert.equal(poor.wallet, 0);
+  assert.equal(dayBook(poor).fines, 105);
+  assert.equal(dayBook(save, new Date(now + 86400000)).rides, 0);
 });

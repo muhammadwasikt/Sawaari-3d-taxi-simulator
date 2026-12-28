@@ -345,6 +345,23 @@ export interface AchievementDef {
   rewardCredits: number;
 }
 
+/** What a day at the wheel brought and cost, in credits, all of them positive. Vehicles and upgrades are not in it. */
+export interface DayBook {
+  /** The day it is about, as in `dailyDateKey`. */
+  date: string;
+  rides: number;
+  fares: number;
+  tips: number;
+  /** For clean drives and finished missions. */
+  bonuses: number;
+  /** Taken off fares for knocks. */
+  damage: number;
+  platform: number;
+  fuel: number;
+  repairs: number;
+  fines: number;
+}
+
 export interface PlayerSaveData {
   schemaVersion: number;
   playerName: string;
@@ -366,6 +383,8 @@ export interface PlayerSaveData {
   unlockedAchievements: string[];
   rideHistory: FareBreakdown[];
   transactions: WalletTransaction[];
+  /** Missing in saves from before the 28th of December 2026 and until the first sum of a day. */
+  day?: DayBook;
   lastSavedAt: number;
 }
 

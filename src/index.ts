@@ -2,7 +2,7 @@ import { carForCity } from './game/homeCity';
 import { weightOf } from './ui/notices';
 import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
-import { applyCompletedRideToSave } from './game/economy';
+import { applyCompletedRideToSave, payFine } from './game/economy';
 import { Loader } from './ui/loader';
 import { codeOf, countStart, DamagedFile, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
 import { openGraphics } from './start/graphics';
@@ -181,9 +181,7 @@ async function bootstrap(): Promise<void> {
         else say(kind === 'warn' ? `rule_${offence}` : 'policeAlerted');
         return;
       }
-      const now = Date.now();
-      const entry = { id: `tx_rule_${now}`, type: 'traffic_fine' as const, label: `Traffic fine: ${offence}`, amount: -Math.min(fine, saveData.wallet), timestamp: now };
-      saveData = { ...saveData, wallet: Math.max(0, saveData.wallet - fine), transactions: [entry, ...saveData.transactions].slice(0, 50), lastSavedAt: now };
+      saveData = payFine(saveData, fine, 'traffic_fine', `Traffic fine: ${offence}`);
       void saveManager.writeSave(saveData);
       engine.refreshPlayerAppearance(saveData);
       ui?.setSaveData(saveData);
@@ -193,11 +191,9 @@ async function bootstrap(): Promise<void> {
     onAccident: () => say('hitPerson'),
     onRideOff: () => window.setTimeout(() => say('rideOffAccident'), 3500),
     onPoliceFine: (amount) => {
-      const nextWallet = Math.max(0, saveData.wallet - amount);
       const nextPriority = Math.max(0, (saveData.driverPriority ?? 50) - 8);
       saveData = {
-        ...saveData,
-        wallet: nextWallet,
+        ...payFine(saveData, amount, 'accident_penalty', 'Fine paid to the police'),
         driverPriority: nextPriority,
         lastSavedAt: Date.now(),
       };

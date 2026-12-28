@@ -1,6 +1,6 @@
 import { asset, page } from '../config/paths';
 import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../config/about';
-import { earnedToday, fuelOffer } from '../game/economy';
+import { dayBook, earnedToday, fuelOffer, keptOf } from '../game/economy';
 import { ACHIEVEMENTS, VEHICLE_CATALOG } from '../constants';
 import { getCityDefinition, GLOBAL_CITIES } from '../data/cities';
 import { levelProgress } from '../game/level';
@@ -121,7 +121,30 @@ function missionProgress(save: PlayerSaveData, a: AchievementDef): number {
 export const missionName = (ctx: ScreenContext, id: string): [name: string, task: string] =>
   text(id as TextKey).split('|') as [string, string];
 
-export type CareerTab = 'progress' | 'missions' | 'rides';
+export type CareerTab = 'progress' | 'today' | 'missions' | 'rides';
+
+/** The day in a few lines: what came in, and what it cost with what is left. Side by side where the screen is low. */
+function dayBill(ctx: ScreenContext): [came: string, went: string] {
+  const t = say(ctx);
+  const d = dayBook(ctx.save);
+  const kept = keptOf(d);
+  const row = (label: string, credits: number, sign: string) => (credits ? `<div><span>${label}</span><b class="g-num">${sign}${esc(ctx.money(credits))}</b></div>` : '');
+  return [`<div class="sum">${row(t('faresOf', { n: d.rides }), d.fares, '')}${row(t('tips'), d.tips, '+')}${row(t('bonuses'), d.bonuses, '+')}</div>`, `<div class="sum">${row(t('damageFee'), d.damage, '−')}${row(t('platformFee'), d.platform, '−')}${row(t('fuelCost'), d.fuel, '−')}${row(t('repairsCost'), d.repairs, '−')}${row(t('finesCost'), d.fines, '−')}</div>
+      <p class="earned"><span>${t('youKeep')}</span><b class="g-num">${kept < 0 ? '−' : ''}${esc(ctx.money(Math.abs(kept)))}</b></p>`];
+}
+
+/** Whether today has anything to show. */
+const hasDay = (save: PlayerSaveData): boolean => { const { date: _, ...sums } = dayBook(save); return Object.values(sums).some((v) => v > 0); };
+
+/** Before the driver goes home: once, from the pause menu to the main menu. Empty when nothing has happened today. */
+export function dayScreen(ctx: ScreenContext): string {
+  const t = say(ctx);
+  if (!hasDay(ctx.save)) return '';
+  const [came, went] = dayBill(ctx);
+  return `<section class="g result" data-modal-open="true" role="dialog" aria-modal="true" aria-label="${t('yourDay')}"><div class="result-card"><div class="g-checker"></div>
+      <div class="result-in"><div><h2>${t('yourDay')}</h2><p class="note">${t('yourDaySub')}</p>${came}</div><div>${went}
+      <button type="button" class="g-btn g-btn-main title-play" data-action="back-to-title">${icon('home', 24)}${t('mainMenu')}</button></div></div></div></section>`;
+}
 
 /** Tabs above one page at a time, so no menu needs scrolling. */
 function tabbed<T extends string>(kind: 'settings' | 'career', open: T, tabs: [T, IconName, string][], page: string): string {
@@ -147,11 +170,13 @@ export function careerScreen(ctx: ScreenContext, tab: CareerTab): string {
   const pages: Record<CareerTab, string> = {
     progress: `<div class="career-top">${levelBadge(ctx)}<div class="facts">${fact(t('rides'), String(save.totalRidesCompleted))}${fact(t('rating'), `${save.averageSatisfaction}%`)}${fact(t('distance'), `${(save.totalDistanceM / 1000).toFixed(1)} km`)}${fact(t('priority'), String(save.driverPriority))}</div></div>
       <div class="goal"><h3>${t('dailyGoal')}</h3><b>${esc(ctx.money(earnedToday(save)))} / ${esc(ctx.money(save.dailyTarget))}</b><div class="load-bar"><i style="width:${(goal * 100).toFixed(0)}%"></i></div></div>`,
+    today: hasDay(save) ? `<div class="day">${dayBill(ctx).map((half) => `<div>${half}</div>`).join('')}</div><p class="note">${t('notInBill')}</p>` : `<p class="note">${t('nothingToday')}</p>`,
     missions: `<ul class="missions two">${missions}</ul>`,
     rides: rides ? `<ul class="rides two">${rides}</ul>` : `<p class="note">${t('noRides')}</p>`,
   };
   const tabs: [CareerTab, IconName, string][] = [
     ['progress', 'trophy', t('progress')],
+    ['today', 'wallet', t('today')],
     ['missions', 'star', t('missions')],
     ['rides', 'car', t('recentRides')],
   ];
@@ -282,7 +307,7 @@ export function pauseScreen(ctx: ScreenContext, tank: number): string {
       <button type="button" class="g-btn g-btn-main title-play" data-action="resume-game">${icon('play', 28)}${t('resume')}</button>
       ${item('data-open-modal="garage"', 'car', t('garage'))}${item('data-open-modal="cities"', 'pin', t('cities'))}${item('data-open-modal="career"', 'trophy', t('career'))}${item('data-open-modal="settings"', 'gear', t('settings'))}
       ${fuel.percent > 4 ? item('data-action="refuel"', 'fuel', `${t('fillUp')} · ${fuel.cost ? esc(ctx.money(fuel.cost)) : t('free')}`) : ''}
-      ${item('data-action="restart-shift"', 'restart', t('restart'))}${item('data-open-modal="feedback"', 'chat', t('feedback'))}${item('data-action="back-to-title"', 'home', t('mainMenu'))}</nav></div></section>`;
+      ${item('data-action="restart-shift"', 'restart', t('restart'))}${item('data-open-modal="feedback"', 'chat', t('feedback'))}${item(`data-action="${hasDay(ctx.save) ? 'end-shift' : 'back-to-title'}"`, 'home', t('mainMenu'))}</nav></div></section>`;
 }
 
 // ---- Ride result --------------------------------------------------------------

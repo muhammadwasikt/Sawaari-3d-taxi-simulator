@@ -7,6 +7,7 @@ import {
   VEHICLE_CATALOG,
 } from '../constants';
 import type {
+  DayBook,
   DamageState,
   FareBreakdown,
   PlayerSaveData,
@@ -159,6 +160,29 @@ export function createDefaultSaveData(now = Date.now()): PlayerSaveData {
 /** What was earned today; the save keeps the sum of the last day with a ride. */
 export const earnedToday = (save: PlayerSaveData, now = new Date()): number => (save.dailyDateKey === getTodayKey(now) ? save.dailyEarnings : 0);
 
+const EMPTY_DAY = { rides: 0, fares: 0, tips: 0, bonuses: 0, damage: 0, platform: 0, fuel: 0, repairs: 0, fines: 0 };
+
+/** The book of today; a new day begins with an empty one. */
+export const dayBook = (save: PlayerSaveData, now = new Date()): DayBook => (save.day?.date === getTodayKey(now) ? save.day : { date: getTodayKey(now), ...EMPTY_DAY });
+
+/** The book with these sums added. */
+export function noted(save: PlayerSaveData, sums: Partial<Omit<DayBook, 'date'>>, now = Date.now()): DayBook {
+  const day = { ...dayBook(save, new Date(now)) };
+  for (const [key, sum] of Object.entries(sums) as [keyof typeof EMPTY_DAY, number][]) day[key] += sum;
+  return day;
+}
+
+/** What is left of a day: taken in, less what driving cost. Below zero after a bad one. */
+export const keptOf = (d: DayBook): number => d.fares + d.tips + d.bonuses - d.damage - d.platform - d.fuel - d.repairs - d.fines;
+
+/** A fine, as far as there is money for it. */
+export function payFine(save: PlayerSaveData, fine: number, type: 'traffic_fine' | 'accident_penalty', label: string, now = Date.now()): PlayerSaveData {
+  const paid = Math.min(fine, save.wallet);
+  if (paid <= 0) return save;
+  const entry = { id: `tx_fine_${now}`, type, label, amount: -paid, timestamp: now };
+  return { ...save, wallet: save.wallet - paid, day: noted(save, { fines: paid }, now), transactions: [entry, ...save.transactions].slice(0, 50), lastSavedAt: now };
+}
+
 /** Fuel in percent and its price for the money at hand. With an empty wallet the road service gives a little. */
 export function fuelOffer(save: PlayerSaveData, fuel: number): { percent: number; cost: number } {
   const missing = Math.max(0, 100 - Math.floor(fuel));
@@ -171,7 +195,7 @@ export function fuelOffer(save: PlayerSaveData, fuel: number): { percent: number
 export function payFuel(save: PlayerSaveData, cost: number, now = Date.now()): PlayerSaveData {
   if (cost === 0) return save;
   const entry = { id: `tx_fuel_${now}`, type: 'fuel' as const, label: 'Fuel', amount: -cost, timestamp: now };
-  return { ...save, wallet: save.wallet - cost, transactions: [entry, ...save.transactions].slice(0, 50), lastSavedAt: now };
+  return { ...save, wallet: save.wallet - cost, day: noted(save, { fuel: cost }, now), transactions: [entry, ...save.transactions].slice(0, 50), lastSavedAt: now };
 }
 
 /** Credits for one percent of the tank. */
@@ -210,6 +234,7 @@ export function applyCompletedRideToSave(
     level: newLevel,
     dailyEarnings: newDailyEarnings,
     dailyDateKey: today,
+    day: noted(save, { rides: 1, fares: breakdown.baseFare, tips: breakdown.tipBonus, bonuses: breakdown.cleanBonus ?? 0, damage: breakdown.damagePenalty, platform: breakdown.platformFee }, breakdown.timestamp),
     totalRidesCompleted: newRides,
     totalDistanceM: save.totalDistanceM + breakdown.distanceM,
     averageSatisfaction: newAvgSat,
@@ -230,6 +255,7 @@ export function applyCompletedRideToSave(
     if (met) {
       updated.unlockedAchievements = [...updated.unlockedAchievements, ach.id];
       updated.wallet += ach.rewardCredits;
+      updated.day = noted(updated, { bonuses: ach.rewardCredits }, breakdown.timestamp);
       updated.transactions = [
         {
           id: `tx_ach_${ach.id}`,
@@ -365,6 +391,7 @@ export function repairVehicleInSave(
     updated: {
       ...save,
       wallet: save.wallet - cost,
+      day: noted(save, { repairs: cost }, now),
       ownedVehicles: {
         ...save.ownedVehicles,
         [vehicle.id]: {

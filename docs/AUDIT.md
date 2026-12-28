@@ -893,3 +893,7 @@ The owner's phone (ac4975f, Tokyo): after a hit with a motorbike the game hung, 
 
 Hitting a car beside its middle at 40 to 60 km/h turned the taxi by up to 50 degrees within three seconds, and right after hitting a scooter that looked
 as if the scooter had done it. Now at most 10 degrees in 8 cases (Tokyo, New York; before 10 cases). A two-wheeler alone: 0 to 4.
+
+The bill of a day (Career, Today; and once between the pause menu and the main menu). Missing until now: police fines stood in no list, and nothing was summed
+over a day, only single rides and the last 50 bookings. The save has a new optional field `day`; older saves begin with an empty one on the first ride. A test
+adds the bill up against the wallet. Vehicles, upgrades and paint are left out of it on purpose.
