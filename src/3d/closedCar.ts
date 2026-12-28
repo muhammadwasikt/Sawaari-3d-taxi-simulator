@@ -54,6 +54,7 @@ export function joinPlain(copy: THREE.Group, shapes: THREE.BufferGeometry[]): TH
 
 const _back = new THREE.Matrix4();
 const _at = new THREE.Matrix4();
+const _turned = new THREE.Matrix4().makeRotationY(Math.PI);
 
 /**
  * The player's car is made of many parts, because doors, bonnet, bumpers and windows move. As long as none of
@@ -121,7 +122,10 @@ export class ClosedCar {
     _back.copy(model.root.matrixWorld).invert();
     this.wheelParts.forEach((m, i) => {
       m.updateWorldMatrix(true, false);
-      wheels.setMatrixAt(i, _at.multiplyMatrices(_back, m.matrixWorld));
+      _at.multiplyMatrices(_back, m.matrixWorld);
+      // The parts of a wheel are joined with its turn in their points. Here all are drawn with the points of the first
+      if (model.wheels[i].isLeft !== model.wheels[0].isLeft) _at.multiply(_turned);
+      wheels.setMatrixAt(i, _at);
     });
     wheels.instanceMatrix.needsUpdate = true;
   }
