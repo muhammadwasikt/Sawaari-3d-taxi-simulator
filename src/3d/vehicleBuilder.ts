@@ -770,7 +770,8 @@ function engineBay(hood: THREE.Mesh, track: <T extends { dispose: () => void }>(
   const out: number[] = [];
   const add = (i: number, down: number) => {
     const [x, y, z] = point(i);
-    out.push(x, y - down, z);
+    // Below, the walls stand further in: a wide low car has its front wheels where they would go straight down
+    out.push(down > 0.1 ? x * 0.7 : x, y - down, z);
   };
   for (let t = 0; t < corners.length; t += 3) {
     for (let k = 0; k < 3; k++) {

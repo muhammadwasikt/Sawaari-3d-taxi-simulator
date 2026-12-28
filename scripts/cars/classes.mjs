@@ -184,6 +184,26 @@ const jeep = vary(fit(suv, { length: 4.56, width: 1.94, height: 1.84, wheelbase:
   tail: [[0.78, 0.82], [0.78, 1.02], [0.9, 1.02], [0.93, 1.0], [0.93, 0.84], [0.9, 0.82]], lid: { w: 0.68, y: 0.78 }, plateRear: 0.62, rearBumperY: 0.74,
 });
 
+/** The coupe of the sharper picture: wide hips and a door drawn in between them. */
+const coupeHd = vary(coupe, {
+  intake: { points: [[-0.1, 0.172], [-0.1, 0.228], [0.6, 0.228], [0.7, 0.21], [0.64, 0.172]], y: 0.2, w: 0.66, h: 0.028, pattern: 'mesh' },
+  hd: true, crease: 0.03, flare: 0.042, flareWidth: 0.12, archRadius: 0.38, edge: 0.056,
+  side: [[0, 0.05], [0.06, 0.022], [0.12, 0.004], [0.19, 0.002], [0.26, 0.026], [0.36, 0.05], [0.48, 0.044], [0.6, 0.026], [0.69, 0.007], [0.735, -0.003], [0.77, 0.003], [0.81, 0.013], [0.88, 0.018], [0.95, 0.025], [1, 0.038]],
+});
+
+/** The pickup of the sharper picture: square haunches, a plain deep door, a tall framed grille. */
+const pickupHd = vary(pickup, {
+  grille: { points: [[-0.1, 0.7], [-0.1, 0.94], [0.46, 0.94], [0.52, 0.9], [0.5, 0.74], [0.45, 0.7]], y: 0.82, w: 0.5, h: 0.12, pattern: 'mesh', framed: true },
+  hd: true, crease: 0.024, flare: 0.036, flareWidth: 0.075, archRadius: 0.452, edge: 0.056, spokes: 10, rim: { size: 0.66, twoTone: true }, mirror: 1.12,
+  side: [[0, 0.045], [0.06, 0.02], [0.12, 0.006], [0.2, 0.003], [0.26, 0.016], [0.34, 0.027], [0.5, 0.027], [0.64, 0.02], [0.73, 0.005], [0.765, -0.002], [0.79, 0.004], [0.83, 0.014], [0.9, 0.018], [0.95, 0.023], [1, 0.032]],
+});
+
+/** The 4x4 of the sharper picture: flat doors with a pressed field, everything upright. */
+const jeepHd = vary(jeep, {
+  hd: true, crease: 0.018, flare: 0.056, archRadius: 0.48, edge: 0.05, spokes: 8, rim: { size: 0.62, twoTone: true }, mirror: 1.1,
+  side: [[0, 0.04], [0.06, 0.018], [0.12, 0.005], [0.2, 0.002], [0.25, 0.004], [0.32, 0.013], [0.4, 0.016], [0.52, 0.015], [0.64, 0.009], [0.74, 0.001], [0.79, 0.001], [0.84, 0.008], [0.9, 0.011], [0.95, 0.018], [1, 0.028]],
+});
+
 /** Boxy micro-van: the driver sits over the front wheels behind an almost upright face. */
 const van = vary(fit(suv, { length: 4.95, width: 1.98, height: 1.92, wheelbase: 3.05, wheelRadius: 0.38, wheelWidth: 0.26, archRadius: 0.432 }), {
   skid: false, slots: null, crease: 0, rim: { size: 0.6 }, valance: 0.1,
@@ -272,7 +292,7 @@ const lorry = (length, wheelbase, height, wheelRadius, extra) => vary(bus, {
 
 export const CLASSES = {
   tuk_tuk: RICKSHAW, tuk_tuk_hd: { ...RICKSHAW, hd: true },
-  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, sedan_hd: saloonHd, taxi_modern: taxi, taxi_modern_hd: taxiHd, suv, suv_hd: suvHd, sport_coupe: coupe, police_sedan: police, pickup, jeep_4x4: jeep, van, van_hd: vanHd, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
+  hatchback, hatchback_hd: hatchbackHd, sedan: saloon, sedan_hd: saloonHd, taxi_modern: taxi, taxi_modern_hd: taxiHd, suv, suv_hd: suvHd, sport_coupe: coupe, sport_coupe_hd: coupeHd, police_sedan: police, pickup, pickup_hd: pickupHd, jeep_4x4: jeep, jeep_4x4_hd: jeepHd, van, van_hd: vanHd, ambulance, ambulance_box: ambulanceBox, bus, bus_double: vary(bus, { double: true }),
   firetruck: lorry(8.2, 4.6, 2.95, 0.48, { box: 'fire' }),
   garbage_truck: lorry(7.75, 4.35, 2.86, 0.47, { box: 'refuse' }),
   art_truck: lorry(7.4, 4.2, 2.8, 0.47, { box: 'art' }),

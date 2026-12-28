@@ -660,6 +660,8 @@ function buildCar(file, c) {
   if (!c.box && !c.bus) {
     const low = c.bottom[0][1];
     for (const x of [-0.36, -0.12, 0.12, 0.36]) {
+      // Not in front of a number plate that sits low
+      if (c.hd && c.plateRear - 0.065 < low + 0.12 && Math.abs(x * half) < 0.3) continue;
       const [, , z] = body.end(Math.abs(x), low + 0.08, false);
       trim('bumper_rear', 'blackGloss', box(0.014, 0.1, 0.09, 0.004, { at: [x * half, low + 0.07, z + 0.025] }));
     }
@@ -819,7 +821,7 @@ function buildCar(file, c) {
   }
   const wheelParts = wheel(c.wheelRadius, c.wheelWidth, c.spokes, c.height > 2.2, { ...c.rim, fine: c.hd });
   if (c.spare) {
-    for (const [colour, mesh] of wheel(c.wheelRadius * 0.92, 0.22, c.spokes, false)) {
+    for (const [colour, mesh] of wheel(c.wheelRadius * 0.92, 0.22, c.spokes, false, c.hd ? { ...c.rim, fine: true } : {})) {
       const placed = { v: mesh.v.map(([x, y, z, nx, ny, nz, s, h]) => [z, y + 1.02, -L - 0.07 - x, nz, ny, -nx, s, h]), t: mesh.t };
       trim('chassis', colour, placed);
     }
