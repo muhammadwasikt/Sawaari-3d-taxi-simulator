@@ -916,7 +916,9 @@ Against the live build 5561a5b:
   | after 8 s in the menu | 0.4 to 0.5 | 7.6 to 7.8 | 5.7 to 6.1 | 4.6 |
 
   So it is shorter, and still longer than before the sharper picture. An earlier number for 0c3ce6b (21.6 s against 24.2) was one run each and is withdrawn.
-  A second measurement by hand with other settings found no difference between 2258dc7 and 0c3ce6b.
+  **Another measurement does not confirm it at full sharpness** (820x390 at ratio 2, gzip, three runs in turn): pressed at once 10.6 to 11.8 now against 10.8 to 11.3 for 2258dc7,
+  so no difference; after 8 s in the menu 1.7 to 4.3 against 2.4 to 3.5, which scatters too much to say. Better there: the longest picture in the first 6 s, 237 to 380 ms against
+  439 to 602. Without a graphics chip the drawing probably covers the rest. Only a real phone can settle it: `?fps=1` now shows the seconds from Drive to the first picture and the two longest parts.
   Done: the city's map no longer waits until the browser has read the manifest to answer whether the app is installed; the first picture is drawn behind the loading picture
   while cars and people are being built, with the canvas taken out of the page meanwhile, because the page otherwise waits for the chip and the building with it; files of cars,
   people and the city's parts come while the houses are built; no lists made a hundred thousand times for the pavements; no clouds painted behind a photographed sky; no sky

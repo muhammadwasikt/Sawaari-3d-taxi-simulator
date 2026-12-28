@@ -305,7 +305,7 @@ async function bootstrap(): Promise<void> {
     // Not in automatic tests, whose pictures it would cover
     if (!navigator.webdriver || params.has('line')) showStatus(game, loader);
   }
-  if (params.get('fps') === '1') showPace(game);
+  if (params.get('fps') === '1') showPace(game, loader);
   win.__sawariDebug = () => game.getDebugInfo();
   win.__sawariTestWarp = () => game.warpToActiveJobTargetForTest();
   win.__sawariAcceptDispatch = () => game.acceptDispatchOffer();
@@ -328,12 +328,21 @@ async function bootstrap(): Promise<void> {
 }
 
 /** `?fps=1`: how fast it runs on this device, for a screenshot. */
-function showPace(engine: SawariGameEngine): void {
+function showPace(engine: SawariGameEngine, loader: Loader): void {
   const box = document.createElement('pre');
   box.id = 'pace';
   box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 10px/1.3 monospace;direction:ltr;text-align:left;white-space:pre;border-radius:4px';
   (document.getElementById('stage') ?? document.body).append(box);
-  window.setInterval(() => (box.textContent = engine.paceLines().join('\n')), 400);
+  const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+  /** How long the start took, and its two longest parts. */
+  const start = (): string => {
+    const upTo = loader.marks.findIndex(([name]) => name === 'city');
+    if (upTo < 0) return 'start: -';
+    const marks = loader.marks.slice(0, upTo + 1).filter(([name]) => name !== 'menu');
+    const parts = marks.slice(1).map(([, at], i) => [marks[i][0], at - marks[i][1]] as const).sort((a, b) => b[1] - a[1]);
+    return `start: Drive to picture ${startTimes.drive > 0 ? s(startTimes.drive) : '-'}, page to city ${s(marks[marks.length - 1][1])}; longest ${parts.slice(0, 2).map(([name, ms]) => `${name} ${s(ms)}`).join(', ')}`;
+  };
+  window.setInterval(() => (box.textContent = [start(), ...engine.paceLines()].join('\n')), 400);
 }
 
 /** Small lines over the game, so that a screenshot from a phone tells what it was doing. */
