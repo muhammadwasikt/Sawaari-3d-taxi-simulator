@@ -784,10 +784,11 @@ export class Cockpit {
     }
     frame.computeVertexNormals();
     add(frame, colour);
-    // The painted pillars beside the driver, straight at the back
+    // The painted pillars beside the driver, narrower than outside: the whole of them would hide the mirrors
+    const behind = c.cowl - 0.3;
     for (const s of [-1, 1]) {
       const pillar = new THREE.BufferGeometry();
-      pillar.setAttribute('position', new THREE.Float32BufferAttribute([s * 0.61, 0.99, c.doorFront, s * 0.605, 0.99, c.cowl - 0.05, s * 0.565, c.roofFront, c.header - 0.03, s * 0.575, c.roofFront, c.doorFront], 3));
+      pillar.setAttribute('position', new THREE.Float32BufferAttribute([s * 0.61, 0.99, behind, s * 0.605, 0.99, c.cowl - 0.05, s * 0.565, c.roofFront, c.header - 0.03, s * 0.575, c.roofFront, behind], 3));
       pillar.setIndex(s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
       pillar.computeVertexNormals();
       add(pillar, colour);
