@@ -31,6 +31,8 @@ export interface GroundSource {
 }
 
 const CELL = 8;
+/** Eight directions round a point. */
+const ROUND = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)] as const);
 
 export class Ground {
   private grid = new Map<number, Post[]>();
@@ -68,9 +70,25 @@ export class Ground {
   /** Nothing solid within `r`. */
   clear(x: number, z: number, r: number): boolean {
     if (this.isSolid(x, z)) return false;
-    for (let i = 0; i < 8; i++) if (this.isSolid(x + Math.sin((i * Math.PI) / 4) * r, z + Math.cos((i * Math.PI) / 4) * r)) return false;
-    if (this.thingsNear(x, z, r).some((b) => toBox(b, x, z) < r)) return false;
-    return !this.postsNear(x, z, r + 1).some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + r);
+    for (const [sin, cos] of ROUND) if (this.isSolid(x + sin * r, z + cos * r)) return false;
+    // Asked a hundred thousand times while a city is prepared, so no lists are made
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+      const things = this.things.get(i * 65536 + j);
+      if (things) for (const b of things) {
+        // A box reaches no further than its two halves together
+        const most = b.halfW + b.halfL + r;
+        if (Math.abs(b.x - x) < most && Math.abs(b.z - z) < most && toBox(b, x, z) < r) return false;
+      }
+    }
+    const reach = r + 1;
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
+      const posts = this.grid.get(i * 65536 + j);
+      if (posts) for (const p of posts) {
+        const [dx, dz, near] = [p.x - x, p.z - z, p.radius + r];
+        if (dx * dx + dz * dz < near * near) return false;
+      }
+    }
+    return true;
   }
 
   /** It no longer stands there. */

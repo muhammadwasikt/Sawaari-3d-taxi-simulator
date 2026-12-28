@@ -1142,7 +1142,8 @@ export async function buildMappedCity(
   const bake = (shape: THREE.BufferGeometry, colour: number, places: readonly THREE.Matrix4[], small = false) => {
     const into = small ? trifles : baked;
     if (!shape.index) shape.setIndex([...Array(shape.getAttribute('position').count).keys()]);
-    const coloured = withColour(shape, new THREE.Color(colour));
+    // As a plain geometry: a copy of a cylinder would first calculate a whole new cylinder
+    const coloured = new THREE.BufferGeometry().copy(withColour(shape, new THREE.Color(colour)));
     for (const m of places) {
       const g = groupAt(m.elements[12], m.elements[14]);
       if (!into.has(g)) into.set(g, []);

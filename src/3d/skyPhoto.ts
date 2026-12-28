@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { asset } from '../config/paths';
+import { slice } from './pace';
 import type { TimeOfDay, WeatherMode } from '../types';
 
 export type SkyKey = 'day' | 'dusk' | 'rain' | 'night';
@@ -14,9 +15,19 @@ const domes = new Map<SkyKey, THREE.Texture>();
 /** The sky one sees, from `scripts/light/sky-dome.py`; only by day and at dusk. */
 export const skyDome = (key: SkyKey): THREE.Texture | null => domes.get(key) ?? null;
 
+const coming = new Map<SkyKey, Promise<void>>();
+/** Asked for by the title, the drive and the weather, often for the same one at the same time: made once. */
+export function loadSkyPhoto(key: SkyKey): Promise<void> {
+  let sky = coming.get(key);
+  if (!sky) {
+    sky = makeSky(key).finally(() => skies.has(key) || coming.delete(key));
+    coming.set(key, sky);
+  }
+  return sky;
+}
+
 /** Colour in the upper half of the picture, its power of two in the lower. The sun stands at +X. */
-export async function loadSkyPhoto(key: SkyKey): Promise<void> {
-  if (skies.has(key)) return;
+async function makeSky(key: SkyKey): Promise<void> {
   try {
     if (key === 'day' || key === 'dusk') {
       const seen = await new THREE.TextureLoader().loadAsync(asset(`assets/light/sky_${key}.webp`));
@@ -36,6 +47,7 @@ export async function loadSkyPhoto(key: SkyKey): Promise<void> {
     const px = ctx.getImageData(0, 0, w, h * 2).data;
     const out = new Uint16Array(w * h * 4);
     for (let y = 0; y < h; y++) {
+      if (y % 8 === 7) await slice();
       for (let x = 0; x < w; x++) {
         const from = (y * w + x) * 4;
         const to = ((h - 1 - y) * w + x) * 4;

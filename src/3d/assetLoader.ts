@@ -157,6 +157,23 @@ class SawariAssetLoader {
     for (let i = 0; i < FIRST_PEOPLE; i++) this.loadHumanGLB(i).catch(() => {});
     await this.loadCarOrStandIn(playerClass);
   }
+
+  /**
+   * Has the files of the streets come while the city is being built and the line would be idle. They are only
+   * fetched here; what they hold is read where it is needed.
+   */
+  askAhead(figures: number, bodies: readonly string[], more: readonly string[]): void {
+    const people = [...PEOPLE.slice(0, figures).map((_, i) => personUrl(i, PEOPLE.length)), ...['officer', 'medic', 'medic_b'].map((who) => asset(`assets/people/${look.hd ? 'hd/' : ''}${who}.glb`))];
+    for (const href of new Set([...more.map(asset), ...bodies.map((b) => this.getVehicleUrl(b)), ...people])) {
+      if (this.cache.has(href)) continue;
+      askFor(href, 'fetch', 'low');
+    }
+  }
+}
+
+/** Has the browser fetch a file that will be needed, without looking at it. */
+export function askFor(href: string, as: 'fetch' | 'image', fetchPriority: 'high' | 'low'): void {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', fetchPriority, href }));
 }
 
 export const assetLoader = new SawariAssetLoader();

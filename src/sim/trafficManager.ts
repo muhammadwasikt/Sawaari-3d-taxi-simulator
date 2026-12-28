@@ -141,6 +141,12 @@ const TAXI_PAINT: Record<string, string> = { cairo_nile: '#e8e6df', metro_centra
 const BUS_PAINT: Record<string, string> = { cairo_nile: '#c8402b', metro_central: '#8fa3b3', london_thames: '#b3121b', tokyo_shibuya: '#2f7d5b' };
 
 /** New York's ambulances carry a square box on a pickup cab; elsewhere they are vans. */
+/** The vehicles that a city needs at once: its traffic, the nearest first, and those who come to an accident. */
+export function firstBodies(cityId: string): string[] {
+  const names = (MIX[cityId] ?? MIX.metro_central).slice(0, 20).map((entry) => entry.split(' ')[0]);
+  return [...new Set([...names.map((name) => TRAFFIC_VEHICLE_SPECS.find((s) => s.id === name)!), ...TRAFFIC_VEHICLE_SPECS.filter((s) => /^(ambulance|police_sedan)$/.test(s.vehicleClass))].map((spec) => citySpec(spec, cityId)).map((spec) => spec.model ?? spec.vehicleClass))];
+}
+
 export function citySpec(spec: VehicleSpec, cityId: string): VehicleSpec {
   return spec.vehicleClass === 'ambulance' && cityId === 'metro_central' ? { ...spec, model: 'ambulance_box' } : spec;
 }

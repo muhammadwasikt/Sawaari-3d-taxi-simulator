@@ -374,15 +374,16 @@ export class Atmosphere {
       this.dome.material.needsUpdate = true;
     }
 
-    if (trial.next) {
-      this.clouds ??= cloudDome(this.plainLight ? 256 : this.small ? 512 : 2048);
+    const seen = trial.hd ? skyDome(skyKey(time, weather)) : null;
+    // Clouds are only painted for a sky that has no photograph
+    if (trial.next && physical && !(seen && weather !== 'rain')) this.clouds ??= cloudDome(this.plainLight ? 256 : this.small ? 512 : 2048);
+    if (this.clouds) {
       if (!this.clouds.parent) this.scene.add(this.clouds);
       this.clouds.visible = physical;
       this.clouds.material.color.set(time === 'sunset' ? 0xf2b08a : palette.air === 'dusty' ? 0xf6efe0 : 0xf6f6f4);
       // Dust veils the sky more than it lets clouds stand out
       this.clouds.material.opacity = (time === 'sunset' ? 0.7 : 0.85) * (palette.air === 'dusty' ? 0.6 : 1);
     }
-    const seen = trial.hd ? skyDome(skyKey(time, weather)) : null;
     if (seen && weather !== 'rain') {
       if (!this.photoDome) this.scene.add((this.photoDome = photographedDome()));
       this.photoDome.material.map = seen;

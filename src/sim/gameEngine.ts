@@ -24,12 +24,14 @@ import { FrameWatch } from './frameWatch';
 import * as THREE from 'three';
 import { RainFx } from '../3d/rainFx';
 import { Wipers } from '../3d/wipers';
-import { assetLoader } from '../3d/assetLoader';
+import { askFor, assetLoader } from '../3d/assetLoader';
+import { asset } from '../config/paths';
+import { PEOPLE } from '../data/people';
 import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { breathe, rest, takeBuilt, beforeDriving, isBeforeDriving } from '../3d/pace';
+import { breathe, rest, takeBuilt, beforeDriving, isBeforeDriving, slice } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
@@ -65,7 +67,8 @@ import { HIT_MS, personKnock, PhysicsSimulation, type CollisionImpactEvent, type
 import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
-import { TrafficManager } from '../sim/trafficManager';
+import { firstBodies, TrafficManager } from '../sim/trafficManager';
+import { KIT_RULES } from '../3d/kitRules';
 import { Showroom } from '../3d/showroom';
 import { stageSize, toStage } from '../ui/viewport';
 import type {
@@ -392,6 +395,10 @@ export class SawariGameEngine {
     const physics = this.physics.init();
     models.catch(() => {});
     physics.catch(() => {});
+    beforeDriving(true);
+    // The city waits for these; what the streets need afterwards comes behind them
+    const first = this.firstSkies();
+    if (look.hd) askFor(asset('assets/light/leaves.webp'), 'image', 'high');
 
     this.renderer = await this.makeRenderer();
     const stage = stageSize();
@@ -413,6 +420,8 @@ export class SawariGameEngine {
       console.error('THREE.WebGLProgram: Shader Error', text);
       this.shaderFaults.push(text.slice(0, 90));
     };
+    // Asking every program for its messages makes the first picture wait; `lookForFaults` asks once, later
+    this.renderer.debug.checkShaderErrors = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // The film curve of three.js with a little more colour, see `safeSky` and its neighbours
     this.renderer.toneMapping = THREE.CustomToneMapping;
@@ -427,10 +436,11 @@ export class SawariGameEngine {
     await physics;
     await models;
 
+    void first.then(() => assetLoader.askAhead(this.tier === 'lowest' ? 3 : PEOPLE.length, firstBodies(cityId), KIT_RULES[cityId] ? [`assets/kits/${KIT_RULES[cityId].file}.glb`] : []));
+
     await nextPaint();
     this.callbacks.onLoadStep('streets');
     await nextPaint();
-    beforeDriving(true);
     await this.loadCity(cityId, geoOverride);
 
     slimTextures(this.scene, this.pictureLimit, Object.values(this.textures!));
@@ -443,6 +453,8 @@ export class SawariGameEngine {
       await this.warmUp();
     }
     beforeDriving(false);
+    if (look.hd) void this.loadOtherSkies();
+    window.setTimeout(this.lookForFaults, 6000);
 
     this.lastTimeMs = performance.now();
     if (this.isSoftwareGl) {
@@ -631,7 +643,40 @@ export class SawariGameEngine {
     if (!isBeforeDriving()) await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
     slimTextures(root, this.pictureLimit);
     if (this.disposed || this.isSoftwareGl || this.contextLost) return;
-    await this.renderer.compileAsync(root, this.camera, this.scene);
+    // Most figures and cars use the shaders of the ones before them: then there is nothing to wait for
+    const known = this.renderer.info.programs?.length ?? 0;
+    this.renderer.compile(root, this.camera, this.scene);
+    if ((this.renderer.info.programs?.length ?? 0) > known) await this.renderer.compileAsync(root, this.camera, this.scene);
+  };
+
+  /** The title and the first drive have theirs when the light is set; the others come later. */
+  private async firstSkies(): Promise<void> {
+    if (!look.hd) return;
+    const { weather, timeOfDay } = this.settings;
+    await Promise.all([loadSkyPhoto(skyKey(this.timeOfDayNow(), weather)), loadSkyPhoto(skyKey(timeOfDay, weather))]);
+  }
+
+  private async loadOtherSkies(): Promise<void> {
+    const first = skyKey(this.settings.timeOfDay, this.settings.weather);
+    for (const key of ['day', 'dusk', 'rain', 'night'] as const) {
+      await slice();
+      await loadSkyPhoto(key);
+      if (this.disposed) return;
+      // The weather may have changed to this one while it was not there
+      if (key === skyKey(this.timeOfDayNow(), this.settings.weather) && key !== first) this.applyAtmosphere();
+    }
+  }
+
+  /** Programs that a graphics chip would not take, for the box of `?fps=1`; by now all of the first ones are finished. */
+  private lookForFaults = (): void => {
+    if (this.disposed || this.contextLost) return;
+    const gl = this.renderer.getContext();
+    for (const { program, name } of this.renderer.info.programs ?? []) {
+      if (gl.getProgramParameter(program as unknown as WebGLProgram, gl.LINK_STATUS)) continue;
+      const text = `${name}: ${gl.getProgramInfoLog(program as unknown as WebGLProgram) ?? ''}`.trim();
+      console.error('A shader was not taken:', text);
+      this.shaderFaults.push(text.slice(0, 90));
+    }
   };
 
   private setPlainSurfaces(plain: boolean): void {
@@ -898,12 +943,7 @@ export class SawariGameEngine {
 
   private async buildCity(cityId: string, geoOverride?: CityGeographyData): Promise<void> {
     const photos = await loadSurfacePhotos();
-    if (look.hd) {
-      // The title and the first drive wait for theirs; the others come while one drives
-      const { weather, timeOfDay } = this.settings;
-      await Promise.all([loadSkyPhoto(skyKey(this.timeOfDayNow(), weather)), loadSkyPhoto(skyKey(timeOfDay, weather))]);
-      void Promise.all((['day', 'dusk', 'rain', 'night'] as const).map(loadSkyPhoto));
-    }
+    const skies = this.firstSkies();
     if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.jobs.cityId = cityId;
@@ -987,6 +1027,8 @@ export class SawariGameEngine {
     this.atmosphere.sunAzimuth = start.headingRad + Math.PI + (this.currentCity.drivingSide === 'right' ? 0.22 : -0.22);
     this.atmosphere.trialTurn = this.currentCity.drivingSide === 'right' ? 0.03 : -0.03;
     // The low sun stands at the end of the street, so that it still reaches the road between the houses
+    await skies;
+    if (this.disposed) return;
     if (look.next) this.atmosphere.eveningAzimuth = start.headingRad + (this.currentCity.drivingSide === 'right' ? 0.05 : -0.05);
     this.applyAtmosphere();
     const dress = (): void => {

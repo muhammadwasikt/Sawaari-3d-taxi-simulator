@@ -461,7 +461,8 @@ export class PedestrianManager {
     while (this.buildEpoch === epoch) {
       const { view, ground } = this;
       let next: PavementSpot | null = null;
-      let best = 190;
+      // Before the drive only what lies close by; the rest follows a little in every picture
+      let best = isBeforeDriving() ? 90 : 190;
       if (view && ground) for (const s of this.spots) {
         const far = Math.hypot(s.x - view.x, s.z - view.z);
         if (far < best && !this.ways.has(this.wayKey(s.edge, s.sideSign))) [next, best] = [s, far];

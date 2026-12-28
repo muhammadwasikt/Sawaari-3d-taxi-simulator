@@ -906,7 +906,14 @@ Against the live build 5561a5b:
 - Offline store 14.77 MB, before 14.80. First visit until driving 6.0 MB, before 4.8. itch.io ZIP 9.7 MB, before 12.5 (before the old people were left out).
 - Memory on the lowest step, New York: 161 MB, before 164 (counted from what the game asks for, no real phone).
 - **The first start is slower**: imitated phone, 9 Mbit, processor 4 times slower, until driving 23 to 24 s, before 17; second visit 12.5 to 14 s, before 10. `?look=old` is as
-  slow, so it is not the picture but the work that is done before driving instead of during it. A third of a second to a second of it was taken away afterwards and not measured again.
+  slow, so it is not the picture but the work that is done before driving instead of during it.
+- **A shorter start, afterwards.** Same imitated phone, one run each: first start 21.6 s (24.2 before this change), second visit 12.4 s (13.7). Drawn at a quarter of the
+  points, where the missing graphics chip weighs less: 15 s instead of 18, live 12. So it is faster, but not as fast as live.
+  Taken away: lists made a hundred thousand times while the pavements are laid out; clouds painted behind a photographed sky; cylinders calculated only to be copied over;
+  the same sky unpacked twice, and the skies of the other weathers during the start; waiting for files one after the other (cars, people and the city's parts now come while
+  the houses are built); asking the graphics chip for messages about every program (now once, six seconds later).
+  Tried without gain: making the city's programs earlier, not waiting for the programs of each car. Not waiting for cars and people at all would save about another 1.5 s, but
+  they would then be built while one drives, with jolts; so it stays.
 - Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
