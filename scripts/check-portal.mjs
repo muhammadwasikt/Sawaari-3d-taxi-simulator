@@ -81,8 +81,9 @@ await Promise.all([['everything allowed', '/', null], ['no storage, no full scre
     await frame.waitForSelector('.title-play');
     const links = await frame.evaluate(() => [...document.querySelectorAll('.title-foot a')].map((a) => a.href)).then((all) => all.filter((l) => !/^https:\/\/(www\.)?(openstreetmap|overturemaps)\.org\//.test(l)));
     check(`${name}: links lead to the site and say where from`, links.length > 10 && links.every((l) => /^https:\/\/[^?]+\.html\?utm_source=itch\.io&utm_medium=referral&utm_campaign=game_page$/.test(l)), links.filter((l) => !l.includes('utm_source')).join(' '));
-    const [popup] = await Promise.all([context.waitForEvent('page'), frame.locator('.title-foot p a[href*="guide"]').click()]);
-    check(`${name}: a guide opens in a new tab, the game stays`, /guide\.html\?utm_/.test(popup.url()) || outside.some((u) => /guide\.html\?utm_/.test(u)), popup.url());
+    await frame.locator('.title-about summary').click();
+    const [popup] = await Promise.all([context.waitForEvent('page'), frame.locator('.title-foot a[href*="how-to-play"]').click()]);
+    check(`${name}: a guide opens in a new tab, the game stays`, /how-to-play\.html\?utm_/.test(popup.url()) || outside.some((u) => /how-to-play\.html\?utm_/.test(u)), popup.url());
     await popup.close();
     await frame.locator('.title-play').click();
     await frame.waitForFunction(() => document.body.dataset.state === 'playing' && document.getElementById('loader').hidden, null, { timeout: 90000 });
