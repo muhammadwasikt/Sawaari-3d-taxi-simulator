@@ -894,6 +894,19 @@ Weak devices no longer draw pieces of the city that no place nearby can see (`sc
 - Same drive in New York on the lowest step, one run each, against d66679e: 33 and 33 calls, 142 and 143 thousand triangles. FPS on a device was not measured.
 - Six of the player's nine vehicles are done; pickup, 4x4 and coupe follow.
 
+### Finer bodies, third part, and the rickshaw built anew
+
+- Pickup, 4x4 and coupe have finer bodies: all nine vehicles of the player are done. The engine room under the bonnet stood in the front wheels of the coupe; its walls end further in under a low bonnet.
+  Behind a hanging bumper of the 4x4 the street showed where the lamp had been: the dark copy that stays has the lamp panes too.
+- **The rickshaw is a new design.** The old one was long, open and flat, like a golf cart. Now: a bulging black nose over one small wheel, a painted frame round the windscreen that goes on as the front of
+  the roof, a cloth hood that comes down behind the bench on three sides, a closed round rear with an engine lid and a tube round it, a red bench, half an orange as a sticker. Own drawing after the type; no
+  maker's name, badge or logo. The two looks by paint are gone: the paint goes on frame, cap and one band, the rest is black. Same vehicle id, price, seats, floor, handlebar, windscreen opening and outer
+  measures (2.7 by 1.3 m), so the box for collisions did not change. 35,800 triangles near, 1,558 far. In traffic most are yellow, some red or petrol blue.
+- Looked at: all sides by day, night in rain, damaged, with driver and passenger, on high and lowest; from the seat on high by day. Payment and fine go from hand to hand. Getting in and out, a hand or shin
+  touches the body by up to 6 cm in one or two pictures (`check-limbs`); with the old one it was the chest, by up to 12 cm.
+- **Fault, also on the live site:** the right wheels of the player's car showed their inner side as long as the car was whole. All four are drawn from the shape of the first, and the half turn of the right
+  ones was lost. `check-rims.mjs` measures the rims as they are drawn.
+
 ### The game step on the plainest step, 28 December 2026
 
 - Tokyo, 60 s of driving, processor profile, two runs each in turn, measured against the physics engine in the same run because this computer is not equally fast at all times: everything

@@ -298,7 +298,7 @@ const TEXT = {
   cairoOnlyBuy: 'Rickshaws drive in Cairo only.',
   rickshawStays: 'Rickshaws drive in Cairo only. You are in your {name}.',
   rickshawWaits: 'Now driving in Cairo. Your rickshaw waits in the garage.',
-  rickshawLooks: 'A dark colour brings the closed hood and round lamps.',
+  rickshawLooks: 'It goes on the frame and the front of the roof. The rest stays black.',
   freeRepair: 'Free repair: a fault counted damage without a crash.',
   fined: 'Fine paid: {price}',
   hitPerson: 'You hit a pedestrian',

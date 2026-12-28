@@ -336,12 +336,9 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
   for (const w of model.wheels) w.steerPivot.visible = near;
 }
 
-/** Cloth and windscreen frame colours that go with a rickshaw's paint. */
+/** Cloth and windscreen frame colours of a rickshaw: the hood is dark with every paint. */
 function rickshawTrim(paint: string): [string, string] {
-  const { r, g, b } = new THREE.Color(paint);
-  if (Math.max(r, g, b) < 0.06) return ['#34363a', '#dc9a14'];
-  if (g > r * 1.5 && g > b) return ['#d9a21b', paint];
-  return ['#1c2f5e', paint];
+  return ['#1d1c1b', paint];
 }
 
 export function buildVehicleModelFromGLTF(
@@ -478,9 +475,6 @@ export function buildVehicleModelFromGLTF(
   root.add(chassisGroup);
 
   if (options.noDriver) chassisGroup.getObjectByName('driver')?.removeFromParent();
-  // A rickshaw has two looks; a dark one has round lamps and its hood closed
-  const wrong = Math.max(paint.r, paint.g, paint.b) < 0.06 ? 'style_a' : 'style_b';
-  for (const part of ['hood', 'lamps']) chassisGroup.getObjectByName(`${wrong}_${part}`)?.removeFromParent();
 
   const ensureGroup = (name: string, parent: THREE.Object3D): THREE.Group => {
     const found = parent.getObjectByName(name);

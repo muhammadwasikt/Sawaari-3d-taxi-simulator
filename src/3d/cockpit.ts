@@ -36,7 +36,7 @@ const STYLES: Record<string, DashStyle> = {
   pickup: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.1, upright: 0.18, vents: 'tall', trim: 0x2f3235, soft: 0x27292c, seat: 0x35373a, roof: 0xa5a39c, grabHandle: true },
   jeep_4x4: { gauges: 'twin', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.07, upright: 0.24, vents: 'round', trim: 0x3b3529, soft: 0x24262a, seat: 0x40382c, roof: 0x9b988f, grabHandle: true },
   sport_coupe: { gauges: 'triple', screen: { w: 0.25, h: 0.156, y: 0.05 }, hood: 0.13, upright: 0.03, vents: 'round', trim: 0x4b1416, soft: 0x17181b, seat: 0x1c1d20, roof: 0x232427 },
-  tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0x2b2d31, soft: 0x24262a, seat: 0x23262b, roof: 0x3a3f49 },
+  tuk_tuk: { gauges: 'single', screen: { w: 0, h: 0, y: 0 }, hood: 0.04, upright: 0.1, vents: 'round', trim: 0x141516, soft: 0x24262a, seat: 0x23262b, roof: 0x2c2a28 },
 };
 
 export interface CockpitState {
@@ -723,7 +723,7 @@ export class Cockpit {
     pivot.add(new THREE.Mesh(this.keep(new THREE.PlaneGeometry(0.004, w * 0.44).translate(0, w * 0.17, 0).rotateY(Math.PI)), red));
     pod.add(pivot);
     this.needles.push({ mesh: pivot, from: -2.25, to: 2.25, value: (s) => (this.miles ? speedIn(s.speedKmh, true) / 60 : s.speedKmh / 100), shown: 0 });
-    // A flat cloth on tubes, and its hem hanging down at both sides
+    // Cloth over hoops; behind the bench it comes down on three sides, to the body
     M.roof.side = THREE.DoubleSide;
     const long = c.header + 0.12 - c.rearHeader;
     const middle = (c.header + 0.12 + c.rearHeader) / 2;
@@ -731,13 +731,19 @@ export class Cockpit {
     for (const s of [-1, 1]) {
       box(0.008, 0.1, long, 0.003, M.roof, [s * c.roofHalf * 1.05, c.roof - 0.07, middle]);
       tube([at(s * c.roofHalf, c.roofFront - 0.03, c.header + 0.02), at(s * c.roofHalf, c.roofFront - 0.03, c.rearHeader)], 0.014, M.lower);
-      // The post beside the windscreen, the thin bar half way, the one behind the bench
+      // The post beside the windscreen and the one where the hood comes down
       tube([at(s * c.roofHalf, c.base - 0.02, c.cowl - 0.14), at(s * c.roofHalf, c.roofFront - 0.02, c.header - 0.1)], 0.018, M.lower);
-      tube([at(s * c.roofHalf, c.seatY - 0.23, c.pillar), at(s * c.roofHalf, c.roof - 0.03, c.pillar)], 0.011, M.lower);
-      tube([at(s * c.roofHalf, c.base - 0.02, c.seats[1] - 0.22), at(s * c.roofHalf, c.roof - 0.03, c.seats[1] - 0.22)], 0.014, M.lower);
-      tube([at(s * 0.5, c.roof - 0.04, -0.36), at(s * 0.5, c.roof - 0.23, -0.4), at(s * 0.5, c.roof - 0.23, -0.46), at(s * 0.5, c.roof - 0.04, -0.5)], 0.009, M.lower);
-      // Guard panel beside the bench
-      box(0.03, 0.55, 0.78, 0.02, M.trim, [s * 0.6, c.base - 0.28, c.seats[1] - 0.24]);
+      tube([at(s * c.roofHalf, c.base - 0.02, -0.57), at(s * c.roofHalf, c.roof - 0.05, -0.41)], 0.015, M.lower);
+      const sides = this.keep(new THREE.BufferGeometry());
+      // Side of the hood with a square left open for its window: [z, y] of the outer edge and of the window
+      const [outer, open] = [[[-0.57, c.base - 0.02], [-1.22, c.base - 0.02], [-1.16, c.roof - 0.05], [-0.41, c.roof - 0.05]], [[-0.6, 1.2], [-0.84, 1.2], [-0.84, 1.46], [-0.6, 1.46]]];
+      const strip = [...outer, ...open].map(([z, y]) => [s * 0.612, y, z]);
+      sides.setAttribute('position', new THREE.Float32BufferAttribute(strip.flat(), 3));
+      sides.setIndex([0, 1, 2, 3].flatMap((i) => [i, (i + 1) % 4, 4 + i, 4 + i, (i + 1) % 4, 4 + ((i + 1) % 4)]));
+      sides.computeVertexNormals();
+      this.group.add(new THREE.Mesh(sides, M.roof));
+      // The black body beside the bench
+      box(0.03, 0.6, 0.86, 0.02, M.trim, [s * 0.6, c.base - 0.3, -0.93]);
     }
     for (const z of [0.3, -0.1, -0.5, -0.9]) tube([at(-c.roofHalf, c.roof - 0.045, z), at(0, c.roof - 0.026, z), at(c.roofHalf, c.roof - 0.045, z)], 0.01, M.lower);
     // Rail between the driver and the bench

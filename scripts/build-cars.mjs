@@ -942,11 +942,13 @@ function buildCar(file, c) {
   const near = [...nodes];
   node('far', null);
   for (const [name, n] of near) {
+    // A rickshaw brings its distant shape along
+    if (c.kind === 'auto') break;
     if (name.startsWith('wheel_') || name.startsWith('caliper_') || name === 'steering_wheel' || name === 'taxi_sign_group' || name === 'windscreen_crack' || name.startsWith('style_b')) continue;
     for (const [material, list] of n.meshes) for (const { mesh, uv } of list) {
       if (whole && (whole.fromShell.has(mesh) || ['bumper_front', 'bumper_rear', 'body_lamps', 'hood'].includes(name)) && !material.startsWith('livery')) continue;
       if (material === 'paint_body') far.paint.push(mesh);
-      else if (material === 'canopy' || material === 'frame_paint') put('far', material, c.kind === 'auto' ? simplify(mesh, 0.03, material === 'canopy' ? 120 : 90) : simplify(mesh, 0.012));
+      else if (material === 'canopy' || material === 'frame_paint') put('far', material, simplify(mesh, 0.012));
       else if (material.startsWith('livery') && (c.box === 'art' || c.cart || c.ambulance || c.module)) put('far', material, c.ambulance ? simplify(offset(mesh, 0.014), 0.003) : mesh, uv);
       else if (material === 'glass_tinted') far.trim.push(['farGlass', mesh]);
       else if (material === 'lens' || material === 'lens_red') far.trim.push([name === 'body_lamps' ? 'farTaillamp' : 'farHeadlamp', offset(mesh, 0.004)]);
@@ -983,13 +985,14 @@ function buildCar(file, c) {
   }
   if (lowEdge !== null) far.trim.push(['underbody', solid(new THREE.BoxGeometry(c.width * 0.78, 0.3, c.length * 0.78), { at: [0, lowEdge + 0.2, 0] })]);
   if (whole) put('far', 'far_paint', simplify(join(whole.skins[0], ...(c.blackRoof ? [] : [whole.skins[1]])), 0.007, 900));
-  if (far.paint.length) put('far', 'far_paint', c.kind === 'auto' ? join(...distant.sheets) : simplify(join(...far.paint), 0.015));
+  if (c.kind === 'auto') put('far', 'far_paint', join(...distant.sheets));
+  else if (far.paint.length) put('far', 'far_paint', simplify(join(...far.paint), 0.015));
   if (c.kind === 'auto') far.trim.push(...distant.trims);
   const byColour = new Map();
   for (const [colour, mesh] of far.trim) byColour.set(colour, [...(byColour.get(colour) ?? []), mesh]);
   for (const [colour, list] of byColour) {
     const [u, v] = swatch(colour);
-    put('far', 'far_trim', simplify(join(...list), colour === 'red' || (c.kind === 'auto' && colour === 'rubber') ? 0.001 : whole ? 0.006 : 0.02, 500), () => [u, v]);
+    put('far', 'far_trim', c.kind === 'auto' ? join(...list) : simplify(join(...list), colour === 'red' ? 0.001 : whole ? 0.006 : 0.02, 500), () => [u, v]);
   }
   for (const [colour, mesh] of far.wheel) {
     const [u, v] = swatch(colour);
@@ -1104,7 +1107,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.kind === 'auto' && ['blackGloss', 'canopy', 'paint_body'].includes(items[0].colour ?? mat) ? simplify(mesh, 0.0009, Infinity, 0.12) : c.kind === 'auto' && ['chrome', 'blackMatte'].includes(items[0].colour) ? simplify(mesh, 0.0016) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {
