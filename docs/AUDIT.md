@@ -913,7 +913,7 @@ Against the live build 5561a5b:
   the same sky unpacked twice, and the skies of the other weathers during the start; waiting for files one after the other (cars, people and the city's parts now come while
   the houses are built); asking the graphics chip for messages about every program (now once, six seconds later).
   Tried without gain: making the city's programs earlier, not waiting for the programs of each car. Not waiting for cars and people at all would save about another 1.5 s, but
-  they would then be built while one drives, with jolts; so it stays.
+  they would then be built while one drives: 134 pictures instead of 153 in the first twelve seconds on the slowed processor, one run each; so it stays.
 - Seen in pictures: four cities by day, dusk, night and rain on high and low; nine vehicles in every city from behind, from the seat, with a passenger getting in and paying.
   In the tuk-tuk and the 4x4 the passenger's face was hidden while paying; the camera stands elsewhere there now.
 - There are nine figures now instead of twelve, six of them for people in the street: the same faces come back more often.
