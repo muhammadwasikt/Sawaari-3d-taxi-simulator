@@ -338,7 +338,7 @@ export function setVehicleDetail(model: VehicleModelInstance, near: boolean): vo
 
 /** Cloth and windscreen frame colours of a rickshaw: the hood is dark with every paint. */
 function rickshawTrim(paint: string): [string, string] {
-  return ['#1d1c1b', paint];
+  return ['#3b3734', paint];
 }
 
 export function buildVehicleModelFromGLTF(
