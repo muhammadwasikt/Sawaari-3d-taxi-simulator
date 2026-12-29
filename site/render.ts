@@ -176,7 +176,7 @@ function layout(p: Page, s: SiteSettings): string {
     ...(p.file === 'about.html' ? [{ '@context': 'https://schema.org', '@type': 'AboutPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: authorEntity(s) }] : []),
     ...(questions.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: questions.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : []),
     ...(p.file === 'contact.html' ? [{ '@context': 'https://schema.org', '@type': 'ContactPage', name: p.h1, url: `${s.base}/${p.file}`, mainEntity: { '@type': 'Organization', name: 'Sawari', email: s.email, url: `${s.base}/` } }] : []),
-    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', '@id': `${s.base}/gameplay.html#video`, name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-28T12:00:00Z', duration: 'PT45S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
+    ...(p.file === 'gameplay.html' ? [{ '@context': 'https://schema.org', '@type': 'VideoObject', '@id': `${s.base}/gameplay.html#video`, name: 'Sawari gameplay video', description: p.description, thumbnailUrl: `${s.base}/promo/poster.jpg`, uploadDate: '2026-12-29T08:00:00Z', duration: 'PT45S', contentUrl: `${s.base}/promo/sawari-promo.mp4` }] : []),
   ];
   const related = (p.related ?? []).map((f) => {
     const q = PAGES.find((x) => x.file === f);

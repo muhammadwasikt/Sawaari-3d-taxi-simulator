@@ -3,8 +3,8 @@
  * Takes the pictures that show the game elsewhere, from the game itself: city cards, the
  * screenshots of the install dialogue and the picture for shared links.
  *
- * Usage: node scripts/render-screens.mjs <url of a running build> [public folder] [only: loading, cards, shared, screens]
- * The screenshot of the city list shows the cards, so build again between the two.
+ * Usage: node scripts/render-screens.mjs <url of a running build> [public folder] [only: loading, cards, shared, screens, menus]
+ * `menus` are the last two of `screens`. The screenshot of the city list shows the cards, so build again between the two.
  * Needs playwright and sharp, outside the game's own dependencies (TOOLS_DIR for sharp).
  */
 import path from 'node:path';
@@ -136,14 +136,16 @@ const ride = async (page) => {
   await page.evaluate(() => window.__sawariEngine.acceptDispatchOffer());
   await page.waitForTimeout(5000);
 };
-if (wanted('screens')) {
-  const drive = await open('london_thames');
-  await ride(drive);
-  await save(drive, 'drive');
-  const inside = await open('tokyo_shibuya', { cameraMode: 'inside' });
-  await inside.waitForFunction(() => document.body.dataset.view === 'inside');
-  await ride(inside);
-  await save(inside, 'inside');
+if (wanted('screens') || wanted('menus')) {
+  if (wanted('screens')) {
+    const drive = await open('london_thames');
+    await ride(drive);
+    await save(drive, 'drive');
+    const inside = await open('tokyo_shibuya', { cameraMode: 'inside' });
+    await inside.waitForFunction(() => document.body.dataset.view === 'inside');
+    await ride(inside);
+    await save(inside, 'inside');
+  }
   for (const name of ['garage', 'cities']) {
     const page = await open('metro_central', {}, false);
     await page.click(`[data-open-modal=${name}]`);

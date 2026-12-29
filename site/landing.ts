@@ -72,7 +72,7 @@ const CITIES: Record<string, [string, string, string]> = {
   metro_central: ['city-new-york', 'Midtown Manhattan. Long one-way avenues, on the right.', 'A yellow taxi on a New York avenue between brick houses and glass towers'],
   london_thames: ['city-london', 'The streets round Trafalgar Square. On the left, mostly at 20 mph.', 'A yellow taxi in a London street with shops and light stone houses'],
   tokyo_shibuya: ['city-tokyo', 'Shibuya. Wide main roads and lanes hardly wider than a van, on the left.', 'A yellow taxi on a wide street in Tokyo with trees and tall buildings'],
-  cairo_nile: ['city-cairo', 'Round Tahrir Square. Palms, one-way streets, and the only city with a tuk-tuk.', 'A yellow taxi in a Cairo street with palms'],
+  cairo_nile: ['city-cairo', 'Round Tahrir Square. Palms, one-way streets, and the only city with a tuk-tuk.', 'A black and yellow rickshaw in a Cairo street with palms'],
 };
 
 const ASKED = ['Do I have to download or pay for anything?', 'Does it work on phones?', 'It is slow on my phone. What can I do?', 'Can I play offline?', 'Where is my progress saved?', 'Are the cities real?', 'Is there advertising?'];

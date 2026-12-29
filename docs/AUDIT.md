@@ -492,7 +492,7 @@ The owner decided that the game speaks English to everybody. The other four lang
 
 The first rickshaw was a round bubble that cost more than a car. It has been drawn anew from three photographs of the owner: [front, side, rear and three-quarter](audit/rickshaws.jpg).
 
-- Yellow with blue canvas, two lamps side by side, the hood folded behind the bench; or black with a yellow windscreen frame, round lamps and a closed hood with a window. The paint decides which. Both drive in Cairo's traffic too.
+- (Until 28 December; replaced by the rickshaw from Blender, see below.) Yellow with blue canvas, two lamps side by side, the hood folded behind the bench; or black with a yellow windscreen frame, round lamps and a closed hood with a window. The paint decides which. Both drive in Cairo's traffic too.
 - 2.70 m long, 1.30 m wide, 1.75 m high, wheelbase 1.90 m, wheels 0.40 m across. Open sides, flat floor with a step, one seat in front, a rail and a bench for three behind it. No maker's name or badge.
 - From the driver's seat: the painted windscreen frame, the handlebar, open sides, the canvas on its tubes.
 - The motorcycle rickshaw got a yellow roof, a painted board round its edge and a fringe of tassels.
@@ -1090,3 +1090,14 @@ Whether a build is this one is known while building (`CLOSED` in `src/config/pat
 - What stands there in reality was not looked up: the height of the bridges and the passages are a guess that fits the streets.
 - A test looks at all four files: no part below 16 m over nothing, no column nearer than 3 m to a street. It fails on the files of before. Pictures: `docs/look/raised-houses.webp`, before on the left.
 - Plainest step, the same drive: Tokyo 33 draw calls before and now, 142 -> 144 thousand triangles; London 31 -> 30, 85 -> 86. The files of what is seen from where (`cities/seen`) were worked out anew.
+
+### The new rickshaw everywhere, 29 December 2026
+
+- The gameplay video was recorded again, all ten clips, with today's cars: the fare at the new rickshaw, the rickshaw in the garage, the view from the seat in motion through a corner. 45 s, 13.5 MB.
+- Start page: Cairo's picture shows the rickshaw from in front; the last 3.4 s of the film a passenger who gets into it. The first 11 s of both films are the same data as before.
+  City list, `docs/launch` and the poster of the video are new, too. The page about taxis in Cairo keeps its taxi: a rickshaw in its traffic was tried and gave only bad pictures.
+- **Found while filming, in the live game since the rickshaw from Blender: passengers stood up through the hood**, the head up to 1.96 m high under a roof of 1.74. They come in with bent knees now,
+  the highest point of the head under 1.7 m. `check-limbs` had not looked at canvas; it does now. Still open: arm, thigh or shin up to 8 cm in the body for one to four pictures.
+- The motorcycle rickshaw of the traffic: a bent roof on bows, steel round its painted sheets, a mat, reflectors, a number plate. 22,159 triangles near (22,900 and more before), 2,826 far (2,981).
+  `check-panels` counted two sheets in one place as a hole; tyres and mudguards of all two-wheelers have their inner side a little further in now. The motorcycle and the bus are still marked.
+

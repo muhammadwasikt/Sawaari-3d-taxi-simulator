@@ -24,7 +24,8 @@ const PICTURES = {
   'city-new-york': { city: 'metro_central', time: 'day', street: true },
   'city-london': { city: 'london_thames', time: 'day', street: true },
   'city-tokyo': { city: 'tokyo_shibuya', time: 'day', street: true },
-  'city-cairo': { city: 'cairo_nile', time: 'day', street: true },
+  // The one city with rickshaws: from in front, so that it can be told what it is
+  'city-cairo': { city: 'cairo_nile', time: 'day', street: true, car: 'city_tuk_tuk', offer: 1, front: true },
   'new-york-taxi-game': { city: 'metro_central', time: 'day', guide: 7 },
   'london-taxi-game': { city: 'london_thames', time: 'day', guide: 7 },
   'tokyo-taxi-game': { city: 'tokyo_shibuya', time: 'day', guide: 4 },
@@ -39,7 +40,7 @@ const PICTURES = {
 for (const folder of ['640', 'social']) fs.mkdirSync(`${out}/${folder}`, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
-  const { city, time, street, guide, car, touch, settings = {}, as, offer } = PICTURES[name];
+  const { city, time, street, guide, car, touch, settings = {}, as, offer, front } = PICTURES[name];
   // Without motion the bill shows its sums at once
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: Boolean(touch), isMobile: Boolean(touch) });
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
@@ -58,7 +59,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     }, car);
     await page.waitForFunction((v) => window.__sawariEngine.carFrame?.spec.id === v, car, { timeout: 30000 });
   }
-  const note = await page.evaluate(async ([name, time, street, guide, cameraMode, offer]) => {
+  const note = await page.evaluate(async ([name, time, street, guide, cameraMode, offer, front]) => {
     const e = window.__sawariEngine;
     Object.assign(e.settings, { timeOfDay: time, weather: 'clear', cameraMode });
     e.applyAtmosphere();
@@ -73,7 +74,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     if (street || guide || name === 'drive') {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
-      window.__run(guide || (name === 'drive' ? 13 : 6), 11);
+      if (!front) window.__run(guide || (name === 'drive' ? 13 : 6), 11);
     } else if (name === 'offer') {
       for (let k = 0; k < 3000 && !e.jobs.pendingDispatchOffer; k++) window.__step(false, 0, 1 / 30, still);
       wait(20);
@@ -111,10 +112,32 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     }
     window.__step(true, 0, 1 / 30, still);
     return [state(), document.body.dataset.state, e.emergency.scenePlace].join(' ');
-  }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase', offer]);
+  }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase', offer, Boolean(front)]);
   if (street || name === 'accident' || as === 'police') await page.addStyleTag({ content: '#ui-fit{visibility:hidden!important}' });
   await page.waitForTimeout(1500);
   await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__step(true, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); });
+  if (front) await page.evaluate(() => {
+    const e = window.__sawariEngine;
+    const p = e.playerModel.root.position;
+    const h = e.getPlayerHeadingRad();
+    const a = h + 0.5;
+    e.camera.clearViewOffset();
+    e.camera.fov = 48;
+    e.camera.position.set(p.x + Math.sin(a) * 6, 1.5, p.z + Math.cos(a) * 6);
+    e.camera.lookAt(p.x + Math.sin(a + Math.PI / 2) * 0.7, 1.5, p.z + Math.cos(a + Math.PI / 2) * 0.7);
+    e.camera.updateProjectionMatrix();
+    e.camera.updateMatrixWorld(true);
+    // Nobody stands before the lens
+    for (const o of e.traffic.agents) if (Math.hypot(o.x - e.camera.position.x, o.z - e.camera.position.z) < 11) {
+      if (o.model) o.model.root.visible = false;
+      e.traffic.fleet?.place(o, false);
+    }
+    const by = (o) => Math.hypot(o.x - e.camera.position.x, o.z - e.camera.position.z);
+    e.traffic.fleet?.park(e.traffic.parked.filter((o) => by(o) > 11 && by(o) < 90));
+    e.cityWorld.setAllRound?.(true);
+    for (let i = 0; i < 90; i++) e.cityWorld.updateStreaming(p.x, p.z, e.camera, 2);
+    for (let i = 0; i < 3; i++) e.drawScene();
+  });
   await page.waitForTimeout(400);
   const shot = await page.screenshot();
   const file = guide === undefined ? `home-${name}` : name;

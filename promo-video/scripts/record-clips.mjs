@@ -26,7 +26,7 @@ const CLIPS = {
   newyork: { city: 'metro_central', sec: 4.2, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(4, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 && __ahead(4, 26) === 0 && __oncoming() > 0 },
   offer: { city: 'london_thames', sec: 5, pace: 8.3, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.4: () => __sawariEngine.acceptDispatchOffer() } },
   boarding: { city: 'london_thames', settings: { cameraDistance: 0.75 }, sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
-  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 9.5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(2, 9.5); }, ready: () => __turnIn() > 15 && __turnIn() < 40 && __sawariEngine.speedKmh > 25 },
+  inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 7.9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(2, 7.9); }, ready: () => __turnIn() > 45 && __sawariEngine.speedKmh > 24 },
   wheel: { city: 'tokyo_shibuya', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(2, 9); }, ready: () => __turnIn() < 16 && __turnIn() > 9 && __sawariEngine.speedKmh > 20 && __ahead(5, 30) === 0 },
   // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
   reversing: { city: 'metro_central', car: 'urban_suv', settings: { cameraMode: 'inside' }, sec: 3.7, settle: 4000, keys: { throttle: 0, brake: 0.4, steer: 0, handbrake: false }, before: () => {
@@ -82,7 +82,11 @@ const CLIPS = {
   } },
   cairo: { city: 'cairo_nile', sec: 4.6, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(3, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 },
   paying: { city: 'cairo_nile', car: 'city_tuk_tuk', sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(14, 0, () => __sawariEngine.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF'); __run(0.5); __sawariTestWarp(); __run(0.4); } },
-  garage: { city: 'metro_central', title: true, sec: 4.4, before: () => document.querySelector('[data-open-modal=garage]').click(), at: { 1.4: () => __sawariUi.garage.step(2), 2.9: () => __sawariUi.garage.step(3) } },
+  garage: { city: 'metro_central', title: true, sec: 4.4, before: () => document.querySelector('[data-open-modal=garage]').click(), at: {
+    // The table turns by the clock of the video, not by that of this computer, and shows the cars from in front
+    ...Object.fromEntries(Array.from({ length: 132 }, (_, i) => [(i / 30).toFixed(3), () => { const s = __sawariEngine.showroom; window.__yaw ??= s.wanted.yaw; s.wanted.yaw = window.__yaw += 0.0035; s.idle = 0; }])),
+    1.4: () => __sawariUi.garage.step(1), 2.9: () => __sawariUi.garage.step(5),
+  } },
   accident: { city: 'london_thames', car: 'classic_sedan', sec: 6, before: () => {
     __run(1);
     const e = __sawariEngine;
@@ -176,7 +180,7 @@ for (const [name, clip] of Object.entries(CLIPS).filter(([n]) => !only || only.s
   await page.waitForFunction((s) => window.__sawariEngine && document.body.dataset.state === s, clip.title ? 'title' : 'playing', { timeout: 180000 });
   if (clip.car) await page.evaluate((car) => {
     const s = window.__sawariEngine.saveData;
-    s.ownedVehicles[car] ??= { ...s.ownedVehicles.compact_hatch, vehicleId: car, paintHex: '#f2a60c' };
+    s.ownedVehicles[car] ??= { ...s.ownedVehicles.compact_hatch, id: car, paintHex: window.__sawariEngine.getVehicleSpec(car).defaultPaintHex };
     const next = { ...s, selectedVehicleId: car };
     window.__sawariUi.onSaveUpdated(next);
     window.__sawariEngine.refreshPlayerAppearance(next);
