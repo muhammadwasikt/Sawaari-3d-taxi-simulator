@@ -1098,6 +1098,6 @@ Whether a build is this one is known while building (`CLOSED` in `src/config/pat
   City list, `docs/launch` and the poster of the video are new, too. The page about taxis in Cairo keeps its taxi: a rickshaw in its traffic was tried and gave only bad pictures.
 - **Found while filming, in the live game since the rickshaw from Blender: passengers stood up through the hood**, the head up to 1.96 m high under a roof of 1.74. They come in with bent knees now,
   the highest point of the head under 1.7 m. `check-limbs` had not looked at canvas; it does now. Still open: arm, thigh or shin up to 8 cm in the body for one to four pictures.
-- The motorcycle rickshaw of the traffic: a bent roof on bows, steel round its painted sheets, a mat, reflectors, a number plate. 22,159 triangles near (22,900 and more before), 2,826 far (2,981).
+- The motorcycle rickshaw of the traffic: a bent roof on bows, steel round its painted sheets, a mat, reflectors, a number plate. 22,159 triangles near (23,307 before), 2,826 far (2,981).
   `check-panels` counted two sheets in one place as a hole; tyres and mudguards of all two-wheelers have their inner side a little further in now. The motorcycle and the bus are still marked.
 
