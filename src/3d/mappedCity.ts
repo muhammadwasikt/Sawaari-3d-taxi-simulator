@@ -29,12 +29,15 @@ const ROAD_Y = 0.02;
 const LAND_Y = 0.14;
 const PAINT_Y = 0.032;
 const WATER_Y = -0.7;
+/** Beams under a house that a street runs through. */
+const BEAM_EVERY_M = 2.8;
 const STREET_FLOOR_M = 4;
 const SHOP_BAY_M = 4;
 const BAY_M = 3.2;
 
-type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof';
-const KINDS: Kind[] = ['plain', 'work', 'home', 'transport', 'civic', 'roof'];
+type Kind = 'plain' | 'work' | 'home' | 'transport' | 'civic' | 'roof' | 'pillar' | 'bridge';
+/** The last two are ours: columns under houses, and glazed bridges across a street (scripts/lib/carry.mjs). */
+const KINDS: Kind[] = ['plain', 'work', 'home', 'transport', 'civic', 'roof', 'pillar', 'bridge'];
 
 interface Building {
   kind: Kind;
@@ -421,10 +424,19 @@ export async function buildMappedCity(
     await rest();
     const { ring, seed } = b;
     const g = groupAt(ring[0].x, ring[0].y);
+    if (b.kind === 'pillar') {
+      const shaft = buffer(g, concreteMat);
+      ring.forEach((to, i) => {
+        const from = ring[(i + 1) % ring.length];
+        shaft.wall(from.x, from.y, to.x, to.y, 0, b.height, 0, 1, 0, b.height);
+        colliderFor(solidCollider, g).wall(from.x, from.y, to.x, to.y, 0, b.height, 0, 1, 0, 1);
+      });
+      continue;
+    }
     const tint = 0.82 + ((seed * 37) % 100) / 290;
     const tall = b.height > 42;
     const facade =
-      (tall && b.kind !== 'home' && seed % 4 !== 0) || (b.kind === 'work' && b.height > 24 && seed % 3 === 0)
+      b.kind === 'bridge' || (tall && b.kind !== 'home' && seed % 4 !== 0) || (b.kind === 'work' && b.height > 24 && seed % 3 === 0)
         ? glassMat
         : surfaces.facades[seed % surfaces.facades.length];
     const wall = buffer(g, facade);
@@ -511,7 +523,7 @@ export async function buildMappedCity(
       }
 
       // Upright signs that stick out over the pavement
-      if (facesRoad && signsLeft > 0 && len > 4 && seed % 10 < (city.id === 'tokyo_shibuya' ? 7 : 2)) {
+      if (facesRoad && signsLeft > 0 && b.kind !== 'bridge' && len > 4 && seed % 10 < (city.id === 'tokyo_shibuya' ? 7 : 2)) {
         signsLeft--;
         const h = Math.min(6.4, (b.height - 5) * 0.7);
         const y = 4.9;
@@ -549,6 +561,37 @@ export async function buildMappedCity(
         const [p, q, r] = [ring[i], ring[j], ring[k]];
         const down = (q.y - p.y) * (r.x - p.x) - (q.x - p.x) * (r.y - p.y) < 0;
         under.triangle(ids[0], ids[down ? 1 : 2], ids[down ? 2 : 1]);
+      }
+      // Beams from side to side, for whoever drives below
+      if (!b.grounded && b.underside < 9) {
+        let [long, dx, dz] = [0, 1, 0];
+        ring.forEach((p, i) => {
+          const q = ring[(i + 1) % ring.length];
+          const l = p.distanceTo(q);
+          if (l > long) [long, dx, dz] = [l, (q.x - p.x) / l, (q.y - p.y) / l];
+        });
+        const along = ring.map((p) => p.x * dx + p.y * dz);
+        for (let s = Math.min(...along) + 1.2; s < Math.max(...along) - 0.6; s += BEAM_EVERY_M) {
+          // Where the line across meets the outline: in, out, in, out
+          const cuts: number[] = [];
+          ring.forEach((p, i) => {
+            const j = (i + 1) % ring.length;
+            if (along[i] > s === along[j] > s) return;
+            const k = (s - along[i]) / (along[j] - along[i]);
+            cuts.push(-(p.x + (ring[j].x - p.x) * k) * dz + (p.y + (ring[j].y - p.y) * k) * dx);
+          });
+          cuts.sort((x, y) => x - y);
+          for (let n = 0; n + 1 < cuts.length; n += 2) {
+            const at = (side: number, c: number) => [s * dx + side * dx * 0.17 - c * dz, s * dz + side * dz * 0.17 + c * dx] as const;
+            const [y0, y1] = [b.underside - 0.38, b.underside];
+            const [a0, a1, b0, b1] = [at(-1, cuts[n] + 0.1), at(-1, cuts[n + 1] - 0.1), at(1, cuts[n] + 0.1), at(1, cuts[n + 1] - 0.1)];
+            under.wall(a0[0], a0[1], a1[0], a1[1], y0, y1, 0, 1, 0, 1);
+            under.wall(b1[0], b1[1], b0[0], b0[1], y0, y1, 0, 1, 0, 1);
+            const v = [a0, a1, b1, b0].map(([x, z]) => under.vertex(x, y0, z, 0, -1, 0, 0, 0));
+            under.triangle(v[0], v[1], v[2]);
+            under.triangle(v[0], v[2], v[3]);
+          }
+        }
       }
     }
 

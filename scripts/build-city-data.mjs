@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ClipperLib from 'clipper-lib';
+import { carry } from './lib/carry.mjs';
 
 const RELEASE = '2026-12-16.0';
 const HALF = 500; // playable area, metres from the centre
@@ -528,6 +529,8 @@ function buildCity(id) {
     tiles,
     buildings: outBuildings,
   };
+  // Nothing hangs in the air: walls or columns under all that begins above the ground
+  const carried = carry(data);
   const nameIndex = new Map();
   for (const e of edges.sort((p, q) => nodeIndex.get(p.a) - nodeIndex.get(q.a) || nodeIndex.get(p.b) - nodeIndex.get(q.b))) {
     if (!nameIndex.has(e.name)) nameIndex.set(e.name, data.names.push(e.name) - 1);
@@ -539,7 +542,7 @@ function buildCity(id) {
   const km = edges.reduce((s, e) => s + lengthOf(e.pts), 0) / 1000;
   console.log(
     `${id}: ${outNodes.length} junctions, ${edges.length} roads (${km.toFixed(1)} km, ${edges.filter((e) => e.oneWay).length} one-way), ` +
-      `${outNodes.filter((n) => n.signal).length} signals, ${outBuildings.length} building volumes (${estimated} heights estimated, ${raised} over roads, ${trimmed} trimmed), ` +
+      `${outNodes.filter((n) => n.signal).length} signals, ${outBuildings.length} building volumes (${estimated} heights estimated, ${raised} over roads, ${trimmed} trimmed, ${carried.toGround + carried.passages} set on the ground, ${carried.bridges} bridges), ` +
       `${covered.length} covered roads, ${outside.length} scenery roads, ${turnarounds} turnarounds, ${viaducts.length} viaduct pieces, ${(text.length / 1024).toFixed(0)} KB`
   );
 }

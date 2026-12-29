@@ -13,5 +13,7 @@ The files in this folder are made available under the Open Database License
 What was changed: features were clipped to about 1 km around the city centre,
 coordinates were converted to metres and rounded to 10 cm, short road links
 were merged, road widths were estimated, buildings were trimmed where they
-overlapped roads, and missing building heights were estimated.
-The scripts are scripts/fetch-overture.py and scripts/build-city-data.mjs.
+overlapped roads, and missing building heights were estimated. Walls and columns
+were added under building parts that would hang in the air.
+The scripts are scripts/fetch-overture.py and scripts/build-city-data.mjs
+(with scripts/lib/carry.mjs).

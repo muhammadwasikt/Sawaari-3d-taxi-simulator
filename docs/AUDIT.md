@@ -1076,3 +1076,17 @@ Whether a build is this one is known while building (`CLOSED` in `src/config/pat
 - From the first request to driving, one click, on this computer: 6 s, 8 s at 20 Mbit/s, 14 s at 5 Mbit/s with 80 ms; 8 to 10 MB until then.
 - Not tried: the portal's own frame and its test tool, Safari, and the sound after a call on a real iPhone (the code for it is there).
 - Found by it and mended for all builds: the cross on the hints of the first drive let every click through.
+
+### Houses that hung in the air, 29 December 2026
+
+- Tokyo, Jingu-dori towards Tamagawa-dori: a house of five floors with nothing under it. Not the map's doing but ours: `build-city-data.mjs` lifted every larger house that a street runs under to 6 m and
+  put nothing below. Four in Tokyo, none elsewhere.
+- By the map itself other parts begin above the ground; most rest on the part below. In all, parts that begin more than 1 m up: New York 183, London 390, Tokyo 4, Cairo 3.
+  Under these nothing or too little stood: Tokyo 4; New York 6, among them a block at the edge of the map that ended 15 m above the ground; London 40, most of them Charing Cross station from 7 m up.
+- `scripts/lib/carry.mjs`: the parts go down to the ground wherever neither street nor pavement (3.4 m beside the kerb) nor water is, so that a street runs through a passage; two "roofs"
+  over the wide Tamagawa-dori, five-floor blocks before, are bridges of one glazed floor on ten columns. Walls and columns are solid for the taxi and for walkers.
+  Beams under whatever a street runs below. `scripts/carry-raised.mjs` did it to the finished files, `build-city-data.mjs` does it for new ones; the raw map data was not fetched again.
+- Left as they are: ledges and crowns above 16 m that touch their tower (New York 20, London 43), and in London, beyond the end of the map and mostly in the river, the parts of the big wheel and its neighbours.
+- What stands there in reality was not looked up: the height of the bridges and the passages are a guess that fits the streets.
+- A test looks at all four files: no part below 16 m over nothing, no column nearer than 3 m to a street. It fails on the files of before. Pictures: `docs/look/raised-houses.webp`, before on the left.
+- Plainest step, the same drive: Tokyo 33 draw calls before and now, 142 -> 144 thousand triangles; London 31 -> 30, 85 -> 86. The files of what is seen from where (`cities/seen`) were worked out anew.

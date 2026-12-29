@@ -55,3 +55,46 @@ for (const name of files) {
     }
   });
 }
+
+test('no part of a house hangs in the air, and what carries it stands clear of the streets', () => {
+  type P = [number, number];
+  const ringOf = (flat: number[]): P[] => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2] / 10, flat[i * 2 + 1] / 10]);
+  const inside = (r: P[], x: number, z: number) => r.reduce((c, [ax, az], i) => {
+    const [bx, bz] = r[(i + r.length - 1) % r.length];
+    return az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !c : c;
+  }, false);
+  for (const id of ['metro_central', 'london_thames', 'tokyo_shibuya', 'cairo_nile']) {
+    const file = JSON.parse(fs.readFileSync(`public/assets/cities/${id}.json`, 'utf8')) as { half: number; buildings: [number, number, number, number, number, number[]][]; roads: [number, number, number, number, number, number, number, number[]][] };
+    const houses = file.buildings.map(([kind, seed, height, low, , flat]) => ({ kind, seed, height: height / 10, low: low / 10, ring: ringOf(flat) }));
+    const legs = file.roads.flatMap((r) => ringOf(r[7]).slice(1).map((b, i) => ({ a: ringOf(r[7])[i], b, w: r[3] / 10 })));
+    const toRoad = (x: number, z: number) => Math.min(...legs.map(({ a, b, w }) => {
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - w / 2;
+    }));
+    for (const h of houses) {
+      const [x0, x1, z0, z1] = [Math.min(...h.ring.map((p) => p[0])), Math.max(...h.ring.map((p) => p[0])), Math.min(...h.ring.map((p) => p[1])), Math.max(...h.ring.map((p) => p[1]))];
+      if (Math.max(Math.abs(x0 + x1), Math.abs(z0 + z1)) / 2 > file.half) continue;
+      if (h.kind === 6) {
+        for (const [x, z] of h.ring) assert.ok(toRoad(x, z) > 3, `${id}: a column at ${x}, ${z} stands on the pavement or the street`);
+        continue;
+      }
+      if (h.low <= 1 || h.low >= 16 || (x1 - x0) * (z1 - z0) < 60) continue;
+      const below = houses.filter((o) => o !== h && o.low < h.low - 0.3 && o.height >= h.low - 1);
+      let carried = below.some((o) => o.ring.some(([x, z]) => inside(h.ring, x, z)));
+      for (let x = x0 + 0.5; x < x1 && !carried; x += 1) for (let z = z0 + 0.5; z < z1 && !carried; z += 1) carried = inside(h.ring, x, z) && below.some((o) => inside(o.ring, x, z));
+      // A canopy or an oriel hangs on the wall beside it
+      for (const o of carried ? [] : below) {
+        o.ring.forEach((p, i) => {
+          const q = o.ring[(i + 1) % o.ring.length];
+          const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
+          carried ||= h.ring.some(([x, z]) => {
+            const k = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
+            return Math.hypot(x - p[0] - dx * k, z - p[1] - dz * k) < 0.7;
+          });
+        });
+      }
+      assert.ok(carried, `${id}: house ${h.seed} begins at ${h.low} m over nothing, at ${x0}, ${z0}`);
+    }
+  }
+});
