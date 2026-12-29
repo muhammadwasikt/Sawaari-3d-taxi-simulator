@@ -1,7 +1,7 @@
 /** Two and three wheelers with their riders, made of smooth sweeps along the length of the bike. */
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
-import { both, curve, empty, join, shade, solid, turned } from './mesh.mjs';
+import { both, curve, empty, flip, join, offset, shade, solid, turned } from './mesh.mjs';
 import { ball, box, rod, wheel } from './parts.mjs';
 
 /** Closed sweep through [z, y, half width, half height] stations; `n` 2 is an ellipse, more is boxier. */
@@ -67,6 +67,9 @@ function rider(c, { trim, node }) {
 }
 
 /** Tyre, rim and thin crossed spokes, for a wheel with its axle along X. */
+/** A sheet with an inner side of its own, a little behind the outer one. In one place the two would fight for the picture. */
+const lined = (m, by = 0.0025) => join(m, flip(offset(m, -by)));
+
 function wireWheel(R, W, count, rimColour = 'chrome') {
   const tyre = wheel(R, W, 5, false, { size: 0.86, open: true }).filter(([name]) => name === 'rubber' || name === 'sidewall');
   const inner = R * 0.8;
@@ -78,7 +81,7 @@ function wireWheel(R, W, count, rimColour = 'chrome') {
     spokes.push(rod([x, Math.cos(b) * 0.03, Math.sin(b) * 0.03], [0, Math.cos(a) * inner, Math.sin(a) * inner], 0.0022, 0.0022, 4));
   }
   return [
-    ...tyre.map(([name, m]) => [name, both(m)]),
+    ...tyre.map(([name, m]) => [name, lined(m)]),
     [rimColour, turned([[R * 0.87, -W * 0.36], [inner, -W * 0.22], [inner * 0.985, 0], [inner, W * 0.22], [R * 0.87, W * 0.36]], 26)],
     ['steel', join(...spokes)],
     ['alloyDark', solid(new THREE.CylinderGeometry(R * 0.13, R * 0.13, Math.min(0.1, W * 1.1), 14).rotateZ(Math.PI / 2))],
@@ -96,7 +99,7 @@ const arcGuard = (r, z, from, to, width = 0.055, lift = 0.03) => {
     return a > from && a < to;
   }));
   guard.v.forEach((v) => { v[1] += r; v[2] += z; });
-  return both(guard);
+  return lined(guard);
 };
 
 /** The light commuter machine: slim tank, long flat bench, square lamp, chrome everywhere. */
@@ -237,26 +240,50 @@ function cart(c, tools) {
     put('chassis', 'livery', solid(new THREE.PlaneGeometry(w * 2 - 0.04, 0.38), { at: [0, 0.71, z + (turn ? -0.0195 : 0.0195)], turn: [0, turn, 0] }), (v) => [(v[0] / (w * 2) + 0.5) * 1.6, (v[1] - 0.52) / 0.38]);
   }
   trim('chassis', 'red', join(...[z0 + 0.2, z1 - 0.2].flatMap((z, i) => [box(w * 1.86, 0.1, 0.34, 0.035, { at: [0, 0.8, z] }), box(w * 1.86, 0.32, 0.07, 0.03, { at: [0, 1.03, z + (i ? 0.17 : -0.17)] })])));
+  // Steel round the upper edge of the sheets, strips with bolts at their feet, and a ribbed mat to stand on
+  const rail = [];
+  for (const s of [1, -1]) for (const [a, b] of [[z0, z0 + 0.48], [z1 - 0.48, z1]]) {
+    const inner = a === z0 ? b : a, outer = a === z0 ? a : b;
+    rail.push(curved([[s * w, 0.52, inner], [s * w, 0.8, inner], [s * w, 0.872, inner + (outer - inner) * 0.14], [s * w, 0.872, outer]], 0.013, 12));
+    trim('chassis', 'steel', box(0.012, 0.03, b - a - 0.04, 0.004, { at: [s * (w + 0.022), 0.512, (a + b) / 2] }));
+    trim('chassis', 'reflector', solid(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 14).rotateZ(Math.PI / 2), { at: [s * (w + 0.026), 0.83, outer - Math.sign(outer - inner) * 0.05] }));
+  }
+  rail.push(rod([-w, 0.922, z0], [w, 0.922, z0], 0.013), rod([-w, 0.922, z1], [w, 0.922, z1], 0.013));
+  trim('chassis', 'chrome', join(...rail));
+  trim('chassis', 'blackMatte', join(box(w * 1.9, 0.012, len - 0.9, 0.004, { at: [0, 0.511, mid] }), ...Array.from({ length: 9 }, (_, i) => box(0.03, 0.01, len - 0.94, 0.003, { at: [(i - 4) * 0.12, 0.52, mid] }))));
   // Canopy on six posts, with a scalloped edge
   const top = 1.72;
   trim('chassis', 'chrome', join(...[1, -1].flatMap((s) => [z0 + 0.02, mid, z1 - 0.02].map((z) => rod([s * w, z === mid ? 1.4 : 0.85, z], [s * w, top, z], 0.013))), ...[1, -1].map((s) => rod([s * w, 1.4, z0], [s * w, 1.4, z1], 0.01))));
-  put('chassis', 'canopy', join(box(w * 2.14, 0.05, len + 0.5, 0.02, { at: [0, top + 0.02, mid + 0.18] })));
+  // Bent over bows, highest in the middle, so that the rain runs off
+  const bow = (x) => 0.085 * (1 - (x / (w * 1.07)) ** 2);
+  const roof = solid(new THREE.PlaneGeometry(w * 2.14, len + 0.5, 10, 1).rotateX(-Math.PI / 2), { at: [0, top + 0.045, mid + 0.18] });
+  roof.v.forEach((v) => { v[1] += bow(v[0]); const n = Math.hypot(1, (0.17 * v[0]) / (w * 1.07) ** 2); v[3] = (0.17 * v[0]) / (w * 1.07) ** 2 / n; v[4] = 1 / n; v[5] = 0; });
+  put('chassis', 'canopy', lined(roof, 0.03));
+  trim('chassis', 'chrome', join(...[z0 + 0.02, mid, z1 - 0.02, z1 + 0.36].map((z) => curved([[-w, top, z], [-w * 0.5, top + bow(w * 0.5) + 0.004, z], [0, top + bow(0) + 0.004, z], [w * 0.5, top + bow(w * 0.5) + 0.004, z], [w, top, z]], 0.011, 10))));
   // A painted board round the edge, and a fringe of coloured tassels under it
   const [e0, e1] = [z0 - 0.07, z1 + 0.43], ew = w * 1.07, em = (e0 + e1) / 2, el = e1 - e0;
   const band = (width, place, uv) => put('chassis', 'livery', solid(new THREE.PlaneGeometry(width, 0.085), place), uv);
   for (const s of [1, -1]) {
-    trim('chassis', 'yellow', join(box(0.012, 0.1, el, 0.004, { at: [s * ew, top - 0.01, em] }), box(ew * 2, 0.1, 0.012, 0.004, { at: [0, top - 0.01, s > 0 ? e1 : e0] })));
+    // In front and behind the board follows the bow
+    const end = solid(new THREE.PlaneGeometry(ew * 2, 0.1, 10, 1), { at: [0, top - 0.01, s > 0 ? e1 : e0], turn: [0, s > 0 ? 0 : Math.PI, 0] });
+    end.v.forEach((v) => { v[1] += bow(v[0]); });
+    trim('chassis', 'yellow', join(box(0.012, 0.1, el, 0.004, { at: [s * ew, top - 0.01, em] }), lined(end, 0.008)));
     band(el, { at: [s * (ew + 0.008), top - 0.01, em], turn: [0, (s * Math.PI) / 2, 0] }, (v) => [((v[2] - e0) / el) * 5, 0.2 + ((v[1] - top + 0.053) / 0.085) * 0.6]);
-    band(ew * 2, { at: [0, top - 0.01, s > 0 ? e1 + 0.008 : e0 - 0.008], turn: [0, s > 0 ? 0 : Math.PI, 0] }, (v) => [(v[0] / ew) * 1.6 + 2, 0.2 + ((v[1] - top + 0.053) / 0.085) * 0.6]);
+    const front = solid(new THREE.PlaneGeometry(ew * 2, 0.085, 10, 1), { at: [0, top - 0.01, s > 0 ? e1 + 0.004 : e0 - 0.004], turn: [0, s > 0 ? 0 : Math.PI, 0] });
+    front.v.forEach((v) => { v[1] += bow(v[0]); });
+    put('chassis', 'livery', front, (v) => [(v[0] / ew) * 1.6 + 2, 0.2 + ((v[1] - bow(v[0]) - top + 0.053) / 0.085) * 0.6]);
   }
+  const hang = (x, z) => (z === e0 || z === e1 ? bow(x) : 0);
   const tassels = [[], [], []];
   let turn = 0;
-  const tassel = (x, z) => tassels[turn++ % 3].push(rod([x, top - 0.065, z], [x, top - 0.125, z], 0.007, 0.013, 5));
+  const tassel = (x, z) => tassels[turn++ % 3].push(rod([x, top - 0.065 + hang(x, z), z], [x, top - 0.125 + hang(x, z), z], 0.007, 0.013, 5));
   for (const s of [1, -1]) for (let z = e0 + 0.02; z < e1; z += 0.05) tassel(s * ew, z);
   for (const z of [e0, e1]) for (let x = -ew + 0.05; x < ew; x += 0.05) tassel(x, z);
   ['red', 'yellow', 'green'].forEach((colour, i) => trim('chassis', colour, join(...tassels[i])));
   for (const [name, s] of [['taillight', 1], ['brakelight', -1]]) put('chassis', name, box(0.1, 0.06, 0.03, 0.01, { at: [s * 0.5, 0.56, z0 - 0.03] }));
-  trim('chassis', 'white', box(0.24, 0.12, 0.008, 0.003, { at: [0, 0.57, z0 - 0.024] }));
+  // The game writes the number on it
+  trim('chassis', 'plastic', box(0.47, 0.14, 0.01, 0.004, { at: [0, 0.575, z0 - 0.026] }));
+  tools.node('plate_rear', 'chassis', [0, 0.575, z0 - 0.034]).turn = [0, Math.PI, 0];
   // Two passengers
   for (const [x, z, face, shirt, trousers] of [[0.24, z1 - 0.2, -1, 'cloth', 'cabin'], [-0.2, z0 + 0.2, 1, 'shirt', 'jeans']]) {
     const figure = `figure_${face > 0 ? 'back' : 'front'}`;
