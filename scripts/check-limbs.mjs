@@ -30,7 +30,7 @@ function limbs() {
       if (!o.isMesh || o.isSkinnedMesh || !o.geometry.index) return;
       for (let q = o; q && q !== top; q = q.parent) if (skip(q)) return;
       const names = [o.material].flat().map((m) => m.name).join();
-      if (!/paint|trim|glass/.test(names)) return;
+      if (!/paint|trim|glass|canopy/.test(names)) return;
       const p = o.geometry.attributes.position;
       const ix = o.geometry.index.array;
       const m = back.clone().multiply(o.matrixWorld);

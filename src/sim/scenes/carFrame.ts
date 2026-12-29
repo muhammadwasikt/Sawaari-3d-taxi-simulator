@@ -162,7 +162,7 @@ export class CarFrame {
   }
 
   /** How far before the hips the feet can stand: up to the pedals, or under the seat in front. */
-  private footRoom(at: THREE.Vector3): number {
+  footRoom(at: THREE.Vector3): number {
     const front = this.cabin.seats[0];
     const driver = at.z > front - 0.4;
     return THREE.MathUtils.clamp((driver ? this.cabin.doorFront - 0.12 : front - 0.36) - at.z, 0.34, 0.66);
