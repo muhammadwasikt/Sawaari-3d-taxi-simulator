@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Actor, Side } from '../../3d/actor';
+import { Banknotes } from '../../3d/banknotes';
 import type { CarFrame } from './carFrame';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
 
 /** A picture that belongs to the car and not to the street. */
 export interface Close {
@@ -16,19 +15,54 @@ export interface Close {
 
 /** From somebody's shoulder to the palm, with the arm almost straight. */
 const ARM_M = 0.33;
+const UP = new THREE.Vector3(0, 1, 0);
+const RAD = Math.PI / 180;
+const { smoothstep } = THREE.MathUtils;
+/** By how much each of the six numbers below may well be changed: metres, then degrees. */
+const STEP = [0.05, 0.04, 0.07, 12, 9, 12];
 
-/** Three notes of no country's currency, spread like a fan so that one sees what they are. */
-export function banknotes(): THREE.Mesh {
-  const one = new THREE.BoxGeometry(0.2, 0.004, 0.095);
-  const fan = [-0.24, 0, 0.24].map((a, i) => one.clone().translate(0.02, i * 0.005, 0).rotateY(a));
-  const mesh = new THREE.Mesh(mergeGeometries(fan)!, new THREE.MeshStandardMaterial({ color: 0x8fd08a, roughness: 0.8, emissive: 0x2c5a2a }));
-  mesh.castShadow = true;
-  return mesh;
+/** Where the notes are and how they lie: the x axis away from the hand that holds them, y to its thumb. */
+interface Pose {
+  at: THREE.Vector3;
+  turn: THREE.Quaternion;
+}
+const pose = (): Pose => ({ at: new THREE.Vector3(), turn: new THREE.Quaternion() });
+/** The same notes, seen from the hand at the other end. */
+const HALF_TURN = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
+
+function lay(out: Pose, at: THREE.Vector3, along: THREE.Vector3, up: THREE.Vector3): Pose {
+  const x = along.clone().normalize();
+  const y = up.clone().addScaledVector(x, -up.dot(x)).normalize();
+  out.at.copy(at);
+  out.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+  return out;
 }
 
-/** Money that goes from one hand to another through an open window of the taxi. */
+/**
+ * Notes that go from one hand to another through an open window of the taxi. The one who pays brings them up from
+ * below and holds them by one end; the other takes the free end, for a moment both have them, then the first lets go
+ * and the second puts them away. The notes always hang on a hand, never in the air.
+ */
 export class HandOver {
-  readonly note = banknotes();
+  readonly notes = new Banknotes(Banknotes.city);
+  readonly note = this.notes.mesh;
+  /**
+   * How two people do this with ease in most cars: where the notes are (to the outside, up, ahead) against the middle
+   * of the window, and how they lie: turned about the vertical, tipped along, rolled about their long side, in degrees.
+   */
+  private static readonly FARE = [0.07, 0.06, -0.05, -45, -2, -72];
+  private static readonly OPEN = [0.22, 0.05, -0.26, -31, -5, -97];
+  private static readonly FINE = [0.12, 0.05, 0.07, -92, 8, 20];
+  /** The figures of `?look=old` have no fingers: they pay without anything to be seen. */
+  private fine: boolean;
+  private first: readonly number[];
+  private best: number[];
+  private lie: number[];
+  private stride = 1;
+  /** How far the driver leans over: as far as the arm needs, and it finds out. */
+  private over: number;
+  private paper = pose();
+  private goal = pose();
 
   constructor(
     private car: CarFrame,
@@ -36,9 +70,20 @@ export class HandOver {
     private other: Actor,
     /** The side of the car on which the other one stands. */
     private side: 1 | -1,
-    private otherHand: Side
+    private otherHand: Side,
+    private driverPays: boolean
   ) {
+    this.first = driverPays ? HandOver.FINE : car.spec.vehicleClass === 'tuk_tuk' ? HandOver.OPEN : HandOver.FARE;
+    this.over = driverPays ? 0.5 : 0.65;
+    this.best = this.first.slice();
+    this.lie = this.first.slice();
     this.note.visible = false;
+    this.fine = driver.giveFingers() && other.giveFingers();
+  }
+
+  /** Where the one who pays the fare stands: metres out from the car and ahead of the driver's seat, radians to the front, and lower than at other cars. */
+  get payerAt(): { out: number; ahead: number; turn: number; bend: number } {
+    return this.first === HandOver.OPEN ? { out: 0.31, ahead: 0.36, turn: 0.35, bend: 0.3 } : { out: 0.31, ahead: 0.6, turn: 0.8, bend: 0 };
   }
 
   /** The hand of the driver that is next to the window. */
@@ -53,38 +98,129 @@ export class HandOver {
     return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), (car.spec.vehicleClass === 'tuk_tuk' ? 0.93 : car.cabin.base) + (own ? 0.17 : 0.23), car.driverSeat.z + (own ? 0.28 : 0.3), out);
   }
 
-  /** The driver leans to the window as far as the arm needs, `k` from 0 to 1, and holds out the hand. */
-  driverReaches(k: number, hold = true): void {
+  /** The driver leans to the window as far as the arm needs, `k` from 0 to 1. */
+  driverLeans(k: number): void {
+    k *= this.over;
     const { car, driver, side } = this;
     const own = side === car.driverSide;
     const need = own ? car.halfW + 0.05 - car.cabin.seatX - 0.16 - ARM_M + 0.06 : car.halfW - 0.3 + car.cabin.seatX - 0.16 - ARM_M;
     const shift = Math.min(own ? 0.08 : car.frameless ? 0.46 : 0.36, need * (own ? 0.5 : 0.68));
     car.seat(driver, _v.copy(car.driverSeat).setX(car.driverSeat.x + side * shift * k));
     driver.play({ sit: 1 }).bend(0.1 * k).lean(side * Math.asin(THREE.MathUtils.clamp((need - shift) / 0.4, 0, own ? 0.5 : 0.99)) * k);
-    if (hold && k > 0.05) driver.reach(this.driverHand, this.meet(_a).addScaledVector(this.across(_b), -0.05), 14, true).palm(this.driverHand, 1);
   }
 
-  /** The other one holds out the hand to the same place. */
-  otherReaches(): void {
-    this.other.reach(this.otherHand, this.meet(_a).addScaledVector(this.across(_b), 0.05), 14, true, 0.62);
-  }
-
-  /** From the driver to the other one. */
-  private across(out: THREE.Vector3): THREE.Vector3 {
+  /** Where the notes are while both hold them, seen from the one who pays. */
+  private meeting(out: Pose, [x, y, z, yaw, pitch, roll]: readonly number[] = this.lie): Pose {
+    const { side } = this;
     const h = this.car.heading;
-    return out.set(Math.cos(h) * this.side, 0, -Math.sin(h) * this.side);
+    const [sin, cos] = [Math.sin(h), Math.cos(h)];
+    const along = new THREE.Vector3(cos * side, 0, -sin * side).multiplyScalar(this.driverPays ? 1 : -1).applyAxisAngle(UP, yaw * RAD * side);
+    along.applyAxisAngle(_v.copy(along).cross(UP).normalize(), pitch * RAD);
+    const up = UP.clone().addScaledVector(along, -along.y).normalize().applyAxisAngle(along, roll * RAD * side);
+    return lay(out, this.meet(_a).add(_v.set(cos * side * x + sin * z, y, cos * z - sin * side * x)), along, up);
   }
 
-  /** The notes lie in one hand, or between both while they change hands. */
-  carry(by: 'driver' | 'other' | 'both'): void {
-    const { note, driver, other } = this;
-    note.visible = true;
-    const a = driver.hand(this.driverHand, _a);
-    const b = other.hand(this.otherHand, _b);
-    if (by === 'both') note.position.lerpVectors(a, b, 0.5);
-    else note.position.copy(by === 'driver' ? a : b);
-    note.position.y += 0.012;
-    note.rotation.set(0.12, this.car.heading, 0.06);
+  /** How much both arms have to be wrung for notes that lie so; a small part of it keeps them where people expect them. */
+  private unease(lie: readonly number[]): number {
+    const { at, turn } = this.meeting(pose(), lie);
+    const other = turn.clone().multiply(HALF_TURN);
+    let sum = lie.reduce((a, v, i) => a + ((v - this.first[i]) / STEP[i]) ** 2 * 3, 0);
+    // Over the sill, and before the back of the other seat or outside the driver's own door
+    const [x, y, z] = lie;
+    sum += this.driverPays ? (Math.max(0, 0.04 - y) + Math.max(0, 0.05 - x)) * 2e4 : (Math.max(0, -y) + Math.max(0, -0.06 - z)) * 2e4;
+    // Neither up at the roof nor out in the street
+    sum += (Math.max(0, y - 0.09) + Math.max(0, x - this.first[0] - 0.08)) * 2e4;
+    for (const [who, hand, lies] of [[this.driver, this.driverHand, this.driverPays ? turn : other], [this.other, this.otherHand, this.driverPays ? other : turn]] as const) {
+      const { twist, bend, short } = who.probe(hand, at, lies);
+      sum += Math.max(0, Math.abs(twist) / RAD - 35) ** 2 + Math.max(0, bend / RAD - 28) ** 2 * 1.5 + (short * 500) ** 2;
+    }
+    return sum;
+  }
+
+  /**
+   * While the notes are still on their way the two find out how they go over with the least trouble: one try to each
+   * side in everything that can be changed, a picture, and what is better stays.
+   */
+  private agree(dt: number): void {
+    let least = this.unease(this.best);
+    let better = false;
+    const { at, turn } = this.meeting(pose());
+    if (this.driver.probe(this.driverHand, at, this.driverPays ? turn : turn.multiply(HALF_TURN)).short > 0) this.over = Math.min(1.3, this.over + 1.1 * dt);
+    for (let i = 0; i < this.best.length; i++) for (const way of [1, -1]) {
+      const next = this.best.slice();
+      next[i] += way * STEP[i] * this.stride;
+      const d = this.unease(next);
+      if (d >= least) continue;
+      [least, better] = [d, true];
+      this.best = next;
+      break;
+    }
+    this.stride = better ? Math.min(1.5, this.stride * 1.3) : this.stride < 0.1 ? 0.6 : this.stride * 0.6;
+    const ease = 1 - Math.exp(-11 * dt);
+    this.lie = this.lie.map((v, i) => v + (this.best[i] - v) * ease);
+  }
+
+  /** At the hip of somebody who stands, or in the lap of the driver: there notes come from, and there they go. */
+  private pocket(who: Actor, hand: Side, out: Pose): Pose {
+    const s = hand === 'l' ? 1 : -1;
+    const [sin, cos] = [Math.sin(who.yaw), Math.cos(who.yaw)];
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x * cos + z * sin, y, z * cos - x * sin);
+    if (who === this.driver) {
+      const hips = who.bone('hips')!.getWorldPosition(new THREE.Vector3());
+      return lay(out, hips.add(at(s * 0.02, 0.13, 0.27)), at(-s * 0.55, -0.35, 0.75), at(-s * 0.2, 1, 0.3));
+    }
+    return lay(out, who.position.clone().add(at(s * 0.24, 0.86, 0.12)), at(s * 0.05, -1, 0.12), at(-s * 0.35, 0.1, 1));
+  }
+
+  /**
+   * One picture of it, after both bodies have their places. All four go from 0 to 1, one after the other: the notes
+   * are brought up, taken hold of, let go, and put away. `payer` and `taker` move the two and are called in that order.
+   */
+  act({ show, take, free, stow }: { show: number; take: number; free: number; stow: number }, dt: number, payer: () => void, taker: () => void): void {
+    const [from, to] = this.driverPays ? [this.driver, this.other] : [this.other, this.driver];
+    const [fromHand, toHand] = this.driverPays ? [this.driverHand, this.otherHand] : [this.otherHand, this.driverHand];
+    const { paper, goal } = this;
+    if (this.fine && show > 0 && take < 0.5) this.agree(dt);
+    const meeting = this.meeting(pose());
+    // Out of the pocket, up, and out to the other one
+    this.pocket(from, fromHand, goal);
+    const up = smoothstep(show, 0.15, 1);
+    goal.at.lerp(meeting.at, up).y += Math.sin(up * Math.PI) * 0.03;
+    goal.turn.slerp(meeting.turn, up);
+    // Once let go, the hand draws back along the paper before it sinks
+    const back = smoothstep(free, 0.3, 0.7);
+    if (back > 0) goal.at.addScaledVector(_v.set(1, 0, 0).applyQuaternion(goal.turn), -0.09 * back);
+    const opens = smoothstep(free, 0, 0.3) * (1 - smoothstep(free, 0.65, 1));
+    from.reach(fromHand, null).palm(fromHand, 0).hold(fromHand, goal.at, goal.turn, smoothstep(show, 0, 0.3) * (1 - smoothstep(free, 0.6, 1)));
+    from.grasp(fromHand, opens, free > 0 ? 1 - smoothstep(free, 0, 0.3) : show > 0 ? 1 : 0);
+    payer();
+    if (free === 0) from.held(fromHand, paper.at, paper.turn);
+
+    // The open hand comes to the free end, over it, and closes
+    const shut = smoothstep(take, 0.7, 0.86);
+    if (stow === 0) {
+      goal.at.copy(paper.at);
+      goal.turn.copy(paper.turn).multiply(HALF_TURN);
+      const off = 0.1 * (1 - smoothstep(take, 0.4, 0.68));
+      goal.at.addScaledVector(_v.set(1, 0, 0).applyQuaternion(goal.turn), -off);
+    } else {
+      const low = this.pocket(to, toHand, pose());
+      const k = smoothstep(stow, 0, 0.8);
+      goal.at.copy(meeting.at).lerp(low.at, k);
+      goal.turn.copy(meeting.turn).multiply(HALF_TURN).slerp(low.turn, k);
+    }
+    to.reach(toHand, null).palm(toHand, 0).hold(toHand, goal.at, goal.turn, smoothstep(take, 0, 0.45) * (1 - smoothstep(stow, 0.8, 1)));
+    to.grasp(toHand, smoothstep(take, 0.1, 0.5) * (1 - smoothstep(stow, 0.85, 1)), shut * (1 - smoothstep(stow, 0.85, 1)));
+    taker();
+    if (free > 0) {
+      to.held(toHand, paper.at, paper.turn);
+      paper.turn.multiply(HALF_TURN);
+    }
+    // Drawn straight before the other hand comes to it
+    this.notes.hang(smoothstep(free, 0, 0.35), 1 - smoothstep(take, 0.2, 0.5));
+    this.note.visible = this.fine && show > 0.04 && stow < 0.85;
+    this.note.position.copy(paper.at);
+    this.note.quaternion.copy(paper.turn);
   }
 
   /** From over the bonnet: both faces and the hands between them, and never a post or a wall before it. */
@@ -94,8 +230,8 @@ export class HandOver {
     const own = side === car.driverSide;
     // Whoever stands beside a rickshaw is taller than its roof: seen from before it both faces are free
     if (car.spec.vehicleClass === 'tuk_tuk') return {
-      eye: car.model.root.localToWorld(new THREE.Vector3(side * 1.05, 1.68, cabin.cowl + 1.4)),
-      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.42, 1.26, seat.z + 0.1)),
+      eye: car.model.root.localToWorld(new THREE.Vector3(-side * 0.35, 1.52, cabin.cowl + 0.95)),
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * 0.46, 1.22, seat.z + 0.05)),
       fov: 46,
     };
     // The upright pillar of the 4x4 would stand before the passenger's face
@@ -106,15 +242,14 @@ export class HandOver {
     };
     return {
       eye: car.model.root.localToWorld(new THREE.Vector3(own ? side * 0.12 : -side * 0.3, cabin.base + (own ? 0.6 : 0.56), cabin.cowl + (own ? 1.02 : 0.78))),
-      aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.17), seat.z + 0.25)),
-      fov: 44,
+      aim: car.model.root.localToWorld(new THREE.Vector3(side * (own ? 0.84 : 0.5), cabin.base + (own ? 0.24 : 0.2), seat.z + (own ? 0.25 : 0.32))),
+      fov: own ? 44 : 49,
     };
   }
 
   dispose(): void {
-    this.note.removeFromParent();
-    this.note.geometry.dispose();
-    (this.note.material as THREE.Material).dispose();
+    for (const [who, hand] of [[this.driver, this.driverHand], [this.other, this.otherHand]] as const) who.hold(hand, null, null).grasp(hand, 0, 0);
+    this.notes.dispose();
   }
 }
 

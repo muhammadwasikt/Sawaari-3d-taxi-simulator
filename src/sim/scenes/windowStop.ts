@@ -24,11 +24,11 @@ export class WindowStop {
 
   constructor(private car: CarFrame, private driver: Actor, private officer: Actor, private floor: Floor, onPaid: () => void, private about: 'person' | 'rules', private patrol: CarFrame | null = null) {
     const side = car.driverSide;
-    this.deal = new HandOver(car, driver, officer, side, side > 0 ? 'l' : 'r');
+    this.deal = new HandOver(car, driver, officer, side, side > 0 ? 'l' : 'r', true);
     this.props.add(this.deal.note);
     this.timeline = new Timeline<Step>([
       { name: 'come', seconds: patrol ? 1.6 : 0 }, { name: 'out', seconds: patrol ? 1.2 : 0 }, { name: 'walk', seconds: patrol ? 0.9 : 0 },
-      { name: 'say', seconds: 1.7 }, { name: 'fine', seconds: 1.5 }, { name: 'take', seconds: 0.8 }, { name: 'nod', seconds: 0.8 },
+      { name: 'say', seconds: 1.7 }, { name: 'fine', seconds: 1.5 }, { name: 'take', seconds: 1.1 }, { name: 'nod', seconds: 1.2 },
     ], (name) => {
       if (name === 'fine') onPaid();
     });
@@ -50,7 +50,7 @@ export class WindowStop {
   }
   private get facing(): number {
     // In front of the window, turned back to the driver: his face is towards the street behind
-    return this.car.heading - this.car.driverSide * (Math.PI - 0.75);
+    return this.car.heading - this.car.driverSide * (Math.PI - 1.35);
   }
 
   get line(): string {
@@ -122,22 +122,16 @@ export class WindowStop {
     officer.palm(other, 0.8).reach(other, t.is('say') ? by(other, 0.3, 1.12 + Math.sin(t.k * 12) * 0.05, 0.3) : by(other, 0.22, 1.0, 0.08));
     const deals = (t.is('fine') && t.k > 0.55) || t.is('take');
     officer.bend(deals ? 0.55 : 0.14 + nod);
-    if (deals) deal.otherReaches();
-    else officer.reach(near, by(near, 0.24, t.is('nod') ? 1.12 : 1.0, t.is('nod') ? 0.24 : 0.1));
+    if (!deals && !t.is('nod')) officer.reach(near, by(near, 0.24, 1.0, 0.1));
     officer.rig.shadowDisc.visible = true;
-    officer.update(dt, pace);
     // The driver takes the notes out and holds them out of the window; the other hand stays on the wheel
     this.holdWheel?.(driver);
-    const out = t.is('fine') ? THREE.MathUtils.smoothstep(t.k, 0.42, 0.78) : t.is('take') ? 1 : 0;
-    deal.driverReaches(out, out > 0);
-    // First out of the breast pocket, up where everybody sees them
-    if (t.is('fine') && t.k < 0.42) driver.reach(deal.driverHand, car.world(car.driverSeat.x + side * 0.1, car.driverSeat.y + 0.5 + 0.12 * Math.min(1, t.k * 3), car.driverSeat.z + 0.16 + 0.22 * Math.min(1, t.k * 3), _w), 12);
+    const show = t.is('fine') ? THREE.MathUtils.clamp((t.k - 0.15) / 0.75, 0, 1) : t.is('take', 'nod') ? 1 : 0;
+    const free = t.is('nod') ? Math.min(1, t.k / 0.45) : 0;
+    deal.driverLeans(THREE.MathUtils.smoothstep(show, 0.2, 0.9) * (1 - THREE.MathUtils.smoothstep(free, 0.4, 1)));
     driver.lookAt(officer.bone('head')?.getWorldPosition(_v) ?? null);
-    driver.update(dt);
-    if (t.is('fine') && t.k > 0.14) deal.carry('driver');
-    else if (t.is('take')) deal.carry(t.k < 0.25 ? 'driver' : t.k < 0.7 ? 'both' : 'other');
-    else if (t.is('nod') && t.k < 0.6) deal.carry('other');
-    else deal.note.visible = false;
+    const steps = { show, take: t.is('take') ? t.k : t.is('nod') ? 1 : 0, free, stow: t.is('nod') ? THREE.MathUtils.clamp((t.k - 0.35) / 0.55, 0, 1) : 0 };
+    deal.act(steps, dt, () => driver.update(dt), () => officer.update(dt, pace));
     return t.done;
   }
 

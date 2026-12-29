@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetLoader } from './assetLoader';
+import { foldHands, type FineHands } from './hands';
 import { look } from './look';
 import { timed } from './pace';
 import type { TextureBundle } from './textures';
@@ -28,6 +29,8 @@ export interface HumanRig {
   /** What moves; the simpler shape for a distance; whether that one is shown now. */
   body: THREE.Object3D;
   far: THREE.SkinnedMesh | null;
+  /** Fingers that move, for whoever needs them; see `Hands`. */
+  fine: FineHands | null;
   simple: boolean;
   /** Seconds until one movement has passed into the next. */
   fadeS: number;
@@ -51,17 +54,28 @@ export function buildHumanRig(seed: number, textures: TextureBundle): HumanRig |
 
 export type Staff = 'officer' | 'medic' | 'medic_b';
 
+/** Neighbours in a list of rising numbers, as first and last. */
+function ranges(list: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const n of list) {
+    const last = out.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out;
+}
+
 /** Blue gloves, for whoever helps: the hands are found by the bones that move them. */
 export function wearGloves(root: THREE.Object3D): void {
   root.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
-    const hands = mesh.skeleton.bones.flatMap((b, i) => (/^hand_/.test(b.name) ? [i] : []));
+    const hands = mesh.skeleton.bones.flatMap((b, i) => (/^(hand|finger)/.test(b.name) ? [i] : []));
     const material = (mesh.material as THREE.MeshStandardMaterial).clone();
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGlove;').replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>\nvGlove = 0.0;\nfor (int i = 0; i < 4; i++) if (${hands.map((h) => `abs(skinIndex[i] - ${h.toFixed(1)}) < 0.5`).join(' || ')}) vGlove += skinWeight[i];`
+        `#include <begin_vertex>\nvGlove = 0.0;\nfor (int i = 0; i < 4; i++) if (${ranges(hands).map(([a, b]) => `(skinIndex[i] > ${(a - 0.5).toFixed(1)} && skinIndex[i] < ${(b + 0.5).toFixed(1)})`).join(' || ')}) vGlove += skinWeight[i];`
       );
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlove;').replace('#include <map_fragment>', '#include <map_fragment>\nif (vGlove > 0.55) diffuseColor.rgb = vec3(0.07, 0.24, 0.55);');
     };
@@ -251,6 +265,7 @@ const reach = new WeakMap<THREE.BufferGeometry, THREE.Sphere>();
 
 function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {
   const root = new THREE.Group();
+  const fine = foldHands(gltf.scene);
   const body = SkeletonUtils.clone(gltf.scene);
   let near: THREE.Object3D | null = null;
   let far: THREE.Object3D | null = null;
@@ -294,6 +309,7 @@ function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanR
     shadowDisc,
     body,
     far,
+    fine,
     simple: false,
     fadeS: 0,
     inCrowd: false,

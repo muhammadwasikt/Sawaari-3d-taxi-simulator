@@ -1,3 +1,4 @@
+import { Banknotes } from '../3d/banknotes';
 import { Crowd } from '../3d/crowd';
 import { ClosedCar } from '../3d/closedCar';
 import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
@@ -995,6 +996,7 @@ export class SawariGameEngine {
     if (this.disposed) return;
     this.currentCity = getCityDefinition(cityId);
     this.jobs.cityId = cityId;
+    Banknotes.city = cityId;
     this.currentGeo = geoOverride ?? buildCityGeography(cityId);
     this.roadGraph = buildRoadGraph(this.currentGeo);
     setDriverSide(this.currentCity.drivingSide === 'left' ? 'right' : 'left');

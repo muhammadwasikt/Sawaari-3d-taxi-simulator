@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { HumanRig } from './humanBuilder';
+import { Hands } from './hands';
 import { giveJaw } from './speech';
 
 export type Clip = 'idle' | 'walk' | 'run' | 'hail' | 'sit' | 'lie' | 'kneel';
@@ -16,6 +17,26 @@ interface Reach {
   /** The elbow is held out to the side instead of hanging, 0 to 1. */
   out: number;
 }
+
+/** Something flat between thumb and fingers: where its middle is in the world, and how it lies. */
+interface Hold {
+  at: THREE.Vector3;
+  turn: THREE.Quaternion;
+  weight: number;
+}
+
+/** What had to give so that a hand came to its place; all 0 when the arm did it with ease. */
+export interface Strain {
+  /** Turn of the hand about the forearm, and bend of the wrist, in radians, as wanted. */
+  twist: number;
+  bend: number;
+  /** Metres by which the arm was too short. */
+  short: number;
+}
+
+/** A forearm turns the hand by some eighty degrees to either side, a wrist bends by some fifty with ease. */
+export const MOST_TWIST = 1.36;
+export const MOST_BEND = 0.87;
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -36,6 +57,11 @@ const ANKLE_M = 0.1;
 /** A sheet lies along the fingers, its face towards the palm. */
 const FLAT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
 
+/** The turn that takes the x axis to `along` and the y axis to `up`, which stand square to each other. */
+function basis(along: THREE.Vector3, up: THREE.Vector3): THREE.Quaternion {
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, along.clone().cross(up)));
+}
+
 /**
  * A person who can act: blends the recorded clips by weight, and on top of them bends
  * the arms so that a hand meets a point in the world, and turns the head to look at one.
@@ -54,6 +80,15 @@ export class Actor {
   private look: { target: THREE.Vector3; weight: number; wanted: number } = { target: new THREE.Vector3(), weight: 0, wanted: 0 };
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
   private twists: Record<Side, { now: number; wanted: number }> = { l: { now: 0, wanted: 0 }, r: { now: 0, wanted: 0 } };
+  private hands: Hands | null = null;
+  private holds: Record<Side, Hold> = {
+    l: { at: new THREE.Vector3(), turn: new THREE.Quaternion(), weight: 0 },
+    r: { at: new THREE.Vector3(), turn: new THREE.Quaternion(), weight: 0 },
+  };
+  /** How hard each arm had it in the last picture. */
+  readonly strain: Record<Side, Strain> = { l: { twist: 0, bend: 0, short: 0 }, r: { twist: 0, bend: 0, short: 0 } };
+  /** Arm, forearm and hand at rest: the lines of the bones, and the axis about which the elbow bends. */
+  private limbs: Partial<Record<Side, { upper: THREE.Vector3; lower: THREE.Vector3; hinge: THREE.Vector3 }>> = {};
   private jaw: ReturnType<typeof giveJaw> = null;
   private says = 0;
   private saysWanted = 0;
@@ -75,7 +110,7 @@ export class Actor {
     rig.root.traverse((o) => {
       if ((o as THREE.Bone).isBone || /^(hips|spine|chest|neck|head|clavicle|arm|forearm|hand|thigh|shin|foot|toe)/.test(o.name)) this.bones[o.name] ??= o;
     });
-    for (const name of ['spine', 'chest', 'neck', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'thigh_l', 'thigh_r', 'shin_l', 'shin_r', 'foot_l', 'foot_r']) {
+    for (const name of ['spine', 'chest', 'neck', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'shin_l', 'shin_r', 'foot_l', 'foot_r']) {
       const bone = this.bones[name];
       if (bone) this.clean.set(bone, bone.quaternion.clone());
     }
@@ -176,6 +211,47 @@ export class Actor {
     r.wanted = target ? 1 : 0;
     if (target) r.target.copy(target);
     return this;
+  }
+
+  /** From now on this person has fingers. False for a figure without any. */
+  giveFingers(): boolean {
+    const { fine, body } = this.rig;
+    if (!this.hands && fine) this.hands = new Hands(body, fine);
+    return this.hands !== null;
+  }
+
+  /** How far a hand is open for something, and how far it has closed on it; 0 and 0 is a hand at rest. */
+  grasp(side: Side, open: number, grip: number): this {
+    this.hands?.set(side, open, grip);
+    return this;
+  }
+
+  /**
+   * Brings the notes in a hand to a place in the world, the hand and the whole arm with them: `at` is their middle,
+   * and `turn` how they lie, the long side away from this hand and the top to its thumb. `weight` 0 leaves the arm alone.
+   */
+  hold(side: Side, at: THREE.Vector3 | null, turn: THREE.Quaternion | null, weight = 1): this {
+    const h = this.holds[side];
+    h.weight = at ? THREE.MathUtils.clamp(weight, 0, 1) : 0;
+    if (at) h.at.copy(at);
+    if (turn) h.turn.copy(turn);
+    return this;
+  }
+
+  /** How hard it would be for this arm, as the body is now, to hold the notes there. */
+  probe(side: Side, at: THREE.Vector3, turn: THREE.Quaternion): Strain {
+    const strain = { twist: 0, bend: 0, short: 0 };
+    if (this.hands) this.carry(side, { at, turn, weight: 0 }, strain);
+    return strain;
+  }
+
+  /** Where the notes in this hand are now, and how they lie. */
+  held(side: Side, at: THREE.Vector3, turn: THREE.Quaternion): void {
+    if (!this.hands) return;
+    const hand = this.bones[`hand_${side}`];
+    this.hands.held(side, at, turn);
+    hand.localToWorld(at);
+    turn.premultiply(hand.getWorldQuaternion(_q));
   }
 
   lookAt(target: THREE.Vector3 | null): this {
@@ -282,7 +358,9 @@ export class Actor {
     rR.weight += (rR.wanted - rR.weight) * (1 - Math.exp(-rR.rate * dt));
     this.twists.l.now += (this.twists.l.wanted - this.twists.l.now) * (1 - Math.exp(-8 * dt));
     this.twists.r.now += (this.twists.r.wanted - this.twists.r.now) * (1 - Math.exp(-8 * dt));
-    if (!needsTuck && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01) return;
+    this.hands?.update(dt);
+    const holds = this.hands && this.holds.l.weight + this.holds.r.weight > 0;
+    if (!needsTuck && !holds && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01) return;
 
     root.updateWorldMatrix(true, true);
     if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.legTuck);
@@ -293,6 +371,72 @@ export class Actor {
       // The palm is not in line with the arm: what it missed by is added to the goal
       if (r.exact && r.weight > 0.5) for (let i = 0; i < 2; i++) this.bendArm(side, _goal.copy(i ? _goal : r.target).add(r.target).sub(this.hand(side, _palm)), r.weight);
     }
+    if (holds) for (const side of ['l', 'r'] as const) if (this.holds[side].weight > 0) this.carry(side);
+  }
+
+  private limb(side: Side): { upper: THREE.Vector3; lower: THREE.Vector3; hinge: THREE.Vector3 } {
+    // In the rest pose no bone is turned, so the way to the next joint is the line of the bone
+    return (this.limbs[side] ??= (() => {
+      const upper = this.bones[`forearm_${side}`].position.clone().normalize();
+      const lower = this.bones[`hand_${side}`].position.clone().normalize();
+      return { upper, lower, hinge: upper.clone().cross(lower).normalize() };
+    })());
+  }
+
+  /**
+   * The arm that brings a hand to its place. The elbow is a hinge, the forearm turns the hand about its own line and
+   * the wrist does the rest, each no further than it can.
+   */
+  private carry(side: Side, { at, turn, weight }: Hold = this.holds[side], strain = this.strain[side]): void {
+    const [upper, lower, hand] = [this.bones[`arm_${side}`], this.bones[`forearm_${side}`], this.bones[`hand_${side}`]];
+    const rest = this.limb(side);
+    upper.updateWorldMatrix(true, true);
+    const shoulder = upper.getWorldPosition(new THREE.Vector3());
+    const scale = hand.getWorldScale(_a).x;
+    const l1 = lower.position.length() * scale;
+    const l2 = hand.position.length() * scale;
+    // How the hand must lie, and from that where its wrist is
+    const [inHand, lies] = [new THREE.Vector3(), new THREE.Quaternion()];
+    this.hands!.held(side, inHand, lies);
+    const palm = turn.clone().multiply(lies.invert());
+    const wrist = at.clone().sub(inHand.multiplyScalar(scale).applyQuaternion(palm));
+    const line = wrist.sub(shoulder);
+    strain.short = Math.max(0, line.length() - (l1 + l2 - 0.004));
+    const reach = THREE.MathUtils.clamp(line.length(), Math.abs(l1 - l2) + 0.03, l1 + l2 - 0.004);
+    line.normalize();
+    // Elbows hang, a little out and back
+    const s = side === 'l' ? 1 : -1;
+    const pole = new THREE.Vector3(s * 0.5, -1, -0.35).applyQuaternion(this.rig.root.quaternion);
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
+    const elbow = pole.multiplyScalar(l1 * Math.sqrt(1 - cos * cos)).addScaledVector(line, l1 * cos);
+    const [d1, d2] = [elbow.clone().normalize(), line.multiplyScalar(reach).sub(elbow).normalize()];
+    const hinge = d1.clone().cross(d2);
+    if (hinge.lengthSq() < 1e-6) return;
+    hinge.normalize();
+    const q1 = basis(d1, hinge).multiply(basis(rest.upper, rest.hinge).invert());
+    const q2 = basis(d2, hinge).multiply(basis(rest.lower, rest.hinge).invert());
+    // What is left for the hand: a turn about the forearm, then the wrist
+    const own = q2.clone().invert().multiply(palm);
+    const along = rest.lower.x * own.x + rest.lower.y * own.y + rest.lower.z * own.z;
+    let twist = 2 * Math.atan2(along, own.w);
+    if (twist > Math.PI) twist -= 2 * Math.PI;
+    if (twist < -Math.PI) twist += 2 * Math.PI;
+    strain.twist = twist;
+    const about = new THREE.Quaternion().setFromAxisAngle(rest.lower, twist);
+    const swing = own.multiply(about.invert());
+    if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w);
+    strain.bend = 2 * Math.acos(Math.min(1, swing.w));
+    if (strain.bend > MOST_BEND) swing.slerp(_level.identity(), 1 - MOST_BEND / strain.bend);
+    twist = THREE.MathUtils.clamp(twist, -MOST_TWIST, MOST_TWIST);
+    swing.multiply(about.setFromAxisAngle(rest.lower, twist));
+    if (weight === 0) return;
+    const inv = upper.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+    upper.quaternion.slerp(inv.multiply(q1), weight);
+    lower.quaternion.slerp(q1.invert().multiply(q2), weight);
+    hand.quaternion.slerp(swing, weight);
+    this.hands!.twist(side, rest.lower, twist * weight);
+    upper.updateWorldMatrix(false, true);
   }
 
   /** Bends hip and knee so that the foot stands on the floor before the seat, level as it was. */
@@ -393,6 +537,14 @@ export class Actor {
     if (Math.abs(twist.now) < 0.01) return;
     lower.getWorldPosition(_b);
     const axis = hand.getWorldPosition(_c).sub(_b).normalize();
+    if (this.hands) {
+      const angle = (side === 'l' ? -1 : 1) * twist.now * 1.35 * weight;
+      const { lower: own } = this.limb(side);
+      hand.quaternion.premultiply(_q.setFromAxisAngle(own, angle));
+      this.hands.twist(side, own, angle);
+      hand.updateWorldMatrix(false, true);
+      return;
+    }
     for (const [bone, share] of [[lower, 0.45], [hand, 0.55]] as const) {
       const turn = _q.setFromAxisAngle(axis, (side === 'l' ? -1 : 1) * twist.now * share * 1.35 * weight);
       bone.getWorldQuaternion(_p).premultiply(turn);
