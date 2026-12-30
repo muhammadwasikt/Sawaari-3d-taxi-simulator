@@ -179,6 +179,10 @@ The view from the driver's seat was bare, most of all in the rickshaw. Now (`src
 - `check-load` on low, New York, three rounds each at half speed, `main` and now: game 3.0 to 3.2 and 3.0 to 3.1 ms, drawing 4.9 to 5.1 and 4.8 to 5.0 ms (middle values), 60 shader programs in both. The new cars and streets cost a weak phone nothing that can be measured here.
 - The profile is flat: 54 draw calls, and no single function above 0.3 % of the time outside the drawing itself, which here is done by the processor. What is left to gain lies in the graphics chip and can only be found on a real device.
 
+## Rear lamps and arches
+
+Tail lamps of the eight cars are boxes 7.5 cm deep with a free light guide, brake lamps in steps and walls between the chambers. The edge of the wheel arch is cut from finer triangles and is no longer ragged. 7,000 to 10,500 triangles and 46 to 87 kB more for each car. The yellow lines of New York are the same on every quality. **Not checked yet:** `check-panels`, `check-holes`, `check-headlights`, `check-rain`, `check-flicker`.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.

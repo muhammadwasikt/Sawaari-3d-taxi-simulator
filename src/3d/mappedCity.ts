@@ -772,12 +772,12 @@ export async function buildMappedCity(
       if (segment.oneWay) for (let l = 1; l < perSide; l++) lines.push(-segment.width / 2 + (segment.width / perSide) * l);
       else for (let l = 1; l < perSide; l++) lines.push((segment.width / 2 / perSide) * l, (-segment.width / 2 / perSide) * l);
       // Two unbroken yellow lines part the directions in New York
-      const parted = centreIsYellow && rich && !segment.oneWay;
+      const parted = centreIsYellow && !segment.oneWay;
       for (const lateral of lines) if (lateral !== 0 || !parted) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
       if (parted) for (const s of [-1, 1]) line(s * 0.13, 3, 0, 0.11, yellowPaint);
       // In London two yellow lines along the kerb: nobody may stop there
       if (city.id === 'london_thames' && look.hd) for (const s of [-1, 1]) for (const off of [0.24, 0.42]) line(s * (segment.width / 2 - off), 2, 0, 0.085, yellowPaint);
-      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, centreIsYellow && rich && segment.oneWay && s < 0 ? yellowPaint : whitePaint);
+      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, centreIsYellow && segment.oneWay && s < 0 ? yellowPaint : whitePaint);
       // Steam rises from the covers of the heating pipes, in one lane, here and there
       if (centreIsYellow && rich && path.length > 50 && vents.length < 60) {
         const pick = Math.abs(Math.sin(segment.id.length * 7.1 + path.poseAt(0).x * 0.37 + path.poseAt(0).z * 0.21));

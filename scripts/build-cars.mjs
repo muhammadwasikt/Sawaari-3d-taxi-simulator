@@ -107,6 +107,11 @@ function buildCar(file, c) {
   const bed = c.bed ? (p) => (p.h > 1.01 ? rrect(0, (c.bed.front - L + 0.1) / 2, c.bed.half, (c.bed.front + L - 0.1) / 2, 0.04)(p.x, p.z) : 1) : null;
   if (bed) shell = cut(shell, bed)[1];
   const archCut = (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? arch(p) : 1);
+  if (c.hd) {
+    // The squares of the shell are far larger than a bend of the arch: finer along its edge, or it comes out ragged
+    const [band, others] = cut(shell, (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? Math.abs(arch(p)) - 0.02 : 1));
+    shell = join(others, refine(band, 1));
+  }
   shell = cut(shell, archCut)[1];
   const uncut = shell;
   // Cut out of the shell or put into its holes; the distant model has a shell without holes and joints instead, see `finish`
@@ -244,26 +249,41 @@ function buildCar(file, c) {
   const [y0, y1] = [Math.min(...ty), Math.max(...ty)];
   const tall = y1 - y0 > t1 - t0;
   put('body_lamps', c.hd ? 'lens_red' : 'lens', tailArea);
-  trim('body_lamps', c.hd ? 'lampDark' : 'tailHousing', offset(tailArea, -0.04));
-  trim('body_lamps', c.hd ? 'lampDark' : 'tailHousing', rim(tailArea, 0.04));
+  // A box behind the cover, deep enough to look into
+  const deepLamp = c.hd ? 0.075 : 0.04;
+  trim('body_lamps', c.hd ? 'lampDark' : 'tailHousing', offset(tailArea, -deepLamp));
+  trim('body_lamps', c.hd ? 'blackGloss' : 'tailHousing', rim(tailArea, deepLamp));
   {
     const d = (p) => tailShape(tailS(p), p.y);
     const [ring, core] = cut(cut(refine(tailArea, 1), (p) => d(p) + 0.006)[0], (p) => -(d(p) + 0.025));
-    put('body_lamps', 'taillight', offset(ring, -0.012));
+    if (c.hd) {
+      // A light guide that stands free along the edge, with sides of its own
+      put('body_lamps', 'taillight', offset(ring, -0.014));
+      put('body_lamps', 'taillight', rim(offset(ring, -0.014), 0.02));
+    } else put('body_lamps', 'taillight', offset(ring, -0.012));
     const field = cut(core, (p) => d(p) + 0.031)[0];
     // Across a wide lamp: reverse, brake, indicator. A tall lamp stacks them.
     const along = tall ? (p) => (p.y - y0) / (y1 - y0) : (p) => (tailS(p) - t0) / (t1 - t0);
     const [low, rest] = cut(field, (p) => (along(p) - 0.24) * 0.2);
     const [mid, high] = cut(rest, (p) => (along(p) - 0.7) * 0.2);
-    put('body_lamps', 'reverselight', offset(cut(low, (p) => Math.max((along(p) - 0.21) * 0.2, tall ? -1 : p.y - lerp(y0, y1, 0.52)))[0], -0.016));
+    put('body_lamps', 'reverselight', offset(cut(low, (p) => Math.max((along(p) - 0.21) * 0.2, tall ? -1 : p.y - lerp(y0, y1, 0.52)))[0], c.hd ? -0.042 : -0.016));
     // Fine ribs in the brake lamp catch the light like moulded optics
     mid.v.forEach((v) => { v[7] = Math.min(v[7], 1); });
-    const fine = refine(mid, 1);
-    const rib = (p) => Math.abs((((tall ? p.y : tailS(p)) / 0.022) % 1) - 0.5) * 0.022 - 0.0085;
-    put('body_lamps', 'brakelight', offset(cut(cut(fine, (p) => (0.29 - along(p)) * 0.2)[0], rib)[0], -0.016));
+    const fine = c.hd ? mid : refine(mid, 1);
+    const step = c.hd ? 0.034 : 0.022;
+    const rib = (p) => Math.abs((((tall ? p.y : tailS(p)) / step) % 1) - 0.5) * step - step * 0.386;
+    const ribs = cut(cut(fine, (p) => (0.29 - along(p)) * 0.2)[0], rib)[0];
+    if (c.hd) {
+      // Steps of a reflector: every rib is a bar with sides, before a dark ground
+      put('body_lamps', 'brakelight', offset(ribs, -0.036));
+      put('body_lamps', 'brakelight', rim(offset(ribs, -0.036), 0.016));
+      // Walls between the chambers
+      for (const k of [0.255, 0.71]) trim('body_lamps', 'alloy', rim(offset(cut(field, (p) => (Math.abs(along(p) - k) - 0.008) * 0.2)[0], -0.026), 0.045));
+      for (const k of [0.255, 0.71]) trim('body_lamps', 'alloy', offset(cut(field, (p) => (Math.abs(along(p) - k) - 0.008) * 0.2)[0], -0.026));
+    } else put('body_lamps', 'brakelight', offset(ribs, -0.016));
     const amber = cut(high, (p) => (0.72 - along(p)) * 0.2)[0];
-    put('body_lamps', 'indicator_l', offset(cut(amber, (p) => -p.s)[0], -0.016));
-    put('body_lamps', 'indicator_r', offset(cut(amber, (p) => p.s)[0], -0.016));
+    put('body_lamps', 'indicator_l', offset(cut(amber, (p) => -p.s)[0], c.hd ? -0.038 : -0.016));
+    put('body_lamps', 'indicator_r', offset(cut(amber, (p) => p.s)[0], c.hd ? -0.038 : -0.016));
   }
 
   // Number plate recess at the back, reflectors in the bumper
@@ -1181,7 +1201,7 @@ async function write(id, c, file) {
       }
       for (const items of groups.values()) {
         let mesh = join(...items.map((i) => i.mesh));
-        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
+        if (reduce) mesh = c.hd && mat === 'seam' ? simplify(mesh, 0.003) : mat === 'seam' || ROUGH.has(items[0].colour) ? simplify(mesh, 0.011) : c.hd && mat === 'paint_body' ? simplify(mesh, name === 'bumper_front' ? 0.0016 : 0.0011, Infinity, /hull|door/.test(name) ? 0.12 : 0.05) : simplify(mesh, c.hd ? (mat === 'paint_body' ? 0.0011 : name.startsWith('wheel') ? 0.0052 : name === 'bumper_front' ? 0.0042 : /light$/.test(mat) ? 0.005 : 0.0026) : c.kind === 'auto' || c.cart ? 0.0028 : name.startsWith('wheel') ? 0.0024 : name === 'bumper_front' && mat === 'trim' ? 0.0032 : 0.0013);
         const map = new Map();
         for (const t of mesh.t) for (const i of t) {
           if (!map.has(i)) {
