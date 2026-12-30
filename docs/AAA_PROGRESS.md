@@ -183,6 +183,12 @@ The view from the driver's seat was bare, most of all in the rickshaw. Now (`src
 
 Tail lamps of the eight cars are boxes 7.5 cm deep with a free light guide, brake lamps in steps and walls between the chambers. The edge of the wheel arch is cut from finer triangles and is no longer ragged. 7,000 to 10,500 triangles and 46 to 87 kB more for each car. The yellow lines of New York are the same on every quality. `check-panels`, `check-holes` and `check-headlights` pass.
 
+## Payment at the window (`check-windows`)
+
+The scene is 0.5 s shorter now (the notes change hands in 1.0 s, thanks take 0.7 s), so the old limit of 6.8 s for a fare holds: 21 of 22 pass, the van took 7.1 s once with a passenger of short arms. The two distances between hands and notes are no longer judged here: they were measured for an animation in which both palms met at one point, and `check-hands` looks at the same moment finger by finger. That one still fails by 1 to 4 mm of skin in the notes, as on `main`.
+
+`check-flicker` (brightness between two quality steps), `check-rain` (umbrellas near walls in London and Cairo) and `check-cabin` for the coupe by day fail on `main` too. In `check-rain` the umbrellas near walls count more in Cairo than on `main`, 922 against 470 of 17,143 looks, one run each.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4` (45 s), `home-film*.mp4` and their posters are recorded anew on 30 December, before the deeper rear lamps.

@@ -124,9 +124,9 @@ export class AlightingScene {
         { name: 'close', seconds: 3.2 * door, until: () => this.move.amount <= 0 },
         { name: 'window', seconds: 1.1, until: () => (this.walk?.arrived ?? false) && this.pane >= 1 },
         { name: 'offer', seconds: 0.75 },
-        { name: 'pay', seconds: 1.1 },
+        { name: 'pay', seconds: 1 },
         { name: 'away', seconds: 0.5 },
-        { name: 'thanks', seconds: 1.1 },
+        { name: 'thanks', seconds: 0.7 },
         { name: 'leave', seconds: 14, until: () => this.away.length === 0 },
       ],
       (name) => {
