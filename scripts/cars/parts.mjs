@@ -161,7 +161,8 @@ export function driverOf(c, x) {
   const y = c.seatY, front = c.seats[0];
   const driver = [];
   const s = [x, y + 0.1, front];
-  const wheelAt = [x, c.wheelY, front + (c.reach ?? 0.5)];
+  // As far as arms reach with the elbows bent: 0.5 left every driver's hands 20 cm short of it
+  const wheelAt = [x, c.wheelY, front + (c.reach ?? 0.33)];
   const shoulder = y + 0.56;
   driver.push(['shirt', join(
     solid(new THREE.SphereGeometry(1, 14, 10), { at: [x, y + 0.36, front - 0.12], scale: [0.2, 0.32, 0.135], turn: [-0.18, 0, 0] }),
@@ -180,8 +181,9 @@ export function driverOf(c, x) {
   return { driver, wheelAt };
 }
 
+/** With its column, which turns with it and ends in the dashboard. */
 export function steeringWheel() {
-  const m = [solid(new THREE.TorusGeometry(0.18, 0.016, 6, 20)), box(0.12, 0.09, 0.03, 0.012)];
+  const m = [solid(new THREE.TorusGeometry(0.18, 0.016, 6, 20)), box(0.12, 0.09, 0.03, 0.012), rod([0, 0, 0.01], [0, 0, 0.36], 0.034, 0.042, 8)];
   for (const a of [0, Math.PI, -Math.PI / 2]) m.push(box(0.12, 0.028, 0.014, 0.005, { at: [Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0], turn: [0, 0, a] }));
   return join(...m);
 }

@@ -3,7 +3,9 @@
  * Does any part of a person go through the car? For all nine cars, the driver sitting, over kerbs and
  * with the body leaning, a passenger who gets in, rides and gets out: arms, hands, legs, trunk and head
  * against doors, walls, roof and floor, in every picture, with two centimetres allowed. And a door may
- * only move while a hand is on it.
+ * only move while a hand is on it. And while somebody gets in or out, both hands of the driver stay on
+ * the wheel until the driver takes the fare; and half a second to get there. The middle
+ * of a palm lies four to five centimetres beside the rim it holds, so six are allowed.
  *
  * Usage: [SEEDS=0,1] node scripts/check-limbs.mjs <url of a running build> [cars] [folder for pictures] [city]
  * All six figures of the street ride in every car, for they differ in height and length of arm; SEEDS chooses some.
@@ -74,6 +76,9 @@ for (const car of cars.split(',')) {
     let unheld = 0;
     let was = null;
     let step = 0;
+    let alone = 0;
+    let wheel = 0;
+    let wheelAt = '';
     for (const seed of seeds) {
     if (e.gameState !== 'playing') e.setGameState('playing');
     if (e.jobs.activeJob) e.cancelJob();
@@ -110,6 +115,17 @@ for (const car of cars.split(',')) {
         const name = P.boarding ? 'getting in' : 'getting out';
         const at = [...['walk', 'reach', 'open', 'enter', 'sit', 'swing', 'close', 'stand', 'aside', 'window', 'offer', 'pay', 'thanks', 'leave']].find((n) => scene.timeline.is(n));
         add(`${name}, ${at}`, window.__through(who, shells));
+        // The driver's hands: the targets are asked from the game itself, so that the bar of the rickshaw is meant too
+        if (P.window?.actsDriver) alone = 0;
+        else if (++alone > 15) {
+          const D = e.driver;
+          const wanted = {};
+          e.holdWheel({ reach: (side, p) => { wanted[side] = p.clone(); } });
+          for (const side of ['l', 'r']) {
+            const off = D.hand(side).distanceTo(wanted[side]) * 100;
+            if (off > wheel) { wheel = off; wheelAt = `${name}, ${at}, ${side}, picture ${alone}`; }
+          }
+        }
         if (scene.timeline.is('open', 'close')) doorS += 1 / 30;
         // A door that moves without a hand on it
         if (f.rearDoor) {
@@ -134,13 +150,14 @@ const D = f.rearDoor;
     // Four movements of the door: opened, shut, opened, shut
     slow.push(+doorS.toFixed(1));
     }
-    return { states, found, unheld, pics, slow };
+    return { states, found, unheld, pics, slow, wheel: +wheel.toFixed(1), wheelAt };
   }, { pictures: Boolean(shots), seeds });
   r.pics.forEach(([n, d]) => fs.writeFileSync(`${shots}/${car}_${n}.jpg`, Buffer.from(d.split(',')[1], 'base64')));
   const faults = Object.entries(r.found);
   const done = r.states.includes('EXITING') || r.states.includes('BOARDING');
+  if (r.wheel > 6) faults.push(['driver: hand off the wheel while a passenger gets in or out', { cm: r.wheel, pictures: '-', at: r.wheelAt }]);
   if (faults.length || !done) bad++;
-  console.log(faults.length || !done ? 'FAIL' : 'ok  ', car, done ? `doors move for ${r.slow.join(', ')} s` : `ride did not happen: ${r.states}`);
+  console.log(faults.length || !done ? 'FAIL' : 'ok  ', car, done ? `doors move for ${r.slow.join(', ')} s, driver's hands within ${r.wheel} cm of the wheel` : `ride did not happen: ${r.states}`);
   for (const [k, v] of faults) console.log(`       ${k}: ${v.cm} cm, ${v.pictures} pictures, figure ${v.seed ?? '-'}, ${v.at ?? ''}`);
 }
 await browser.close();

@@ -2629,12 +2629,11 @@ export class SawariGameEngine {
       driver.follow();
       return;
     }
-    if (!this.sceneBusy) {
-      this.holdWheel(driver);
-      driver.lookAt(null);
-    }
+    // Also while a passenger gets in or out: until a scene moves the driver, the hands belong on the wheel
+    this.holdWheel(driver);
+    driver.lookAt(null);
     carFrame.seat(driver, carFrame.driverSeat);
-    driver.play({ sit: 1 }).bend(0);
+    driver.play({ sit: 1 }).bend(0.1);
     driver.update(this.driverDt);
     this.driverDt = 0;
   }
