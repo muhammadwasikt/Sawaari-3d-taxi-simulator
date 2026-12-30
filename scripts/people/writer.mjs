@@ -19,7 +19,17 @@ export const BONES = [
     [`thigh_${s}`, 'hips'], [`shin_${s}`, `thigh_${s}`], [`foot_${s}`, `shin_${s}`], [`toe_${s}`, `foot_${s}`],
   ]),
 ];
-export const BONE_ID = new Map(BONES.map(([n], i) => [n, i]));
+/**
+ * Finer bones, for the near mesh of figures that have them: three to a finger (0 is the thumb), and two along the
+ * forearm that share the turn of the wrist. No clip moves them; the game takes them out unless a hand is to act.
+ */
+export const FINE_BONES = ['l', 'r'].flatMap((s) => [
+  [`twist1_${s}`, `forearm_${s}`], [`twist2_${s}`, `forearm_${s}`],
+  ...[0, 1, 2, 3, 4].flatMap((f) => [0, 1, 2].map((k) => [`finger${f}${k}_${s}`, k ? `finger${f}${k - 1}_${s}` : `hand_${s}`])),
+]);
+export const BONE_ID = new Map([...BONES, ...FINE_BONES].map(([n], i) => [n, i]));
+/** What moves a point of the far mesh, which knows no fingers. */
+const coarse = (id) => (id < BONES.length ? id : BONE_ID.get(FINE_BONES[id - BONES.length][0].replace(/^twist\d/, 'forearm').replace(/^finger\d\d/, 'hand')));
 // ---- Gait: joint angles in degrees over one stride, heel strike at 0 -------
 const cyclic = (table) => (phase) => {
   const n = table.length;
@@ -175,13 +185,16 @@ export async function writePerson({ id, out, joints, atlas, outDir, near = 9000,
   const attributes = new Float32Array((position.length / 3) * 5);
   for (let i = 0; i < position.length / 3; i++) attributes.set([uv[i * 2], uv[i * 2 + 1], normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]], i * 5);
   const full = new Uint32Array(out.index);
-  const level = (triangles, error) => {
+  const fine = Boolean(joints.finger00_l);
+  // Fingers keep every point: a hand that holds something is looked at closely
+  const kept = Uint8Array.from({ length: position.length / 3 }, (_, i) => (fine && [0, 1, 2, 3].some((k) => out.weights[i * 4 + k] > 0.2 && FINE_BONES[out.joints[i * 4 + k] - BONES.length]?.[0].startsWith('finger')) ? 1 : 0));
+  const level = (triangles, error, lock = null) => {
     if (full.length / 3 <= triangles) return full;
-    let [index] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, attributes, 5, [1.2, 1.2, 0.4, 0.4, 0.4], null, triangles * 3, error, []);
+    let [index] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, attributes, 5, [1.2, 1.2, 0.4, 0.4, 0.4], lock, triangles * 3, error, []);
     if (index.length / 3 > triangles * 1.3) [index] = MeshoptSimplifier.simplifySloppy(full, position, 3, null, triangles * 3, error * 4);
     return index;
   };
-  const levels = { person: level(near, 0.02), person_far: level(far, 0.12) };
+  const levels = { person: level(near, 0.02, fine ? kept : null), person_far: level(far, 0.12) };
 
   // ---- GLB
   const doc = new Document();
@@ -196,10 +209,20 @@ export async function writePerson({ id, out, joints, atlas, outDir, near = 9000,
     bones[i].setTranslation(at.toArray());
     (parent ? bones[BONE_ID.get(parent)] : scene).addChild(bones[i]);
   });
-  const inverse = new Float32Array(BONES.length * 16);
-  BONES.forEach(([name], i) => new THREE.Matrix4().makeTranslation(joints[name].clone().negate()).toArray(inverse, i * 16));
-  const skin = doc.createSkin('skeleton').setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(inverse).setBuffer(buffer)).setSkeleton(bones[0]);
-  bones.forEach((b) => skin.addJoint(b));
+  if (fine) for (const [name, parent] of FINE_BONES) {
+    const node = doc.createNode(name).setTranslation(joints[name].clone().sub(joints[parent]).toArray());
+    bones[BONE_ID.get(parent)].addChild(node);
+    bones.push(node);
+  }
+  const skinOf = (list) => {
+    const inverse = new Float32Array(list.length * 16);
+    list.forEach(([name], i) => new THREE.Matrix4().makeTranslation(joints[name].clone().negate()).toArray(inverse, i * 16));
+    const skin = doc.createSkin('skeleton').setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(inverse).setBuffer(buffer)).setSkeleton(bones[0]);
+    list.forEach((_, i) => skin.addJoint(bones[i]));
+    return skin;
+  };
+  const plainSkin = skinOf(BONES);
+  const fineSkin = fine ? skinOf([...BONES, ...FINE_BONES]) : plainSkin;
   for (const [name, index] of Object.entries(levels)) {
     const map = new Map();
     const compact = Uint32Array.from(index, (v) => {
@@ -214,10 +237,10 @@ export async function writePerson({ id, out, joints, atlas, outDir, near = 9000,
       .setAttribute('POSITION', accessor('VEC3', pick(position, 3, Float32Array)))
       .setAttribute('NORMAL', accessor('VEC3', pick(normal, 3, Float32Array)))
       .setAttribute('TEXCOORD_0', accessor('VEC2', pick(uv, 2, Float32Array)))
-      .setAttribute('JOINTS_0', accessor('VEC4', pick(out.joints, 4, Uint8Array)))
+      .setAttribute('JOINTS_0', accessor('VEC4', pick(name === 'person' ? out.joints : out.joints.map(coarse), 4, Uint8Array)))
       .setAttribute('WEIGHTS_0', accessor('VEC4', pick(out.weights, 4, Float32Array)))
       .setMaterial(material);
-    scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)).setSkin(skin));
+    scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)).setSkin(name === 'person' ? fineSkin : plainSkin));
   }
 
   // Clips; the hips rise and fall so that the lower foot always meets the ground

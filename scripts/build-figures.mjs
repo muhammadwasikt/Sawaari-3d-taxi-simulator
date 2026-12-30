@@ -49,6 +49,9 @@ function boneOf(name) {
   if (/Clavicle/.test(n)) return `clavicle_${s}`;
   if (/UpperArm/.test(n)) return `arm_${s}`;
   if (/Forearm/.test(n)) return `forearm_${s}`;
+  // Bip01_L_Finger2 is the first bone of the middle finger, Finger21 the second
+  const finger = /Finger(\d)(\d?)$/.exec(n);
+  if (finger) return `finger${finger[1]}${finger[2] || 0}_${s}`;
   if (/Hand|Finger/.test(n)) return `hand_${s}`;
   if (/Thigh/.test(n)) return `thigh_${s}`;
   if (/Calf/.test(n)) return `shin_${s}`;
@@ -228,7 +231,7 @@ async function toneSkin(a, size, skin, dye) {
   for (let i = 0; i < a.position.length; i += 3) {
     if (a.parts[i] !== 'body') continue;
     const bones = a.weights(i).filter(([, w]) => w > 0.4).map(([n]) => boneOf(n));
-    const hand = bones.some((n) => n.startsWith('hand'));
+    const hand = bones.some((n) => /^(hand|finger)/.test(n));
     fill(size, [0, 1, 2].map((k) => a.uv(i + k).map((c) => c * size)), (x, y, u, v, w) => {
       const o = y * size + x;
       if (done[o]) return;
@@ -287,6 +290,18 @@ for (const f of FIGURES) {
   const [W, H] = [cell * 2, cell * 1.25];
   const slots = { body: [0, 0, cell, cell], head: [cell, 0, cell, cell], opacity: [0, cell, cell / 2, cell / 4] };
   const out = { position: [], uv: [], joints: [], weights: [], index: [] };
+  /** Along the forearm the turn of the hand comes in little by little. */
+  const spread = (w, s, p) => {
+    const own = w.get(BONE_ID.get(`forearm_${s}`));
+    if (!own) return;
+    const [elbow, wrist] = ['Forearm', 'Hand'].map((n) => a.at[`${s.toUpperCase()}_${n}`]);
+    const line = wrist.clone().sub(elbow);
+    const t = Math.min(2, Math.max(0, (p.clone().sub(elbow).dot(line) / line.lengthSq() - 0.12) / 0.4));
+    const [one, two] = [t < 1 ? t : 2 - t, Math.max(0, t - 1)];
+    w.set(BONE_ID.get(`forearm_${s}`), own * (1 - one - two));
+    w.set(BONE_ID.get(`twist1_${s}`), own * one);
+    w.set(BONE_ID.get(`twist2_${s}`), own * two);
+  };
   const ids = new Map();
   const floor = Math.min(...moved.map((p) => p.y));
   moved.forEach((p, i) => {
@@ -295,6 +310,7 @@ for (const f of FIGURES) {
     const [u, v] = a.uv(i).map(wrap);
     const w = new Map();
     for (const [bone, k] of a.weights(i)) if (k > 0) w.set(BONE_ID.get(boneOf(bone)), (w.get(BONE_ID.get(boneOf(bone))) ?? 0) + k);
+    for (const s of ['l', 'r']) spread(w, s, p);
     const top = [...w].sort((x, y) => y[1] - x[1]).slice(0, 4);
     const sum = top.reduce((s, x) => s + x[1], 0) || 1;
     while (top.length < 4) top.push([0, 0]);
@@ -316,6 +332,10 @@ for (const f of FIGURES) {
   const joints = { hips: J('L_Thigh').add(J('R_Thigh')).multiplyScalar(0.5), spine: J('Spine'), chest: J('Spine1').lerp(J('Spine2'), 0.5), neck: J('Neck'), head: J('Head') };
   joints.hips.y += 0.03;
   for (const [s, S] of [['l', 'L'], ['r', 'R']]) for (const [k, n] of [['clavicle', 'Clavicle'], ['arm', 'UpperArm'], ['forearm', 'Forearm'], ['hand', 'Hand'], ['thigh', 'Thigh'], ['shin', 'Calf'], ['foot', 'Foot'], ['toe', 'Toe0']]) joints[`${k}_${s}`] = J(`${S}_${n}`);
+  for (const [s, S] of [['l', 'L'], ['r', 'R']]) {
+    for (const k of [1, 2]) joints[`twist${k}_${s}`] = joints[`forearm_${s}`].clone().lerp(joints[`hand_${s}`], k / 3);
+    for (let f = 0; f < 5; f++) for (let k = 0; k < 3; k++) joints[`finger${f}${k}_${s}`] = J(`${S}_Finger${f}${k || ''}`);
+  }
   const body = await (await toneSkin(a, cell, f.skin, f.dye)).ensureAlpha().png().toBuffer();
   const head = await picture.ensureAlpha().png().toBuffer();
   const layers = [{ input: body, left: 0, top: 0 }, { input: head, left: cell, top: 0 }];

@@ -111,7 +111,7 @@ export class AlightingScene {
   ) {
     this.move = new DoorMove(car, actor, car.rearDoor, car.rearSeat, floor);
     const door = car.rearDoor ? 1 : 0;
-    this.deal = new HandOver(car, driver ?? actor, actor, car.kerb, car.kerb < 0 ? 'l' : 'r');
+    this.deal = new HandOver(car, driver ?? actor, actor, car.kerb, car.kerb < 0 ? 'l' : 'r', false);
     this.timeline = new Timeline<AlightStep>(
       [
         { name: 'grasp', seconds: 0.08 * door },
@@ -121,9 +121,9 @@ export class AlightingScene {
         { name: 'aside', seconds: 0.5 * door },
         { name: 'close', seconds: 1.5 * door, until: () => this.move.amount <= 0 },
         { name: 'window', seconds: 1.1, until: () => (this.walk?.arrived ?? false) && this.pane >= 1 },
-        { name: 'offer', seconds: 0.45 },
-        { name: 'pay', seconds: 0.45 },
-        { name: 'away', seconds: 0.35 },
+        { name: 'offer', seconds: 0.75 },
+        { name: 'pay', seconds: 1.1 },
+        { name: 'away', seconds: 0.5 },
         { name: 'thanks', seconds: 1.1 },
         { name: 'leave', seconds: 14, until: () => this.away.length === 0 },
       ],
@@ -136,7 +136,8 @@ export class AlightingScene {
   }
 
   private get windowAt(): [number, number] {
-    return [this.move.side * (this.car.halfW + 0.31), this.car.driverSeat.z + 0.26];
+    const { out, ahead } = this.deal.payerAt;
+    return [this.move.side * (this.car.halfW + out), this.car.driverSeat.z + ahead];
   }
 
   /** The fare has been handed over; what follows is only seen, not waited for. */
@@ -188,38 +189,31 @@ export class AlightingScene {
       if (t.is('window')) {
         actor.reach('l', null).reach('r', null).bend(0).play({ walk: 1 });
         stride = this.walk?.update(dt, car, actor, floor) ?? 0;
-        if (stride === 0) actor.play({ idle: 1 }).turnTo(car.heading - side * (Math.PI / 2), dt, 14);
+        if (stride === 0) actor.play({ idle: 1 }).turnTo(car.heading - side * (Math.PI / 2 - this.deal.payerAt.turn), dt, 14);
       } else {
         const [x, z] = this.windowAt;
         const at = car.model.root.localToWorld(new THREE.Vector3(x, 0, z));
-        car.stand(actor, x, z, head && t.is('thanks') ? Math.atan2(head.x - at.x, head.z - at.z) : car.heading - side * (Math.PI / 2), dt, floor);
+        car.stand(actor, x, z, head && t.is('thanks') ? Math.atan2(head.x - at.x, head.z - at.z) : car.heading - side * (Math.PI / 2 - this.deal.payerAt.turn), dt, floor);
         actor.play({ idle: 1 });
         const free = near;
-        if (t.is('offer', 'pay')) {
-          // Down to the window: less so beside a high car, or the arm would lie in the sill
-          actor.bend(THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp((car.cabin.base + 0.265 - 0.89) / 0.43, 0.3, 0.99)), 0.6, 0.95));
-          deal.otherReaches();
-        } else {
-          // The empty hand comes back open; then a small wave to whoever looks
-          actor.bend(t.is('away') ? 0.4 : 0).reach(deal.driverHand === 'l' ? 'l' : 'r', null).reach(free === 'l' ? 'r' : 'l', null);
-          if (t.is('thanks')) {
-            this.waveS += dt;
-            if (this.happy && t.k < 0.8) smallWave(actor, free, this.waveS, 1.2);
-            else actor.reach(free, null);
-          }
+        // Down to the window: less so beside a high car, or the arm would lie in the sill
+        const low = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp((car.cabin.base + 0.265 - 0.89) / 0.43, 0.3, 0.99)), 0.6, 0.95) + deal.payerAt.bend;
+        actor.bend(t.is('offer', 'pay') ? low : t.is('away') ? low * (1 - 0.6 * t.ease) : 0);
+        if (t.is('thanks')) {
+          // The empty hand comes back; then a small wave to whoever looks
+          this.waveS += dt;
+          if (this.happy && t.k < 0.8) smallWave(actor, free, this.waveS, 1.2);
+          else actor.reach(free, null);
         }
       }
       actor.lookAt(head);
       if (driver) {
-        const reaches = t.is('window') ? 0 : t.is('offer') ? t.ease : t.is('pay') ? 1 : t.is('away') ? 1 - t.ease : 0;
-        deal.driverReaches(reaches);
-        if (t.is('away')) driver.reach(deal.driverHand, car.world(car.driverSeat.x, car.driverSeat.y + 0.42, car.driverSeat.z + 0.24, _w), 9).palm(deal.driverHand, 0);
-        else if (t.is('thanks')) {
-          if (t.k < 0.7) smallWave(driver, deal.driverHand, this.waveS, 0.6);
-          else driver.reach(deal.driverHand, null);
-        } else if (reaches === 0) driver.reach(deal.driverHand, null);
+        deal.driverLeans(t.is('window') ? 0 : t.is('offer') ? t.ease : t.is('pay') ? 1 : t.is('away') ? 1 - 0.5 * t.ease : 0);
         driver.lookAt(actor.bone('head')?.getWorldPosition(new THREE.Vector3()) ?? null);
-        driver.update(dt);
+        const after = (step: AlightStep) => (t.is(step) ? t.k : t.past(step) ? 1 : 0);
+        deal.act({ show: after('offer'), take: after('pay'), free: after('away'), stow: Math.min(1, after('thanks') / 0.7) }, dt, () => actor.update(dt, stride), () => driver.update(dt));
+        actor.rig.shadowDisc.visible = true;
+        return t.done;
       }
     } else if (t.is('leave')) {
       if (this.pane > 0) car.window('kerb', (this.pane = Math.max(0, this.pane - dt / 0.5)));
@@ -252,11 +246,7 @@ export class AlightingScene {
     }
     actor.rig.shadowDisc.visible = t.is('stand', 'aside', 'close', 'window', 'offer', 'pay', 'away', 'thanks', 'leave');
     actor.update(dt, stride);
-    // After both have moved: the notes lie where the hands are now
-    if (t.is('offer')) this.deal.carry('other');
-    else if (t.is('pay')) this.deal.carry(t.k < 0.2 ? 'other' : t.k < 0.8 ? 'both' : 'driver');
-    else if (t.is('away')) this.deal.carry('driver');
-    else this.deal.note.visible = false;
+    this.deal.note.visible = false;
     return t.done;
   }
 
