@@ -160,6 +160,14 @@ Four to five centimetres are what a palm that holds a rim measures; the limit is
 
 Known limits: at one place in Tokyo (accident 9 of `check-accidents`) the search for a place for the ambulance sometimes takes up to four seconds or finds none in time, and then only the police come. It depends on how the person lies. It was so in the build before too; four of my rounds on an almost equal search failed there, the last one passed. Two attempts to shorten the search made it worse and were taken back. `check-steering` fails in one to four places that change from run to run, on `main` in one.
 
+## Cars and streets, second part
+
+- **The eight cars of the sharper picture** have tyres with a shaped wall, pull handles on feet with a bright line and a lock, a strip along the doors, a tank flap, a grip on the boot lid and a small plate with taxi checks as the maker's sign (invented, as all of it). Joints between the panels lie higher and no longer break up into dots. 6,600 to 13,300 bytes and 2,000 to 3,400 triangles more for each car, no new materials. Made in `scripts/build-cars.mjs`; no outside assets.
+- **New York and London had the same shop signs.** New York has its own words, loud colours and tubes, two unbroken yellow lines between the directions, a yellow line on the left of one-way streets, and steam over covers in the road (`src/3d/steam.ts`, one draw call, not on weak devices). London has painted fronts in dark colours with gold letters.
+- **Leaves** no longer flash cream against the sun: flat cards mirrored it.
+
+Checks: panels, holes, bonnet, damage, headlights pass. `check-limbs` passed for all eight cars with figures 0, 2 and 5, after one picture in one round in which an arm touched the saloon (5.8 cm, not seen again in three rounds). `check-cabin` fails for the pickup at sunset (standing and driving) and the van at night; two of the three fail on `main` as well, by the same amounts.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.

@@ -431,7 +431,7 @@ function buildCar(file, c) {
   let inner = uncut;
   for (const h of holes) inner = cut(inner, h)[1];
   // Shallow in the finer bodies: looked at along the bonnet, a deep joint is hidden for a stretch and then not, and breaks up into dots
-  put('chassis', 'seam', offset(inner, c.hd ? -0.011 : -0.022));
+  put('chassis', 'seam', offset(inner, c.hd ? -0.006 : -0.022));
   const floorLow = lowEdge + 0.03;
   // The floor pan has the outline of the body, so that no corner of it sticks out under a round bumper
   {
@@ -634,8 +634,8 @@ function buildCar(file, c) {
     for (const sign of [1, -1]) for (const [zEdge, isRear] of c.twoDoor ? [[c.door.split, false]] : [[c.door.split, false], [c.door.rear, true]]) {
       const z = zEdge + 0.16;
       const [x] = body.flank(z, y);
-      const handle = box(0.026, 0.026, 0.19, 0.012, { at: [sign * (x + 0.016), y, z] });
-      const cup = solid(new THREE.SphereGeometry(1, 12, 8), { at: [sign * (x - 0.004), y - 0.004, z], scale: [0.007, 0.03, 0.075] });
+      const handle = c.hd ? box(0.024, 0.03, 0.215, 0.012, { at: [sign * (x + 0.021), y, z] }) : box(0.026, 0.026, 0.19, 0.012, { at: [sign * (x + 0.016), y, z] });
+      const cup = solid(new THREE.SphereGeometry(1, c.hd ? 18 : 12, 8), { at: [sign * (x - 0.004), y - 0.004, z], scale: c.hd ? [0.009, 0.038, 0.09] : [0.007, 0.03, 0.075] });
       const target = sign > 0 ? (hinged.length && (c.twoDoor || !isRear) ? 'door_fl' : 'left_side') : (c.twoDoor || isRear) ? 'door_rr' : 'right_side';
       if (c.flushHandles) {
         trim(target, 'blackGloss', box(0.008, 0.024, 0.2, 0.003, { at: [sign * (x - 0.001), y, z] }));
@@ -643,6 +643,12 @@ function buildCar(file, c) {
       }
       put(target, 'paint_body', handle);
       trim(target, 'blackMatte', cup);
+      // Feet that hold it, a bright line along it, and the lock
+      if (c.hd) {
+        trim(target, 'blackMatte', join(...[-0.088, 0.088].map((d) => box(0.022, 0.02, 0.028, 0.006, { at: [sign * (x + 0.006), y, z + d] }))));
+        trim(target, 'chrome', box(0.004, 0.007, 0.17, 0.0015, { at: [sign * (x + 0.0335), y + 0.002, z] }));
+        if (!isRear) trim(target, 'steel', solid(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 12), { at: [sign * (x + 0.001), y - 0.002, z + 0.135], turn: [0, 0, Math.PI / 2] }));
+      }
     }
   }
   // Wipers
@@ -715,6 +721,71 @@ function buildCar(file, c) {
     n.meshes.set('taxi_sign', [{ mesh: lit, uv: (v) => [v[5] >= 0 ? (v[0] + 0.25) / 0.5 : (0.25 - v[0]) / 0.5, (v[1] - y - 0.0175) / 0.135] }]);
     const [bu, bv] = swatch('blackMatte');
     n.meshes.set('trim', [{ mesh: join(box(0.56, 0.03, 0.2, 0.012, { at: [0, y + 0.008, z] })), uv: () => [bu, bv] }]);
+  }
+  // Fittings of the finer cars, which one sees from behind and beside while driving
+  if (c.hd && !c.box && !c.bus) {
+    const topMid = c.top[Math.floor(c.top.length / 2)][1];
+    /** A moulding along both sides, cut from the flank so that it follows it, and parted where a door opens. */
+    const moulding = (colour, z0, z1, ya, yb, thick) => {
+      const inside = rrect((z0 + z1) / 2, (ya + yb) / 2, (z1 - z0) / 2, (yb - ya) / 2, Math.min(0.012, (yb - ya) / 2.2));
+      const roughly = rrect((z0 + z1) / 2, (ya + yb) / 2, (z1 - z0) / 2 + 0.06, (yb - ya) / 2 + 0.05);
+      const flank = (d) => (p) => (isWall(p) && Math.abs(p.x) > half * 0.6 ? d(p.z, p.y) : 1);
+      const [area] = cut(refine(cut(uncut, flank(roughly))[0], 1), flank(inside));
+      const lay = (name, mesh) => {
+        if (!mesh.t.length) return;
+        const up = offset(mesh, thick);
+        trim(name, colour, up);
+        trim(name, colour, rim(up, thick, true));
+      };
+      for (const sign of [1, -1]) {
+        let [rest] = cut(area, (p) => -p.s * sign);
+        // The joints between the doors go through it too
+        for (const z of [c.door.split, ...(c.twoDoor ? [] : [c.door.mid ?? c.door.split])]) rest = cut(rest, (p) => 0.005 - Math.abs(p.z - z))[0];
+        for (const d of hinged) if (d.sign === sign) {
+          let piece;
+          [piece, rest] = cut(rest, d.shape);
+          lay(d.name, piece);
+        }
+        lay('chassis', rest);
+      }
+    };
+    const z0 = Math.max(c.door.rear + 0.03, c.archRadius + 0.07 - axle), z1 = Math.min(c.door.front - 0.02, axle - c.archRadius - 0.07);
+    const low = lowEdge + skirt;
+    // A strip against other people's doors
+    if (!c.archTrim && !c.flushHandles) moulding('plastic', z0, z1, low + 0.075, low + 0.13, 0.009);
+    else moulding('blackGloss', z0, z1, low + 0.03, low + 0.055, 0.006);
+    // The maker's sign, which is nobody's: a small plate with the checks of a taxi
+    const emblem = (name, y, front) => {
+      const [w, h] = [0.047, 0.017];
+      const [, , z] = body.end(0, y, front);
+      const [, , up] = body.end(0, y + h, front), [, , down] = body.end(0, y - h, front);
+      const k = front ? 1 : -1;
+      const lean = -Math.atan2(down - up, 2 * h);
+      const plate = (x, dy, pw, ph, out) => box(pw, ph, 0.008, 0.003, { at: [x, y + dy, z + k * out + ((up - down) / (2 * h)) * dy], turn: [lean, 0, 0] });
+      trim(name, 'chrome', plate(0, 0, w * 2, h * 2, 0.003));
+      trim(name, 'blackGloss', plate(0, 0, w * 2 - 0.009, h * 2 - 0.009, 0.0045));
+      trim(name, 'yellow', join(...[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((n, i) => plate(n * 0.0135, i % 2 ? 0.0058 : -0.0058, 0.0125, 0.0112, 0.006))));
+    };
+    const bandAcross = c.tail[0][0] < 0.25;
+    if (!bandAcross && !c.spare && !c.twinRear && !c.plateX) {
+      emblem('body_lamps', Math.min(c.plateRear + 0.13, c.top[0][1] - 0.05), false);
+      // Grip of the lid, with the two small lamps for the plate under it
+      const y = c.plateRear + 0.078;
+      const [, , z] = body.end(0, y, false);
+      trim('body_lamps', 'chrome', box(0.5, 0.017, 0.03, 0.006, { at: [0, y, z - 0.012] }));
+      trim('body_lamps', 'blackMatte', box(0.44, 0.008, 0.026, 0.003, { at: [0, y - 0.012, z - 0.008] }));
+    }
+    const grilleTop = c.grille ? (c.grille.points ? Math.max(...c.grille.points.map((p) => p[1])) : c.grille.y + c.grille.h) : c.mask ? c.mask.points[1][1] : 0;
+    const noseTop = c.top.at(-1)[1];
+    if (grilleTop && noseTop - grilleTop > 0.07) emblem('bumper_front', (noseTop + grilleTop) / 2 - 0.004, true);
+    // Flap of the tank on the kerb side of the tail
+    {
+      const at0 = [Math.max(-axle - 0.12, -L + 0.45), topMid - 0.09];
+      const d = (p) => (isWall(p) && p.x < -half * 0.6 ? rrect(at0[0], at0[1], 0.075, 0.062, 0.03)(p.z, p.y) : 1);
+      const near = cut(uncut, (p) => d(p) - 0.05)[0];
+      const [ring] = cut(refine(near, 3), (p) => Math.abs(d(p)) - 0.0028);
+      trim('chassis', 'blackMatte', offset(ring, 0.0012));
+    }
   }
   if (c.police) decal('livery', Math.max(c.door.rear + 0.05, c.archRadius + 0.06 - axle), Math.min(c.door.front - 0.03, axle - c.archRadius - 0.06), lowEdge + 0.12, crease + 0.12, (c.door.front + c.door.split) / 2);
   // A frosted window in each side of the ward, laid on the closed wall

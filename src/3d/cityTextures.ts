@@ -24,11 +24,21 @@ const JAPAN: RegionStyle = {
   shutterChance: 0.2,
   neon: [['#16061c', '#ff46bd'], ['#04131c', '#38deff'], ['#160806', '#ff5b34'], ['#05140b', '#54ff9b'], ['#0e0824', '#a585ff'], ['#161204', '#ffd23c']],
 };
-const ENGLISH: RegionStyle = {
-  shopWords: ['CAFE', 'PHARMACY', 'DELI', 'BOOKS', 'FLOWERS', 'BAKERY', 'OPTICIAN', 'TAILOR'],
+/** Loud and mixed, with tubes in the windows of bars and corner shops. */
+const NEW_YORK: RegionStyle = {
+  shopWords: ['COFFEE', 'DRUGSTORE', 'DELI', 'BOOKS', 'FLORIST', 'BAGELS', 'EYEWEAR', 'MENSWEAR'],
   trades: ['cafe', 'pharmacy', 'deli', 'books', 'flowers', 'bakery', 'optician', 'clothes'],
-  signWords: ['HOTEL', 'DINER', 'BAR', 'GYM', 'DENTIST', 'SALON', 'PARKING', 'THEATRE', 'CAFE', 'BOOKS', 'MUSIC', 'PIZZA', 'NOODLES', 'REPAIRS', 'OPTICS', 'GALLERY'],
-  signColors: [['#17324d', '#fff'], ['#7f1d1d', '#fff'], ['#14532d', '#f8f3dc'], ['#1a1a1a', '#f5d76e'], ['#f3efe4', '#222'], ['#3b2a20', '#f2e3c6'], ['#0f5c6e', '#fff'], ['#4a1d5c', '#fff']],
+  signWords: ['HOTEL', 'PIZZA', 'DINER', 'BAR', 'PARKING', 'LIQUOR', 'THEATER', 'STEAKS', 'NAILS', 'JAZZ', 'GARAGE', 'OPEN', 'DONUTS', 'BURGERS', 'PAWN', 'BARBER'],
+  signColors: [['#b3261e', '#fff'], ['#f4c21b', '#1b1b1b'], ['#0b3d91', '#fff'], ['#101113', '#ffffff'], ['#0d6b3f', '#ffe9a3'], ['#f3f1ea', '#b3261e'], ['#d35a12', '#fff'], ['#1a1a1a', '#ffcf33']],
+  shutterChance: 0.14,
+  neon: [['#14060a', '#ff3b4e'], ['#04101a', '#4cc3ff'], ['#150a03', '#ff9a2e'], ['#0b0716', '#ff62c8']],
+};
+/** Painted wooden fronts in dark colours with gold or cream letters. */
+const LONDON: RegionStyle = {
+  shopWords: ['Tea Room', 'Chemist', 'Grocer', 'Bookshop', 'Florist', 'Bakery', 'Optician', 'Tailor'],
+  trades: ['cafe', 'pharmacy', 'deli', 'books', 'flowers', 'bakery', 'optician', 'clothes'],
+  signWords: ['HOTEL', 'PUB', 'THEATRE', 'TAVERN', 'DENTIST', 'SALON', 'CAR PARK', 'GALLERY', 'CAFE', 'BOOKS', 'MUSIC', 'CURRY', 'BARBER', 'REPAIRS', 'OPTICS', 'ALE HOUSE'],
+  signColors: [['#16283d', '#e9d9a8'], ['#5c1720', '#f1e2bd'], ['#143a2a', '#e6cf86'], ['#17181a', '#e2c46a'], ['#ece5d3', '#2b2a27'], ['#33241b', '#efdcb4'], ['#1d4650', '#f3ead2'], ['#3a1f45', '#eadcc0']],
   shutterChance: 0.12,
 };
 const EGYPT: RegionStyle = {
@@ -38,6 +48,8 @@ const EGYPT: RegionStyle = {
   signColors: [['#0b6e4f', '#fff'], ['#b45309', '#fff'], ['#b91c1c', '#fff'], ['#f6efdc', '#7c2d12'], ['#0f4c81', '#fff'], ['#1f2937', '#fcd34d'], ['#f8f8f8', '#0b6e4f'], ['#7c2d12', '#fff']],
   shutterChance: 0.35,
 };
+
+const styleOf = (cityId: string): RegionStyle => (cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : cityId === 'london_thames' ? LONDON : NEW_YORK);
 
 export const SHOP_BAYS = 8;
 export const SIGN_COLUMNS = 8;
@@ -261,7 +273,7 @@ function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number,
 
 /** Pictures for the big screens over a crossing, 4 by 2: colour fields, figures and words, all made up for this game. */
 export function screenPictures(cityId: string, anisotropy: number): THREE.CanvasTexture {
-  const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
+  const style = styleOf(cityId);
   const [w, h] = [512, 288];
   const [canvas, ctx] = makeCanvas(w * 4, h * 2);
   const hues: [string, string, string][] = [['#ff2e88', '#5b1bff', '#fff36b'], ['#00c2ff', '#003a8c', '#ffffff'], ['#ff7a00', '#c4002b', '#fff2d0'], ['#12d18e', '#035f5b', '#f4ffcf'], ['#ffd400', '#ff5a00', '#2a0a3c'], ['#8a5bff', '#1c0f5c', '#7dfff0'], ['#ff5470', '#2b1055', '#ffe9ef'], ['#1fe0d0', '#123a6b', '#ffef9f']];
@@ -372,7 +384,7 @@ function leafCluster(): THREE.CanvasTexture {
 }
 
 export async function createCityDetailTextures(cityId: string, anisotropy: number, small = false): Promise<CityDetailTextures> {
-  const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
+  const style = styleOf(cityId);
   const street = streetLevel(style, anisotropy);
   await rest();
   const goods = shopGoods(style, small, anisotropy);

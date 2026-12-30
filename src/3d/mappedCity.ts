@@ -1,6 +1,7 @@
 import { Insight } from './insight';
 import { PIECE_M as GROUP_M } from './insightRules.mjs';
 import { signMirror } from './vehicles/streetMirror';
+import { Steam } from './steam';
 import { ACROSS, lessSky, look, wearGround, softLight, stripedKerb, wearPaint } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
@@ -685,6 +686,7 @@ export async function buildMappedCity(
   const signalPosts: THREE.Matrix4[] = [];
   const free = (x: number, z: number) => !roads.has(x, z) && !solidMask.has(x, z);
   const centreIsYellow = city.id === 'metro_central';
+  const vents: { x: number; z: number }[] = [];
   const side = graph.drivingSide === 'right' ? 1 : -1;
   const lampMats: TrafficLightVisual = {
     nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
@@ -769,10 +771,22 @@ export async function buildMappedCity(
       const perSide = segment.oneWay ? segment.lanes : segment.lanes;
       if (segment.oneWay) for (let l = 1; l < perSide; l++) lines.push(-segment.width / 2 + (segment.width / perSide) * l);
       else for (let l = 1; l < perSide; l++) lines.push((segment.width / 2 / perSide) * l, (-segment.width / 2 / perSide) * l);
-      for (const lateral of lines) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
+      // Two unbroken yellow lines part the directions in New York
+      const parted = centreIsYellow && rich && !segment.oneWay;
+      for (const lateral of lines) if (lateral !== 0 || !parted) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
+      if (parted) for (const s of [-1, 1]) line(s * 0.13, 3, 0, 0.11, yellowPaint);
       // In London two yellow lines along the kerb: nobody may stop there
       if (city.id === 'london_thames' && look.hd) for (const s of [-1, 1]) for (const off of [0.24, 0.42]) line(s * (segment.width / 2 - off), 2, 0, 0.085, yellowPaint);
-      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, whitePaint);
+      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, centreIsYellow && rich && segment.oneWay && s < 0 ? yellowPaint : whitePaint);
+      // Steam rises from the covers of the heating pipes, in one lane, here and there
+      if (centreIsYellow && rich && path.length > 50 && vents.length < 60) {
+        const pick = Math.abs(Math.sin(segment.id.length * 7.1 + path.poseAt(0).x * 0.37 + path.poseAt(0).z * 0.21));
+        if (pick > 0.5) {
+          const p = path.poseAt(path.length * (0.25 + 0.5 * pick));
+          const off = (segment.width / 2) * (pick * 1.6 - 1.2);
+          vents.push({ x: p.x - p.dirZ * off, z: p.z + p.dirX * off });
+        }
+      }
     }
 
     // Lamps and trees along both pavements
@@ -1316,6 +1330,8 @@ export async function buildMappedCity(
     pieces.delete(flatOne);
     flatOne.dispose();
   }
+  const steam = vents.length ? track(new Steam(vents)) : null;
+  if (steam) world.add(steam.mesh);
   const batches: CityBatch[] = [];
   for (const [material, list] of pieces) {
     await rest();
@@ -1399,6 +1415,7 @@ export async function buildMappedCity(
       screenMat.emissiveIntensity = 0.42 + darkness * 0.75;
       kit?.material.setNight(darkness);
       lines.roughness = conditions.wet ? 0.3 : 0.7;
+      if (steam) steam.darkness = darkness;
       wallMat.emissiveIntensity = darkness * 0.95;
       if (one) {
         one.tones[1].copy(surfaces.asphalt.color);

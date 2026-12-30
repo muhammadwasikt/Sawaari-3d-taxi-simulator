@@ -193,7 +193,9 @@ export function softLight(material: THREE.MeshStandardMaterial, from: number): v
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `// Flat cards of leaves would flash cream where the low sun glances off them; real leaves lie every way
+outgoingLight -= totalSpecular * 0.85;
+float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
 float over = max(most - ${from.toFixed(2)}, 0.0);
 outgoingLight *= (min(most, ${from.toFixed(2)}) + over / (1.0 + over * 3.0)) / max(most, 0.001);
 #include <opaque_fragment>`);
