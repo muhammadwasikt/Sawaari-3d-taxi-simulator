@@ -122,6 +122,38 @@ export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt'
   material.customProgramCacheKey = () => `worn-${kind}-${lean}`;
 }
 
+/** Paint on a road that tyres have worn: thin places, cracks and a grey film, from the place alone. */
+export function wearPaint(material: THREE.MeshStandardMaterial): void {
+  if (!look.next || look.lean) return;
+  material.transparent = false;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float close = 1.0 - smoothstep(16.0, 60.0, vViewPosition.z);
+  float worn = gNoise(vGround * 0.35 + 3.0) * 0.55 + gNoise(vGround * 2.1) * 0.3 + gNoise(vGround * 17.0) * 0.34 * close;
+  float gone = smoothstep(0.66, 0.92, worn);
+  if (gone * close > 0.72 + 0.27 * gNoise(vGround * 95.0)) discard;
+  diffuseColor.rgb *= 0.94 - 0.4 * gone - 0.1 * gNoise(vGround * 40.0) * close;
+}`);
+  };
+  material.customProgramCacheKey = () => 'worn-paint';
+}
+
+/** Bright leaves in full sun would come out white: they roll off as on film and keep their green. */
+export function softLight(material: THREE.MeshStandardMaterial, from: number): void {
+  if (!look.next || look.lean) return;
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+float over = max(most - ${from.toFixed(2)}, 0.0);
+outgoingLight *= (min(most, ${from.toFixed(2)}) + over / (1.0 + over * 3.0)) / max(most, 0.001);
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `soft-${from}`;
+}
+
 /** Soft clouds over the whole sky, worked out once. `size` is the width of the picture. */
 export function cloudDome(size: number): THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> {
   const [w, h] = [size, size / 4];

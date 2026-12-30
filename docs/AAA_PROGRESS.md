@@ -7,10 +7,10 @@ There is no graphics chip where this is built (software renderer). Frame rate on
 | Phase | What | State |
 | --- | --- | --- |
 | 0 | Faults measured on `main` | done but for the open backs of motorcycle and bus (with phase 3) and the old media (at the end) |
-| 1 | Technical and visual audit | next |
-| 2 | Rendering and graphics quality | |
+| 1 | Technical and visual audit | done, list below |
+| 2 | Rendering and graphics quality | first part done |
 | 3 | Vehicles and materials | |
-| 4 | City environments | |
+| 4 | City environments | Cairo walls, Tokyo lights done; London and New York open |
 | 5 | People and animation | |
 | 6 | Physics and camera | |
 | 7 | Sound and world | |
@@ -50,3 +50,34 @@ Jumps of more than 60 cm in a picture: Cairo 7, Tokyo 4, London 1 on `main`; non
 ### Known limits
 
 - `check-hands` fails on `main` and here: up to 2 mm of skin in the notes with one figure (man_b), and 2 to 4 mm in one to three pictures when notes are put away.
+
+## Phase 1: what the pictures showed
+
+Four cities, day, dusk, night and rain, from the same five places. In order of what one notices first:
+
+1. Parked cars beside the taxi were the shape meant for a distance: blank lamps, no grille. **Done.**
+2. Cairo stood in red brick like London. **Done.**
+3. Lacquer showed only sky and looked like plastic. **Done**, see below.
+4. Few lights over the streets of Tokyo at night. **Done, first part.**
+5. Road paint without a trace of wear. **Done.**
+6. Pale tips on trees in full sun. Tried, **still there**.
+7. The road at dusk in Cairo is still reddish; less than before.
+8. Bodies of the taxis: sides without much shape, open backs on motorcycle and bus (phase 3).
+
+## Phase 2 and 4, first part
+
+- `streetMirror.ts`: the clear coat and the panes mirror the two rows of houses beside the road, with windows and lit shops. It is worked out in the shader from the place alone; nothing is drawn twice. Off on the two lowest steps.
+- Up to three parked cars within 22 m have their whole model, built one at a time. The simple shape stays for the rest.
+- Tokyo: up to five upright signs on a house for two, every second one of glowing tubes, tubes along the shops, big screens. New York has a few screens.
+- Street furniture is filled in by time and not by picture. With the new shaders `check-pops` saw three things appear in Tokyo in the first tenth of a second on this slow renderer; now none.
+
+Pictures, before on the left: `docs/aaa/`.
+
+| Tokyo, high, processor slowed 6 times, one run each | before | now |
+| --- | --- | --- |
+| Script for the simulation, middle / slow pictures | 17.0 / 28.6 ms | 16.4 / 27.6 ms |
+| Script for drawing | 42.3 / 64.3 ms | 41.4 / 63.5 ms |
+| Draw calls, middle / most | 200 / 228 | 204 / 232 |
+| Thousand triangles | 1002 / 1062 | 1014 / 1074 |
+
+Beside parked cars more is drawn: standing next to one in Cairo 174 calls and 804 thousand triangles for 123 and 699. The cost of the new shader on a graphics chip is **not measured**; there is none here.

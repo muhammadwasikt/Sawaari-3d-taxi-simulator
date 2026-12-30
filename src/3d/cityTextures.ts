@@ -12,6 +12,8 @@ interface RegionStyle {
   signWords: string[];
   signColors: [string, string][];
   shutterChance: number;
+  /** Signs of glowing tubes on dark boards: every second one. */
+  neon?: [string, string][];
 }
 
 const JAPAN: RegionStyle = {
@@ -20,6 +22,7 @@ const JAPAN: RegionStyle = {
   signWords: ['居酒屋', '焼肉', 'カラオケ', '歯科', '喫茶', '美容室', '書店', '寿司', '整体院', '英会話', 'ホテル', '不動産', '占い', '古着', '鍋料理', '麺処'],
   signColors: [['#c81e1e', '#fff'], ['#f5f5f0', '#b91c1c'], ['#0f4c9c', '#fff'], ['#111', '#facc15'], ['#0a7d4b', '#fff'], ['#f7c600', '#1a1a1a'], ['#f8f8f8', '#1d3f8f'], ['#d9480f', '#fff']],
   shutterChance: 0.2,
+  neon: [['#16061c', '#ff46bd'], ['#04131c', '#38deff'], ['#160806', '#ff5b34'], ['#05140b', '#54ff9b'], ['#0e0824', '#a585ff'], ['#161204', '#ffd23c']],
 };
 const ENGLISH: RegionStyle = {
   shopWords: ['CAFE', 'PHARMACY', 'DELI', 'BOOKS', 'FLOWERS', 'BAKERY', 'OPTICIAN', 'TAILOR'],
@@ -209,6 +212,10 @@ function shopGoods(style: RegionStyle, small: boolean, anisotropy: number): THRE
   return tex;
 }
 
+/** The neighbours on a street differ: boards and tubes take turns. */
+const signColour = ({ signColors, neon }: RegionStyle, i: number): [string, string] =>
+  neon && i % 2 === 1 ? neon[(i >> 1) % neon.length] : signColors[(i * 3 + Math.floor(i / 8)) % signColors.length];
+
 function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number, small: boolean): THREE.CanvasTexture {
   const w = 128;
   const h = 512;
@@ -219,11 +226,16 @@ function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number,
   for (let i = 0; i < SIGN_COLUMNS * SIGN_ROWS; i++) {
     const x = (i % SIGN_COLUMNS) * w;
     const y = Math.floor(i / SIGN_COLUMNS) * h;
-    const [board, ink] = style.signColors[(i * 3 + Math.floor(i / 8)) % style.signColors.length];
+    const [board, ink] = signColour(style, i);
     ctx.fillStyle = board;
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = ink;
     ctx.lineWidth = 5;
+    if (style.neon && i % 2 === 1) {
+      // Tubes throw their colour on the board round them
+      ctx.shadowColor = ink;
+      ctx.shadowBlur = 26 * fine;
+    }
     ctx.strokeRect(x + 8, y + 8, w - 16, h - 16);
     ctx.fillStyle = ink;
     const word = style.signWords[i % style.signWords.length];
@@ -240,7 +252,46 @@ function uprightSigns(style: RegionStyle, vertical: boolean, anisotropy: number,
       fitText(ctx, word, 0, 0, h - 80, 84);
       ctx.restore();
     }
+    ctx.shadowBlur = 0;
   }
+  const tex = toTexture(canvas, anisotropy);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Pictures for the big screens over a crossing, 4 by 2: colour fields, figures and words, all made up for this game. */
+export function screenPictures(cityId: string, anisotropy: number): THREE.CanvasTexture {
+  const style = cityId === 'tokyo_shibuya' ? JAPAN : cityId === 'cairo_nile' ? EGYPT : ENGLISH;
+  const [w, h] = [512, 288];
+  const [canvas, ctx] = makeCanvas(w * 4, h * 2);
+  const hues: [string, string, string][] = [['#ff2e88', '#5b1bff', '#fff36b'], ['#00c2ff', '#003a8c', '#ffffff'], ['#ff7a00', '#c4002b', '#fff2d0'], ['#12d18e', '#035f5b', '#f4ffcf'], ['#ffd400', '#ff5a00', '#2a0a3c'], ['#8a5bff', '#1c0f5c', '#7dfff0'], ['#ff5470', '#2b1055', '#ffe9ef'], ['#1fe0d0', '#123a6b', '#ffef9f']];
+  hues.forEach(([a, b, c], i) => {
+    const [x, y] = [(i % 4) * w, Math.floor(i / 4) * h];
+    const rand = random(311 + i * 71);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, a);
+    g.addColorStop(1, b);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    for (let k = 0; k < 7; k++) {
+      ctx.globalAlpha = 0.16 + rand() * 0.2;
+      ctx.fillStyle = k % 2 ? c : a;
+      ctx.beginPath();
+      if (i % 2) ctx.arc(x + rand() * w, y + rand() * h, 30 + rand() * 110, 0, 7);
+      else { const [px, s] = [x + rand() * w, 40 + rand() * 90]; ctx.moveTo(px, y); ctx.lineTo(px + s, y); ctx.lineTo(px + s - 160, y + h); ctx.lineTo(px - 160, y + h); }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = c;
+    fitText(ctx, style.shopWords[i % style.shopWords.length], x + w / 2, y + h * 0.46, w - 90, 118);
+    ctx.fillRect(x + w * 0.3, y + h * 0.72, w * 0.4, 9);
+    fitText(ctx, style.signWords[(i * 5 + 2) % style.signWords.length], x + w / 2, y + h * 0.84, w - 200, 40);
+    ctx.restore();
+  });
   const tex = toTexture(canvas, anisotropy);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
@@ -329,7 +380,7 @@ export async function createCityDetailTextures(cityId: string, anisotropy: numbe
   const signs = uprightSigns(style, style === JAPAN, anisotropy, small);
   const vivid = (c: string) => { const { r, g, b } = new THREE.Color(c); return Math.max(r, g, b) - Math.min(r, g, b); };
   const signGlow = Array.from({ length: SIGN_COLUMNS * SIGN_ROWS }, (_, i) => {
-    const [board, ink] = style.signColors[(i * 3 + Math.floor(i / 8)) % style.signColors.length];
+    const [board, ink] = signColour(style, i);
     return vivid(board) >= vivid(ink) ? board : ink;
   });
   await rest();

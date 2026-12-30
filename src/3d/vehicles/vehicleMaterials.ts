@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { look } from '../look';
 import palette from './trimPalette.json';
+import { mirrorsStreet } from './streetMirror';
 
 /** Weather and light shared by every vehicle; updating it costs nothing per car. */
 const conditions = { uWet: { value: 0 } };
@@ -142,6 +143,7 @@ material.clearcoatRoughness = clamp(material.clearcoatRoughness + smoothstep(0.6
     paint.roughness = 0.42;
     paint.clearcoat = 1;
     paint.clearcoatRoughness = 0.04;
+    if (!light) mirrorsStreet(paint, 'clearcoatRadiance');
   }
   return paint;
 }
@@ -196,6 +198,7 @@ export function createGlass(inner = false): THREE.MeshPhysicalMaterial {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 0.94, pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.6));\n#include <opaque_fragment>');
     };
     glass.customProgramCacheKey = () => 'vehicle-glass';
+    mirrorsStreet(glass, 'radiance');
   }
   return glass;
 }

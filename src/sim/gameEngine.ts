@@ -54,6 +54,7 @@ import { buildMappedCity } from '../3d/mappedCity';
 import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '../3d/worldBuilder';
 import { SoundEngine } from '../audio/soundEngine';
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
+import { moveMirror } from '../3d/vehicles/streetMirror';
 import { setPlainMetal, setVehicleConditions } from '../3d/vehicles/vehicleMaterials';
 import { PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
@@ -2024,6 +2025,7 @@ export class SawariGameEngine {
       this.cityWorld?.setAllRound?.(Boolean(this.cockpit?.shown));
       this.atmosphere.follow(phys.position.x, 0, phys.position.z);
       this.atmosphere.bounce(this.getPlayerHeadingRad(), Math.min(1, whole * 0.8));
+      moveMirror(phys.position.x, phys.position.z, this.getPlayerHeadingRad(), whole);
       this.shadeAhead(whole);
       if (raining) this.updateRain(whole, phys.forwardSpeedMs);
       this.wipers?.update(whole, raining);
