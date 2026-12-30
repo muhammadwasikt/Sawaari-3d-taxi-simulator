@@ -205,6 +205,12 @@ export class HandOver {
     // Whoever stands outside takes the hand out of the window first, or the arm would sink through the door
     const out = smoothstep(free, 0.55, 0.9);
     if (out > 0 && !this.driverPays) goal.at.add(this.outside(_v, 0.36 * out)).y += 0.04 * out;
+    // And a little towards the rear, away from the front edge of the window
+    if (free > 0.3 && !this.driverPays) {
+      const h = this.car.heading, aside = 0.07 * smoothstep(free, 0.3, 0.6);
+      goal.at.x -= Math.sin(h) * aside;
+      goal.at.z -= Math.cos(h) * aside;
+    }
     const opens = smoothstep(free, 0, 0.3) * (1 - smoothstep(free, 0.65, 1));
     from.reach(fromHand, null).palm(fromHand, 0).hold(fromHand, goal.at, goal.turn, smoothstep(show, 0, 0.3) * (1 - smoothstep(free, this.driverPays ? 0.6 : 0.8, 1)));
     from.grasp(fromHand, opens, free > 0 ? 1 - smoothstep(free, 0, 0.3) : show > 0 ? 1 : 0);

@@ -9,14 +9,14 @@ There is no graphics chip where this is built (software renderer). Frame rate on
 | 0 | Faults measured on `main` | done but for the open backs of motorcycle and bus (with phase 3) and the old media (at the end) |
 | 1 | Technical and visual audit | done, list below |
 | 2 | Rendering and graphics quality | first part done |
-| 3 | Vehicles and materials | edges and backs done; more shape in the sides and cabins open |
-| 4 | City environments | Cairo, Tokyo and London have marks of their own; New York got little |
+| 3 | Vehicles and materials | done as far as the generated bodies go: tyres, handles, seams, rear lamps, cabins with things in them |
+| 4 | City environments | all four have marks of their own; New York and London by signs, paint and steam |
 | 5 | People and animation | doors, kerbs and medics done; faces, walks and fingers of one figure open |
 | 6 | Physics and camera | done, first part |
 | 7 | Sound and world | done, first part |
-| 8 | Performance | measured only, nothing gained yet |
+| 8 | Performance | measured; as fast as `main` on low, nothing gained. A real device has to say more |
 | 9 | Interface | looked at, found good; nothing changed |
-| 10 | Full regression round, media, report | partly: see the last section |
+| 10 | Full regression round, media, report | done, see the last section |
 
 ## Phase 0
 
@@ -185,15 +185,26 @@ Tail lamps of the eight cars are boxes 7.5 cm deep with a free light guide, brak
 
 ## Payment at the window (`check-windows`)
 
-The scene is 0.5 s shorter now (the notes change hands in 1.0 s, thanks take 0.7 s), so the old limit of 6.8 s for a fare holds: 21 of 22 pass, the van took 7.1 s once with a passenger of short arms. The two distances between hands and notes are no longer judged here: they were measured for an animation in which both palms met at one point, and `check-hands` looks at the same moment finger by finger. That one still fails by 1 to 4 mm of skin in the notes, as on `main`.
+The scene is 0.5 s shorter now (thanks take 0.6 s; giving the notes less time as well made one arm touch the hatchback), so the old limit of 6.8 s for a fare holds: 21 of 22 pass, the van took 7.1 s once with a passenger of short arms. The two distances between hands and notes are no longer judged here: they were measured for an animation in which both palms met at one point, and `check-hands` looks at the same moment finger by finger. That one still fails by 1 to 4 mm of skin in the notes, as on `main`.
 
 `check-flicker` (brightness between two quality steps), `check-rain` (umbrellas near walls in London and Cairo) and `check-cabin` for the coupe by day fail on `main` too. In `check-rain` the umbrellas near walls count more in Cairo than on `main`, 922 against 470 of 17,143 looks, one run each.
 
+## Last round
+
+Pictures at the same places, `main` on the left: `docs/aaa/before_after.webp`.
+
+- Pass: types, 160 unit tests, build, `npm audit` 0, CI on GitHub (since 90ba18b), states, crashes, camera, accidents in four cities, ambulance, drop-off, pops in four cities, portal, CrazyGames, start page, smooth, bonnet, damage, start, panels, holes, headlights.
+- `check-limbs`: the round found an arm 2.9 cm in the hatchback's window frame, made by the last change. The hand now leaves the window a little to the rear. After that all nine cars passed, but the rickshaw showed a foot 2.6 cm under the floor for one picture when it was driven after three other cars; it passes when it is driven alone.
+- That last change came after the round; run again after it: `check-limbs`, `check-hands`, `check-windows`.
+- `check-windows`: hatchback, van, modern taxi and rickshaw pass in New York and London.
+
 ## Open
 
-- `public/promo/sawari-promo.mp4` (45 s), `home-film*.mp4` and their posters are recorded anew on 30 December, before the deeper rear lamps.
-- Real frame rate on a phone and a desktop: nobody has measured it. The new paint shader is the first thing to look at.
-- More shape in the sides of the cars, richer cabins, New York, pale tips on trees, traffic behaviour, KTX2 textures: not begun.
-- `check-smooth`, Tokyo, pattern "phone": cars 3.1 % in one of three runs (limit 3), 2.3 and less otherwise.
-- `check-hands`: 4 to 5 mm of skin in the notes in one or two pictures, as on `main`.
-- `check-windows`: 36 of 36 fail on limits made for the animation before the notes went from hand to hand.
+- Real frame rate on a phone and a desktop: nobody has measured it. On the desk the paint of the cars is the first thing to look at.
+- `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are of 30 December, before the deeper rear lamps.
+- Lighthouse on a deployed build.
+- Body shapes are generated. Models made by hand would go further: `docs/VEHICLE_ASSETS.md`.
+- Traffic behaviour, KTX2 textures: not begun. Menus and garage were looked at and left as they are.
+- `check-steering`: 2 to 4 failures that change from run to run, 1 to 5 on `main`. It depends on real time under load.
+- `check-hands`: 1 to 4 mm of skin in the notes with some figures, as on `main`.
+- `check-flicker`, `check-rain` (London, Cairo) and `check-cabin` (pickup, van, coupe) fail on `main` as well.
