@@ -62,7 +62,15 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 /** Radians a second that a blow from another car turns the taxi at most: the driver keeps hold of the wheel. */
 const MOST_SPIN = 0.7;
 
+/** Hardest braking and hardest cornering on a dry road, in metres a second squared. */
+const BRAKES_MOST = 12.5;
+const TYRES_MOST = 13.5;
+
 export class PhysicsSimulation {
+  /** What engine or brake give just now, a kilo. */
+  private pull = 0;
+  /** Metres a second at which the tyres slide sideways, beyond what they do in any bend. */
+  slip = 0;
   private stepDebt = 0;
   /** How the taxi drove before the last step; what is drawn lies between that and now. */
   private before = { forward: 0, steer: 0, spin: 0 };
@@ -895,7 +903,8 @@ export class PhysicsSimulation {
       // 4. Longitudinal Drive / Brake / Reverse & Bicycle Yaw Cornering
       if (groundedWheels > 0) {
         const accelScale = (spec.accelerationForce / spec.massKg) * 4.4;
-        const brakeScale = (spec.brakeForce / spec.massKg) * 4.9 * surfaceBrakeMult * damageBrakeMult;
+        // No tyre of a street car stops it harder than this
+        const brakeScale = Math.min(BRAKES_MOST, (spec.brakeForce / spec.massKg) * 4.9) * surfaceBrakeMult * damageBrakeMult;
         let driveForce = 0;
 
         if (input.throttle > 0.01) {
@@ -920,6 +929,13 @@ export class PhysicsSimulation {
             driveForce = -accelScale * 0.66 * damageEngineMult * input.brake * bodyMass;
           }
         }
+
+        // An engine pulls and a brake bites within a moment, not from one step to the next; both let go sooner
+        const asked = driveForce / bodyMass;
+        const rate = asked === 0 || asked * this.pull < 0 ? 22 : Math.abs(asked) < Math.abs(this.pull) ? 14 : asked * vFwd < 0 ? 15 : 8;
+        this.pull += (asked - this.pull) * (1 - Math.exp(-rate * subDt));
+        if (asked === 0 && Math.abs(this.pull) < 0.05) this.pull = 0;
+        driveForce = this.pull * bodyMass;
 
         // Taken off softly by itself; the brakes make no sound and the lamps stay dark
         const over = input.mostMs == null ? -1 : vFwd - input.mostMs;
@@ -949,7 +965,10 @@ export class PhysicsSimulation {
         // Progressive lateral tire grip + mild cornering drive assist so turns hold momentum cleanly
         const stunned = this.simS < this.stunnedUntil;
         const lateralGrip = (stunned ? 2.2 : input.handbrake ? 3.8 : 12.2) * spec.handlingGrip * handlingMult;
-        const lateralForce = -vLat * lateralGrip * bodyMass;
+        // Beyond what the tyres hold the car runs wide instead of turning as if on rails
+        const holds = TYRES_MOST * spec.handlingGrip * handlingMult;
+        const lateralForce = THREE.MathUtils.clamp(-vLat * lateralGrip, -holds, holds) * bodyMass;
+        this.slip = stunned ? 0 : Math.max(0, Math.abs(vLat) - 0.9);
 
         body.applyImpulse(
           {
@@ -1194,6 +1213,7 @@ export class PhysicsSimulation {
   }
 
   resetVehicleUpright(x: number, z: number, headingRad: number): void {
+    this.pull = this.slip = 0;
     this.stoodAt = null;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingRad);
     this.playerBody.setTranslation({ x, y: 0.03, z }, true);

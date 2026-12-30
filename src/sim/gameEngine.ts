@@ -2017,6 +2017,10 @@ export class SawariGameEngine {
       this.sound.updateEngine(phys.rpmNormalized, true, input.throttle, phys.gear);
       this.sound.updateRoad(Math.abs(phys.forwardSpeedMs), surfaceType);
       this.sound.updateRain(raining);
+      const v = Math.abs(phys.forwardSpeedMs);
+      // Braked hard from some speed, on the handbrake, or carried wide in a bend
+      this.sound.updateSkid(THREE.MathUtils.clamp(this.physics.slip * 0.45 + (v > 4 ? (input.handbrake ? 0.7 : Math.max(0, input.brake - 0.8) * 2.2 * Math.min(1, (v - 4) / 9)) : 0), 0, 1), surfaceType);
+      this.sound.updateCity(0.4 + 0.6 * Math.min(1, this.settings.trafficDensity));
     }
 
     // 4. World Streaming, Sun Shadow Anchor, Rain
@@ -2556,6 +2560,8 @@ export class SawariGameEngine {
     this.shot = null;
     this.carFrame = new CarFrame(model, this.getVehicleSpec(this.saveData.selectedVehicleId), this.currentCity.drivingSide);
     this.carFrame.onWindow = () => this.sound.playWindow();
+    this.carFrame.onDoor = (shuts) => this.sound.playDoor(shuts);
+    this.sound.setVehicle(this.carFrame.spec.vehicleClass);
     this.rain.setCar(model.chassisGroup, this.carFrame.cabin);
     const rest = model.root.getObjectByName('wipers_rest');
     this.wipers?.dispose();

@@ -1,4 +1,5 @@
-import type { GameSettings, SurfaceType } from '../types';
+import type { GameSettings, SurfaceType, VehicleSpec } from '../types';
+import { voiceOf } from './voices';
 
 const MUTED_KEY = 'sawari_muted_v1';
 
@@ -29,6 +30,16 @@ export class SoundEngine {
   private noise: AudioBufferSourceNode | null = null;
   private rainFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
+  private subGain: GainNode | null = null;
+  private humOsc: OscillatorNode | null = null;
+  private humGain: GainNode | null = null;
+  private beatOsc: OscillatorNode | null = null;
+  private beatGain: GainNode | null = null;
+  private skidGain: GainNode | null = null;
+  private skidFilter: BiquadFilterNode | null = null;
+  private cityGain: GainNode | null = null;
+  private voice = voiceOf('sedan');
+  private farHornAt = 0;
   private lastGear = 'N';
   private shiftUntil = 0;
   private sirenOsc: OscillatorNode | null = null;
@@ -46,6 +57,18 @@ export class SoundEngine {
       const vol = this.muted ? 0 : settings.masterVolume;
       this.masterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.04);
     }
+  }
+
+  /** Another car, another engine. */
+  setVehicle(vehicleClass: VehicleSpec['vehicleClass']): void {
+    this.voice = voiceOf(vehicleClass);
+    this.tuneEngine();
+  }
+
+  private tuneEngine(): void {
+    if (!this.ctx || !this.engineOsc || !this.subGain) return;
+    this.engineOsc.type = this.voice.wave;
+    this.subGain.gain.setTargetAtTime(this.voice.deep, this.ctx.currentTime, 0.05);
   }
 
   /** The driver sits behind closed windows. */
@@ -117,10 +140,30 @@ export class SoundEngine {
       this.engineGain = this.ctx.createGain();
       this.engineGain.gain.value = 0;
 
+      this.subGain = this.ctx.createGain();
       this.engineOsc.connect(this.engineFilter);
-      this.engineSubOsc.connect(this.engineFilter);
+      this.engineSubOsc.connect(this.subGain);
+      this.subGain.connect(this.engineFilter);
       this.engineFilter.connect(this.engineGain);
       this.engineGain.connect(this.masterGain);
+
+      // The strokes of a small engine beat through its loudness; an electric motor sings above it
+      this.beatOsc = this.ctx.createOscillator();
+      this.beatOsc.frequency.value = 12;
+      this.beatGain = this.ctx.createGain();
+      this.beatGain.gain.value = 0;
+      this.beatOsc.connect(this.beatGain);
+      this.beatGain.connect(this.engineGain.gain);
+      this.beatOsc.start();
+      this.humOsc = this.ctx.createOscillator();
+      this.humOsc.type = 'sine';
+      this.humOsc.frequency.value = 300;
+      this.humGain = this.ctx.createGain();
+      this.humGain.gain.value = 0;
+      this.humOsc.connect(this.humGain);
+      this.humGain.connect(this.masterGain);
+      this.humOsc.start();
+      this.tuneEngine();
 
       this.engineOsc.start();
       this.engineSubOsc.start();
@@ -148,6 +191,8 @@ export class SoundEngine {
       [this.exhaustFilter, this.exhaustGain] = branch('bandpass', 90, 2.2);
       [this.tyreFilter, this.tyreGain] = branch('lowpass', 420, 0.4);
       [this.windFilter, this.windGain] = branch('bandpass', 900, 0.5);
+      [this.skidFilter, this.skidGain] = branch('bandpass', 1250, 5);
+      this.cityGain = branch('lowpass', 210, 0.3)[1];
       // Rain: a drumming on the roof for whoever sits under it, a rustle outside
       this.rainFilter = this.ctx.createBiquadFilter();
       this.rainFilter.type = 'bandpass';
@@ -181,7 +226,7 @@ export class SoundEngine {
     }
     const t = this.ctx.currentTime;
     if (!active || this.muted) {
-      for (const gain of [this.engineGain, this.exhaustGain, this.tyreGain, this.windGain]) gain?.gain.setTargetAtTime(0, t, 0.06);
+      for (const gain of [this.engineGain, this.exhaustGain, this.tyreGain, this.windGain, this.humGain, this.beatGain, this.skidGain, this.cityGain]) gain?.gain.setTargetAtTime(0, t, 0.06);
       return;
     }
     // The note dips for a moment at each gear change
@@ -190,15 +235,21 @@ export class SoundEngine {
       this.lastGear = gear;
     }
     const load = t < this.shiftUntil ? 0 : Math.min(1, Math.max(0, throttle));
-    const baseFreq = 34 + rpmNormalized * 118;
+    const { voice } = this;
+    const baseFreq = voice.idle + rpmNormalized * voice.climb;
     this.engineOsc.frequency.setTargetAtTime(baseFreq, t, 0.09);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, t, 0.09);
     // Under load the engine sounds brighter and louder; coasting it goes quiet
-    this.engineFilter.frequency.setTargetAtTime(130 + rpmNormalized * (260 + load * 420), t, 0.08);
+    this.engineFilter.frequency.setTargetAtTime((130 + rpmNormalized * (260 + load * 420)) * voice.bright, t, 0.08);
     const volume = this.settings.engineVolume;
-    this.engineGain.gain.setTargetAtTime((0.045 + load * 0.04) * volume, t, 0.08);
+    const loud = (0.045 + load * 0.04) * volume * voice.loud;
+    this.engineGain.gain.setTargetAtTime(loud, t, 0.08);
+    this.beatOsc?.frequency.setTargetAtTime(baseFreq / 4, t, 0.09);
+    this.beatGain?.gain.setTargetAtTime(loud * voice.beat * (1 - rpmNormalized * 0.55), t, 0.08);
+    this.humOsc?.frequency.setTargetAtTime(190 + rpmNormalized * 760, t, 0.12);
+    this.humGain?.gain.setTargetAtTime(voice.hum * (0.003 + rpmNormalized * 0.008 + load * 0.006) * volume, t, 0.1);
     this.exhaustFilter?.frequency.setTargetAtTime(baseFreq * 1.5, t, 0.08);
-    this.exhaustGain?.gain.setTargetAtTime((0.03 + load * 0.07) * volume, t, 0.08);
+    this.exhaustGain?.gain.setTargetAtTime((0.03 + load * 0.07) * volume * voice.exhaust, t, 0.08);
   }
 
   /** Tyre roar and wind; call after updateEngine. */
@@ -212,6 +263,84 @@ export class SoundEngine {
     this.tyreGain.gain.setTargetAtTime(0.055 * loud * Math.sqrt(pace) * volume, t, 0.12);
     this.windFilter.frequency.setTargetAtTime(500 + pace * 1100, t, 0.15);
     this.windGain.gain.setTargetAtTime(0.09 * pace * pace * volume, t, 0.15);
+  }
+
+  /** Tyres that slide or are braked hard. `slide` from 0 to 1. */
+  updateSkid(slide: number, surface: SurfaceType): void {
+    if (!this.ctx || !this.skidGain || !this.skidFilter || this.muted) return;
+    const t = this.ctx.currentTime;
+    // On a wet road rubber hisses instead of screaming
+    const wet = surface !== 'asphalt';
+    this.skidFilter.frequency.setTargetAtTime((wet ? 2300 : 1120) + slide * 260 + Math.sin(t * 23) * 45, t, 0.05);
+    this.skidFilter.Q.setTargetAtTime(wet ? 0.7 : 6, t, 0.1);
+    this.skidGain.gain.setTargetAtTime(slide * (wet ? 0.05 : 0.3) * this.settings.sfxVolume, t, slide > 0.05 ? 0.05 : 0.12);
+  }
+
+  /** The city all round: a low hum of traffic, and now and then a horn some streets away. */
+  updateCity(busy: number): void {
+    if (!this.ctx || !this.cityGain || !this.outside || this.muted) return;
+    const t = this.ctx.currentTime;
+    const volume = this.settings.sfxVolume;
+    this.cityGain.gain.setTargetAtTime(busy * (0.05 + 0.012 * Math.sin(t * 0.23) + 0.008 * Math.sin(t * 0.61)) * volume, t, 0.6);
+    if (t < this.farHornAt) return;
+    const first = this.farHornAt === 0;
+    this.farHornAt = t + 9 + (Math.random() * 26) / Math.max(0.2, busy);
+    if (first || busy <= 0) return;
+    const far = this.ctx.createBiquadFilter();
+    far.type = 'lowpass';
+    far.frequency.value = 620 + Math.random() * 500;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    const pitch = 0.86 + Math.random() * 0.3;
+    const blows = Math.random() < 0.4 ? 2 : 1;
+    let at = t + 0.02;
+    for (let i = 0; i < blows; i++) {
+      const long = 0.12 + Math.random() * 0.4;
+      gain.gain.setTargetAtTime((0.012 + Math.random() * 0.014) * volume, at, 0.02);
+      gain.gain.setTargetAtTime(0, at + long, 0.06);
+      at += long + 0.16;
+    }
+    for (const note of [392, 494]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = note * pitch;
+      osc.connect(far);
+      osc.start(t);
+      osc.stop(at + 0.5);
+    }
+    far.connect(gain);
+    gain.connect(this.outside);
+  }
+
+  /** The catch of a door that opens, or the thud with which it shuts. */
+  playDoor(shuts: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.noise?.buffer || this.muted) return;
+    const t = this.ctx.currentTime;
+    const volume = this.settings.sfxVolume;
+    const click = this.ctx.createBufferSource();
+    click.buffer = this.noise.buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = shuts ? 420 : 1900;
+    filter.Q.value = 0.9;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime((shuts ? 0.3 : 0.1) * volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + (shuts ? 0.11 : 0.045));
+    click.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    click.start(t, Math.random(), 0.14);
+    if (!shuts) return;
+    const osc = this.ctx.createOscillator();
+    const body = this.ctx.createGain();
+    osc.frequency.setValueAtTime(96, t);
+    osc.frequency.exponentialRampToValueAtTime(46, t + 0.12);
+    body.gain.setValueAtTime(0.26 * volume, t);
+    body.gain.exponentialRampToValueAtTime(0.0008, t + 0.17);
+    osc.connect(body);
+    body.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.18);
   }
 
   updateRain(raining: boolean): void {
@@ -309,7 +438,9 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(110, t);
+    // No two knocks alike
+    const pitch = 0.82 + Math.random() * 0.4;
+    osc.frequency.setValueAtTime(110 * pitch, t);
     osc.frequency.exponentialRampToValueAtTime(28, t + 0.22);
     gain.gain.setValueAtTime((0.45 + 0.35 * scale) * scale * this.settings.sfxVolume, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
@@ -329,7 +460,7 @@ export class SoundEngine {
     noise.buffer = buf;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 950;
+    filter.frequency.value = 950 * pitch;
     const nGain = this.ctx.createGain();
     nGain.gain.setValueAtTime(0.32 * scale * this.settings.sfxVolume, t);
     nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
@@ -358,7 +489,7 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(Math.max(0.0012, 0.09 * this.settings.sfxVolume), ctx.currentTime + 0.02);
     gain.connect(this.masterGain);
-    const oscs = [392, 494].map((freq) => {
+    const oscs = this.voice.horn.map((freq) => {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.value = freq;
@@ -453,6 +584,8 @@ export class SoundEngine {
       this.engineOsc?.stop();
       this.engineSubOsc?.stop();
       this.sirenOsc?.stop();
+      this.humOsc?.stop();
+      this.beatOsc?.stop();
       this.noise?.stop();
       void this.ctx?.close();
     } catch {

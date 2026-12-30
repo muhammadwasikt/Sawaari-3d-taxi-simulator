@@ -82,7 +82,7 @@ function wireWheel(R, W, count, rimColour = 'chrome') {
   }
   return [
     ...tyre.map(([name, m]) => [name, lined(m)]),
-    [rimColour, turned([[R * 0.87, -W * 0.36], [inner, -W * 0.22], [inner * 0.985, 0], [inner, W * 0.22], [R * 0.87, W * 0.36]], 26)],
+    [rimColour, lined(turned([[R * 0.87, -W * 0.36], [inner, -W * 0.22], [inner * 0.985, 0], [inner, W * 0.22], [R * 0.87, W * 0.36]], 26))],
     ['steel', join(...spokes)],
     ['alloyDark', solid(new THREE.CylinderGeometry(R * 0.13, R * 0.13, Math.min(0.1, W * 1.1), 14).rotateZ(Math.PI / 2))],
   ];

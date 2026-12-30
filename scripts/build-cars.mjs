@@ -4,6 +4,8 @@
  * here; no outside model or texture is used.
  *
  * Usage: node scripts/build-cars.mjs [out-dir] [class ...]
+ * Not the rickshaw: `tuk_tuk.glb` and `tuk_tuk_hd.glb` come from scripts/blender/rickshaw and are newer than what this
+ * file would write. Name the classes you want, or put those two back afterwards.
  * Needs, outside the game's own dependencies (set TOOLS_DIR to where they are installed):
  *   npm i --no-save meshoptimizer @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
  *
@@ -537,6 +539,8 @@ function buildCar(file, c) {
       trim(target, 'blackGloss', skin(surround));
       // Pillars and frames have an inner side as well
       trim(target, 'cabin', flip(offset(surround, -0.014)));
+      // and between the two an edge, or one looks behind the outer sheet from the side
+      trim(target, 'blackMatte', rim(surround, 0.014, true));
     }
     return rest;
   };

@@ -9,11 +9,11 @@ There is no graphics chip where this is built (software renderer). Frame rate on
 | 0 | Faults measured on `main` | done but for the open backs of motorcycle and bus (with phase 3) and the old media (at the end) |
 | 1 | Technical and visual audit | done, list below |
 | 2 | Rendering and graphics quality | first part done |
-| 3 | Vehicles and materials | |
+| 3 | Vehicles and materials | edges and backs done; more shape in the sides and cabins open |
 | 4 | City environments | Cairo walls, Tokyo lights done; London and New York open |
 | 5 | People and animation | |
-| 6 | Physics and camera | |
-| 7 | Sound and world | |
+| 6 | Physics and camera | done, first part |
+| 7 | Sound and world | done, first part |
 | 8 | Performance | |
 | 9 | Interface | |
 | 10 | Full regression round, media, report | |
@@ -81,3 +81,30 @@ Pictures, before on the left: `docs/aaa/`.
 | Thousand triangles | 1002 / 1062 | 1014 / 1074 |
 
 Beside parked cars more is drawn: standing next to one in Cairo 174 calls and 804 thousand triangles for 123 and 699. The cost of the new shader on a graphics chip is **not measured**; there is none here.
+
+## Phase 3: vehicles
+
+- `check-panels` passes for every vehicle, for the first time: motorcycle 49.5 to 2.0, bus 31.6 to 9.9 per mille (limit 27). The rim of the wire wheel had no inner side. Window frames and pillars were two sheets with nothing between; they have an edge now, on all cars.
+- 29 of 31 models were built anew with `build-cars.mjs`; before the change the script gave the very same files, byte for byte. **The two rickshaw files were not touched:** they come from the Blender project and are newer than what the script would write. The script says so now.
+- About 1,000 triangles and 5 to 15 KB more for a car.
+
+## Phase 6: driving
+
+- Engine and brake build up within about a tenth of a second instead of at once. Hardest braking 12.5 m/s2, it was up to 17.7. Beyond 13.5 m/s2 sideways the car runs wide.
+- The body dives and leans about a third more on its springs.
+- A slower steering rack was tried and taken back: it made driving harder for somebody without practice.
+
+`check-handling`, four cities, 240 s each, one run: kerbs touched 20 before, 23 now; knocks 7 before, 9 now. Within the limits of the check, but not better. The numbers are small and one run each.
+
+## Phase 7: sound
+
+- Each of the nine vehicles has an engine and a horn of its own (`audio/voices.ts`): electric hum for the hybrid, single strokes for the rickshaw. Measured middle of the spectrum at the same load: 65 Hz (pickup) to 148 Hz (coupe); all had the same sound before.
+- New: tyres that scream on dry and hiss on wet road, door catch and thud, a hum of the city with a far horn now and then. No two knocks sound alike.
+- Nobody has listened to it: there are no loudspeakers here. Only level and spectrum were measured.
+
+## Checks that also fail on `main`
+
+- `check-rims`: "never joined" on the lowest step for coupe and rickshaw, the same on `main`. The check waits 25 s of real time and this renderer is slow; the cause is not proven.
+- `check-rules`: a lawful driver in London finishes no ride, on `main` too. The police stop of 9.2 s that failed there passes now.
+- `check-steering`: 5 failures on `main` in one run, 1 and then 0 here. It depends on real time under load.
+- `check-crashes`: "two hurt" failed once here and passed on the next run.

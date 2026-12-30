@@ -134,6 +134,9 @@ export class CarFrame {
 
   /** A window begins to move. */
   onWindow?: () => void;
+  /** A door leaves its catch, or falls shut. */
+  onDoor?: (shuts: boolean) => void;
+  private ajar = new Set<Door>();
 
   /** Lets the front window of a side down into the door (1), or shuts it (0). */
   window(which: 'driver' | 'kerb', open: number): void {
@@ -160,7 +163,12 @@ export class CarFrame {
   }
 
   swing(door: Door | null, amount: number): void {
-    if (door) door.pivot.rotation.y = amount * 1.05 * door.opens;
+    if (!door) return;
+    if (amount > 0.004 !== this.ajar.has(door)) {
+      if (!this.ajar.delete(door)) this.ajar.add(door);
+      this.onDoor?.(!this.ajar.has(door));
+    }
+    door.pivot.rotation.y = amount * 1.05 * door.opens;
   }
 
   /** How far before the hips the feet can stand: up to the pedals, or under the seat in front. */
