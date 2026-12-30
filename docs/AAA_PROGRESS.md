@@ -181,11 +181,11 @@ The view from the driver's seat was bare, most of all in the rickshaw. Now (`src
 
 ## Rear lamps and arches
 
-Tail lamps of the eight cars are boxes 7.5 cm deep with a free light guide, brake lamps in steps and walls between the chambers. The edge of the wheel arch is cut from finer triangles and is no longer ragged. 7,000 to 10,500 triangles and 46 to 87 kB more for each car. The yellow lines of New York are the same on every quality. **Not checked yet:** `check-panels`, `check-holes`, `check-headlights`, `check-rain`, `check-flicker`.
+Tail lamps of the eight cars are boxes 7.5 cm deep with a free light guide, brake lamps in steps and walls between the chambers. The edge of the wheel arch is cut from finer triangles and is no longer ragged. 7,000 to 10,500 triangles and 46 to 87 kB more for each car. The yellow lines of New York are the same on every quality. `check-panels`, `check-holes` and `check-headlights` pass.
 
 ## Open
 
-- `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.
+- `public/promo/sawari-promo.mp4` (45 s), `home-film*.mp4` and their posters are recorded anew on 30 December, before the deeper rear lamps.
 - Real frame rate on a phone and a desktop: nobody has measured it. The new paint shader is the first thing to look at.
 - More shape in the sides of the cars, richer cabins, New York, pale tips on trees, traffic behaviour, KTX2 textures: not begun.
 - `check-smooth`, Tokyo, pattern "phone": cars 3.1 % in one of three runs (limit 3), 2.3 and less otherwise.

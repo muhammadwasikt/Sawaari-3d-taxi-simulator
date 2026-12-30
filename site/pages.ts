@@ -32,7 +32,7 @@ export interface Page {
 const first = '2026-12-23';
 const latest = '2026-12-24';
 /** The day the gameplay video of now was published: for the sitemap and the data on two pages. */
-export const VIDEO_DAY = '2026-12-29';
+export const VIDEO_DAY = '2026-12-30';
 const guide = { kind: 'article', section: 'guide', parent: 'guide.html', published: first, updated: first } as const;
 const city = { kind: 'article', section: 'guide', parent: 'cities.html', published: first, updated: first } as const;
 const about = { kind: 'page', section: 'about', published: first, updated: first } as const;

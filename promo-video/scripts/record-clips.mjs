@@ -25,7 +25,7 @@ const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 const CLIPS = {
   newyork: { city: 'metro_central', sec: 4.2, pace: 10.4, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(4, 10.4); }, ready: () => __sawariEngine.speedKmh > 33 && __ahead(4, 26) === 0 && __oncoming() > 0 },
   offer: { city: 'london_thames', sec: 5, pace: 8.3, before: () => { __run(8, 0, () => __sawariEngine.jobs.pendingDispatchOffer); __run(0.3); }, at: { 1.4: () => __sawariEngine.acceptDispatchOffer() } },
-  boarding: { city: 'london_thames', settings: { cameraDistance: 0.75 }, sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.9); } },
+  boarding: { city: 'london_thames', settings: { cameraDistance: 0.75 }, sec: 5, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __sawariTestWarp(); __run(0.1); } },
   inside: { city: 'tokyo_shibuya', settings: { cameraMode: 'inside', timeOfDay: 'night' }, sec: 4, pace: 7.9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __clearAhead(120); __run(2, 7.9); }, ready: () => __turnIn() > 45 && __sawariEngine.speedKmh > 24 },
   wheel: { city: 'tokyo_shibuya', touch: true, settings: { cameraMode: 'inside', steeringMode: 'wheel' }, sec: 4, pace: 9, before: () => { __run(1); __sawariEngine.acceptDispatchOffer(); __run(2, 9); }, ready: () => __turnIn() < 16 && __turnIn() > 9 && __sawariEngine.speedKmh > 20 && __ahead(5, 30) === 0 },
   // Backwards towards a car that stands behind the taxi, with a passenger on the back seat
