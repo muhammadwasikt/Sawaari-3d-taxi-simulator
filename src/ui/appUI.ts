@@ -1,3 +1,4 @@
+import { count } from '../start/count';
 import { CLOSED, hasTouch } from '../config/paths';
 import { liveInFrame } from './closed';
 import { carForCity, RICKSHAW_CITY, RICKSHAW_ID } from '../game/homeCity';
@@ -398,6 +399,7 @@ export class SawariUI {
         el.blur();
         this.engine.sound.unlock();
         this.engine.sound.playChime('click');
+        count('drive_pressed', this.saveData.selectedCityId, this.saveData.selectedVehicleId);
         this.engine.setGameState('playing');
       });
     });

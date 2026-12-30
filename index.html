@@ -160,6 +160,8 @@
     (() => {
       const words = ['The 3D game cannot run in this browser', 'The 3D game could not start', 'This is taking long. You can wait, or load the page again.', 'The connection is weak, trying again'];
       const loader = document.getElementById('loader');
+      // Kept from the start, for the loading screen is cleared when the game's menus come
+      const heading = loader.querySelector('h1');
       window.sawariPlain = (code, reason = '', facts = '') => {
         const page = document.getElementById('plain');
         if (!page || document.body.dataset.state === 'plain') return;
@@ -172,6 +174,7 @@
           document.querySelectorAll('style, link[rel="stylesheet"]').forEach((el) => el !== css && el.remove());
           document.querySelector('meta[name="viewport"]').content = 'width=device-width, initial-scale=1.0';
           document.body.replaceChildren(page.content.cloneNode(true));
+          if (heading) document.querySelector('[data-heading]')?.replaceWith(heading);
           const why = document.getElementById('plain-why');
           why.textContent = code === 'GL-0' ? words[0] : words[1];
           // At the top, so that a screenshot tells what happened

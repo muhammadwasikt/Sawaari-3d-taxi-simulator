@@ -1,11 +1,11 @@
 import { CLOSED_DETAILS, DETAILS, HEADING, HOME_LINKS, SUMMARY } from '../src/config/about';
 import { iconLinks } from './icons';
 import { fromPortal } from '../src/config/portal';
-import { AUTHOR, PAGES } from './pages';
+import { AUTHOR, PAGES, VIDEO_DAY } from './pages';
 import { accountMeta, authorEntity, esc, footer, header, publisherEntity, type SiteSettings } from './render';
 import { withTagManager } from './tagManager';
 
-export const HOME_TITLE = 'Free 3D Taxi Simulator Game – Play Online, No Download | Sawari';
+export const HOME_TITLE = 'Free 3D Taxi Simulator Game Online, No Download | Sawari';
 export const HOME_DESCRIPTION = 'Drive a taxi through real streets of New York, London, Tokyo and Cairo. Free 3D browser game for computer and phone: nine cars, traffic rules, offline play.';
 
 /** For the page of the game itself; what the game is stands on the page at the root (site/landing.ts). */
@@ -45,7 +45,7 @@ export function data(s: SiteSettings): object {
         datePublished: '2026-12-18',
         dateModified: updated,
       },
-      { '@type': 'VideoObject', '@id': `${base}/gameplay.html#video`, name: 'Sawari gameplay video', description: PAGES.find((p) => p.file === 'gameplay.html')!.description, thumbnailUrl: `${base}/promo/poster.jpg`, uploadDate: '2026-12-29T08:00:00Z', duration: 'PT45S', contentUrl: `${base}/promo/sawari-promo.mp4` },
+      { '@type': 'VideoObject', '@id': `${base}/gameplay.html#video`, name: 'Sawari gameplay video', description: PAGES.find((p) => p.file === 'gameplay.html')!.description, thumbnailUrl: `${base}/promo/poster.jpg`, uploadDate: `${VIDEO_DAY}T08:00:00Z`, duration: 'PT45S', contentUrl: `${base}/promo/sawari-promo.mp4` },
       { '@type': 'WebSite', '@id': `${base}/#site`, name: 'Sawari', url: `${base}/`, inLanguage: 'en', publisher: { '@id': `${base}/#publisher` } },
       publisherEntity(s),
       authorEntity(s),
@@ -66,7 +66,8 @@ const plain = (): string => `<template id="plain">
       <li>Close other tabs with games or video, or try another browser or device.</li>
     </ul>
     <p><a class="cta" href="/play">Try again</a></p></section>
-    <h1>${HEADING}</h1>
+    <!-- The heading of the loading screen moves here (index.html), so that the page has only one -->
+    <div data-heading></div>
     <p>${SUMMARY}</p>
     <h2>What you do in the game</h2>
     <p>Take an offer, follow the arrows, and stop where the passenger waits. They walk to the car, get in, and pay at the window when you arrive. ${DETAILS}</p>
@@ -89,7 +90,7 @@ export function renderClosed(html: string): string {
     icons: '',
     introduction: `<h1>${HEADING}</h1>\n      <p>${SUMMARY}</p>\n      <p class="ld-more">${CLOSED_DETAILS}</p>`,
     // The words for a browser without 3D and the button, nothing to read on
-    'plain page': `${plain().replace(header('/'), '').replace(/<h1>[\s\S]*<\/main>/, '</main>').replace(footer(), '')}`,
+    'plain page': `${plain().replace(header('/'), '').replace(/<!-- The heading of[\s\S]*<\/main>/, '</main>').replace(footer(), '')}`,
     'tag manager: head': '',
     'tag manager: body': '',
   };
@@ -141,5 +142,5 @@ export function renderHome(html: string, s: SiteSettings, portal = ''): string {
       .replace(/ (src|href)="\/(?!\/)/g, ' $1="./')
       .replace("css.href = '/site.css'", "css.href = './site.css'");
   }
-  return withTagManager(html, portal).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
+  return withTagManager(html, portal, s.base).replaceAll('__SAWARI_BASE__', s.base).replaceAll('__SAWARI_EMAIL__', s.email);
 }

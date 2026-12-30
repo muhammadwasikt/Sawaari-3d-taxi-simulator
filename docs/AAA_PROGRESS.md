@@ -131,6 +131,25 @@ The CrazyGames build still comes out: 95 files, 16.5 MB, ZIP 9.7 MB (16.1 and 9.
 
 16 of the 20 are new, among them the two with the money. In the other four the robot that drives for the camera leaves the road, in the build of `main` too, so the old ones stay: `cairo-taxi-game`, `new-york-taxi-game`, `tuk-tuk-cabin-view`, `touch-steering-wheel-on-phone`. The first and third still show Cairo in brick.
 
+## After the first review
+
+### The driver's hands
+
+Not only during boarding: **in all eight cars the hands never reached the wheel**, palms 18 to 20 cm short of it, on `main` too. The wheel stood 77 cm from the shoulder, and an arm is 53 cm long. The wheel now stands where arms reach it, with a column to the dashboard, the driver leans on slightly, and the hands stay on it while passengers get in and out. `check-limbs` measures it from now on. The 24 car files were built again for this; the rickshaw's were not touched.
+
+| Largest distance from palm to rim while a passenger gets in or out | before | now |
+| --- | --- | --- |
+| Hatchback, low | 134 cm | 3.9 cm |
+| Rickshaw, low | 94 cm | 4.7 cm |
+
+Four to five centimetres are what a palm that holds a rim measures; the limit is six.
+
+### Site and search engines
+
+- **Largest Contentful Paint of the start page on a phone: 4.4 s before, 1.0 s now** (Pixel 5 emulated, 1.6 Mbit/s, processor four times slower, median of three; not Lighthouse, which is not installed here). The largest element was the film, not the picture: Chrome passes over pictures that fill the window. The picture now fades out above and below. Loading Tag Manager later did **not** change this number by itself; it takes the container (a stand-in of 350 KB here, the real one is not reachable) from 0.3 s to after the page has loaded, 3.5 s.
+- One H1 on /play, titles of at most 60 characters, one date for the video, events `drive_pressed` and `ride_completed` (`docs/ANALYTICS.md`).
+- Visits that end before the page has loaded and nobody touched anything are no longer counted.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.

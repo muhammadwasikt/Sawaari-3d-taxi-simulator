@@ -5,6 +5,7 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave, payFine } from './game/economy';
 import { Loader } from './ui/loader';
+import { count } from './start/count';
 import { codeOf, countStart, DamagedFile, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
 import { openGraphics } from './start/graphics';
 import { patientWasm } from './start/memory';
@@ -168,6 +169,7 @@ async function bootstrap(): Promise<void> {
     },
     onRideCompleted: (fare) => {
       const xpBefore = saveData.xp;
+      count('ride_completed', saveData.selectedCityId, saveData.selectedVehicleId);
       const { updated, newlyUnlocked } = applyCompletedRideToSave(saveData, fare);
       saveData = updated;
       void saveManager.writeSave(saveData);

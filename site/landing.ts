@@ -197,7 +197,10 @@ const CSS = `
     }
     @media (max-width: 1000px) and (max-aspect-ratio: 1/1) {
       .hero { height: 100svh; max-height: 1100px; }
-      .hero .shown::after { background: linear-gradient(to bottom, rgb(14 16 20 / 0.8), rgb(14 16 20 / 0.25) 38%, transparent 50%, rgb(14 16 20 / 0.9) 88%); }
+      /* The picture fades out above and below. Browsers pass over a picture that fills the window, taking it for a
+         background, and would then count the film, seconds later, as the first big picture of the page */
+      .hero .shown { top: 12%; height: 80%; }
+      .hero .shown::after { background: linear-gradient(to bottom, var(--road), rgb(28 31 37 / 0.62) 14%, rgb(14 16 20 / 0.25) 42%, transparent 56%, rgb(28 31 37 / 0.75) 90%, var(--road)); }
       .hero-in { height: 100%; display: flex; flex-direction: column; padding-block: 78px 24px; }
       .hero h1 { font-size: clamp(88px, 29vw, 132px); margin-bottom: 14px; }
       .hero h1 span { font-size: 0.37em; }
@@ -281,7 +284,7 @@ export function renderLanding(s: SiteSettings, fonts: { bold?: string; heavy?: s
     ${face(fonts.heavy, 800, 'italic')}${face(fonts.bold, 700, 'normal')}${css}${CSS}
   </style>
   <script type="application/ld+json">${JSON.stringify(data(s))}</script>
-  ${tagHead()}
+  ${tagHead('', base)}
 </head>
 <body class="home-page">
   ${TAG_BODY}
