@@ -32,6 +32,8 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _qHeading = new THREE.Quaternion();
 const _tmp = new THREE.Vector3();
 const WALK_MS = 1.75;
+/** How fast somebody comes up a kerb. */
+const KERB_MS = 0.5;
 
 /** Places on and around the player's car, in its own axes: x to the car's left, z ahead. */
 export class CarFrame {
@@ -185,7 +187,10 @@ export class CarFrame {
   stand(actor: Actor, x: number, z: number, yaw: number, dt: number, floor: (x: number, z: number) => number): void {
     this.model.root.updateWorldMatrix(true, false);
     const p = this.model.root.localToWorld(_w.set(x, 0, z));
-    actor.position.set(p.x, floor(p.x, p.z), p.z);
+    const y = floor(p.x, p.z);
+    // Up a kerb and down again takes a moment; only whoever comes from elsewhere is there at once
+    const up = y - actor.position.y;
+    actor.position.set(p.x, Math.abs(up) < 0.2 ? actor.position.y + THREE.MathUtils.clamp(up, -KERB_MS * dt, KERB_MS * dt) : y, p.z);
     actor.turnTo(yaw, dt);
     actor.tilt.identity();
     actor.seatLegs(0);

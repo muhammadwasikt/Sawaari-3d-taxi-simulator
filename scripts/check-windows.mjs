@@ -58,7 +58,7 @@ await Promise.all(cities.split(',').map(async (city) => {
           const dh = driver.hand(deal.driverHand, new V());
           const oh = who.hand(deal.otherHand, new V());
           if (holds) {
-            const m = deal.meet(new V()), ax = deal.across(new V());
+            const m = deal.meet(new V()), ax = new V(1, 0, 0).applyQuaternion(deal.note.quaternion);
             out.miss = [dh.distanceTo(m.clone().addScaledVector(ax, -0.05)), oh.distanceTo(m.clone().addScaledVector(ax, 0.05))].map((x) => Math.round(x * 100));
             const d = dh.distanceTo(oh) * 100;
             out.handCm = out.handCm === null ? d : Math.min(out.handCm, d);

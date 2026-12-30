@@ -50,7 +50,7 @@ for (const city of only?.split(',') ?? ['metro_central', 'london_thames', 'tokyo
           for (let i = 0; i < 150; i++) {
             e.updateDrivingCamera(1 / 30, at, e.playerModel.root.quaternion, 0, e.getVehicleSpec(e.saveData.selectedVehicleId));
             const c = e.camPos;
-            if (last && i > 60 && last.distanceTo(c) > 0.6) chase.jumps++;
+            if (last && i > 60 && last.distanceTo(c) > 0.6) { chase.jumps++; if ((chase.jumped ??= []).length < 12) chase.jumped.push([mode, +at.x.toFixed(1), +at.z.toFixed(1), h, i, +last.distanceTo(c).toFixed(2)]); }
             last = c.clone();
           }
           const c = e.camPos;

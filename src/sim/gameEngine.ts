@@ -2570,6 +2570,8 @@ export class SawariGameEngine {
     this.closedCar?.dispose();
     this.closedCar = this.onlyParts ? null : new ClosedCar(model, () => this.tier === 'lowest');
     if (this.streets) this.carFrame.around = { ground: this.streets.ground, others: () => [...this.carsNear(this.lastPlayerX, this.lastPlayerZ, 25), ...this.emergency.boxes, ...this.pedestrians.standing(this.lastPlayerX, this.lastPlayerZ, 25)] };
+    // At once in the new seat, not in the next picture the driver is due
+    this.driverDt = 1;
     if (this.driver) return;
     const epoch = ++this.driverEpoch;
     const rig = await loadAndBuildHumanRig(0, this.textures);

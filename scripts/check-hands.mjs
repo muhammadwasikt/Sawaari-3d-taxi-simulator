@@ -5,7 +5,8 @@
  * one can, and the notes come and go only down at a pocket. For the fare in the nine cars, and for a fine.
  *
  * Usage: node scripts/check-hands.mjs <url of a running build> [city] [cars] [folder for pictures]
- * Needs playwright. PARTS=fare,police runs only one of them; EVERY=4 looks at every fourth picture.
+ * Needs playwright. PARTS=fare,police runs only one of them; EVERY=4 looks at every fourth picture,
+ * FIGURE=3 lets the figure with that number (0 to 5) ride.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -152,7 +153,7 @@ async function one([car, part]) {
   }, car);
   await page.waitForFunction((v) => window.__sawariEngine.carFrame?.spec.id === v, car, { timeout: 60000 });
   await page.evaluate(look);
-  const r = await page.evaluate(async ([part, pictures, every, which]) => {
+  const r = await page.evaluate(async ([part, pictures, every, which, who]) => {
     const e = window.__sawariEngine;
     Object.assign(e.settings, { timeOfDay: 'day', weather: 'clear', cameraMode: 'chase' });
     e.applyAtmosphere();
@@ -166,8 +167,10 @@ async function one([car, part]) {
     let scene;
     if (part === 'fare') {
       const job = e.jobs.generateOffers(e.roadGraph, x, z, 5)[which];
+      if (who >= 0) job.passengerSeed = who;
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
+      for (let k = 0; who >= 0 && k < 400 && !(e.pedestrians.passengerSeed === who && e.pedestrians.passenger); k++) { step(); await new Promise((q) => setTimeout(q, 15)); }
       e.physics.resetVehicleUpright(job.pickupX, job.pickupZ, job.pickupHeadingRad);
       wait(900, () => /BOARDING/.test(state()));
       wait(900, () => state() === 'EN_ROUTE_DROPOFF');
@@ -201,7 +204,7 @@ async function one([car, part]) {
       if (i % 60 === 0) await new Promise((go) => setTimeout(go, 0));
     }
     return { all, pics };
-  }, [part, Boolean(shots), Number(process.env.EVERY ?? 1), Number(process.env.WHO ?? 2)]);
+  }, [part, Boolean(shots), Number(process.env.EVERY ?? 1), Number(process.env.WHO ?? 2), Number(process.env.FIGURE ?? -1)]);
   const name = `${car} ${part}`;
   const fail = (what) => failures.push(`${name}: ${what}`);
   if (r.none) fail(r.none);

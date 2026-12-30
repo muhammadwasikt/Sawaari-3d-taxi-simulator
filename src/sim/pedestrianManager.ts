@@ -69,6 +69,8 @@ interface SidewalkWalker {
   walkSpeed: number;
   gaitPhase: number;
   panicTimer: number;
+  /** So many times faster than their usual walk, on the road, in rain or in fright; never at once. */
+  haste: number;
   worldX: number;
   worldZ: number;
   knockOffsetX: number;
@@ -331,6 +333,7 @@ export class PedestrianManager {
         walkSpeed: 1.12 + ((i * 7) % 5) * 0.08,
         gaitPhase: i * 0.9,
         panicTimer: 0,
+        haste: 1,
         worldX: pose.x,
         worldZ: pose.z,
         knockOffsetX: 0,
@@ -635,6 +638,7 @@ export class PedestrianManager {
     w.knockOffsetX = w.knockOffsetZ = 0;
     w.knockVelX = w.knockVelZ = 0;
     w.panicTimer = 0;
+    w.haste = 1;
     w.placedSec = 0;
     w.hidden = !anywhere;
     w.stay = null;
@@ -1280,6 +1284,7 @@ export class PedestrianManager {
     w.fallTimer = 0;
     w.hitCooldown = 1.5;
     w.panicTimer = 0;
+    w.haste = 1;
     w.knockOffsetX = 0;
     w.knockOffsetZ = 0;
     w.knockVelX = 0;
@@ -1420,7 +1425,10 @@ export class PedestrianManager {
         const wish = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
         // Nobody stops or sets off from one picture to the next
         const pace = stays || w.rises > 0 || w.evade > 0 ? 0 : w.moving + THREE.MathUtils.clamp(wish - w.moving, -4.5 * dt, 2.5 * dt);
-        const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : this.raining && coverOf(i) === 'none' ? 1.7 : 1) * dt;
+        const haste = w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : this.raining && coverOf(i) === 'none' ? 1.7 : 1;
+        // A start takes a third of a second, slowing down again longer
+        w.haste += THREE.MathUtils.clamp(haste - w.haste, -1.4 * dt, 2.8 * dt);
+        const travel = w.walkSpeed * pace * w.haste * dt;
         const next = w.path.poseAt(w.along + travel);
         const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];
         // Never into anything; whoever is in something already may walk out of it
@@ -1475,11 +1483,10 @@ export class PedestrianManager {
           const every = w.fallTimer > 0 ? 1 : look.lean ? (far < 16 ? 1 : far < 34 ? 2 : 4) : far < 32 ? 1 : far < 55 ? 2 : 3;
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
-            const hurries = this.raining && coverOf(i) === 'none';
             const animState: HumanAnimState =
-              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 || hurries ? 'running' : 'walking';
+              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.haste > 1.5 ? 'running' : 'walking';
             const animDt = dt * every;
-            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : hurries ? 1.7 : 1);
+            const speed = w.walkSpeed * w.haste;
             if (w.carried) handsOff(w.rig.root);
             animateHumanRig(w.rig, animState, animState === 'talking' ? this.talkS + (this.walkers.indexOf(w.stay!.with!) < i ? TALK_S / 2 : 0) : w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
             if (w.carried) keepClip(w.rig.root);

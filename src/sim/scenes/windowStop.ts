@@ -28,7 +28,7 @@ export class WindowStop {
     this.props.add(this.deal.note);
     this.timeline = new Timeline<Step>([
       { name: 'come', seconds: patrol ? 1.6 : 0 }, { name: 'out', seconds: patrol ? 1.2 : 0 }, { name: 'walk', seconds: patrol ? 0.9 : 0 },
-      { name: 'say', seconds: 1.7 }, { name: 'fine', seconds: 1.5 }, { name: 'take', seconds: 1.1 }, { name: 'nod', seconds: 1.2 },
+      { name: 'say', seconds: 1.6 }, { name: 'fine', seconds: 1.4 }, { name: 'take', seconds: 1.1 }, { name: 'nod', seconds: 1 },
     ], (name) => {
       if (name === 'fine') onPaid();
     });

@@ -195,8 +195,12 @@ test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
   for (const p of PAGES) if (!p.noindex) assert.ok(short.includes(`/${p.file})`), p.file);
   for (const p of PAGES) if (p.answer && p.file !== 'guide.html') assert.ok(full.includes(p.answer), p.file);
   const keys = fs.readdirSync('public').filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
-  assert.equal(keys.length, 1);
-  assert.equal(fs.readFileSync(`public/${keys[0]}`, 'utf8'), keys[0].slice(0, -4));
+  // Several keys may stand side by side; each file has to name itself
+  assert.ok(keys.length > 0);
+  for (const file of keys) assert.equal(fs.readFileSync(`public/${file}`, 'utf8').trim(), file.slice(0, -4));
+  // The one that is sent is chosen by name, not by the order in the folder
+  const sent = fs.readFileSync('scripts/indexnow.mjs', 'utf8').match(/const KEY = '([0-9a-f]{32})';/)?.[1];
+  assert.ok(keys.includes(`${sent}.txt`));
 });
 
 test('the build for a portal carries the container, the name of the portal, and links that say where from', () => {
