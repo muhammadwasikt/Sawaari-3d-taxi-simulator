@@ -166,6 +166,8 @@ Known limits: at one place in Tokyo (accident 9 of `check-accidents`) the search
 - **New York and London had the same shop signs.** New York has its own words, loud colours and tubes, two unbroken yellow lines between the directions, a yellow line on the left of one-way streets, and steam over covers in the road (`src/3d/steam.ts`, one draw call, not on weak devices). London has painted fronts in dark colours with gold letters.
 - **Leaves** no longer flash cream against the sun: flat cards mirrored it.
 
+Cost in New York on high, `check-budget`, one run each, `main` and now (computer slowed six times, no graphics chip): game 12.3 and 12.4 ms, drawing 25.0 and 25.5 ms, calls 142 and 145, triangles 660,000 and 674,000, shader programs 105 and 111.
+
 Checks: panels, holes, bonnet, damage, headlights pass. `check-limbs` passed for all eight cars with figures 0, 2 and 5, after one picture in one round in which an arm touched the saloon (5.8 cm, not seen again in three rounds). `check-cabin` fails for the pickup at sunset (standing and driving) and the van at night; two of the three fail on `main` as well, by the same amounts.
 
 ## Open

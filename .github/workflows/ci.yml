@@ -9,7 +9,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run that has begun is finished, also when the next push comes
+  cancel-in-progress: false
 
 jobs:
   check:
