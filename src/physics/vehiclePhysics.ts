@@ -62,9 +62,9 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 /** Radians a second that a blow from another car turns the taxi at most: the driver keeps hold of the wheel. */
 const MOST_SPIN = 0.7;
 
-/** Hardest braking and hardest cornering on a dry road, in metres a second squared. */
-const BRAKES_MOST = 12.5;
-const TYRES_MOST = 13.5;
+/** Hardest braking and hardest cornering, in metres a second squared. A car on the road does 8 to 10; more is for keys, which know no half. */
+const BRAKES_MOST = 14.5;
+const TYRES_MOST = 15;
 
 export class PhysicsSimulation {
   /** What engine or brake give just now, a kilo. */
@@ -932,7 +932,7 @@ export class PhysicsSimulation {
 
         // An engine pulls and a brake bites within a moment, not from one step to the next; both let go sooner
         const asked = driveForce / bodyMass;
-        const rate = asked === 0 || asked * this.pull < 0 ? 22 : Math.abs(asked) < Math.abs(this.pull) ? 14 : asked * vFwd < 0 ? 15 : 8;
+        const rate = asked === 0 || asked * this.pull < 0 ? 22 : Math.abs(asked) < Math.abs(this.pull) ? 14 : asked * vFwd < 0 ? 24 : 11;
         this.pull += (asked - this.pull) * (1 - Math.exp(-rate * subDt));
         if (asked === 0 && Math.abs(this.pull) < 0.05) this.pull = 0;
         driveForce = this.pull * bodyMass;

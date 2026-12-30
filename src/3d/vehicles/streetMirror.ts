@@ -18,6 +18,8 @@ const uniforms = {
   mirrorNight: { value: 0 },
   /** 0 in the garage, where no street is near. */
   mirrorOn: { value: 1 },
+  /** Boards above the shops, in the colours of the city's own signs but paler: lacquer takes the strength out of them. */
+  mirrorSigns: { value: Array.from({ length: 6 }, () => new THREE.Color(0.4, 0.38, 0.34)) },
   mirrorTones: { value: Array.from({ length: 4 }, () => new THREE.Color(0.4, 0.36, 0.3)) },
 };
 
@@ -29,6 +31,7 @@ uniform vec3 mirrorRoad;
 uniform float mirrorNight;
 uniform float mirrorOn;
 uniform vec3 mirrorTones[4];
+uniform vec3 mirrorSigns[6];
 float mirrorHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 mirrorStreet(vec3 at, vec3 way, vec3 sky) {
   if (mirrorOn < 0.5) return sky;
@@ -62,9 +65,12 @@ vec3 mirrorStreet(vec3 at, vec3 way, vec3 sky) {
     // Shops: panes with a coloured board above
     float shop = floor(z / 4.0);
     float hue = mirrorHash(vec2(shop, s + 5.0));
-    vec3 board = 0.5 + 0.45 * cos(6.283 * (hue + vec3(0.0, 0.33, 0.67)));
-    float edge = 1.0 - smoothstep(0.43, 0.47, abs(fract(z / 4.0) - 0.5));
-    vec3 lit = y > 3.2 ? board * (mirrorLight * 0.8 + mirrorNight * 0.55) : vec3(0.9, 0.74, 0.52) * (0.12 * dot(mirrorLight, vec3(1.0)) + mirrorNight * 0.6) * edge;
+    vec3 board = mirrorSigns[int(hue * 5.99)];
+    // Seen at a flat angle, as over the bonnet, single shops run together into one band
+    float merge = smoothstep(9.0, 30.0, t);
+    board = mix(board, vec3(0.42, 0.39, 0.34), merge);
+    float edge = mix(1.0 - smoothstep(0.40, 0.48, abs(fract(z / 4.0) - 0.5)), 0.85, merge);
+    vec3 lit = mix(vec3(0.9, 0.74, 0.52) * (0.12 * dot(mirrorLight, vec3(1.0)) + mirrorNight * 0.6) * edge, board * (mirrorLight * 0.8 + mirrorNight * 0.5), smoothstep(3.2 - soft * 0.6, 3.2 + soft * 0.6, y));
     c = mix(lit, c * 0.7, far);
   }
   return mix(sky, c, wall * (1.0 - 0.55 * smoothstep(60.0, 170.0, t)));
@@ -110,6 +116,15 @@ export function moveMirror(x: number, z: number, headingRad: number, dt: number)
 
 export function mirrorIndoors(on: boolean): void {
   uniforms.mirrorOn.value = on ? 0 : 1;
+}
+
+/** The boards of the city that is built now. */
+export function signMirror(colours: readonly string[]): void {
+  uniforms.mirrorSigns.value.forEach((c, i) => {
+    c.set(colours[i % colours.length]);
+    const grey = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+    c.lerp(new THREE.Color(grey, grey, grey), 0.4);
+  });
 }
 
 /** The houses of the city and the light on them. */

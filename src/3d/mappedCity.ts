@@ -1,6 +1,7 @@
 import { Insight } from './insight';
 import { PIECE_M as GROUP_M } from './insightRules.mjs';
-import { lessSky, look, wearGround, softLight, stripedKerb, wearPaint } from './look';
+import { signMirror } from './vehicles/streetMirror';
+import { ACROSS, lessSky, look, wearGround, softLight, stripedKerb, wearPaint } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -212,6 +213,7 @@ export async function buildMappedCity(
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
   const detail = track(await createCityDetailTextures(city.id, maxAnisotropy, look.lean));
+  signMirror(detail.shopGlow);
   const shopGlow = detail.shopGlow.map((c) => new THREE.Color(c));
   /** Lit shops along the pavement. */
   const shopWords: { x: number; z: number; word: number }[] = [];
@@ -757,7 +759,7 @@ export async function buildMappedCity(
         const isEdge = Math.abs(lateral) > segment.width / 2 - 0.5;
         if (isEdge ? !kerbBeside(Math.sign(lateral)) : !kerbBeside(1) && !kerbBeside(-1)) continue;
         const target = buffer(groupAt(a.x, a.z), mat);
-        target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y);
+        target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y, false, 0.125);
       }
     };
     if (rank >= 2) {
@@ -925,13 +927,16 @@ export async function buildMappedCity(
     if (path.length < 24) return;
     const at = node.crossingAt ?? 6;
     const p = path.poseAt(at + 1.9);
-    const stripes: [number, number][] = [];
+    // Wheels roll about 75 cm to each side of the middle of a lane
+    const lane = segment.width / Math.max(1, segment.oneWay ? segment.lanes : segment.lanes * 2);
+    const rolls = (lateral: number) => { const at = (lateral + segment.width / 2) / lane; return 1 - Math.min(1, Math.abs(Math.abs((at - Math.floor(at) - 0.5) * lane) - 0.75) / 0.6); };
+    const stripes: [number, number, number][] = [];
     let wanted = 0;
     for (let lateral = -segment.width / 2 + 0.7; lateral < segment.width / 2 - 0.4; lateral += 0.95) {
       wanted++;
       const x = p.x - p.dirZ * lateral - p.dirX * 1.5;
       const z = p.z + p.dirX * lateral - p.dirZ * 1.5;
-      if (roads.has(x, z) && !onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) stripes.push([x, z]);
+      if (roads.has(x, z) && !onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) stripes.push([x, z, rolls(lateral)]);
     }
     // Paint whole crossings only, and never two on top of each other
     const clash = crossings.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < (c.width + segment.width) / 2 + 1);
@@ -940,7 +945,7 @@ export async function buildMappedCity(
     const fits = stopAt > at + 3.7;
     const painted = fits && stripes.length >= wanted * 0.85 && !clash;
     if (painted) crossings.push({ x: p.x, z: p.z, width: Math.min(segment.width, 6) });
-    for (const [x, z] of painted ? stripes : []) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
+    for (const [x, z, wear] of painted ? stripes : []) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y, false, wear);
     // Stop line across the lanes that arrive here
     const arriving = !segment.oneWay || segment.to === node.id;
     if (!arriving) return;
@@ -950,7 +955,7 @@ export async function buildMappedCity(
     const centre = segment.oneWay ? 0 : -side * (segment.width / 4);
     const lx = stop.x - stop.dirZ * (centre - half / 2 + 0.3);
     const lz = stop.z + stop.dirX * (centre - half / 2 + 0.3);
-    if (painted) buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y);
+    if (painted) buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y, false, ACROSS);
 
     // Signal on the driver's kerb side
     const kerb = -side * (segment.width / 2 + 0.55);
@@ -1316,6 +1321,8 @@ export async function buildMappedCity(
     await rest();
     const batch = track(new CityBatch(material, list, !flat.has(material), material === lines ? 330 : material === kerbStone ? (look.lean ? 280 : 600) : Infinity));
     batch.hides = !flat.has(material);
+    // Lets the road through, and lies below every shadow and every pane
+    if (material === lines && lines.transparent) batch.mesh.renderOrder = -1;
     batches.push(batch);
     world.add(batch.mesh);
   }

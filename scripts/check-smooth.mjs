@@ -48,12 +48,11 @@ await Promise.all(cities.split(',').map(async (city) => {
         const c = e.camera.position;
         const cars = new Map(e.traffic.agents.filter((a) => !a.resting && !a.hidden && a.speedMs > 5 && a.placedSec > 1 && Math.hypot(a.x - p.x, a.z - p.z) < 90).map((a) => [a.index, [a.x, a.z]]));
         const people = new Map(e.pedestrians.walkers.map((w, k) => [k, w]).filter(([, w]) => !w.resting && !w.hidden && !w.stay && w.fallTimer <= 0 && w.placedSec > 1 && Math.hypot(w.worldX - p.x, w.worldZ - p.z) < 60).map(([k, w]) => [k, [w.worldX, w.worldZ]]));
-        // The drive ends with a knock: the game then holds the whole picture for a moment, on purpose
-        if (e.hitstopTimer > 0) break;
         // Whoever runs into something may stop at once
         if (rows.length && e.speedKmh / 3.6 < rows[rows.length - 1].true - 0.6) break;
         // The gap counts from the middle of the taxi, round which the camera swings
-        rows.push({ s: ms / 1000, car: [p.x, p.z], cam: [c.x, c.z], gap: Math.hypot(c.x - p.x, c.y - p.y - 1.2, c.z - p.z), spin: e.playerModel.wheels[0].spinMesh.rotation.x, cars, people, true: e.speedKmh / 3.6 });
+        // After a knock the game holds the whole picture for a moment, on purpose: only the way to the next picture is left out
+        rows.push({ held: e.hitstopTimer > 0, s: ms / 1000, car: [p.x, p.z], cam: [c.x, c.z], gap: Math.hypot(c.x - p.x, c.y - p.y - 1.2, c.z - p.z), spin: e.playerModel.wheels[0].spinMesh.rotation.x, cars, people, true: e.speedKmh / 3.6 });
       }
       const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
       /** Uneven share of a row of speeds, each against the mean of its two neighbours: the 95th of a hundred. */
@@ -63,17 +62,17 @@ await Promise.all(cities.split(',').map(async (city) => {
         out.sort((a, b) => a - b);
         return out.length ? +(100 * out[Math.floor(out.length * 0.95)]).toFixed(1) : 0;
       };
-      const speeds = (get) => rows.slice(1).map((r, i) => { const [a, b] = [get(rows[i]), get(r)]; return a && b ? d(a, b) / r.s : null; });
+      const speeds = (get) => rows.slice(1).map((r, i) => { const [a, b] = [get(rows[i]), get(r)]; return a && b && !rows[i].held ? d(a, b) / r.s : null; });
       /** On a corner the straight line between two pictures is shorter than the way: that is not a jerk. */
       const turns = (get) => { const at = rows.map(get); return at.slice(1).map((b, i) => { const [a, z] = [at[i], at[i + 2]]; const w = at[i - 1]; const bend = (p, q, s) => p && q && s ? Math.abs(Math.atan2((q[0] - p[0]) * (s[1] - q[1]) - (q[1] - p[1]) * (s[0] - q[0]), (q[0] - p[0]) * (s[0] - q[0]) + (q[1] - p[1]) * (s[1] - q[1]))) : 0; return bend(a, b, z) > 0.12 || bend(w, a, b) > 0.12; }); };
       const many = (key) => {
         const ids = new Set(rows.flatMap((r) => [...r[key].keys()]));
         return Math.max(0, ...[...ids].map((id) => uneven(speeds((r) => r[key].get(id)).map((v, i, l) => (key === 'people' && turns((r) => r[key].get(id))[i] ? null : v)))).sort((a, b) => a - b).slice(0, Math.ceil(ids.size * 0.9)));
       };
-      const gaps = rows.slice(1, -1).map((r, i) => Math.abs(r.gap - (rows[i].gap + rows[i + 2].gap) / 2)).sort((a, b) => a - b);
+      const gaps = rows.slice(1, -1).map((r, i) => rows[i].held || r.held ? 0 : Math.abs(r.gap - (rows[i].gap + rows[i + 2].gap) / 2)).sort((a, b) => a - b);
       const way = speeds((r) => r.car);
       return {
-        'taxi %': uneven(way), 'camera %': uneven(speeds((r) => r.cam)), 'wheels %': uneven(rows.slice(1).map((r, i) => (r.spin - rows[i].spin) / r.s)),
+        'taxi %': uneven(way), 'camera %': uneven(speeds((r) => r.cam)), 'wheels %': uneven(rows.slice(1).map((r, i) => (rows[i].held ? null : (r.spin - rows[i].spin) / r.s))),
         'cars %': many('cars'), 'people %': many('people'),
         'gap cm': +(100 * gaps[Math.floor(gaps.length * 0.95)]).toFixed(2),
         'speed drawn of true': +(way.reduce((a, b, i) => a + b * rows[i + 1].s, 0) / rows.slice(1).reduce((a, r) => a + r.true * r.s, 0)).toFixed(3),

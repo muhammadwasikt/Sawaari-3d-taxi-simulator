@@ -124,19 +124,38 @@ export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt'
   material.customProgramCacheKey = () => `worn-${kind}-${lean}`;
 }
 
-/** Paint on a road that tyres have worn: thin places, cracks and a grey film, from the place alone. */
+/** `wear` of a line that lies across the road, so that tyres go over its short side. */
+export const ACROSS = 1.125;
+
+/**
+ * Paint on a road that tyres have worn: a grey film, scratches and cracks along the way they roll, and thin places through
+ * which the asphalt shows, most where the wheels go. `MeshBuffer.strip` tells how much, and measures the paint in metres.
+ */
 export function wearPaint(material: THREE.MeshStandardMaterial): void {
   if (!look.next || look.lean) return;
-  material.transparent = false;
+  // The road itself shows through, so nothing has a hard edge
+  material.transparent = true;
+  material.depthWrite = false;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec2 vPaint;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPaint = uv;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vPaint;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float close = 1.0 - smoothstep(16.0, 60.0, vViewPosition.z);
-  float worn = gNoise(vGround * 0.35 + 3.0) * 0.55 + gNoise(vGround * 2.1) * 0.3 + gNoise(vGround * 17.0) * 0.34 * close;
-  float gone = smoothstep(0.66, 0.92, worn);
-  if (gone * close > 0.72 + 0.27 * gNoise(vGround * 95.0)) discard;
-  diffuseColor.rgb *= 0.94 - 0.4 * gone - 0.1 * gNoise(vGround * 40.0) * close;
+  float code = floor(vPaint.x * 0.5 + 0.002);
+  vec2 p = vec2(vPaint.x - code * 2.0, vPaint.y);
+  float wheels = min(code / 8.0, 1.0);
+  if (code > 8.5) { p = p.yx; wheels = 0.5; }
+  float close = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z);
+  // Long fields, and scratches a few centimetres wide and half a metre long
+  float field = gNoise(p * vec2(2.4, 0.55) + 3.0);
+  float fine = mix(0.5, gNoise(p * vec2(30.0, 2.2)) * 0.6 + gNoise(p * vec2(75.0, 9.0)) * 0.4, close);
+  float gone = smoothstep(0.5, 0.95, field * 0.62 + fine * 0.38 + 0.2 * wheels) * (0.3 + 0.5 * wheels);
+  // Cracks run with the road and wander a little
+  float crack = abs(gNoise(p * vec2(4.0, 0.45) + 41.0) - 0.5);
+  gone = max(gone, 0.7 * close * (1.0 - smoothstep(0.006, 0.03, crack)) * smoothstep(0.35, 0.6, gNoise(vGround * 0.4 + 9.0)));
+  diffuseColor.a *= 1.0 - gone;
+  diffuseColor.rgb *= 0.93 - 0.16 * wheels * field - 0.08 * fine;
 }`);
   };
   material.customProgramCacheKey = () => 'worn-paint';

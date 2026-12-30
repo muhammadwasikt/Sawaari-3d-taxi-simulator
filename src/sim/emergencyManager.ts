@@ -158,7 +158,7 @@ interface Ready {
 /** Without a way: no street leads there, it can only stand there. */
 type Arrival<P> = { way: Responder | null; plan: P } | null;
 /** So many stops of a search are done in a second. */
-const STOPS_A_S = 480;
+const STOPS_A_S = 900;
 /** Where nobody waits for the end of it. */
 const CALM_STOPS_A_S = 90;
 /** For whoever comes along the streets: it must not take longer than the taxi needs to be somewhere else. */
@@ -595,7 +595,7 @@ export class EmergencyManager {
     // As much for every second, however many pictures it has; beyond the first steps only while they are quick
     const until = performance.now() + 5;
     const most = Math.max(4, Math.ceil(dt * stopsAS));
-    for (let n = 0; n < most && !job.done && (n < 20 || performance.now() < until); n++) {
+    for (let n = 0; n < most && !job.done && (n < 10 || performance.now() < until); n++) {
       const { done, value } = job.work.next();
       if (done) Object.assign(job, { done, value });
     }
@@ -800,7 +800,7 @@ export class EmergencyManager {
       yield;
       const at = (d: number): Box => ({ ...onTheWayIn(from, d, aside), ...size });
       let far = 0;
-      while (far < COME_M && stage.streets.ground.fits(at(far + 1), 0) && [stage.taxi, ...others].every((o) => gapBetween(o, at(far + 1)) > 0.2)) far++;
+      while (far < COME_M && stage.streets.ground.fits(at(far + 0.5), 0.15) && stage.streets.ground.fits(at(far + 1), 0.15) && [stage.taxi, ...others].every((o) => gapBetween(o, at(far + 1)) > 0.2)) far++;
       if (far > best.far + (best.far > 9 ? 3 : 0.5)) best = { far, aside };
     }
     return best;
@@ -842,7 +842,7 @@ export class EmergencyManager {
     if (!this.coming || this.coming.off) return;
     this.coming.off = true;
     if (this.stop) {
-      this.rollIn(this.stop.arrival, 1.45);
+      this.rollIn(this.stop.arrival, 1.17);
       this.stop.update(0);
     } else if (this.rescue) {
       this.rollIn(this.rescue.arrival, 2.5);
@@ -911,7 +911,7 @@ export class EmergencyManager {
       return;
     }
     if (show.part === 'police') {
-      if (this.stop && this.coming) this.rollIn(this.stop.arrival, 1.45);
+      if (this.stop && this.coming) this.rollIn(this.stop.arrival, 1.17);
       if (!this.stop || this.stop.update(dt)) this.finish(callbacks, stage);
       return;
     }

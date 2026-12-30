@@ -27,7 +27,7 @@ export class WindowStop {
     this.deal = new HandOver(car, driver, officer, side, side > 0 ? 'l' : 'r', true);
     this.props.add(this.deal.note);
     this.timeline = new Timeline<Step>([
-      { name: 'come', seconds: patrol ? 1.6 : 0 }, { name: 'out', seconds: patrol ? 1.2 : 0 }, { name: 'walk', seconds: patrol ? 0.9 : 0 },
+      { name: 'come', seconds: patrol ? 1.3 : 0 }, { name: 'out', seconds: patrol ? 1.2 : 0 }, { name: 'walk', seconds: patrol ? 0.9 : 0 },
       { name: 'say', seconds: 1.5 }, { name: 'fine', seconds: 1.4 }, { name: 'take', seconds: 1 }, { name: 'nod', seconds: 0.9 },
     ], (name) => {
       if (name === 'fine') onPaid();

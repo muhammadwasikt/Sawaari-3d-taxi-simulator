@@ -96,16 +96,19 @@ export class MeshBuffer {
   }
 
   /** Thin flat strip on the ground along a direction. */
-  strip(x: number, z: number, dirX: number, dirZ: number, length: number, width: number, y: number, round = false): void {
+  strip(x: number, z: number, dirX: number, dirZ: number, length: number, width: number, y: number, round = false, wear = -1): void {
     const hx = (-dirZ * width) / 2;
     const hz = (dirX * width) / 2;
     const ex = dirX * length;
     const ez = dirZ * length;
     const [ox, up, oz] = round ? [-dirZ * 0.6, 0.8, dirX * 0.6] : [0, 1, 0];
-    const a = this.vertex(x + hx, y, z + hz, ox, up, oz, 0, 0);
-    const b = this.vertex(x - hx, y, z - hz, 0, 1, 0, 1, 0);
-    const c = this.vertex(x - hx + ex, y, z - hz + ez, 0, 1, 0, 1, 1);
-    const d = this.vertex(x + hx + ex, y, z + hz + ez, ox, up, oz, 0, 1);
+    // Paint on a road is measured in metres, from a start of its own, with the wear in the whole steps of two (`wearPaint` in look.ts)
+    const [u, v] = wear < 0 ? [0, 0] : [2 * Math.round(wear * 8), Math.abs((x * 7.3 + z * 3.1) % 500)];
+    const [uw, vl] = wear < 0 ? [1, 1] : [width, length];
+    const a = this.vertex(x + hx, y, z + hz, ox, up, oz, u, v);
+    const b = this.vertex(x - hx, y, z - hz, 0, 1, 0, u + uw, v);
+    const c = this.vertex(x - hx + ex, y, z - hz + ez, 0, 1, 0, u + uw, v + vl);
+    const d = this.vertex(x + hx + ex, y, z + hz + ez, ox, up, oz, u, v + vl);
     this.index.add3(a, c, b);
     this.index.add3(a, d, c);
   }

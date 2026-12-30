@@ -150,6 +150,16 @@ Four to five centimetres are what a palm that holds a rim measures; the limit is
 - One H1 on /play, titles of at most 60 characters, one date for the video, events `drive_pressed` and `ride_completed` (`docs/ANALYTICS.md`).
 - Visits that end before the page has loaded and nobody touched anything are no longer counted.
 
+### Paint, reflections, brakes, accidents
+
+- **Paint on the road** no longer has black specks. It thins out softly and the asphalt shows through, scratches and cracks run with the traffic, and stripes in the wheel tracks are worn more than those beside them.
+- **No rainbow on the bonnet.** Boards in the reflection have the muted colours of the city's own signs and run together into one band with distance.
+- **Handling** (`check-handling`, two rounds each, 9 km): kerbs 20 to 23 and knocks 4 to 7 on `main`; before this 23 to 24 and 9; now 21 to 23 and 6 to 7. The brake builds up in half the time and may reach 14.5 m/s². A street car manages 8 to 10: this is a game value for keys, which know no half.
+- **Accidents**: longest 30.3 s in all four cities (limit 31; 31.0 to 31.1 before). The ambulance's way in is tested every half metre with 15 cm to spare: one corner went through a wall for one picture.
+- `check-smooth` drives on after a knock and leaves out only the pictures in which the game holds still. The limit is unchanged, all four cities pass.
+
+Known limits: at one place in Tokyo (accident 9 of `check-accidents`) the search for a place for the ambulance sometimes takes up to four seconds or finds none in time, and then only the police come. It depends on how the person lies. It was so in the build before too; four of my rounds on an almost equal search failed there, the last one passed. Two attempts to shorten the search made it worse and were taken back. `check-steering` fails in one to four places that change from run to run, on `main` in one.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.
