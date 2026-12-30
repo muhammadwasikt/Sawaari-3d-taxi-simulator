@@ -48,6 +48,8 @@ await Promise.all(cities.split(',').map(async (city) => {
         const c = e.camera.position;
         const cars = new Map(e.traffic.agents.filter((a) => !a.resting && !a.hidden && a.speedMs > 5 && a.placedSec > 1 && Math.hypot(a.x - p.x, a.z - p.z) < 90).map((a) => [a.index, [a.x, a.z]]));
         const people = new Map(e.pedestrians.walkers.map((w, k) => [k, w]).filter(([, w]) => !w.resting && !w.hidden && !w.stay && w.fallTimer <= 0 && w.placedSec > 1 && Math.hypot(w.worldX - p.x, w.worldZ - p.z) < 60).map(([k, w]) => [k, [w.worldX, w.worldZ]]));
+        // The drive ends with a knock: the game then holds the whole picture for a moment, on purpose
+        if (e.hitstopTimer > 0) break;
         // Whoever runs into something may stop at once
         if (rows.length && e.speedKmh / 3.6 < rows[rows.length - 1].true - 0.6) break;
         // The gap counts from the middle of the taxi, round which the camera swings

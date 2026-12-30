@@ -206,7 +206,7 @@ export class DoorMove {
     this.climbed = k;
     actor.play({ sit: sits ? 1 : 0, idle: sits ? 0 : 1 }).bend(DUCK_RAD * Math.sin(Math.min(1, k * 1.05) * Math.PI) ** 0.7).lean(0);
     // The feet go from the street onto the floor before the body follows
-    const feet = mix(ground, car.world(0, car.cabin.floor, z, _w).y, THREE.MathUtils.smoothstep(k, 0.12, 0.45));
+    const feet = mix(ground, car.world(0, car.cabin.floor, z, _w).y, THREE.MathUtils.smoothstep(k, 0.07, 0.38));
     actor.seatLegs(down, feet - actor.position.y, mix(0.34, 0.2, inward), 0.45);
     this.tuck();
   }

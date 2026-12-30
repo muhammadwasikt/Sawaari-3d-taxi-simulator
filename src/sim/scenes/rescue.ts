@@ -167,6 +167,7 @@ export class Rescue {
     const far = way.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - way[i].x, p.z - way[i].z), 0);
     const takes = takesPatient ? 1 : 0;
     const [a, b] = medics;
+    a.bowsForHands = b.bowsForHands = true;
     // Every step is still entered, most of them for no time at all
     const quick: Partial<Record<RescueStep, number>> = { come: 3, cabs: 2, open: 1.7, unload: 1.2, care: 1.7, grip: 0.7, lift: 1.4, carry: 0.8, lay: 1.2, strap: 1.2, raise: 0.5, load: 1.3, climb: 1.4, shut: 1.7 };
     this.timeline = new Timeline<RescueStep>(short ? STEPS.map((name) => ({ name, seconds: quick[name] ?? 0 })) : [
@@ -846,7 +847,10 @@ export class Rescue {
       if (at < 1.35) clips.set(who, null);
       if (at < 0.4) {
         seat.legs(0);
-        if (door) who.reach(s > 0 ? 'l' : 'r', frame.inside(door, _w), 16, true);
+        // A push, and the door swings on by itself: held all the way it would pull the arm out of reach
+        const hand = s > 0 ? 'l' : 'r';
+        if (door && at < 0.2) who.reach(hand, frame.inside(door, _w), 16, true);
+        else who.reach(hand, null);
       } else if (at < 0.85) seat.legs(smooth((at - 0.4) / 0.45));
       else if (at < 1.35) seat.rise(smooth((at - 0.85) / 0.5), dt, floor);
       else {

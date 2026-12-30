@@ -95,6 +95,9 @@ export class Actor {
   private clock = Math.random() * 9;
   private bow = 0;
   private bowWanted = 0;
+  /** Bows further by itself while a hand that has to be somewhere does not get there. */
+  bowsForHands = false;
+  private further = 0;
   private roll = 0;
   private rollWanted = 0;
   private legTuck = 0;
@@ -349,7 +352,12 @@ export class Actor {
     root.position.copy(this.position);
     root.quaternion.setFromAxisAngle(_a.set(0, 1, 0), this.yaw).premultiply(this.tilt);
 
-    this.bow += (this.bowWanted - this.bow) * ease;
+    if (this.bowsForHands) {
+      // What the last picture showed: how far the worse of the two hands was away
+      const off = Math.max(...(['l', 'r'] as const).map((side) => (this.reaches[side].exact && this.reaches[side].wanted && this.reaches[side].weight > 0.9 ? this.hand(side, _a).distanceTo(this.reaches[side].target) : 0)));
+      this.further = THREE.MathUtils.clamp(this.further + (off > 0.03 ? Math.min(2.4, off * 22) : -0.9) * dt, 0, 0.75);
+    }
+    this.bow += (Math.min(1.35, this.bowWanted + this.further) - this.bow) * ease;
     if (Math.abs(this.bow) > 0.003) {
       _q.setFromAxisAngle(_a.set(1, 0, 0), this.bow / 2);
       this.bones.spine?.quaternion.multiply(_q);

@@ -54,7 +54,7 @@ import { buildMappedCity } from '../3d/mappedCity';
 import { buildCityWorld, type BuildingColliderBox, type CityWorldResult } from '../3d/worldBuilder';
 import { SoundEngine } from '../audio/soundEngine';
 import { BodyMotion } from '../3d/vehicles/bodyMotion';
-import { moveMirror } from '../3d/vehicles/streetMirror';
+import { mirrorIndoors, moveMirror } from '../3d/vehicles/streetMirror';
 import { setPlainMetal, setVehicleConditions } from '../3d/vehicles/vehicleMaterials';
 import { PRISTINE_DAMAGE, VEHICLE_CATALOG } from '../constants';
 import { buildCityGeography, getCityDefinition } from '../data/cities';
@@ -867,7 +867,9 @@ export class SawariGameEngine {
     if (this.garagePreviewActive && this.showroom) {
       const exposure = this.renderer.toneMappingExposure;
       this.renderer.toneMappingExposure = 0.95;
+      mirrorIndoors(true);
       this.renderer.render(this.showroom.scene, this.showroom.camera);
+      mirrorIndoors(false);
       this.renderer.toneMappingExposure = exposure;
       return;
     }

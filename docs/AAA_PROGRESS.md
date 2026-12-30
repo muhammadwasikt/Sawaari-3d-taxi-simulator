@@ -10,13 +10,13 @@ There is no graphics chip where this is built (software renderer). Frame rate on
 | 1 | Technical and visual audit | done, list below |
 | 2 | Rendering and graphics quality | first part done |
 | 3 | Vehicles and materials | edges and backs done; more shape in the sides and cabins open |
-| 4 | City environments | Cairo walls, Tokyo lights done; London and New York open |
-| 5 | People and animation | |
+| 4 | City environments | Cairo, Tokyo and London have marks of their own; New York got little |
+| 5 | People and animation | doors, kerbs and medics done; faces, walks and fingers of one figure open |
 | 6 | Physics and camera | done, first part |
 | 7 | Sound and world | done, first part |
-| 8 | Performance | |
-| 9 | Interface | |
-| 10 | Full regression round, media, report | |
+| 8 | Performance | measured only, nothing gained yet |
+| 9 | Interface | looked at, found good; nothing changed |
+| 10 | Full regression round, media, report | partly: see the last section |
 
 ## Phase 0
 
@@ -41,7 +41,7 @@ Jumps of more than 60 cm in a picture: Cairo 7, Tokyo 4, London 1 on `main`; non
 ### Others
 
 - People run and slow down over a third of a second instead of at once. `check-smooth` passes in London, New York and Tokyo.
-- Accident: 30.7 s in Tokyo and Cairo (31.1 to 31.2 before, limit 31). The hands of the medics are still up to 23 cm from where they should be while strapping and raising; for phase 5.
+- Accident: 30.7 s in Tokyo and Cairo (31.1 to 31.2 before, limit 31). The hands of the medics came later, see phase 5.
 - IndexNow: both key files stay, the test checks that each names itself, the script names the key it sends.
 - `npm audit`: 0 findings (4 before). `glob` below `workbox-build` is lifted to 15 by an override; vite-plugin-pwa stays at 2.0.0.
 - README and a workflow for types, unit tests and build.
@@ -108,3 +108,34 @@ Beside parked cars more is drawn: standing next to one in Cairo 174 calls and 80
 - `check-rules`: a lawful driver in London finishes no ride, on `main` too. The police stop of 9.2 s that failed there passes now.
 - `check-steering`: 5 failures on `main` in one run, 1 and then 0 here. It depends on real time under load.
 - `check-crashes`: "two hurt" failed once here and passed on the next run.
+
+## Second part of phases 2, 4, 5
+
+- London: two yellow lines along the kerbs. Cairo: kerbs painted black and white. Tar stays grey at dusk in every city; it was plum.
+- No street in the bonnet while the car stands in the garage (a fault of the first part).
+- Medics bow as far as their hands need. Distance of the hands, 80th of a hundred pictures, worst of 32 accidents: strap 22 to 9 cm, raise 23 to 12, cab door 55 to 24. While taking hold of the patient it is still up to 24 cm (32 before).
+- `check-accidents`: 32 accidents in four cities, no fault, longest 31.0 s with a limit of 31.
+- `check-smooth` counted the moment in which the game holds the picture on purpose after a knock. The drive ends there now, as it was meant to.
+
+## Phase 8, measured
+
+| Cairo, low, 1600x720, 20 s | main | now |
+| --- | --- | --- |
+| Memory in all | 225.9 MB | 228.3 MB |
+| on the graphics side | 115.1 MB | 115.3 MB |
+| Build on disk | 47.6 MB | 48.0 MB |
+
+The CrazyGames build still comes out: 95 files, 16.5 MB, ZIP 9.7 MB (16.1 and 9.4 before).
+
+## Pictures of the site
+
+16 of the 20 are new, among them the two with the money. In the other four the robot that drives for the camera leaves the road, in the build of `main` too, so the old ones stay: `cairo-taxi-game`, `new-york-taxi-game`, `tuk-tuk-cabin-view`, `touch-steering-wheel-on-phone`. The first and third still show Cairo in brick.
+
+## Open
+
+- `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.
+- Real frame rate on a phone and a desktop: nobody has measured it. The new paint shader is the first thing to look at.
+- More shape in the sides of the cars, richer cabins, New York, pale tips on trees, traffic behaviour, KTX2 textures: not begun.
+- `check-smooth`, Tokyo, pattern "phone": cars 3.1 % in one of three runs (limit 3), 2.3 and less otherwise.
+- `check-hands`: 4 to 5 mm of skin in the notes in one or two pictures, as on `main`.
+- `check-windows`: 36 of 36 fail on limits made for the animation before the notes went from hand to hand.

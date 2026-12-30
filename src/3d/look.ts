@@ -117,6 +117,8 @@ export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt'
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'asphalt' ? (look.lean ? ASPHALT_LEAN : ASPHALT) : look.lean ? PAVING_LEAN : PAVING}`);
+    // Tar stays grey in the evening; orange sun and violet shade together made it plum. What it mirrors keeps its colour
+    if (kind === 'asphalt' && !look.lean) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += 0.55 * (vec3(dot(totalDiffuse, vec3(0.2126, 0.7152, 0.0722))) - totalDiffuse);\n#include <opaque_fragment>');
   };
   const { lean } = look;
   material.customProgramCacheKey = () => `worn-${kind}-${lean}`;
@@ -138,6 +140,32 @@ export function wearPaint(material: THREE.MeshStandardMaterial): void {
 }`);
   };
   material.customProgramCacheKey = () => 'worn-paint';
+}
+
+/** Kerbs painted black and white in turn, a metre each, with the paint chipped and dusty: as along the main streets of Cairo. */
+export function stripedKerb(material: THREE.MeshStandardMaterial): void {
+  if (!look.next || look.lean) return;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vKerbOut;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;\nvKerbOut = vec3(normal.xz, (modelMatrix * vec4(transformed, 1.0)).y);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKerbOut;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float faces = length(vKerbOut.xy);
+  // Small boxes on the roofs wear the same stone
+  if (faces > 0.04 && vKerbOut.z < 0.4) {
+    float along = dot(vGround, vec2(vKerbOut.y, -vKerbOut.x) / faces);
+    float wide = max(fwidth(along), 0.004);
+    float at = abs(fract(along * 0.5) - 0.5) * 2.0;
+    float white = smoothstep(0.5 - wide, 0.5 + wide, at);
+    vec3 paint = mix(vec3(0.035, 0.035, 0.04), vec3(0.66, 0.63, 0.56), white);
+    float chipped = smoothstep(0.6, 0.8, gNoise(vGround * 3.1) * 0.6 + gNoise(vGround * 13.0) * 0.4);
+    // Far away the two run together into one grey, or they would flicker
+    diffuseColor.rgb = mix(mix(paint, vec3(0.33), smoothstep(0.35, 1.1, wide)), diffuseColor.rgb, chipped * 0.8) * (0.82 + 0.3 * gNoise(vGround * 0.6));
+  }
+}`);
+  };
+  material.customProgramCacheKey = () => 'striped-kerb';
 }
 
 /** Bright leaves in full sun would come out white: they roll off as on film and keep their green. */

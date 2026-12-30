@@ -1,6 +1,6 @@
 import { Insight } from './insight';
 import { PIECE_M as GROUP_M } from './insightRules.mjs';
-import { lessSky, look, wearGround, softLight, wearPaint } from './look';
+import { lessSky, look, wearGround, softLight, stripedKerb, wearPaint } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -768,7 +768,9 @@ export async function buildMappedCity(
       if (segment.oneWay) for (let l = 1; l < perSide; l++) lines.push(-segment.width / 2 + (segment.width / perSide) * l);
       else for (let l = 1; l < perSide; l++) lines.push((segment.width / 2 / perSide) * l, (-segment.width / 2 / perSide) * l);
       for (const lateral of lines) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
-      if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, whitePaint);
+      // In London two yellow lines along the kerb: nobody may stop there
+      if (city.id === 'london_thames' && look.hd) for (const s of [-1, 1]) for (const off of [0.24, 0.42]) line(s * (segment.width / 2 - off), 2, 0, 0.085, yellowPaint);
+      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, whitePaint);
     }
 
     // Lamps and trees along both pavements
@@ -1233,6 +1235,7 @@ export async function buildMappedCity(
   const flatOne = one ? one.material.clone() : null;
   const kerbStone = track(new THREE.MeshStandardMaterial({ name: 'kerbs', vertexColors: true, roughness: 0.85 }));
   if (look.hd) wearGround(kerbStone, 'paving');
+  if (look.hd && city.id === 'cairo_nile') stripedKerb(kerbStone);
   const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, lines, kerbStone]);
   const upright = new Set<THREE.Material>([concreteMat, poleMat, roofMat, hoarding, band, red]);
   /** Small things in small numbers become part of the houses round them. */

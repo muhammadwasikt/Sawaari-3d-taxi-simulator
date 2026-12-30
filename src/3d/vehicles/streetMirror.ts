@@ -16,6 +16,8 @@ const uniforms = {
   mirrorRoad: { value: new THREE.Color(0.1, 0.1, 0.1) },
   /** How many windows burn, and how bright shops are. */
   mirrorNight: { value: 0 },
+  /** 0 in the garage, where no street is near. */
+  mirrorOn: { value: 1 },
   mirrorTones: { value: Array.from({ length: 4 }, () => new THREE.Color(0.4, 0.36, 0.3)) },
 };
 
@@ -25,9 +27,11 @@ uniform vec2 mirrorAlong;
 uniform vec3 mirrorLight;
 uniform vec3 mirrorRoad;
 uniform float mirrorNight;
+uniform float mirrorOn;
 uniform vec3 mirrorTones[4];
 float mirrorHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 mirrorStreet(vec3 at, vec3 way, vec3 sky) {
+  if (mirrorOn < 0.5) return sky;
   vec2 across = vec2(mirrorAlong.y, -mirrorAlong.x);
   float side = dot(way.xz, across);
   float run = dot(way.xz, mirrorAlong);
@@ -102,6 +106,10 @@ export function moveMirror(x: number, z: number, headingRad: number, dt: number)
   if (!jumped) at.y = (at.y + dx * along.x + dz * along.y) % 7000;
   at.x = x;
   at.z = z;
+}
+
+export function mirrorIndoors(on: boolean): void {
+  uniforms.mirrorOn.value = on ? 0 : 1;
 }
 
 /** The houses of the city and the light on them. */
