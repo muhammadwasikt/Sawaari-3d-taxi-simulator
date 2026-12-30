@@ -170,6 +170,15 @@ Cost in New York on high, `check-budget`, one run each, `main` and now (computer
 
 Checks: panels, holes, bonnet, damage, headlights pass. `check-limbs` passed for all eight cars with figures 0, 2 and 5, after one picture in one round in which an arm touched the saloon (5.8 cm, not seen again in three rounds). `check-cabin` fails for the pickup at sunset (standing and driving) and the van at night; two of the three fail on `main` as well, by the same amounts.
 
+## Inside the cars
+
+The view from the driver's seat was bare, most of all in the rickshaw. Now (`src/3d/cabinThings.ts`): a driver's licence in a holder and a charm at the mirror that swings with braking and bends, in every car; in the rickshaw a fringe along the windscreen, woven cloth on the shelf, a painted band, switches, a key with its tag and two pockets. Drawn in code on one picture of 512 x 256, two draws in all.
+
+## Phase 8, second look
+
+- `check-load` on low, New York, three rounds each at half speed, `main` and now: game 3.0 to 3.2 and 3.0 to 3.1 ms, drawing 4.9 to 5.1 and 4.8 to 5.0 ms (middle values), 60 shader programs in both. The new cars and streets cost a weak phone nothing that can be measured here.
+- The profile is flat: 54 draw calls, and no single function above 0.3 % of the time outside the drawing itself, which here is done by the processor. What is left to gain lies in the graphics chip and can only be found on a real device.
+
 ## Open
 
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are **not** recorded anew.

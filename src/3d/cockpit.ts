@@ -1,3 +1,4 @@
+import { CabinThings, type CabinPlaces } from './cabinThings';
 import * as THREE from 'three';
 import { speedIn } from '../game/units';
 import { CRACK_FROM, crackShows } from './vehicles/crack';
@@ -154,6 +155,7 @@ export class Cockpit {
   private screenFace: THREE.Mesh | null = null;
   private bend: (front: number) => void = () => {};
   private frame = 0;
+  private things: CabinThings | null = null;
 
   constructor(
     vehicleClass: VehicleClass,
@@ -363,12 +365,33 @@ export class Cockpit {
     this.buildMirrors(M, box, tube, at);
     if (this.isTuk) this.screenAt.at.set(0.0, wheelAt.y + 0.1, wheelAt.z + 0.02);
     this.buildRear();
+    this.things = this.keep(new CabinThings(this.placesOf(this.mirrors.find((m) => m.inside)!.at, side, lip)));
+    this.group.add(this.things.group);
 
     for (const geometry of mergeStaticMeshes(still)) this.keep(geometry);
     this.group.add(still, this.mirrorGroup, this.overMirror);
     this.group.traverse((o) => {
       o.castShadow = false;
     });
+  }
+
+  /** What the driver has brought along, and where it hangs, lies and stands. */
+  private placesOf(mirror: THREE.Vector3, side: number, lip: number): CabinPlaces {
+    const { c, eye } = this;
+    const far = mirror.z - eye.z;
+    // The mirror hangs right of the road ahead, whichever side the driver sits on; the charm hangs at its far end
+    const hook = mirror.clone().add(new THREE.Vector3(-0.13 * far, -0.055 * far, 0.012));
+    if (!this.isTuk) return { hook, eye, licence: new THREE.Vector3(-side * c.baseHalf * 0.5, c.base + 0.092, lip + 0.1), rickshaw: null };
+    return {
+      hook, eye,
+      // The meter stands on the right
+      licence: new THREE.Vector3(0.27, c.base + 0.075, c.cowl - 0.17),
+      rickshaw: {
+        header: Array.from({ length: 17 }, (_, i) => this.screenPoint((i / 8 - 1) * 0.93, 0.985)),
+        shelf: { at: new THREE.Vector3(0, c.base + 0.035, c.cowl - 0.16), w: c.baseHalf * 1.4, d: 0.14 },
+        panel: { at: new THREE.Vector3(0, c.base - 0.19, c.cowl - 0.166), w: c.baseHalf * 1.66, h: 0.42, lean: 0.2 },
+      },
+    };
   }
 
   private buildScreen(M: Materials, box: BoxMaker, add: Adder, top: number, lip: number): void {
@@ -1154,6 +1177,7 @@ export class Cockpit {
     // The head gives way to the forces on it, gently and well damped
     const accel = dt > 0 ? THREE.MathUtils.clamp((s.forwardMs - this.lastForward) / dt, -9, 9) : 0;
     this.lastForward = s.forwardMs;
+    this.things?.update(dt, s.steerRad * s.forwardMs * Math.abs(s.forwardMs) * 0.35, accel);
     const goal = _v.set(
       s.headMotion ? THREE.MathUtils.clamp(-s.steerRad * s.forwardMs * 0.006, -0.035, 0.035) : 0,
       s.headMotion ? Math.sin(this.frame * 0.9) * Math.min(1, s.speedKmh / 90) * 0.0008 : 0,
