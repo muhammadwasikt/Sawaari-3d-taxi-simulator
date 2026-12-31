@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-*/
+*.log
+.env*
+data/raw/
+__pycache__/
+*.blend
+*.blend1
