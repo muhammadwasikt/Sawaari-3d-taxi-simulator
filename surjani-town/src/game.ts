@@ -1,9 +1,7 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -17,11 +15,13 @@ import { input } from './player/input.ts';
 import { RUN, WALK, Walker } from './player/walker.ts';
 import { makeGround } from './world/ground.ts';
 import { fetchWithProgress, type SectorPack } from './world/pack.ts';
+import { Sky } from './world/sky.ts';
+import { air, loadSurfaces } from './world/surface.ts';
 import { Town } from './world/town.ts';
 
 const STEP = 1 / 60;
 /** Bytes of the start pack, for a true bar; a wrong guess only makes the bar uneven */
-const EXPECT = 1_150_000;
+const EXPECT = 5_900_000;
 
 export class Game {
   readonly engine: Engine;
@@ -32,7 +32,11 @@ export class Game {
   walker!: Walker;
   follow!: Follow;
   town!: Town;
+  sky!: Sky;
   private body!: Mesh;
+  /** Only for pictures: an eye without a body */
+  free: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
+  hidden = false;
   private heading = 0;
   private rest = 0;
   private clock = 0;
@@ -63,30 +67,36 @@ export class Game {
     this.camera.fov = wide > 1 ? 0.95 : Math.min(1.25, 0.95 + (1 - wide) * 0.45);
     const far = LEVELS[level()].sight;
     this.camera.maxZ = far * 1.15;
-    this.scene.fogStart = far * 0.25;
-    this.scene.fogEnd = far;
+    air.far = far;
   }
 
   async load(): Promise<void> {
     let bytes = 0;
     const add = (n: number) => progress.set(Math.min(0.9, (bytes += n) / EXPECT));
-    const [json, picture] = await Promise.all([
+    const q = LEVELS[level()];
+    const [json, picture, table, blob, surfaces] = await Promise.all([
       fetchWithProgress('/packs/s01.json', add),
       fetchWithProgress('/packs/s01-ground.png', add),
+      fetchWithProgress('/packs/kit.json', add),
+      fetchWithProgress('/packs/kit.bin', add),
+      loadSurfaces(this.scene, q.texture, q.shadows > 0, add),
       Physics.load(),
     ]);
-    this.pack = JSON.parse(new TextDecoder().decode(json));
-    this.physics = new Physics(this.pack);
+    const read = (b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b));
+    this.pack = read(json);
+    this.sky = new Sky(this.scene, surfaces.noise);
+    this.sky.setShadows(q.shadows, q.plain);
+    this.town = new Town(this.scene, this.pack, read(table), blob, surfaces, this.sky);
+    this.physics = new Physics(this.pack, this.town.plan.houses, this.town.plan.streets.items);
     this.walker = new Walker(this.physics, this.pack.start[0], this.pack.start[1]);
     this.heading = this.pack.start[2];
     this.follow = new Follow(this.camera, this.physics);
     this.follow.yaw = this.heading;
-    this.sky();
     const url = URL.createObjectURL(new Blob([picture], { type: 'image/png' }));
-    await makeGround(this.scene, this.pack, url);
+    await makeGround(this.scene, this.pack, url, surfaces);
     URL.revokeObjectURL(url);
-    this.town = new Town(this.scene, this.pack);
-    this.town.update(this.walker.now.x, this.walker.now.z, level(), true);
+    this.town.update(this.walker.now.x, this.walker.now.z, level());
+    await this.town.settle();
     this.body = CreateCapsule('player', { height: 1.72, radius: 0.26, tessellation: 12 }, this.scene);
     const cloth = new StandardMaterial('cloth', this.scene);
     cloth.diffuseColor = new Color3(0.2, 0.33, 0.55);
@@ -95,19 +105,6 @@ export class Game {
     progress.set(0.95);
     await this.scene.whenReadyAsync();
     progress.set(1);
-  }
-
-  private sky(): void {
-    const haze = new Color3(0.83, 0.82, 0.81);
-    this.scene.clearColor = Color4.FromColor3(haze);
-    this.scene.ambientColor = Color3.White();
-    this.scene.fogMode = Scene.FOGMODE_LINEAR;
-    this.scene.fogColor = haze;
-    const dome = new HemisphericLight('dome', new Vector3(0, 1, 0), this.scene);
-    dome.intensity = 0.95;
-    dome.groundColor = new Color3(0.5, 0.45, 0.38);
-    const sun = new DirectionalLight('sun', new Vector3(0.45, -1, 0.35).normalize(), this.scene);
-    sun.intensity = 0.55;
   }
 
   start(): void {
@@ -129,6 +126,7 @@ export class Game {
       while (this.rest >= STEP) { this.rest -= STEP; this.step(); }
     }
     input.look.x = input.look.y = 0;
+    air.time += dt;
     this.draw(dt);
     this.scene.render();
     if ((this.clock += dt) > 0.2) { this.clock = 0; this.slow(); }
@@ -136,7 +134,8 @@ export class Game {
 
   /** For pictures and checks: everything that would come in little by little, now */
   async settle(): Promise<void> {
-    this.town.update(this.walker.now.x, this.walker.now.z, level(), true);
+    this.town.update(this.walker.now.x, this.walker.now.z, level());
+    await this.town.settle();
     await this.scene.whenReadyAsync();
   }
 
@@ -162,6 +161,8 @@ export class Game {
     this.body.position.set(x, y + 0.86, z);
     this.body.rotation.y = this.heading;
     this.follow.place(x, y + 1.5, z, 3.3, 0.42, dt);
+    this.body.setEnabled(!this.hidden);
+    if (this.free) { this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
   }
 
   /** Five times a second: what may wait */

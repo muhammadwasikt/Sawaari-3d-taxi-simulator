@@ -1,0 +1,559 @@
+"""Shops, poles, wires' ends, heaps, barriers and trees, after the owner's video of Sector 7B."""
+import math
+import random
+
+from house_parts import KIT, ONGROUND, bump, part  # noqa: F401
+from shapes import *  # noqa: F403
+
+green, white, red, yellow = Look("2f8f63"), Look("e9e6da"), Look("b3322a"), Look("e8b62a")
+wood = Look("8a6a48", PLAIN)
+bamboo = Look("a88d62", PLAIN)
+
+
+def picture(k):
+    """Quarter k of the goods layer: shelves, packets, tyres, bales"""
+    u, v = (k % 2) / 2, 0.5 - (k // 2) / 2
+    return (u + 0.005, v + 0.005, u + 0.495, v + 0.495)
+
+
+goods = Look(layer=GOODS)
+
+
+# ---- shops: opening 2.4 wide, 2.5 high
+def room(p, back, k, deep=1.9, w=2.4, h=2.5):
+    lit = Look("8f8779", PLASTER)
+    p.pane(-w / 2, w / 2, 0.02, h, -deep, back, picture(k))
+    p.quad([(-w / 2, 0, 0), (-w / 2, 0, -deep), (-w / 2, h, -deep), (-w / 2, h, 0)][::-1], lit)
+    p.quad([(w / 2, 0, 0), (w / 2, 0, -deep), (w / 2, h, -deep), (w / 2, h, 0)], lit)
+    p.quad([(-w / 2, 0.02, 0), (w / 2, 0.02, 0), (w / 2, 0.02, -deep), (-w / 2, 0.02, -deep)], Look("9a8f7c", CEMENT))
+    p.quad([(-w / 2, h, 0), (w / 2, h, 0), (w / 2, h, -deep), (-w / 2, h, -deep)][::-1], Look("6f6a60", PLASTER))
+    p.box(-w / 2, w / 2, h - 0.28, h, -0.16, 0.04, Look("9aa09c", SHUTTER), "f")  # rolled-up shutter
+
+
+@part("shop_store", True)
+def shop_store():
+    """General store: shelves, counter with jars, strips of packets hanging at the front"""
+    p = Part()
+    room(p, goods, 0)
+    p.box(-1.1, 0.55, 0, 0.95, -0.55, -0.05, Look("7d5a3c"), "b", 0.015)
+    p.box(-1.12, 0.57, 0.95, 0.99, -0.58, -0.02, Look("c9c3b4", MARBLE), "b")
+    for k in range(6):
+        c = ["c9402f", "e4b43a", "d8d2c0", "7a4b2a", "4f8a4c", "e07a35"][k]
+        p.lathe(-0.95 + k * 0.27, -0.25, [(0.075, 0.99), (0.08, 1.02), (0.08, 1.17), (0.05, 1.2)], Look(c), 9)
+        p.lathe(-0.95 + k * 0.27, -0.25, [(0.055, 1.2), (0.055, 1.235), (0, 1.235)], red, 9)
+    u0, v0, u1, v1 = picture(1)
+    for k in range(9):
+        x = -1.08 + k * 0.27
+        n = k % 7
+        a = u0 + (u1 - u0) * (n * 2) / 16
+        for z, face in ((0.02, 1), (0.015, -1)):
+            q = [(x - 0.1, 1.45, z), (x + 0.1, 1.45, z), (x + 0.1, 2.2, z), (x - 0.1, 2.2, z)]
+            uv = [(a, v0 + 0.1), (a + 0.031, v0 + 0.1), (a + 0.031, v1), (a, v1)]
+            p.quad(q[::face], goods, uv[::face])
+    p.box(0.7, 1.15, 0, 1.75, -0.6, -0.05, Look("b8352c"), "b", 0.02)  # cooler
+    p.pane(0.75, 1.1, 0.55, 1.65, -0.045, goods, picture(0))
+    return p
+
+
+@part("shop_tyres", True)
+def shop_tyres():
+    """Tyres stacked and hung, compressor"""
+    p = Part()
+    room(p, goods, 2)
+    rub = Look("1c1c1d")
+
+    def tyre(x, y, z, r=0.29, flat=True):
+        n = 14 if not LITE[0] else 7
+        prof = [(r - 0.09, -0.05), (r - 0.02, -0.06), (r, -0.03), (r, 0.03), (r - 0.02, 0.06), (r - 0.09, 0.05)]
+        for (r0, h0), (r1, h1) in zip(prof, prof[1:]):
+            for k in range(n):
+                a, b = k / n * math.tau, (k + 1) / n * math.tau
+                f = (lambda t, q, h: (x + math.sin(t) * q, y + h, z + math.cos(t) * q)) if flat else (lambda t, q, h: (x + math.sin(t) * q, y + math.cos(t) * q, z - h))
+                q = [f(a, r0, h0), f(b, r0, h0), f(b, r1, h1), f(a, r1, h1)]
+                p.quad(q if flat else q, rub)
+    for k in range(5):
+        tyre(0.8, 0.07 + k * 0.125, 0.35)
+    for k in range(3):
+        tyre(1.35, 0.07 + k * 0.125, 0.45, 0.26)
+    for k in range(4):
+        tyre(-0.9 + k * 0.6, 2.05, 0.09, 0.27, False)
+    p.rod((-0.95, 0.35, 0.3), (-0.25, 0.35, 0.3), 0.17, Look("c2571f"), 10, caps=True, keep=True)  # compressor
+    p.box(-0.8, -0.45, 0.52, 0.72, 0.2, 0.42, Look("2a4a6a"), "b", 0.01)
+    for x in (-0.85, -0.35):
+        p.box(x - 0.03, x + 0.03, 0, 0.25, 0.15, 0.45, iron, "b")
+    return p
+
+
+@part("shop_cloth", True)
+def shop_cloth():
+    p = Part()
+    room(p, goods, 3)
+    p.box(-1.15, 1.15, 0, 0.45, -1.3, -0.05, Look("e3ddcc", PLASTER), "bf")
+    for k, c in enumerate(("a5304a", "2f6f8f", "d9a53a", "5a7f4a")):
+        x = -0.85 + k * 0.56
+        for f in (1, -1):
+            q = [(x - 0.2, 1.05, -0.1), (x + 0.2, 1.05, -0.1), (x + 0.2, 2.15, -0.12), (x - 0.2, 2.15, -0.12)]
+            p.quad(q[::f], Look(c, PLASTER))
+    return p
+
+
+@part("shop_kitchen", True)
+def shop_kitchen():
+    """Hotel or biryani: big pots on a tiled counter at the front"""
+    p = Part()
+    room(p, Look("a39a86", MARBLE), 0)
+    p.box(-1.15, 0.35, 0, 0.85, -0.1, 0.6, Look("d7d2c4", MARBLE), "b", 0.01)
+    steel = Look("b5b7b6", METAL)
+    for x, r in ((-0.8, 0.27), (-0.18, 0.3)):
+        p.lathe(x, 0.24, [(r * 0.8, 0.85), (r, 0.93), (r * 0.98, 1.2), (r * 1.08, 1.22), (r * 1.08, 1.24), (r * 0.5, 1.3), (0.03, 1.33), (0.03, 1.38), (0, 1.38)], steel, 14)
+    p.box(0.6, 1.1, 0, 0.8, -0.9, -0.3, Look("6f4a30"), "b")
+    return p
+
+
+@part("shop_shut", True)
+def shop_shut():
+    p = Part()
+    p.pane(-1.2, 1.2, 0, 2.5, -0.05, Look(layer=SHUTTER, slot=GATE))
+    for s in (-1, 1):
+        p.box(*sorted((s * 1.2, s * 1.14)), 0, 2.5, -0.05, 0.02, iron, "f")
+    p.box(-1.2, 1.2, 0, 0.07, -0.05, 0.0, iron, "f")
+    p.box(-1.2, 1.2, 2.3, 2.52, -0.05, 0.1, Look("a4a7a2", METAL), "f")
+    for x in (-0.8, 0.8):
+        p.box(x - 0.05, x + 0.05, 0.04, 0.13, 0.0, 0.05, iron, "f")
+    return p
+
+
+@part("canopy_tin", True)
+def canopy_tin():
+    """Corrugated sheet on bamboo, 2.8 wide, 2.2 deep; stands before a shop"""
+    p = Part()
+    n = 1
+    q = [(-1.45, 2.42, 2.2), (1.45, 2.42, 2.2), (1.45, 2.85, 0.0), (-1.45, 2.85, 0.0)]
+    r = 0.76
+    uv = [(0, 0), (2.9 / r, 0), (2.9 / r, 2.24 / r), (0, 2.24 / r)]
+    look = Look("e6e2dc", IRON)
+    p.quad(q, look, uv)
+    p.quad([(x, y - 0.012, z) for x, y, z in q[::-1]], look, uv[::-1])
+    for x in (-1.35, 0, 1.35):
+        p.rod((x, 2.8, 0.02), (x + 0.02, 2.36, 2.25), 0.03, bamboo, 5)
+    for x in (-1.35, 1.35):
+        p.rod((x, 0, 2.02), (x + 0.03, 2.42, 2.05), 0.035, bamboo, 6, keep=True)
+    p.rod((-1.5, 2.4, 2.05), (1.5, 2.4, 2.05), 0.03, bamboo, 5)
+    return p
+
+
+@part("canopy_cloth", True)
+def canopy_cloth():
+    """Sagging tarpaulin on poles"""
+    p = Part()
+    nx, nz = (6, 4) if not LITE[0] else (2, 2)
+    f = lambda i, j: (-1.45 + 2.9 * i / nx, 2.85 - 0.45 * j / nz - 0.16 * math.sin(math.pi * i / nx) * math.sin(math.pi * (j / nz * 0.9 + 0.05)), 2.3 * j / nz)
+    look = Look(layer=PLASTER, slot=TRIM)
+    for i in range(nx):
+        for j in range(nz):
+            q = [f(i, j + 1), f(i + 1, j + 1), f(i + 1, j), f(i, j)]
+            p.quad(q, look)
+            p.quad(q[::-1], look)
+    for i in range(nx):
+        a, b = f(i, nz), f(i + 1, nz)
+        h = 0.18 + 0.06 * (i % 2)
+        q = [(a[0], a[1] - h, a[2] + 0.02), (b[0], b[1] - 0.24, b[2] + 0.02), b, a]
+        p.quad(q, look)
+        p.quad(q[::-1], look)
+    for x in (-1.42, 1.42):
+        p.rod((x, 0, 2.28), (x, 2.45, 2.28), 0.032, bamboo, 6, keep=True)
+        p.rod((x, 2.42, 2.28), (x, 2.84, 0), 0.025, bamboo, 5)
+    return p
+
+
+@part("signboard")
+def signboard():
+    """Board of 2.8 by 0.7; the picture is moved to the sign wanted"""
+    p = Part()
+    p.pane(-1.4, 1.4, 0, 0.7, 0.09, Look(layer=SIGNS), (0.002, 0.8765, 0.498, 0.9985))
+    p.box(-1.4, 1.4, 0, 0.7, 0, 0.088, iron, "nf")
+    return p
+
+
+@part("chair", True)
+def chair():
+    p = Part()
+    c = Look("c02a26")
+    p.box(-0.22, 0.22, 0.4, 0.44, -0.2, 0.22, c, "", 0.01)
+    for x in (-0.19, 0.19):
+        p.rod((x * 1.15, 0, 0.24), (x, 0.42, 0.2), 0.02, c, 4, keep=True)
+        p.rod((x * 1.15, 0, -0.26), (x, 0.42, -0.18), 0.02, c, 4, keep=True)
+        p.path([(x * 1.1, 0.42, 0.2), (x * 1.2, 0.64, 0.18), (x * 1.2, 0.66, -0.18)], 0.02, c, 4)
+    for k in range(4):
+        x = -0.165 + k * 0.11
+        p.box(x - 0.04, x + 0.04, 0.46, 0.84, -0.25, -0.225, c, "")
+    p.box(-0.22, 0.22, 0.82, 0.88, -0.255, -0.22, c, "")
+    return p
+
+
+@part("table", True)
+def table():
+    p = Part()
+    p.box(-0.55, 0.55, 0.7, 0.74, -0.35, 0.35, Look("d8d2c2", MARBLE), "")
+    for x in (-0.48, 0.48):
+        for z in (-0.29, 0.29):
+            p.rod((x, 0, z), (x, 0.7, z), 0.018, iron, 4, keep=True)
+    p.lathe(0.1, 0.05, [(0.05, 0.74), (0.07, 0.78), (0.06, 0.9), (0.02, 0.93), (0, 0.93)], Look("a8adb0"), 9)
+    for x, z in ((-0.25, 0.12), (-0.1, -0.15), (0.35, 0.1)):
+        p.lathe(x, z, [(0.025, 0.74), (0.032, 0.81)], Look("a86a3a"), 7)
+    return p
+
+
+@part("cart", True)
+def cart():
+    """Fruit seller's barrow (thela) on four bicycle wheels"""
+    p = Part()
+    p.box(-0.95, 0.95, 0.82, 0.88, -0.55, 0.55, wood, "")
+    p.box(-0.95, 0.95, 0.88, 0.98, 0.51, 0.55, green, "b")
+    p.box(-0.95, 0.95, 0.88, 0.98, -0.55, -0.51, green, "b")
+    for x in (-0.6, 0.6):
+        for z in (-0.5, 0.5):
+            n = 14 if not LITE[0] else 7
+            for r, t, c in ((0.3, 0.018, black),):
+                p.path([(x + math.cos(k / n * math.tau) * r, 0.31 + math.sin(k / n * math.tau) * r, z) for k in range(n + 1)], t, c, 4, keep=True)
+            for k in range(8):
+                p.rod((x, 0.31, z), (x + math.cos(k / 8 * math.tau) * 0.3, 0.31 + math.sin(k / 8 * math.tau) * 0.3, z), 0.004, iron, 3)
+            p.rod((x, 0.31, z), (x, 0.82, z), 0.02, iron, 4)
+    rnd = random.Random(4)
+    fruits = [("e0862a", 0.045), ("c8352c", 0.042), ("e3c43c", 0.05), ("7fa23c", 0.05)]
+    for g, (c, r) in enumerate(fruits):
+        for k in range(15 if not LITE[0] else 0):
+            x, z = -0.7 + g * 0.47 + rnd.uniform(-0.17, 0.17), rnd.uniform(-0.38, 0.38)
+            y = 0.9 + max(0, 0.13 - 0.3 * abs(z))
+            p.lathe(x, z, [(r, y), (r * 0.8, y + r), (0, y + r * 1.3)], Look(c), 5)
+        if LITE[0]:
+            p.box(-0.9 + g * 0.47, -0.48 + g * 0.47, 0.88, 1.0, -0.4, 0.4, Look(c), "b")
+    for x in (-0.9, 0.9):
+        p.rod((x, 0.88, -0.5), (x, 2.1, -0.5), 0.02, bamboo, 5, keep=True)
+        p.rod((x, 0.88, 0.5), (x, 2.0, 0.5), 0.02, bamboo, 5, keep=True)
+    for f in (1, -1):
+        p.quad([(-1.0, 1.98, 0.65), (1.0, 1.98, 0.65), (1.0, 2.12, -0.6), (-1.0, 2.12, -0.6)][::f], Look("c8452f", PLASTER))
+    return p
+
+
+# ---- poles
+def pole_foot(p, r):
+    p.box(-0.3, 0.3, 0, 0.55, -0.3, 0.3, raw, "b", 0.03)
+    for k in range(4):
+        p.rod((0, 0.5 + k * 0.38, 0), (0, 0.88 + k * 0.38, 0), r + 0.006, green if k % 2 else white, 8, keep=True)
+
+
+def insulator(p, x, y, z):
+    p.lathe(x, z, [(0.02, y), (0.02, y + 0.08), (0.055, y + 0.09), (0.03, y + 0.13), (0.055, y + 0.14), (0.03, y + 0.18), (0.02, y + 0.22), (0, y + 0.22)], Look("5a3a28"), 7)
+
+
+@part("pole", True)
+def pole():
+    """Tapered steel pole, 9 m, two crossarms. Wires end at x -0.6, 0, 0.6 and y 8.62 (and 7.4 low wires)"""
+    p = Part()
+    g = Look("8b8d88", METAL)
+    p.rod((0, 0, 0), (0, 4.6, 0), 0.115, g, 8, 0.1, keep=True)
+    p.rod((0, 4.6, 0), (0, 8.7, 0), 0.085, g, 8, 0.07, caps=True, keep=True)
+    pole_foot(p, 0.117)
+    for y in (8.35, 7.35):
+        p.box(-0.75, 0.75, y, y + 0.09, -0.05, 0.05, g, "")
+        for s in (-1, 1):
+            p.rod((0, y - 0.45, 0), (s * 0.55, y, 0), 0.02, g, 4)
+            insulator(p, s * 0.62, y + 0.09, 0)
+    insulator(p, 0.0, 8.66, 0)
+    for k in range(7):                                     # a coil of left-over wire
+        a = k * 0.35
+        p.ring(0.13, 6.2 + 0.02 * math.sin(k * 2.0), 0.02 * math.cos(k * 1.7), 0.2 + 0.012 * k, 0.007, black, 12)
+    p.box(-0.16, 0.16, 5.1, 5.5, 0.09, 0.26, Look("b8b9b2"), "", 0.01)
+    return p
+
+
+@part("lamp", True)
+def lamp():
+    """Street light with one arm over the road (towards z)"""
+    p = Part()
+    g = Look("9a9d9c", METAL)
+    p.rod((0, 0, 0), (0, 7.6, 0), 0.085, g, 7, 0.05, keep=True)
+    p.path([(0, 7.55, 0), (0, 7.9, 0.35), (0, 8.05, 1.0), (0, 8.1, 1.6)], 0.032, g, 5, keep=True)
+    p.box(-0.13, 0.13, 8.02, 8.13, 1.45, 2.05, g, "", 0.02)
+    p.quad([(-0.1, 8.015, 1.52), (0.1, 8.015, 1.52), (0.1, 8.015, 2.0), (-0.1, 8.015, 2.0)], Look("fff3d0", GLOW))
+    p.box(-0.22, 0.22, 0, 0.3, -0.22, 0.22, raw, "b", 0.02)
+    return p
+
+
+@part("transformer", True)
+def transformer():
+    """Tank with fins on a platform between two poles"""
+    p = Part()
+    g, tank = Look("8b8d88", METAL), Look("6f7a78", METAL)
+    for x in (-1.1, 1.1):
+        p.rod((x, 0, 0), (x, 8.2, 0), 0.115, g, 8, 0.08, keep=True)
+        p.box(x - 0.28, x + 0.28, 0, 0.5, -0.28, 0.28, raw, "b", 0.03)
+        for k in range(4):
+            p.rod((x, 0.5 + k * 0.38, 0), (x, 0.88 + k * 0.38, 0), 0.122, green if k % 2 else white, 8, keep=True)
+    for z in (-0.35, 0.35):
+        p.box(-1.3, 1.3, 3.5, 3.62, z - 0.05, z + 0.05, g, "")
+    p.box(-0.5, 0.5, 3.62, 4.72, -0.32, 0.32, tank, "b", 0.02)
+    for s in (-1, 1):
+        for k in range(8):
+            x = -0.42 + k * 0.12
+            p.box(x - 0.015, x + 0.015, 3.75, 4.6, *sorted((s * 0.32, s * 0.5)), tank, "")
+    p.rod((-0.45, 4.95, 0.15), (0.45, 4.95, 0.15), 0.13, tank, 9, caps=True, keep=True)
+    for x in (-0.3, 0, 0.3):
+        insulator(p, x, 4.72, -0.12)
+        p.path([(x, 4.94, -0.12), (x * 1.3, 5.9, -0.05), (x * 2, 7.4, 0)], 0.008, black, 3)
+    for y in (6.3, 7.4, 8.0):
+        p.box(-1.5, 1.5, y, y + 0.09, -0.05, 0.05, g, "")
+        for x in (-0.6, 0, 0.6):
+            insulator(p, x, y + 0.09, 0)
+    p.box(-0.25, 0.25, 1.6, 2.4, 0.12, 0.35, Look("a9aba4", METAL), "", 0.01)
+    p.rod((0, 2.4, 0.2), (0, 3.6, 0.2), 0.03, black, 5)
+    return p
+
+
+@part("pylon", True)
+def pylon():
+    """High-voltage lattice tower, 30 m"""
+    p = Part()
+    g = Look("70767a", METAL)
+    at = lambda y: 2.6 * (1 - y / 22) + 0.55 if y < 20 else 0.6 * (1 - (y - 20) / 11) + 0.08
+    ys = [0, 4.5, 8.5, 12, 15, 17.5, 20, 23, 26, 30]
+    for y0, y1 in zip(ys, ys[1:]):
+        a, b = at(y0), at(y1)
+        for sx, sz in ((1, 1), (1, -1), (-1, -1), (-1, 1)):
+            p.rod((sx * a, y0, sz * a), (sx * b, y1, sz * b), 0.09, g, 4, keep=True)
+            nx, nz = (sx, -sz) if sx == sz else (-sx, sz)
+            p.rod((sx * a, y0, sz * a), (nx * b, y1, nz * b), 0.045, g, 3, keep=True)
+            p.rod((nx * a, y0, nz * a), (sx * b, y1, sz * b), 0.045, g, 3)
+            p.rod((sx * b, y1, sz * b), (nx * b, y1, nz * b), 0.045, g, 3)
+    for y, l in ((20, 4.2), (23.2, 3.6), (26.4, 3.0)):
+        for s in (-1, 1):
+            for z in (-0.4, 0.4):
+                p.rod((0, y, z), (s * l, y + 0.35, 0), 0.06, g, 3, keep=True)
+            p.rod((0, y + 1.3, 0), (s * l, y + 0.35, 0), 0.05, g, 3, keep=True)
+            p.rod((s * l, y + 0.35, 0), (s * l, y - 1.0, 0), 0.07, Look("7a4a34"), 5)
+    return p
+
+
+# ---- edges and heaps
+@part("roadblock", True)
+def roadblock():
+    """Iron police barrier on feet, 2 m"""
+    p = Part()
+    y = 0.45
+    p.box(-1.0, 1.0, y, 1.15, -0.025, 0.025, white, "")
+    for k in range(5):
+        x = -1.0 + k * 0.4
+        for f, z in ((1, 0.027), (-1, -0.027)):
+            q = [(x, y, z), (x + 0.2, y, z), (x + 0.4, 1.15, z), (x + 0.2, 1.15, z)]
+            p.quad(q[::f], red)
+    for x in (-0.9, 0.9):
+        p.rod((x, 0.02, 0), (x, 1.2, 0), 0.03, iron, 5, keep=True)
+        p.rod((x, 0.04, -0.4), (x, 0.04, 0.4), 0.03, iron, 5, keep=True)
+    return p
+
+
+@part("jersey", True)
+def jersey():
+    p = Part()
+    prof = [(-0.3, 0), (0.3, 0), (0.3, 0.1), (0.14, 0.38), (0.09, 0.85), (-0.09, 0.85), (-0.14, 0.38), (-0.3, 0.1)]
+    for (z0, y0), (z1, y1) in zip(prof[1:], prof[2:]):
+        p.quad([(-0.95, y0, z0), (0.95, y0, z0), (0.95, y1, z1), (-0.95, y1, z1)], cement)
+    for s in (1, -1):
+        p.quad([(0.95 * s, y, z) for z, y in prof][:: -s], cement)
+    p.pane(-0.9, 0.9, 0.45, 0.75, 0.145, yellow)
+    return p
+
+
+def heap(p, r, h, look, seed, n=18, rings=5, rough=0.18):
+    rnd = random.Random(seed)
+    if LITE[0]:
+        n, rings = 8, 2
+    lob = [rnd.uniform(0.75, 1.2) for _ in range(5)]
+    f = {}
+    for i in range(rings + 1):
+        t = i / rings
+        for k in range(n):
+            a = k / n * math.tau
+            m = sum(l * math.cos((j + 1) * a + l * 9) for j, l in enumerate(lob)) * 0.08 + 1
+            q = r * m * (1 - t) ** 0.8
+            f[i, k] = (math.cos(a) * q, h * (t ** 1.1) * (1 + rough * rnd.uniform(-1, 1) * (1 - t)) if i else -0.02, math.sin(a) * q * 0.8)
+    for i in range(rings):
+        for k in range(n):
+            m = (k + 1) % n
+            q = [f[i, m], f[i, k], f[i + 1, k], f[i + 1, m]] if i < rings - 1 else [f[i, m], f[i, k], f[i + 1, k]]
+            r0 = REPEAT[look.layer]
+            p.quad(q, look, [(x / r0, z / r0) for x, y, z in q])
+
+
+@part("heap_sand", True)
+def heap_sand():
+    p = Part()
+    heap(p, 1.7, 0.95, Look("efe6d6", SAND), 3, rough=0.08)
+    return p
+
+
+@part("heap_rubble", True)
+def heap_rubble():
+    p = Part()
+    heap(p, 1.5, 0.55, Look("cfc8bc", LITTER), 5)
+    rnd = random.Random(8)
+    for k in range(26):
+        a, q = rnd.uniform(0, math.tau), rnd.uniform(0.1, 1.55)
+        s = rnd.uniform(0.07, 0.2)
+        b = Part()
+        b.box(-s, s, -s * 0.5, s * 0.5, -s * 0.6, s * 0.6, Look(rnd.choice(["b5ad9c", "a39c8e", "c7c0b0", "9c6a52"]), BLOCK), "b")
+        t = rnd.uniform(-0.5, 0.5)
+        b.verts = [(x * math.cos(t) - y * math.sin(t), x * math.sin(t) + y * math.cos(t), z) for x, y, z in b.verts]
+        p.add(b, math.cos(a) * q, 0.52 * max(0, 1 - q / 1.5) + 0.05, math.sin(a) * q * 0.8, rnd.uniform(0, 6))
+    return p
+
+
+@part("heap_trash", True)
+def heap_trash():
+    p = Part()
+    heap(p, 1.2, 0.3, Look("d8cfbe", LITTER), 9, rough=0.4)
+    rnd = random.Random(12)
+    for k in range(16 if not LITE[0] else 0):
+        a, q, r = rnd.uniform(0, math.tau), rnd.uniform(0, 1.2), rnd.uniform(0.07, 0.17)
+        c = rnd.choice(["e6e4de", "2a2a2c", "3b74b5", "d8d2c4", "4f9a63", "c9503f", "e6e4de"])
+        p.lathe(math.cos(a) * q, math.sin(a) * q * 0.8, [(r * 0.7, 0.0), (r, r * 0.6), (r * 0.6, r * 1.2), (0.03, r * 1.6), (0, r * 1.7)], Look(c, PLASTER), 6)
+    return p
+
+
+@part("blocks", True)
+def blocks():
+    """Stack of new building blocks"""
+    p = Part()
+    rnd = random.Random(2)
+    for j in range(4):
+        for i in range(5):
+            for k in range(2):
+                if j == 3 and rnd.random() < 0.5:
+                    continue
+                x, z = -1.0 + i * 0.41 + rnd.uniform(-0.01, 0.01), -0.21 + k * 0.42
+                p.box(x, x + 0.4, j * 0.2, j * 0.2 + 0.195, z - 0.2, z + 0.2, Look("c4bcab", CEMENT), "b" if j else "b")
+    return p
+
+
+@part("manhole", True)
+def manhole():
+    p = Part()
+    p.lathe(0, 0, [(0.62, -0.02), (0.55, 0.09), (0.4, 0.1), (0.4, 0.08), (0, 0.085)], cement, 16)
+    for k in range(3):
+        p.box(-0.28, 0.28, 0.085, 0.095, -0.16 + k * 0.15, -0.12 + k * 0.15, raw, "b")
+    return p
+
+
+@part("fence", True)
+def fence():
+    """Grey steel railing of the bus road, 2 m, 1.5 high with points"""
+    p = Part()
+    g = Look("9da3a8", METAL)
+    p.box(-1.0, 1.0, 0, 0.15, -0.12, 0.12, cement, "b")
+    p.box(-1.03, -0.97, 0.1, 1.62, -0.03, 0.03, g, "b")
+    for y in (0.32, 1.35):
+        p.box(-1.0, 1.0, y, y + 0.045, -0.015, 0.015, g, "")
+    for k in range(13):
+        x = -0.88 + k * 0.146
+        p.box(x - 0.012, x + 0.012, 0.22, 1.5, -0.008, 0.008, g, "b")
+        if not LITE[0]:
+            p.quad([(x - 0.03, 1.46, 0), (x + 0.03, 1.46, 0), (x, 1.56, 0)], g)
+            p.quad([(x + 0.03, 1.46, 0), (x - 0.03, 1.46, 0), (x, 1.56, 0)], g)
+    if LITE[0]:
+        for x in (-0.6, -0.2, 0.2, 0.6):
+            p.pane(x - 0.03, x + 0.03, 0.2, 1.5, 0, g)
+            p.quad([(x + 0.03, 0.2, 0), (x - 0.03, 0.2, 0), (x - 0.03, 1.5, 0), (x + 0.03, 1.5, 0)], g)
+    return p
+
+
+@part("pillar_red", True)
+def pillar_red():
+    """Pillar of the park wall, red top, the ground's own mark of Surjani"""
+    p = Part()
+    p.box(-0.22, 0.22, 0, 1.25, -0.22, 0.22, cement, "b", 0.01)
+    p.box(-0.24, 0.24, 1.25, 1.85, -0.24, 0.24, Look("a5322c", PLASTER), "b", 0.02)
+    return p
+
+
+@part("steps", True)
+def steps():
+    """One flight 1.3 wide, 0.45 high in three steps; stretched to the plinth"""
+    p = Part()
+    for k in range(3):
+        p.box(-0.65, 0.65, 0, 0.15 * (3 - k), 0.28 * k, 0.28 * (k + 1), Look("cfc8ba", MARBLE), "bf")
+    return p
+
+
+# ---- trees: wood here, leaves as crossed cards (layer LEAF is another material)
+LEAF = 63
+leaf = lambda c: Look(c, LEAF)
+REPEAT.extend([1] * (LEAF + 1 - len(REPEAT)))
+
+
+def card(p, x, y, z, w, h, turn, lean, cell, look):
+    """One card with a bunch of leaves. Cells of the leaf picture: 0 neem, 1 keekar, 2 almond, 3 conocarpus"""
+    u, v = (cell % 2) / 2, 0.5 - (cell // 2) / 2
+    c, s, cl, sl = math.cos(turn), math.sin(turn), math.cos(lean), math.sin(lean)
+    pts = []
+    for a, b in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)):
+        px, py, pz = a * w, b * h * cl, b * h * sl
+        pts.append((x + c * px + s * pz, y + py, z - s * px + c * pz))
+    p.quad(pts, look, [(u + 0.004, v + 0.004), (u + 0.496, v + 0.004), (u + 0.496, v + 0.496), (u + 0.004, v + 0.496)])
+
+
+def tree(seed, trunk, height, spread, cell, colours, cards, size, crown_low=0.35, squash=0.7, branches=6, bark="8d7a63", flat=0.0):
+    p = Part()
+    rnd = random.Random(seed)
+    b = Look(bark, BARK)
+    top = height * crown_low
+    bend = rnd.uniform(-0.2, 0.2)
+    pts = [(0, -0.1, 0), (bend * 0.5, top * 0.5, rnd.uniform(-0.1, 0.1)), (bend, top, rnd.uniform(-0.15, 0.15))]
+    p.rod(pts[0], pts[1], trunk * 1.25, b, 8, trunk, keep=True)
+    p.rod(pts[1], pts[2], trunk, b, 8, trunk * 0.8, keep=True)
+    c0 = (bend, top + (height - top) * 0.45, 0)
+    ends = []
+    for k in range(branches):
+        a = k / branches * math.tau + rnd.uniform(-0.3, 0.3)
+        q = spread * rnd.uniform(0.5, 0.85)
+        e = (bend + math.cos(a) * q, top + (height - top) * rnd.uniform(0.3, 0.75), math.sin(a) * q)
+        m = tuple(pts[2][i] * 0.5 + e[i] * 0.5 + (0.1 if i == 1 else 0) for i in range(3))
+        p.rod(pts[2], m, trunk * 0.5, b, 5, trunk * 0.35, keep=k < 3)
+        p.rod(m, e, trunk * 0.35, b, 4, trunk * 0.12)
+        ends.append(e)
+    n = cards if not LITE[0] else max(5, cards // 5)
+    grow = 1.0 if not LITE[0] else 1.75
+    for k in range(n):
+        # Fibonacci sphere, squashed; more on the outside
+        y = 1 - 2 * (k + 0.5) / n
+        r = math.sqrt(1 - y * y)
+        a = k * 2.39996 + rnd.uniform(-0.3, 0.3)
+        q = rnd.uniform(0.62, 1.0)
+        y = max(y, -0.55)
+        x, z = c0[0] + math.cos(a) * r * spread * q, c0[2] + math.sin(a) * r * spread * q
+        yy = c0[1] + y * (height - top) * 0.5 * q * squash / 0.7 + flat * (1 - r)
+        s = size * rnd.uniform(0.8, 1.25) * grow
+        card(p, x, yy, z, s, s, rnd.uniform(0, math.tau), rnd.uniform(-0.6, 0.6), cell, leaf(colours[k % len(colours)]))
+    return p
+
+
+for name, args in {
+    "neem_a": (1, 0.17, 6.5, 2.7, 0, ["8fae5a", "7d9c4c", "a3bd68"], 70, 1.7),
+    "neem_b": (2, 0.22, 8.2, 3.4, 0, ["86a552", "769546", "9ab860"], 90, 1.9),
+    "keekar_a": (3, 0.1, 3.9, 2.6, 1, ["9db56a", "8aa45c", "b0c27a"], 60, 1.5, 0.25, 0.55, 7),
+    "almond_a": (4, 0.13, 4.8, 2.3, 2, ["6f9440", "86a84c", "5f8438"], 60, 1.25, 0.42, 0.45, 6),
+    "cono_a": (5, 0.1, 5.2, 1.3, 3, ["6d8f42", "7f9f4e", "5d7f38"], 60, 1.15, 0.12, 1.0, 5),
+}.items():
+    KIT[name] = (lambda a: lambda: tree(*a))(args)
+    ONGROUND.add(name)
+
+
+@part("bush_a", True)
+def bush_a():
+    p = Part()
+    rnd = random.Random(21)
+    for k in range(22 if not LITE[0] else 7):
+        a, q = rnd.uniform(0, math.tau), rnd.uniform(0, 1.0)
+        s = rnd.uniform(0.9, 1.35) * (1 if not LITE[0] else 1.5)
+        card(p, math.cos(a) * q, 0.35 + (1 - q) * 0.5, math.sin(a) * q, s, s, rnd.uniform(0, 6.3), rnd.uniform(-0.5, 0.5), 1, leaf(["93ad60", "a6bd72", "7f9a50"][k % 3]))
+    return p

@@ -1,7 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Heights } from '../world/height.ts';
-import { planHouse } from '../world/house.ts';
-import { readPlot, type SectorPack } from '../world/pack.ts';
+import { planTown, type House } from '../world/house.ts';
+import type { SectorPack } from '../world/pack.ts';
+import type { Item } from '../world/streets.ts';
 
 const CELL = 24;
 const NEAR = 60;
@@ -23,19 +24,35 @@ export class Physics {
 
   static async load(): Promise<void> { await RAPIER.init(); }
 
-  constructor(pack: SectorPack) {
+  constructor(pack: SectorPack, houses: House[] = planTown(pack), items: Item[] = []) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 60;
     this.heights = new Heights(pack);
-    for (const row of pack.plots) {
-      const h = planHouse(readPlot(row));
-      this.add({ x: h.plot.x, z: h.plot.z, y: h.height / 2, hx: h.plot.w / 2, hy: h.height / 2, hz: h.plot.d / 2, a: h.plot.face + Math.PI / 2 });
-    }
+    for (const h of houses) this.house(h);
+    for (const i of items) if (i.r) this.add({ x: i.x, y: i.y + (i.h * i.s) / 2, z: i.z, hx: i.r * i.s, hy: (i.h * i.s) / 2, hz: i.part === 'fence' ? 0.08 : i.r * i.s, a: i.face + Math.PI / 2 });
     // Edge of the sector: block walls on open ground, road works on roads
     for (const [list, high, thick] of [[pack.walls, 2.4, 0.12], [pack.blocks, 2.4, 0.3]] as const) {
       for (const [x0, y0, x1, y1] of list) {
         this.add({ x: (x0 + x1) / 2, z: (y0 + y1) / 2, y: high / 2, hx: Math.hypot(x1 - x0, y1 - y0) / 2 + 0.1, hy: high / 2, hz: thick, a: Math.atan2(y1 - y0, x1 - x0) });
       }
+    }
+  }
+
+  /** Body, ledge under the overhang, and stairs that can be climbed */
+  private house(h: House): void {
+    const { plot: p, over, plinth } = h, c = Math.cos(p.face), s = Math.sin(p.face), a = p.face + Math.PI / 2;
+    const box = (from: number, to: number, x: number, w: number, y0: number, y1: number) => { // measured outwards from the front edge
+      const o = p.d / 2 + (from + to) / 2;
+      this.add({ x: p.x + c * o - s * x, z: p.z + s * o + c * x, y: (y0 + y1) / 2, hx: w / 2, hy: (y1 - y0) / 2, hz: (to - from) / 2, a });
+    };
+    box(-p.d, -over, 0, p.w, 0, h.height + 0.9);
+    if (over) {
+      box(-over, 0, 0, p.w, 0, plinth);
+      box(-over, 0, 0, p.w, plinth + h.ground, h.height + 0.9);
+    }
+    for (const t of h.steps) {
+      const n = t.ramp ? 4 : t.n;
+      for (let k = 0; k < n; k++) box((t.deep * k) / n, (t.deep * (k + 1)) / n, t.x, t.w, 0, (plinth * (n - k)) / (n + 1));
     }
   }
 

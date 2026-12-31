@@ -1,0 +1,195 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Scene } from '@babylonjs/core/scene';
+import { L, PICTURES } from './layers.ts';
+import type { SectorPack } from './pack.ts';
+
+/** Air and light shared by all surfaces; src/world/sky.ts writes it. Colours are linear. */
+export const air = {
+  haze: [0.8, 0.79, 0.77], far: 400, sky: [0.75, 0.78, 0.82], exposure: 1, night: 0, time: 0, wet: 0,
+};
+
+/** Shared by every surface and the sky, so that all meet the same air and the same film */
+export const FILM = `
+vec3 film(vec3 c) { c *= uAir.x; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+vec3 through(vec3 c, float d) { float h = 1.0 - exp(-pow(d / uHaze.w, 2.2) * 3.0 - d * 0.0006); return mix(c, uHaze.rgb, h); }`;
+
+type Role = 'town' | 'leaves' | 'ground';
+const SAMPLES = `
+uniform highp sampler2DArray sColour;
+vec3 pic(vec2 uv, float l) { vec3 c = texture(sColour, vec3(uv, l)).rgb; return c * c; }`;
+
+class Surface extends MaterialPluginBase {
+  constructor(material: StandardMaterial, private role: Role, private bumps: boolean, private maps: { colour: BaseTexture; slope: BaseTexture | null; leaves?: BaseTexture; ground?: BaseTexture }, private pack?: SectorPack) {
+    super(material, 'Surface', 200, { SURFACE: true, S_BUMP: false, S_LEAVES: false, S_GROUND: false }, true, false);
+    this._enable(true);
+  }
+  override getClassName(): string { return 'Surface'; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines): void {
+    const defines = d as MaterialDefines & Record<string, boolean>;
+    d._needUVs = true;
+    defines.S_BUMP = this.bumps; defines.S_LEAVES = this.role === 'leaves'; defines.S_GROUND = this.role === 'ground';
+  }
+  override getSamplers(s: string[]): void { s.push('sColour', 'sSlope', 'sLeaves', 'sGround'); }
+  override getUniforms(): { ubo: { name: string; size: number; type: string }[]; vertex: string; fragment: string } {
+    const v = 'uniform vec4 uAir; uniform vec4 uHaze; uniform vec4 uSky; uniform vec4 uBox;';
+    return { ubo: ['uAir', 'uHaze', 'uSky', 'uBox'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: v, fragment: v };
+  }
+  override isReadyForSubMesh(): boolean { return this.maps.colour.isReady() && (!this.maps.leaves || this.maps.leaves.isReady()) && (!this.maps.ground || this.maps.ground.isReady()); }
+  override bindForSubMesh(u: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh): void {
+    u.updateFloat4('uAir', air.exposure, air.night, air.time, air.wet);
+    u.updateFloat4('uHaze', air.haze[0], air.haze[1], air.haze[2], air.far);
+    u.updateFloat4('uSky', air.sky[0], air.sky[1], air.sky[2], 0);
+    if (this.pack) { const [x0, z0, x1, z1] = this.pack.bounds; u.updateFloat4('uBox', x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)); }
+    u.setTexture('sColour', this.maps.colour);
+    if (this.maps.slope) u.setTexture('sSlope', this.maps.slope);
+    if (this.maps.leaves) u.setTexture('sLeaves', this.maps.leaves);
+    if (this.maps.ground) u.setTexture('sGround', this.maps.ground);
+  }
+
+  override getCustomCode(type: string): Record<string, string> | null {
+    if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: 'varying vec2 sUV; varying vec4 sTint;',
+      CUSTOM_VERTEX_MAIN_BEGIN: `
+#ifdef UV1
+sUV = uv;
+#endif
+#ifdef VERTEXCOLOR
+sTint = color;
+#else
+sTint = vec4(1.0);
+#endif`,
+      CUSTOM_VERTEX_UPDATE_POSITION: `
+#ifdef S_LEAVES
+{ float w = uAir.z * 1.3 + position.x * 0.35 + position.z * 0.21;
+  positionUpdated.xz += vec2(sin(w), cos(w * 0.8)) * 0.035 * clamp(position.y * 0.35, 0.0, 1.6); }
+#endif`,
+    };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+varying vec2 sUV; varying vec4 sTint;
+${SAMPLES}${FILM}
+#ifdef S_BUMP
+uniform highp sampler2DArray sSlope;
+#endif
+#ifdef S_LEAVES
+uniform sampler2D sLeaves;
+#endif
+#ifdef S_GROUND
+uniform sampler2D sGround;
+#endif
+float shine; float glow; vec3 dustC;`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+shine = 0.0; glow = 0.0; dustC = vec3(0.45, 0.335, 0.215);
+#ifdef S_LEAVES
+{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.5) discard;
+  baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb;
+  baseColor.rgb = mix(baseColor.rgb, dustC, 0.16); normalW = normalize(normalW + vec3(0.0, 0.35, 0.0)); }
+#elif defined(S_GROUND)
+{ vec2 p = vPositionW.xz; vec3 d = (texture2D(sGround, (p - uBox.xy) * uBox.zw).rgb * 255.0 - 128.0) / 20.0;
+  vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
+  // Asphalt shows where wheels keep it clean: in the middle of wide roads. Sand creeps in from the edges
+  float road = d.r + (fine.b - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
+  float bare = smoothstep(0.7, 3.6, road) * 0.85, firm = smoothstep(-0.6, 0.6, road);
+  vec3 dirt = pic(p / 2.5, ${L.SAND}.0), dust = pic(p / 2.5 + 0.37, ${L.DUST}.0);
+  float waste = smoothstep(0.52, 0.72, fine.r * 0.6 + big.b * 0.4 + 0.12 * smoothstep(-0.3, -2.5, d.r));
+  vec3 c = mix(mix(dirt, pic(p / 3.0, ${L.LITTER}.0), waste), dust, firm);
+  c = mix(c, pic(p / 4.0, ${L.ASPHALT}.0) * 1.15, bare);
+  c *= 0.84 + 0.3 * big.b;
+  float green = smoothstep(0.05, 0.75, d.g + (fine.r - 0.5) * 0.9) * smoothstep(0.25, 0.5, big.r * 0.5 + fine.b * 0.5);
+  c = mix(c, pic(p / 2.0, ${L.GRASS}.0) * 1.5, green);
+  float pool = smoothstep(0.80, 0.86, big.r * 0.55 + fine.r * 0.45) * smoothstep(-1.5, 0.5, d.r) * uAir.w;
+  c = mix(c, c * 0.42, smoothstep(0.70, 0.84, big.r * 0.55 + fine.r * 0.45) * uAir.w);
+  shine = pool * 0.6;
+  c *= 1.0 - 0.45 * smoothstep(-0.9, 0.1, d.b); // shade where walls meet the ground
+#ifdef S_BUMP
+  { float l = firm > 0.5 ? ${L.DUST}.0 : ${L.SAND}.0; vec2 n = texture(sSlope, vec3(p / 2.5, l)).rg * 2.0 - 1.0; normalW = normalize(normalW + vec3(n.x, 0.0, n.y) * 0.7 * (1.0 - pool)); }
+#endif
+  baseColor.rgb = c; }
+#else
+{ float l = floor(sTint.a * 255.0 + 0.5), pl = l > ${PICTURES - 1}.5 ? 0.0 : l;
+  vec3 c = pic(sUV, pl) * sTint.rgb * sTint.rgb;
+  vec3 a = abs(normalW); vec2 q = a.y > 0.6 ? vPositionW.xz : vec2(a.x > a.z ? vPositionW.z : vPositionW.x, vPositionW.y);
+  vec3 cl = texture(sColour, vec3(q / vec2(7.0, 9.0), ${L.CLOUDS}.0)).rgb;
+  float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || l > ${PICTURES - 1}.5) ? 0.25 : 1.0;
+  float foot = smoothstep(1.5, 0.0, vPositionW.y + cl.r * 1.1) * (1.0 - up);
+  float run = smoothstep(0.55, 0.95, cl.g) * smoothstep(0.25, 0.8, cl.r) * (1.0 - up);
+  c *= mix(1.0, 0.8 + 0.34 * cl.b, plain);
+  c = mix(c, c * vec3(0.5, 0.46, 0.42), run * 0.62 * plain);
+  c = mix(c, dustC * (0.55 + 0.45 * cl.b), foot * 0.55 * plain + 0.05);
+  if (up > 0.5 && normalW.y > 0.0) c = mix(c, dustC, 0.32 * plain);
+#ifdef S_BUMP
+  { vec3 s = texture(sSlope, vec3(sUV, pl)).rgb; vec2 n = (s.rg * 2.0 - 1.0) * 1.15;
+    vec3 t = a.y > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-normalW.z, 0.0, normalW.x)), b = a.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    if (l < 19.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
+#endif
+  if (l == ${L.GLASS}.0) { shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
+    glow = uAir.y * step(0.52, k) * (0.35 + 0.5 * fract(k * 9.7)); }
+  if (l == ${L.PAINT}.0) shine = 0.5;
+  if (l == ${L.GLOW}.0) glow = uAir.y * 5.0;
+  if (l == ${L.GOODS}.0) glow = max(glow, uAir.y * 0.5);
+  baseColor.rgb = c; }
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+{ float d = length(vEyePosition.xyz - vPositionW);
+  if (shine > 0.0) { vec3 r = reflect(-viewDirectionW, normalW); float f = 0.06 + 0.94 * pow(1.0 - max(dot(normalW, viewDirectionW), 0.0), 5.0);
+    color.rgb += shine * f * mix(uSky.rgb * 0.35, uSky.rgb, smoothstep(-0.2, 0.35, r.y)) * 1.4; }
+  color.rgb += glow * vec3(1.0, 0.72, 0.38);
+  color.rgb = film(through(color.rgb, d)); }`,
+    };
+  }
+}
+
+async function pictures(suffix: string, size: number, onBytes: (n: number) => void): Promise<Uint8Array> {
+  const all = new Uint8Array(size * size * 4 * PICTURES), canvas = new OffscreenCanvas(size, size), g = canvas.getContext('2d', { willReadFrequently: true })!;
+  const blobs = await Promise.all(Array.from({ length: PICTURES }, async (_, i) => {
+    const r = await fetch(`/textures/${i}${suffix}.webp`);
+    if (!r.ok) throw new Error(`textures/${i}${suffix}: ${r.status}`);
+    const b = await r.blob();
+    onBytes(b.size);
+    return b;
+  }));
+  for (let i = 0; i < PICTURES; i++) {
+    const im = await createImageBitmap(blobs[i], { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    g.setTransform(1, 0, 0, -1, 0, size); // the first row of a texture is the lowest
+    g.drawImage(im, 0, 0, size, size);
+    all.set(g.getImageData(0, 0, size, size).data, i * size * size * 4);
+    im.close();
+  }
+  return all;
+}
+
+export interface Surfaces { town: StandardMaterial; leaves: StandardMaterial; ground: (pack: SectorPack, picture: BaseTexture) => StandardMaterial; bytes: number; noise: BaseTexture }
+
+export async function loadSurfaces(scene: Scene, size: number, bumps: boolean, onBytes: (n: number) => void): Promise<Surfaces> {
+  const engine = scene.getEngine();
+  const array = (data: Uint8Array, n: number) => {
+    const t = new RawTexture2DArray(data, n, n, PICTURES, Constants.TEXTUREFORMAT_RGBA, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = bumps ? Math.min(8, engine.getCaps().maxAnisotropy) : 2;
+    return t;
+  };
+  const [colour, slope] = await Promise.all([pictures('', size, onBytes), bumps ? pictures('n', 512, onBytes) : null]);
+  const maps = { colour: array(colour, size), slope: slope && array(slope, 512) };
+  const make = (role: Role, more: { leaves?: BaseTexture; ground?: BaseTexture } = {}, pack?: SectorPack) => {
+    const m = new StandardMaterial(role, scene);
+    m.specularColor = Color3.Black();
+    m.maxSimultaneousLights = 3;
+    new Surface(m, role, bumps && role !== 'leaves', { ...maps, ...more }, pack);
+    return m;
+  };
+  const leafPicture = new Texture('/textures/leaves.webp', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+  leafPicture.anisotropicFilteringLevel = 2;
+  const leaves = make('leaves', { leaves: leafPicture });
+  leaves.backFaceCulling = false;
+  return { noise: maps.colour, town: make('town'), leaves, ground: (pack, ground) => make('ground', { ground }, pack), bytes: size * size * 4 * PICTURES * 1.33 + (slope ? 512 * 512 * 4 * PICTURES * 1.33 : 0) };
+}

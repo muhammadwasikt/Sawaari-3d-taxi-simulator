@@ -1,72 +1,117 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { MultiMaterial } from '@babylonjs/core/Materials/multiMaterial';
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { LEVELS, type Level } from '../core/settings.ts';
-import { Builder, greyHouse, type MeshData } from './build.ts';
-import { readPlot, type Plot, type SectorPack } from './pack.ts';
+import { CHUNK, dealOut, type Chunk } from './blocks.ts';
+import type { SectorPack } from './pack.ts';
+import type { MeshData } from './sink.ts';
+import type { Sky } from './sky.ts';
+import type { Surfaces } from './surface.ts';
 
-export const CHUNK = 64;
+type Lod = 0 | 1 | 2;
+interface Square { c: Chunk; mesh: Mesh | null; lod: Lod | -1; want: Lod | -1; asked: Lod | -1 }
 
-interface Chunk { x: number; z: number; plots: Plot[]; edges: [number[], boolean][]; mesh?: Mesh }
-
-/** The houses, in squares of 64 metres that are switched on and off by distance. */
+/** Houses, trees and all that stands still: one mesh for each square, built in a worker and swapped by distance. */
 export class Town {
-  private chunks: Chunk[] = [];
-  private material: StandardMaterial;
+  readonly plan: ReturnType<typeof dealOut>;
+  private squares: Square[];
+  private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  private busy = 0;
+  private skin: MultiMaterial;
+  private idle: (() => void)[] = [];
+  private ready!: Promise<void>;
 
-  constructor(private scene: Scene, pack: SectorPack) {
-    const cells = new Map<string, Chunk>();
-    const at = (x: number, z: number) => {
-      const i = Math.floor(x / CHUNK), j = Math.floor(z / CHUNK), k = `${i},${j}`;
-      let c = cells.get(k);
-      if (!c) cells.set(k, (c = { x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, plots: [], edges: [] }));
-      return c;
-    };
-    for (const row of pack.plots) { const p = readPlot(row); at(p.x, p.z).plots.push(p); }
-    for (const w of pack.walls) at((w[0] + w[2]) / 2, (w[1] + w[3]) / 2).edges.push([w, false]);
-    for (const w of pack.blocks) at((w[0] + w[2]) / 2, (w[1] + w[3]) / 2).edges.push([w, true]);
-    this.chunks = [...cells.values()];
-    this.material = new StandardMaterial('grey', scene);
-    this.material.specularColor = Color3.Black();
+  constructor(private scene: Scene, private pack: SectorPack, table: unknown, blob: ArrayBuffer, surfaces: Surfaces, private sky: Sky) {
+    this.plan = dealOut(pack);
+    this.squares = this.plan.chunks.map((c) => ({ c, mesh: null, lod: -1, want: -1, asked: -1 }));
+    this.skin = new MultiMaterial('town', scene);
+    this.skin.subMaterials = [surfaces.town, surfaces.leaves];
+    this.ready = new Promise((ok, bad) => {
+      this.worker.onerror = (e) => bad(new Error(`worker: ${e.message}`));
+      this.worker.onmessage = ({ data }) => {
+        if (data.ready) return ok();
+        this.busy--;
+        this.take(this.squares[data.n], data.lod, data.mesh);
+        this.ask();
+      };
+    });
+    this.worker.postMessage({ pack: this.pack, table, blob });
   }
 
-  update(x: number, z: number, level: Level, all = false): void {
-    const sight = LEVELS[level].sight;
-    let budget = all ? Infinity : 2;
-    for (const c of this.chunks) {
-      const near = Math.hypot(c.x - x, c.z - z) < sight + CHUNK;
-      if (near && !c.mesh && budget-- > 0) c.mesh = this.make(c);
-      c.mesh?.setEnabled(near);
+  /** Chooses the detail of every square for this place and sends for what is missing. */
+  update(x: number, z: number, level: Level): void {
+    const { sight, detail, plain } = LEVELS[level], half = CHUNK / 2;
+    for (const s of this.squares) {
+      const d = Math.hypot(Math.max(0, Math.abs(s.c.x - x) - half), Math.max(0, Math.abs(s.c.z - z) - half));
+      // A square keeps its detail a little longer than it takes to get it, so that nobody walks along a flicker
+      const slack = (l: Lod) => (s.lod !== -1 && s.lod <= l ? 8 : 0);
+      s.want = d < detail + slack(0) ? 0 : d < plain + slack(1) ? 1 : d < sight + slack(2) ? 2 : -1;
+      if (s.want === -1 && s.mesh) { this.sky.cast(s.mesh, false); s.mesh.dispose(false, false); s.mesh = null; s.lod = -1; }
     }
+    this.near = [x, z];
+    this.ask();
   }
+  private near = [0, 0];
 
-  private make(c: Chunk): Mesh {
-    const b = new Builder();
-    for (const p of c.plots) greyHouse(b, p);
-    for (const [[x0, y0, x1, y1], road] of c.edges) {
-      const a = Math.atan2(y1 - y0, x1 - x0), l = Math.hypot(x1 - x0, y1 - y0) / 2;
-      if (!road) { b.box((x0 + x1) / 2, (y0 + y1) / 2, 0, 2.4, l, 0.1, a, [0.56, 0.54, 0.5]); continue; }
-      const n = Math.max(1, Math.round(l / 1.2));
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        b.box(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0, 1.05, l / n - 0.04, 0.25, a, i % 2 ? [0.75, 0.16, 0.1] : [0.85, 0.82, 0.75]);
+  private ask(): void {
+    while (this.busy < 2) {
+      let best: Square | null = null, d = Infinity;
+      for (const s of this.squares) {
+        if (s.want === s.lod || s.want === -1 || s.asked !== -1) continue;
+        const e = Math.hypot(s.c.x - this.near[0], s.c.z - this.near[1]) + (s.mesh ? 60 : 0);
+        if (e < d) { d = e; best = s; }
       }
+      if (!best) break;
+      best.asked = best.want;
+      this.busy++;
+      this.worker.postMessage({ n: this.squares.indexOf(best), lod: best.want });
     }
-    return toMesh(`c${c.x},${c.z}`, b.done(), this.material, this.scene);
+    if (!this.busy) { for (const f of this.idle) f(); this.idle = []; }
   }
-}
 
-export function toMesh(name: string, d: MeshData, material: StandardMaterial, scene: Scene): Mesh {
-  const m = new Mesh(name, scene);
-  const v = new VertexData();
-  v.positions = d.pos; v.normals = d.nor; v.colors = d.col; v.indices = d.idx;
-  v.applyToMesh(m);
-  m.material = material;
-  m.receiveShadows = true;
-  m.isPickable = false;
-  m.freezeWorldMatrix();
-  m.doNotSyncBoundingInfo = true;
-  return m;
+  /** Until all squares stand as wanted */
+  async settle(): Promise<void> {
+    await this.ready;
+    if (this.busy || this.squares.some((s) => s.want !== s.lod && s.want !== -1)) await new Promise<void>((r) => { this.idle.push(r); this.ask(); });
+  }
+
+  private take(s: Square, lod: Lod, d: MeshData): void {
+    s.asked = -1;
+    if (s.want === -1) return;
+    if (s.mesh) { this.sky.cast(s.mesh, false); s.mesh.dispose(false, false); s.mesh = null; }
+    s.lod = lod;
+    if (!d.idx.length) return;
+    const engine = this.scene.getEngine(), m = new Mesh(`${s.c.x},${s.c.z}`, this.scene), n = d.pos.length / 3;
+    m.setVerticesBuffer(new VertexBuffer(engine, d.pos, VertexBuffer.PositionKind, false));
+    m.setVerticesBuffer(new VertexBuffer(engine, d.nor, VertexBuffer.NormalKind, false, false, 4, false, 0, 3, VertexBuffer.BYTE, true, true));
+    m.setVerticesBuffer(new VertexBuffer(engine, d.uv, VertexBuffer.UVKind, false));
+    m.setVerticesBuffer(new VertexBuffer(engine, d.col, VertexBuffer.ColorKind, false, false, 4, false, 0, 4, VertexBuffer.UNSIGNED_BYTE, true, true));
+    m.setIndices(d.idx, n);
+    m.hasVertexAlpha = false;
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (let i = 0; i < d.pos.length; i += 3) {
+      lo.minimizeInPlaceFromFloats(d.pos[i], d.pos[i + 1], d.pos[i + 2]); hi.maximizeInPlaceFromFloats(d.pos[i], d.pos[i + 1], d.pos[i + 2]);
+    }
+    m.setBoundingInfo(new BoundingInfo(lo, hi));
+    m.doNotSyncBoundingInfo = true;
+    m.material = this.skin;
+    m.subMeshes = [];
+    const leaves = d.idx.length - d.leaves;
+    if (d.leaves) new SubMesh(0, 0, n, 0, d.leaves, m, undefined, false);
+    if (leaves) new SubMesh(1, 0, n, d.leaves, leaves, m, undefined, false);
+    for (const p of m.subMeshes) p.setBoundingInfo(m.getBoundingInfo());
+    m.isPickable = false;
+    m.receiveShadows = lod < 2;
+    m.freezeWorldMatrix();
+    if (lod < 2) this.sky.cast(m, true);
+    s.mesh = m;
+    if (s.want !== lod) this.ask();
+  }
+
+  /** After a change of the shadows */
+  recast(): void { for (const s of this.squares) if (s.mesh && s.lod < 2) this.sky.cast(s.mesh, true); }
 }

@@ -1,4 +1,5 @@
 // Shared by the checks: serves dist/ and opens the game in Chromium.
+import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -35,13 +36,23 @@ export async function play(page) {
   await page.waitForSelector('.hud');
 }
 
-/** Puts the player somewhere and draws frames until all chunks stand. yaw 0 looks north, turning right. */
-export const look = (page, x, z, yaw, pitch = 0.05) => page.evaluate(async ([x, z, yaw, pitch]) => {
-  const g = globalThis.surjani;
-  g.walker.place(x, 0.1, z);
-  g.follow.yaw = yaw; g.follow.pitch = pitch;
-  await g.settle?.();
-  await new Promise((r) => { let n = 6; const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); });
-  const c = g.counters, s = g.scene;
-  return { draws: c?.drawCallsCounter.current, tris: Math.round(s.getActiveIndices() / 3) };
-}, [x, z, yaw, pitch]);
+/** Stops the clock of the game: from here on it draws only when asked, which spares this machine. */
+export const freeze = (page) => page.evaluate(() => globalThis.surjani.engine.stopRenderLoop());
+
+/** A still of a place without the menus. at = [x, z, yaw (0 north, turning right), pitch, height of the eye]; hour and grey set the sky. */
+export async function still(page, file, at, { hour, grey, body = false } = {}) {
+  const [data, m] = await page.evaluate(async ([[x, z, yaw, pitch = 0.02, high = 1.6], hour, grey, body]) => {
+    const g = globalThis.surjani;
+    g.walker.place(x, 0.1, z);
+    if (hour !== undefined) { g.sky.hour = hour; g.sky.grey = grey; g.sky.apply(); }
+    await g.settle();
+    g.free = { x, y: high, z, yaw, pitch }; g.hidden = !body;
+    g.frame(0.016); g.frame(0.016);
+    const url = document.getElementById('view').toDataURL('image/jpeg', 0.92);
+    const m = { draws: g.counters.drawCallsCounter.current, ktris: Math.round(g.scene.getActiveIndices() / 3000) };
+    g.free = null;
+    return [url, m];
+  }, [at, hour, grey, body]);
+  fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
+  return m;
+}
