@@ -1,3 +1,4 @@
+import { GROUND_ORDER } from './nightLights';
 import { Insight } from './insight';
 import { PIECE_M as GROUP_M } from './insightRules.mjs';
 import { signMirror } from './vehicles/streetMirror';
@@ -1340,6 +1341,7 @@ export async function buildMappedCity(
     batch.hides = !flat.has(material);
     // Lets the road through, and lies below every shadow and every pane
     if (material === lines && lines.transparent) batch.mesh.renderOrder = -1;
+    else if (flat.has(material) || material === one?.material) batch.mesh.renderOrder = GROUND_ORDER;
     batches.push(batch);
     world.add(batch.mesh);
   }
@@ -1413,6 +1415,7 @@ export async function buildMappedCity(
       return { x: m.elements[12], z: m.elements[14], radius: radius * size, from: from * size };
     }),
     isRoad: (x, z) => roads.has(x, z),
+    groundFirst: true,
     inSquares: Number.isInteger(maskHalf),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
     isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),
