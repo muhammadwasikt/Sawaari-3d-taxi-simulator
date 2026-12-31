@@ -5,7 +5,7 @@
  * to be read at the sizes the portal shows, the page around it never moves, and touch controls only for fingers.
  *
  * Usage: node scripts/check-crazygames.mjs [folder for screenshots]
- * ONLY=buttons leaves out the nine sizes, ONLY=sdk runs only the portal's SDK, ALL=1 names every button it presses.
+ * ONLY=buttons leaves out the nine sizes, ONLY=sdk (or events, ad, save) runs only the portal's SDK, ALL=1 names every button it presses.
  * The SDK is a stand-in written here from what is known of its functions; the real one is tried in the portal's own QA tool.
  */
 import fs from 'node:fs';
@@ -75,7 +75,18 @@ const sdkStandIn = (way) => `(() => {
   const game = { settings, addSettingsChangeListener: (l) => listeners.push(l) };
   for (const name of ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop', 'happytime']) game[name] = say(name);
   window.__portalMute = (on) => { settings.muteAudio = on; listeners.forEach((l) => l(settings)); };
-  window.CrazyGames = { SDK: { environment: 'crazygames', game, init: () => { said.push('init'); return ${way === 'rejects' ? "Promise.reject(new Error('no'))" : way === 'silent' ? 'new Promise(() => {})' : 'new Promise((r) => setTimeout(() => { ready = true; r(); }, 50))'}; } } };
+  // window.__ad: how the portal answers when it is asked for an advertisement
+  const ad = { requestAd(kind, c) {
+    if (this !== ad) throw new Error('lost this');
+    const g = window.__sawariEngine;
+    said.push('ad:' + kind);
+    window.__atAd = { state: document.body.dataset.state, keys: g.keysHeld.size };
+    window.__adCalls = c;
+    if (window.__ad === 'error') setTimeout(() => c.adError({ code: 'unfilled', message: '' }), 50);
+    return Promise.resolve();
+  } };
+  const data = { getItem: (k) => (window.__data ??= {})[k] ?? null, setItem: (k, v) => { (window.__data ??= {})[k] = String(v); } };
+  window.CrazyGames = { SDK: { environment: 'crazygames', game, ad, data, init: () => { said.push('init'); return ${way === 'rejects' ? "Promise.reject(new Error('no'))" : way === 'silent' ? 'new Promise(() => {})' : 'new Promise((r) => setTimeout(() => { ready = true; r(); }, 50))'}; } } };
 })();`;
 
 async function start(options = {}, before = null, sdk = 'works') {
@@ -215,7 +226,10 @@ const paired = (said) => {
   }
   return true;
 };
-{
+const { ONLY = '' } = process.env;
+/** `ONLY=sdk` runs all three of these, `events`, `ad` or `save` one, so that they can run beside each other. */
+const part = (name) => !ONLY || ONLY === 'sdk' || ONLY === name;
+if (part('events')) {
   const { context, page, frame, outside, errors, asked } = await start();
   const said = () => frame.evaluate(() => window.__said.join(' '));
   await frame.waitForSelector('.title-play');
@@ -275,7 +289,7 @@ const paired = (said) => {
   check('SDK: asked for once, nothing else outside, no errors', asked.sdk === 1 && !outside.length && !errors.length, [...outside, ...errors].join(' '));
   await context.close();
 }
-for (const way of ['blocked', 'hangs', 'rejects', 'silent']) {
+for (const way of part('events') ? ['blocked', 'hangs', 'rejects', 'silent'] : []) {
   const { context, page, frame, outside, errors, asked } = await start({}, null, way);
   await frame.waitForSelector('.title-play');
   await frame.click('.title-play');
@@ -286,7 +300,89 @@ for (const way of ['blocked', 'hangs', 'rejects', 'silent']) {
   check(`SDK ${way}: the game drives and pauses, no error and no word of it`, r.state === 'paused' && asked.sdk === 1 && /^(init)?$/.test(r.said) && !outside.length && !errors.length && !/sdk|crazy|portal|error/i.test(r.toast), JSON.stringify({ ...r, outside, errors }));
   await context.close();
 }
-if (process.env.ONLY === 'sdk') {
+if (part('ad')) {
+  // Rides are driven as they come; between them the portal is asked, but not after the first
+  const { context, page, frame, errors } = await start();
+  await frame.waitForSelector('.title-play');
+  await frame.click('.title-play');
+  await playing(frame);
+  const ride = async () => {
+    await frame.evaluate(() => {
+      const e = window.__sawariEngine;
+      e.callbacks.onRideCompleted({ ...window.__fare });
+      e.setGameState('ride_summary');
+    });
+    await page.waitForTimeout(300);
+    return frame.evaluate(() => window.__said.filter((s) => s.startsWith('ad:')).length);
+  };
+  await frame.evaluate(() => { window.__fare = { jobId: 'r', durationSec: 60, grossFare: 100, passengerName: 'A', pickupLabel: 'x', dropoffLabel: 'y', baseFare: 100, tipBonus: 0, cleanBonus: 0, damagePenalty: 0, platformFee: 10, driverShare: 90, xpEarned: 40, satisfaction: 100, distanceM: 900, timestamp: 1 }; });
+  const go = () => frame.click('[data-action="continue-after-fare"]');
+  const now = () => frame.evaluate(() => ({ state: document.body.dataset.state, level: window.__sawariEngine.sound.masterGain.gain.value, ads: window.__said.filter((s) => s.startsWith('ad:')).length, at: window.__atAd, said: window.__said }));
+  await ride(); await go(); await page.waitForTimeout(300);
+  const first = await now();
+  check('ad: none after the first ride', first.ads === 0 && first.state === 'playing', JSON.stringify(first));
+  await ride();
+  await go();
+  await page.waitForTimeout(500);
+  await frame.evaluate(() => window.__adCalls.adStarted());
+  await page.waitForTimeout(5000);
+  const during = await now();
+  await frame.evaluate(() => window.__adCalls.adFinished());
+  await page.waitForTimeout(800);
+  const after = await now();
+  check('ad: silent and standing while it runs, then on the road with sound', during.ads === 1 && during.state === 'ride_summary' && during.level < 0.01 && during.at.keys === 0 && after.state === 'playing' && after.level > 0.1, JSON.stringify([during, after]));
+  await ride(); await go(); await page.waitForTimeout(400);
+  const soon = await now();
+  check('ad: not again within three minutes', soon.ads === 1 && soon.state === 'playing');
+  check('ad: starts and stops of driving still in pairs, none during it', paired(after.said.filter((s) => !s.startsWith('ad:'))) && after.said.at(-2) === 'ad:midgame' && after.said.at(-1) === 'gameplayStart', after.said.join(' '));
+  check('ad: no errors', !errors.length, errors.join(' '));
+  await context.close();
+}
+for (const way of part('ad') ? ['never', 'error'] : []) {
+  const { context, page, frame, errors } = await start({}, `window.__ad = '${way}'`);
+  await frame.waitForSelector('.title-play');
+  await frame.click('.title-play');
+  await playing(frame);
+  await frame.evaluate(() => {
+    const e = window.__sawariEngine;
+    const fare = { jobId: 'r', durationSec: 60, grossFare: 100, passengerName: 'A', pickupLabel: 'x', dropoffLabel: 'y', baseFare: 100, tipBonus: 0, cleanBonus: 0, damagePenalty: 0, platformFee: 10, driverShare: 90, xpEarned: 40, satisfaction: 100, distanceM: 900, timestamp: 1 };
+    for (let i = 0; i < 2; i++) { e.callbacks.onRideCompleted({ ...fare }); e.setGameState('ride_summary'); }
+  });
+  await frame.click('[data-action="continue-after-fare"]');
+  const from = Date.now();
+  await frame.waitForFunction(() => document.body.dataset.state === 'playing', null, { timeout: 9000 }).catch(() => {});
+  const took = Date.now() - from;
+  await page.waitForTimeout(800);
+  const r = await frame.evaluate(() => ({ state: document.body.dataset.state, level: window.__sawariEngine.sound.masterGain.gain.value, asked: window.__said.includes('ad:midgame') }));
+  check(`ad ${way}: the game goes on by itself with sound`, r.state === 'playing' && r.asked && r.level > 0.1 && took < (way === 'never' ? 7000 : 2500) && !errors.length, JSON.stringify({ ...r, took, errors }));
+  await context.close();
+}
+
+// ---- The career with the portal ---------------------------------------------------------
+if (part('save')) {
+  const KEY = 'sawari_save_v1';
+  const career = (at, xp, cars = []) => ({ schemaVersion: 1, playerName: 'P', wallet: 1000 + xp, xp, level: 3, driverPriority: 60, totalRidesCompleted: 9, totalDistanceM: 9000, averageSatisfaction: 95, selectedCityId: 'london', selectedVehicleId: 'compact_hatch', ownedVehicles: Object.fromEntries(['compact_hatch', ...cars].map((id) => [id, { id }])), unlockedAchievements: [], rideHistory: [], transactions: [], lastSavedAt: at });
+  const look = (frame) => frame.evaluate((key) => ({ xp: window.__sawariUi.saveData.xp, cars: Object.keys(window.__sawariUi.saveData.ownedVehicles).length, city: window.__sawariUi.saveData.selectedCityId, cloud: JSON.parse(window.__data?.[key] ?? 'null') }), KEY);
+  const run = async (name, { local, cloud, sdk = 'works', broken = false }, ok) => {
+    const before = `
+      ${local ? `if (!localStorage.getItem('sawari_save_backup_v1')) localStorage.setItem('sawari_save_backup_v1', ${JSON.stringify(JSON.stringify(local))});` : ''}
+      window.__data = ${cloud ? JSON.stringify({ [KEY]: JSON.stringify(cloud) }) : '{}'};
+      ${broken ? "Object.defineProperty(window, '__data', { get() { throw new Error('no data'); } });" : ''}`;
+    const { context, page, frame, errors } = await start({}, before, sdk);
+    await frame.waitForSelector('.title-play');
+    await page.waitForTimeout(3500);
+    const r = broken ? await frame.evaluate(() => ({ xp: window.__sawariUi.saveData.xp })) : await look(frame);
+    check(`save: ${name}`, ok(r) && !errors.length, JSON.stringify({ xp: r.xp, cars: r.cars, city: r.city, cloud: r.cloud?.xp, errors }));
+    await context.close();
+  };
+  await run('a new device finds the career of the portal, in its city', { cloud: career(5, 700, ['classic_sedan']) }, (r) => r.xp === 700 && r.cars === 2 && r.city === 'london');
+  await run('a career that was only here goes to the portal', { local: career(5, 700) }, (r) => r.xp === 700 && r.cloud?.xp === 700);
+  await run('an older one with the portal takes nothing away here', { local: career(50, 900), cloud: career(5, 700, ['classic_sedan']) }, (r) => r.xp === 900 && r.cars === 2 && r.cloud?.xp === 900);
+  await run('an empty one with the portal takes nothing away here', { local: career(5, 900), cloud: { ...career(50, 0), totalRidesCompleted: 0 } }, (r) => r.xp === 900 && r.cloud?.xp === 900);
+  await run('without the SDK as before', { local: career(5, 900), sdk: 'blocked' }, (r) => r.xp === 900);
+  await run('a store that throws does no harm', { local: career(5, 900), broken: true }, (r) => r.xp === 900);
+}
+if (['sdk', 'events', 'ad', 'save'].includes(ONLY)) {
   await browser.close();
   console.log(bad ? `${bad} rules broken.` : 'Fit for the portal.');
   process.exit(bad ? 1 : 0);

@@ -25,7 +25,8 @@ import { SoundEngine } from './audio/soundEngine';
 import type { EngineCallbacks, SawariGameEngine } from './sim/gameEngine';
 import { LateEngine } from './sim/lateEngine';
 import { SawariUI } from './ui/appUI';
-import { followMute, loadSdk, Moments } from './portal/crazyGames';
+import { CloudSave, isEmpty } from './portal/cloudSave';
+import { AdBreak, followMute, loadSdk, Moments, within } from './portal/crazyGames';
 import { guideSliders } from './ui/slider';
 import { text, type TextKey } from './ui/strings';
 import { fitInterface } from './ui/viewport';
@@ -121,6 +122,18 @@ async function bootstrap(): Promise<void> {
   const { save: paidBack, refund } = refundRickshawOnce(whole);
   let saveData = paidBack;
   if (repaired || refund) await saveManager.writeSave(saveData);
+  const portalSdk = CLOSED ? loadSdk() : null;
+  let cloud: CloudSave | null = null;
+  // Only who has no career here waits a moment, for there may be one with the portal
+  if (CLOSED && portalSdk && isEmpty(saveData)) {
+    const data = (await within(portalSdk, 2000))?.data;
+    if (data) {
+      cloud = new CloudSave(data);
+      saveData = cloud.take(saveData);
+      saveManager.onWritten = (save) => cloud?.put(save);
+      if (!isEmpty(saveData)) await saveManager.writeSave(saveData);
+    }
+  }
 
   const pwa = new PWAManager();
   const params = new URLSearchParams(window.location.search);
@@ -130,6 +143,8 @@ async function bootstrap(): Promise<void> {
   let ui!: SawariUI;
   const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values), weightOf(key));
 
+  /** Rides that were finished since the page was opened. */
+  let ridesHere = 0;
   const moments = CLOSED ? new Moments() : null;
   /** Driving is when the player can: not behind the loading screen, and not while the police or the ambulance have the stage. */
   const tellPortal = () => moments?.set(loader.busy, document.body.dataset.state === 'playing' && Boolean(game) && !game?.inPoliceOrRescueScene());
@@ -179,6 +194,7 @@ async function bootstrap(): Promise<void> {
     },
     onRideCompleted: (fare) => {
       const xpBefore = saveData.xp;
+      ridesHere++;
       count('ride_completed', saveData.selectedCityId, saveData.selectedVehicleId);
       const { updated, newlyUnlocked } = applyCompletedRideToSave(saveData, fare);
       saveData = updated;
@@ -222,14 +238,7 @@ async function bootstrap(): Promise<void> {
 
   const sound = new SoundEngine(settings);
   let game: SawariGameEngine | null = null;
-  if (CLOSED) {
-    tellPortal();
-    void loadSdk().then((sdk) => {
-      if (!sdk) return;
-      followMute(sdk, (on) => sound.hush('portal', on));
-      moments?.attach(sdk.game);
-    });
-  }
+  if (CLOSED) tellPortal();
   const late: LateEngine = new LateEngine(sound, () => saveData, () => {
     rememberDrive(true);
     loader.front();
@@ -245,6 +254,24 @@ async function bootstrap(): Promise<void> {
   ui = new SawariUI(uiRoot, engine, pwa, saveData, settings, (nextSave) => {
     saveData = nextSave;
     void saveManager.writeSave(saveData);
+    ui.setSaveData(saveData);
+  });
+
+  if (CLOSED) void portalSdk?.then((sdk) => {
+    if (!sdk) return;
+    followMute(sdk, (on) => sound.hush('portal', on));
+    moments?.attach(sdk.game);
+    const ads = new AdBreak(sdk, (on) => sound.hush('ad', on), () => document.body.dataset.state === 'playing' && engine.setGameState('paused'));
+    ui.betweenRides = () => (ridesHere > 1 ? ads.show() : Promise.resolve());
+    if (cloud || !sdk.data) return;
+    // The game has long begun with what lies here
+    cloud = new CloudSave(sdk.data);
+    const found = cloud.take(saveData);
+    const { selectedCityId, selectedVehicleId } = saveData;
+    if (found !== saveData) saveData = { ...found, selectedCityId, selectedVehicleId: found.ownedVehicles[selectedVehicleId] ? selectedVehicleId : found.selectedVehicleId };
+    saveManager.onWritten = (save) => cloud?.put(save);
+    void saveManager.writeSave(saveData);
+    engine.refreshPlayerAppearance(saveData);
     ui.setSaveData(saveData);
   });
 

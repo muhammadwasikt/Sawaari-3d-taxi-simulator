@@ -257,7 +257,11 @@ The painted pool of light round each lamp lies 17 cm above the road, because the
 
 Only in the build for CrazyGames (`src/portal/crazyGames.ts`); `scripts/build-portal.mjs` fails when another portal's build names it, and when this one has lost it. The script comes from `sdk.crazygames.com` beside the game and nothing waits for it. The portal hears when the game loads, and when somebody can really drive: not in menus, pause, garage, on the bill, or while the police or the ambulance are on the stage. Its switch for the sound works without touching the player's own.
 
-Tried only against a stand-in written from what is known of the SDK's functions (`ONLY=sdk node scripts/check-crazygames.mjs`): working, blocked, never arriving, `init` refusing, `init` never answering. The real SDK could not be reached from here; the portal's QA tool has to be run by hand.
+Between two rides (`AdBreak`): after the bill of the second ride of a session and later, at most every three minutes, the portal is asked for its advertisement. The bill stays and the game is silent until the portal says that it is over. After 4 s without a beginning, or 2 minutes without an end, the game goes on by itself; one that begins too late pauses the drive.
+
+The career also goes into `SDK.data` (`src/portal/cloudSave.ts`), beside the local save, which is always written first. One of the two replaces the other only when it is known to follow from it; otherwise they are joined: the most money, experience and rides, all cars. An empty save never goes over a career. Only a player without a career on the device waits for the SDK at the start, for at most 2 s. Settings stay on the device.
+
+Tried only against a stand-in written from what is known of the SDK's functions (`ONLY=sdk node scripts/check-crazygames.mjs`): working, blocked, never arriving, `init` refusing, `init` never answering, the advertisement never answering or refused, the store throwing. The real SDK could not be reached from here; the portal's QA tool has to be run by hand.
 
 ## Open
 

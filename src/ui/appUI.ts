@@ -245,6 +245,10 @@ export class SawariUI {
     this.render();
   }
 
+  /** What a portal has between the bill of one ride and the next drive. */
+  betweenRides: (() => Promise<void>) | null = null;
+  private inBreak = false;
+
   showRideResult(result: RideResult): void {
     this.result = result;
     this.firstRide.finish();
@@ -633,8 +637,19 @@ export class SawariUI {
         this.activeModal = 'none';
         this.engine.setGameState('title');
       } else if (action === 'continue-after-fare') {
-        this.result = null;
-        this.engine.setGameState('playing');
+        const goOn = () => {
+          this.result = null;
+          this.engine.setGameState('playing');
+        };
+        if (CLOSED && this.betweenRides) {
+          // The bill stays, and its button can be pressed once only
+          if (this.inBreak) return;
+          this.inBreak = (target as HTMLButtonElement).disabled = true;
+          void this.betweenRides().then(() => {
+            this.inBreak = false;
+            goOn();
+          });
+        } else goOn();
       } else if (action === 'toggle-mute') {
         target.blur();
         this.engine.sound.setMuted(!this.engine.sound.isMuted());

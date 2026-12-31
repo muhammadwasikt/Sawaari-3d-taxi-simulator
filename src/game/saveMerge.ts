@@ -5,12 +5,12 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const atLeast0 = (v: number): number => Math.max(0, Math.round(v));
 
 /** Entries that this tab has written since `seen`, before those that are stored. */
-function added<T>(seen: T[], mine: T[], stored: T[], most: number): T[] {
+export function added<T>(seen: T[], mine: T[], stored: T[], most: number): T[] {
   const known = new Set([...seen, ...stored].map((e) => JSON.stringify(e)));
   return [...mine.filter((e) => !known.has(JSON.stringify(e))), ...stored].slice(0, most);
 }
 
-function vehicle(seen: VehicleOwnedState | undefined, mine: VehicleOwnedState | undefined, stored: VehicleOwnedState | undefined): VehicleOwnedState {
+export function vehicle(seen: VehicleOwnedState | undefined, mine: VehicleOwnedState | undefined, stored: VehicleOwnedState | undefined): VehicleOwnedState {
   if (!mine || !stored) return (stored ?? mine)!;
   const best = (k: keyof VehicleOwnedState['upgrades']): number => Math.max(mine.upgrades[k], stored.upgrades[k]);
   return {

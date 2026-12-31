@@ -4,6 +4,11 @@
  */
 const SCRIPT = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 
+interface AdCallbacks {
+  adStarted(): void;
+  adFinished(): void;
+  adError(error?: unknown): void;
+}
 interface PortalSettings {
   muteAudio?: boolean;
 }
@@ -11,6 +16,8 @@ interface PortalSettings {
 export interface Sdk {
   init(): Promise<void>;
   environment?: string;
+  ad?: { requestAd(kind: 'midgame', callbacks: AdCallbacks): unknown };
+  data?: { getItem(key: string): string | null; setItem(key: string, value: string): unknown };
   game: {
     loadingStart(): unknown;
     loadingStop(): unknown;
@@ -79,4 +86,71 @@ export function followMute(sdk: Sdk, silence: (on: boolean) => void): void {
     silence(Boolean(sdk.game.settings?.muteAudio));
     sdk.game.addSettingsChangeListener?.((next) => silence(Boolean((next ?? sdk.game.settings)?.muteAudio)));
   });
+}
+
+/** Without a word from the portal the game goes on: so long until an advertisement begins, and until it ends. */
+export const AD_LIMITS = { begins: 4000, ends: 120_000, between: 180_000 };
+
+/** The portal's advertisement between two rides. */
+export class AdBreak {
+  private lastAt = -Infinity;
+  private busy = false;
+
+  /**
+   * `hold` silences the game and gives the sound back. `late`: an advertisement began after the game had stopped waiting
+   * for it, so a drive has to pause.
+   */
+  constructor(private sdk: Sdk, private hold: (on: boolean) => void, private late: () => void, private limits = AD_LIMITS, private now = () => performance.now()) {}
+
+  /** Is over when the game may go on, whatever has become of the advertisement. Never fails. */
+  show(): Promise<void> {
+    const { ad } = this.sdk;
+    if (!ad || this.busy || this.now() - this.lastAt < this.limits.between) return Promise.resolve();
+    return new Promise((goOn) => {
+      this.busy = true;
+      let waiting = true;
+      let closed = false;
+      let timer: ReturnType<typeof setTimeout>;
+      this.hold(true);
+      const release = () => {
+        clearTimeout(timer);
+        this.busy = false;
+        this.hold(false);
+        if (waiting) goOn();
+        waiting = false;
+      };
+      const end = () => {
+        if (closed) return;
+        closed = true;
+        release();
+      };
+      timer = setTimeout(release, this.limits.begins);
+      const failed = () => end();
+      try {
+        const answer = ad.requestAd('midgame', {
+          adStarted: () => {
+            if (closed) return;
+            clearTimeout(timer);
+            this.lastAt = this.now();
+            if (!waiting) {
+              this.busy = true;
+              this.hold(true);
+              this.late();
+            }
+            timer = setTimeout(end, this.limits.ends);
+          },
+          adFinished: end,
+          adError: failed,
+        });
+        void Promise.resolve(answer).catch(failed);
+      } catch {
+        end();
+      }
+    });
+  }
+}
+
+/** Gives up waiting, not the work itself. */
+export function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([work, new Promise<null>((done) => setTimeout(() => done(null), ms))]);
 }
