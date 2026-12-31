@@ -109,11 +109,11 @@ export class Sky {
     this.shadows = null;
     if (!n) return;
     const g = new CascadedShadowGenerator(FINE ? 4096 : n > 1 ? 2048 : 1024, this.sun);
-    g.numCascades = Math.max(2, n);
+    g.numCascades = FINE ? 3 : Math.max(2, n);
     g.shadowMaxZ = far;
     g.lambda = 0.8;
     g.stabilizeCascades = true;
-    g.bias = 0.012; g.normalBias = 0.02;
+    g.bias = FINE ? 0.0025 : 0.012; g.normalBias = FINE ? 0.008 : 0.02; // near faces a generous one lets the sun into mouths and ears
     g.filteringQuality = n > 1 ? CascadedShadowGenerator.QUALITY_MEDIUM : CascadedShadowGenerator.QUALITY_LOW;
     g.usePercentageCloserFiltering = true;
     g.autoCalcDepthBounds = false;

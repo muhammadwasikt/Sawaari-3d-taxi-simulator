@@ -22,7 +22,9 @@ const shot = (page, t, view) => page.evaluate(([t, view]) => {
 const put = (f, d) => fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64'));
 if (what === 'film') {
   const FPS = 24, N = FPS * 24, hands = 3;
-  await Promise.all(Array.from({ length: hands }, async (_, h) => { const { page } = await start(); for (let i = Math.floor(N * h / hands); i < Math.floor(N * (h + 1) / hands); i++) put(`${OUT}/sf-${String(i).padStart(4, '0')}.jpg`, (await shot(page, i / FPS, null))[0]); }));
+  const pages = []; // one after the other: three starts at once starve each other
+  for (let h = 0; h < hands; h++) pages.push((await start()).page);
+  await Promise.all(pages.map(async (page, h) => { for (let i = Math.floor(N * h / hands); i < Math.floor(N * (h + 1) / hands); i++) put(`${OUT}/sf-${String(i).padStart(4, '0')}.jpg`, (await shot(page, i / FPS, null))[0]); }));
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${OUT}/sf-%04d.jpg`, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', `${OUT}/sample.mp4`]);
 } else {
   const { page, errors } = await start();

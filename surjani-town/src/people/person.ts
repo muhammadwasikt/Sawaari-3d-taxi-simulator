@@ -40,6 +40,7 @@ export class Person {
       const skin = m.material as PBRMaterial, head = /head/.test(skin.name), hair = /opacity/.test(skin.name);
       inAir(skin, head ? 'skin' : 'cloth');
       skin.useRadianceOcclusion = false; skin.maxSimultaneousLights = 3;
+      if (head) skin.metallicF0Factor = 0.55; // no wet look
       if (hair) { skin.transparencyMode = 1; skin.alphaCutOff = 0.45; skin.backFaceCulling = false; skin.twoSidedLighting = true; }
       for (const t of [skin.albedoTexture, skin.bumpTexture]) if (t) t.anisotropicFilteringLevel = 8;
       m.receiveShadows = true; m.isPickable = false; m.alwaysSelectAsActiveMesh = true;

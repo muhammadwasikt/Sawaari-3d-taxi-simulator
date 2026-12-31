@@ -189,3 +189,16 @@ Still weak: the points on people of the third round; people inside a shop do not
 - Evenings: warm light at the foot of houses and on lit signs.
 - Test: 29 in all; bots play all six story jobs, walk to all ten places. A guard bot needs 186 s for the wedding.
 - Weak: 0.6 s more for choosing places at the start on this machine, several times that on a cheap phone; no human has played; teal side jobs repeat the same words; Sector 2, table map, garage, stamina, children, street profiles are missing.
+
+## G6, realism round, first part: a sample and three directions for the interface
+
+Only with `/play/?sample`; the game itself is as before, except that gate frames now stand 3 cm before the wall (they were level with it and flickered in all levels). **Not carried over to the sector: the owner decides first.**
+
+- **People** (`assets-src/blender/build_folk.py`): from the Rocketbox originals, 7,300 to 11,600 triangles, 1024 px for the head, 2048 px for the clothes, normal and roughness maps, 2.1 to 3.1 MB each. The player has the shirt of Male_Adult_15 and the head of Male_Adult_17; the elder the head of Male_Adult_05 with the embroidered cap of 15 and a waistcoat cut from the body in Blender; the woman is Female_Adult_06 with printed cloth. Recorded walking, standing and talking of the library laid on each body; ten face shapes for blinking, talking and smiling; head and eyes follow whoever is spoken to.
+- **Light** (`src/world/fine.ts`): photographed sky as picture and as light, its sun replaced by the game's, its lower half by sunlit sand; physically based surfaces with the same shader text as before; a map of how much sky each place sees, at four heights, worked out from the houses of the pack; warm light thrown back in the shade; contact shade (SSAO2); shadows of 4096 dots; a film curve after AgX.
+- **Surfaces:** photographed interlocking pavers and cement plaster; paint that has come off and shows the cement; grain for the near eye.
+- **Two traps in Babylon 9.40:** with image processing switched off its PBR shader still applies gamma (`applyByPostProcess = true` stops that); its geometry buffer turns the normals of figures with a normal map twice, which puts a dark patch on every chest (mended in `sample.ts`).
+- **Measured** at High in the software renderer of this machine: 1.1 to 1.3 million triangles with all shadow and depth passes, over the budget of 850,000 for High. Nothing measured on a real graphics chip or phone. The start is 88 KB (gzip) heavier through the PBR shaders.
+- **Interface:** `assets-src/ui/ui.html` draws main menu, HUD and talk in three directions over pictures of the running sample: A truck art, B wall and paper, C film. One set of 22 own icons. Pictures: `docs/ui-a.jpg`, `ui-b.jpg`, `ui-c.jpg`. Drafts, not playable.
+- Pictures from the running game: `docs/g6-*.jpg`. `node tools/sample.mjs all` makes them, `film` the film (scratch, not in the repository).
+- Weak: eyes a little too light and glassy; hair of the elder is short cards; cloth moves with the bones only, not by itself; the rickshaw is the old model with new light; edges of steps and plinths are still sharp; one hour of the day only; people do not touch or hold anything yet; the owner's photos P1 to P8 are not here, so no comparison side by side with them, only with the video by eye.

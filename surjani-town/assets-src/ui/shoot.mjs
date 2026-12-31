@@ -1,0 +1,5 @@
+import {createRequire} from 'node:module';import http from 'node:http';import fs from 'node:fs';const {chromium}=createRequire(import.meta.url)('playwright');
+const srv=http.createServer((q,r)=>{const f='.'+decodeURIComponent(q.url.split('?')[0]);try{const d=fs.readFileSync(f);r.setHeader('content-type',f.endsWith('.css')?'text/css':f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':f.endsWith('.json')?'application/json':'application/octet-stream');r.end(d)}catch{r.statusCode=404;r.end()}}).listen(3199);
+const b=await chromium.launch(),p=await(await b.newContext({viewport:{width:1600,height:900}})).newPage();p.on('console',m=>console.log(m.text()));p.on('pageerror',e=>console.log(String(e)));
+for(const d of 'ABC')for(const s of ['menu','hud','talk']){if(process.argv[2]&&!process.argv[2].includes(d))continue;await p.goto(`http://localhost:3199/ui.html?d=${d}&s=${s}`,{waitUntil:'networkidle'});await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(400);await p.screenshot({path:`out-${d}-${s}.jpg`,quality:92,type:'jpeg'});}
+await b.close();srv.close();

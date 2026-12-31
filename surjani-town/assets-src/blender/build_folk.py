@@ -21,7 +21,7 @@ FOLK = {
     "player": dict(body="Male_Adult_15", head="Male_Adult_17", cloth=(0.30, 0.37, 0.43), skin=(0.95, 0.90, 0.86),
                    clips={"idle": "m_idle_neutral_02", "talk": "m_gestic_talk_neutral_02:480-860", "walk": "m_walk_neutral"}),
     # the elder: grey beard, embroidered cap, white kameez shalwar, waistcoat
-    "elder": dict(body="Male_Adult_15", head="Male_Adult_05", cap="Male_Adult_15", cloth=(0.80, 0.785, 0.75), skin=(0.86, 0.76, 0.64), eyes=(0.95, 0.50, 0.26), vest=(0.055, 0.052, 0.05),
+    "elder": dict(body="Male_Adult_15", head="Male_Adult_05", cap="Male_Adult_15", cloth=(0.80, 0.785, 0.75), skin=(0.66, 0.535, 0.42), eyes=(0.62, 0.30, 0.13), vest=(0.055, 0.052, 0.05),
                   clips={"idle": "m_idle_neutral_03:0-600", "talk": "m_gestic_talk_relaxed_01", "walk": "m_walk_slow_01"}),
     # a woman in dupatta
     "woman": dict(body="Female_Adult_06", head="Female_Adult_06", kameez=(0.07, 0.25, 0.26), dupatta=(0.80, 0.42, 0.36), skin=(0.90, 0.82, 0.76),
@@ -308,11 +308,14 @@ def build(name, o):
     # the eye lies in its own round: whites in the shade of the lids, the iris in the colour wanted
     eu, ev = EYE.get(o["head"], (0.262, 0.932)); H = hc.shape[0]; y, x = np.mgrid[0:H, 0:H]; r = np.hypot(x - eu * H, y - ev * H) / H
     white = soft(0.062, 0.045, r)[..., None]; h = h * (1 - white * (1 - np.array((0.62, 0.57, 0.53))))
+    # teeth and gums lie in the shade of the lips, and no sky is mirrored in there
+    mouth = blur(((x < 0.225 * H) & (y > 0.60 * H) & (r > 0.078)).astype(np.float32), 2)[..., None]; h = h * (1 - 0.72 * mouth)
+    hr = rough(tga(o["head"], "head", "specular"), 0.74, 1.15); hr = hr * (1 - mouth) + np.array((1, 0.97, 0)) * mouth
     if "eyes" in o: ring = soft(0.0195, 0.0175, r)[..., None]; h = h * (1 - ring) + h.mean(-1, keepdims=True) * np.array(o["eyes"], np.float32) * ring
     if "dupatta" in o:
         s, v = hue(hc); w = blur(soft(0.17, 0.10, s) * soft(0.35, 0.5, v) * 1.0, 1.0); w[int(0.8 * len(w)):, : int(0.36 * len(w))] = 0
         d = dye(hc, w, o["dupatta"]); p = print_cloth(w.shape, 46, 1)[..., None] * w[..., None]; h = h * (1 - w[..., None]) + d * w[..., None]; h = h * (1 - 0.72 * p) + 0.72 * p * h * np.array((0.42, 0.16, 0.30)) * 1.6
-    tex = {"head": (save(gam(h), name + "_head", S), save(tga(o["head"], "head", "normal"), name + "_head_n", S, True), save(rough(tga(o["head"], "head", "specular"), 0.74, 1.15), name + "_head_r", 512, True))}
+    tex = {"head": (save(gam(h), name + "_head", S), save(tga(o["head"], "head", "normal"), name + "_head_n", S, True), save(hr, name + "_head_r", 512, True))}
     bc = tga(o["body"], "body", "color")[..., :3]; sk = is_skin(bc); H = len(bc)
     if man:
         zone = np.zeros(bc.shape[:2], np.float32); zone[int(0.70 * H):, : int(0.42 * H)] = 1; zone[int(0.70 * H):, int(0.58 * H):] = 1; zone[: int(0.835 * H)] = 0

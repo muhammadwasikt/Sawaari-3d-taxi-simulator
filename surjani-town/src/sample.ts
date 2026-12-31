@@ -1,6 +1,8 @@
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
+import '@babylonjs/core/Shaders/geometry.vertex';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Game } from './game.ts';
 import { Person } from './people/person.ts';
@@ -73,8 +75,10 @@ export async function makeSample(g: Game): Promise<Sample> {
   g.stage = []; g.stageCars = [{ kind: 'rickshaw', x, y: g.physics.heights.at(x, z), z, yaw: ORIGIN.yaw + Math.PI + 0.05, pitch: 0, roll: 0, steer: 0.25, spin: 0, dye: [1, 1, 1] }];
   for (const m of g.scene.meshes) if (/^rickshaw/.test(m.name) && !/glass/.test(m.name)) g.sky.cast(m, true);
   await g.settle();
+  // Babylon turns the normals of figures with a normal map twice, which put a dark patch on every chest
+  ShaderStore.ShadersStore['geometryVertexShader'] = ShaderStore.ShadersStore['geometryVertexShader'].replace('vWorldView=view*finalWorld;', 'vWorldView=view;');
   const ao = new SSAO2RenderingPipeline('ssao', g.scene, { ssaoRatio: 0.5, blurRatio: 1 }, [g.camera], true);
-  ao.radius = 0.28; ao.totalStrength = 0.7; ao.base = 0; ao.samples = 16; ao.maxZ = 60; ao.minZAspect = 0.5; ao.expensiveBlur = true; ao.textureSamples = 4;
+  ao.radius = 0.28; ao.totalStrength = 1.0; ao.base = 0; ao.samples = 16; ao.maxZ = 60; ao.minZAspect = 0.5; ao.expensiveBlur = true; ao.textureSamples = 4;
   // Fringes are pictures with holes; as whole sheets they would throw shade that nobody understands
   const rt = g.scene.geometryBufferRenderer!.getGBuffer(), list: AbstractMesh[] = [];
   rt.getCustomRenderList = (_l, all) => { list.length = 0; for (const m of all ?? g.scene.getActiveMeshes().data as AbstractMesh[]) if (m && !/opacity|glass/.test(m.material?.name ?? '') && !/^sky$/.test(m.name)) list.push(m); return list; };
