@@ -8,8 +8,9 @@
  *   … --since 2026-12-23                                             only pages changed since then
  *
  * The key is public by design: it stands in a file of the site and proves that the sender owns it.
+ * Two keys lie in public/, and the protocol allows that. This script sends the one the owner put there last.
  */
-import fs from 'node:fs';
+const KEY = 'a6d159e999564470b4dc5f85950c8b79';
 
 const [, , site, ...rest] = process.argv;
 const since = rest.includes('--since') ? rest[rest.indexOf('--since') + 1] : '';
@@ -18,7 +19,7 @@ if (!/^https:\/\/[^/]+\/?$/.test(site ?? '')) {
   process.exit(1);
 }
 const base = site.replace(/\/$/, '');
-const key = fs.readdirSync(new URL('../public/', import.meta.url)).find((f) => /^[0-9a-f]{32}\.txt$/.test(f))?.slice(0, -4);
+const key = KEY;
 const read = async (path) => {
   const answer = await fetch(base + path);
   if (!answer.ok) throw new Error(`${base}${path}: ${answer.status}`);

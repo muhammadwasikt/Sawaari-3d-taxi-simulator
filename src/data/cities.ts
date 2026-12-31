@@ -122,7 +122,7 @@ export const GLOBAL_CITIES: CityDefinition[] = [
       fogColor: '#ebd4b4',
       asphalt: '#4d5054',
       sidewalk: '#cfc0a8',
-      buildingTones: ['#c8b08e', '#b69c7a', '#d6c1a3', '#a68b6b', '#cbb598'],
+      buildingTones: ['#c9b18c', '#bfa88a', '#ddcbad', '#a3937f', '#c9a48a'],
       accentColor: '#0284c7',
       foliageColor: '#5c8f38',
       air: 'dusty',

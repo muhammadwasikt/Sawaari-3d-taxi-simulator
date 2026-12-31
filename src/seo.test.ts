@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PAGES } from '../site/pages';
+import { PAGES, VIDEO_DAY } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
+import { headersFile, redirectsFile, type HostSettings } from '../site/cloudflare';
 import { iconFiles } from '../site/icons';
 import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderClosed, renderHome } from '../site/home';
 import { GAME_PARAMS, renderLanding } from '../site/landing';
@@ -11,10 +12,7 @@ import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
 import { GTM_ID } from '../site/tagManager';
 import { homeCanonicalUrl } from './seo';
 
-const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as {
-  redirects: { source: string; destination: string; permanent: boolean }[];
-  rewrites?: { source: string; destination: string }[];
-};
+const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as HostSettings;
 
 test('home canonical is always the site root', () => {
   assert.equal(homeCanonicalUrl('https://example.org/', 'http://localhost:3000'), 'https://example.org/');
@@ -45,6 +43,26 @@ test('every page has a redirect from its address without .html, and merged pages
   for (const [from, to] of [['/features.html', '/about.html'], ['/promo.html', '/gameplay.html']]) assert.equal(vercel.redirects.find((r) => r.source === from)?.destination, to);
 });
 
+test('the files for Cloudflare say the same as vercel.json', () => {
+  const lines = redirectsFile(vercel).trim().split('\n').map((l) => l.split(' '));
+  const wanted = vercel.redirects.flatMap(({ source, destination, permanent }) =>
+    (/\(([^)]*)\)/.exec(source)?.[1].split('|') ?? ['']).map((name) => [source.replace(/:page\([^)]*\)/, name), destination.replace(':page', name), permanent ? '308' : '307'])
+  );
+  assert.deepEqual(lines, [...wanted, ['/', '/index.html', '200'], ...vercel.rewrites.map((r) => [r.source, r.destination, '200'])]);
+  assert.equal(new Set(lines.map((l) => l[0])).size, lines.length);
+
+  const rules = headersFile(vercel, ['/assets/index-abcd1234.js', '/assets/models/sedan.glb', '/icons/taxi-small-df907510.png']).trim().split('\n\n').map((r) => r.split('\n'));
+  const paths = rules.map((r) => r[0]);
+  assert.ok(rules.length <= 100, 'Cloudflare reads a hundred rules');
+  for (const own of ['/sw.js', '/ads.txt', '/llms.txt', '/llms-full.txt', '/assets/index-abcd1234.js', '/assets/people/*', '/icons/taxi-small-df907510.png', '/*']) assert.ok(paths.includes(own), own);
+  // "Not found" would be kept for a year with them
+  for (const r of rules) assert.ok(!r[0].endsWith('*') || !r.join().includes('immutable'), r[0]);
+  assert.ok(!paths.some((p) => /[():|]/.test(p)));
+
+  const wrangler = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  assert.deepEqual(wrangler.assets, { directory: './dist', html_handling: 'none', not_found_handling: '404-page' });
+});
+
 test('no link inside the site leads nowhere, and no page is left without one', () => {
   const linked = new Set<string>();
   for (const [file, html] of [...site, ...front]) {
@@ -62,7 +80,7 @@ test('no link inside the site leads nowhere, and no page is left without one', (
 test('titles, descriptions and texts are the page\'s own and long enough', () => {
   const seen = new Set<string>([HOME_TITLE, HOME_DESCRIPTION, GAME_TITLE, GAME_DESCRIPTION, HEADING]);
   assert.equal(seen.size, 5);
-  for (const [title, text] of [[HOME_TITLE, HOME_DESCRIPTION], [GAME_TITLE, GAME_DESCRIPTION]]) assert.ok(title.length <= 65 && text.length <= 160);
+  for (const [title, text] of [[HOME_TITLE, HOME_DESCRIPTION], [GAME_TITLE, GAME_DESCRIPTION]]) assert.ok(title.length <= 60 && text.length <= 160);
   for (const p of PAGES) {
     for (const s of [p.title, p.description, p.h1]) {
       assert.ok(!seen.has(s), `used twice: ${s}`);
@@ -70,7 +88,7 @@ test('titles, descriptions and texts are the page\'s own and long enough', () =>
     }
     if (p.noindex) continue;
     const html = site.get(p.file)!;
-    assert.ok(p.title.length <= 65, `${p.file}: title of ${p.title.length}`);
+    assert.ok(p.title.length <= 60, `${p.file}: title of ${p.title.length}`);
     assert.ok(p.description.length >= 60 && p.description.length <= 160, `${p.file}: description of ${p.description.length}`);
     assert.equal(html.match(/<h1/g)?.length, 1);
     if (p.section === 'guide') {
@@ -137,6 +155,41 @@ test('every page has the consent default and then Tag Manager, once each, from o
   }
 });
 
+test('the container waits for the page or for a hand, comes once, and stays away from trial addresses', () => {
+  const run = (html: string, hostname: string, complete = false) => {
+    const code = /<!-- Google Tag Manager -->\s*<script>([\s\S]*?)<\/script>/.exec(html)![1];
+    const heard: Record<string, (() => void)[]> = {};
+    const added: { src: string }[] = [];
+    const idle: (() => void)[] = [];
+    const window: Record<string, unknown> = { requestIdleCallback: true };
+    new Function('window', 'navigator', 'location', 'document', 'addEventListener', 'removeEventListener', 'requestIdleCallback', code.replaceAll('dataLayer.push', 'window.dataLayer.push'))(
+      window, { onLine: true }, { hostname }, { readyState: complete ? 'complete' : 'loading', createElement: () => ({}), head: { append: (t: { src: string }) => added.push(t) } },
+      (name: string, f: () => void) => (heard[name] ??= []).push(f), () => {}, (f: () => void) => idle.push(f));
+    return { added, idle, fire: (name: string) => heard[name]?.forEach((f) => f()), layer: window.dataLayer as object[] };
+  };
+  for (const html of [landing, home, site.get('faq.html')!]) {
+    const quiet = run(html, 'example.org');
+    assert.equal(quiet.added.length, 0);
+    assert.equal(quiet.layer.length, 2);
+    quiet.fire('load');
+    assert.equal(quiet.added.length, 0);
+    quiet.idle.forEach((f) => f());
+    quiet.fire('pointerdown');
+    assert.deepEqual(quiet.added.map((t) => t.src), [`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`]);
+    const quick = run(html, 'example.org');
+    quick.fire('pointerdown');
+    assert.equal(quick.added.length, 1);
+    const trial = run(html, 'game-git-branch.vercel.app');
+    for (const name of ['load', 'pointerdown']) trial.fire(name);
+    assert.equal(trial.added.length + trial.idle.length, 0);
+  }
+  // Where the site itself lives on the host's address, and on a portal, it counts
+  const own = run(renderLanding({ ...SETTINGS, base: 'https://game.vercel.app' }), 'game.vercel.app');
+  own.fire('pointerdown');
+  assert.equal(own.added.length, 1);
+  assert.doesNotMatch(renderHome(rawHome, SETTINGS, 'itch.io'), /vercel/);
+});
+
 test('the seats in the table are those of the game', () => {
   assert.deepEqual(Object.keys(SEATS).sort(), VEHICLE_CATALOG.map((v) => v.id).sort());
 });
@@ -144,9 +197,15 @@ test('the seats in the table are those of the game', () => {
 test('the start page: one heading in the raw text, the same words everywhere, and a page for browsers without 3D', () => {
   const [before, after] = home.split('<template id="plain">');
   const plain = after.slice(0, after.indexOf('</template>'));
-  assert.equal((before + after.slice(plain.length)).match(/<h1/g)?.length, 1);
-  assert.equal(plain.match(/<h1/g)?.length, 1);
-  for (const part of [before, plain]) for (const s of [HEADING, SUMMARY]) assert.ok(part.includes(s));
+  // The page without 3D takes the heading of the loading screen over (scripts/check-portal.mjs looks at it in a browser)
+  assert.equal(home.match(/<h1/g)?.length, 1);
+  assert.equal(before.match(/<h1/g)?.length, 1);
+  assert.equal(plain.match(/data-heading/g)?.length, 1);
+  // The menu brings the only other one, and when it comes the loading screen gives up its own
+  assert.equal(fs.readFileSync('src/ui/screens.ts', 'utf8').match(/<h1/g)?.length, 1);
+  assert.match(fs.readFileSync('src/ui/loader.ts', 'utf8'), /querySelector\('\.ld-foot'\)\?\.remove/);
+  assert.ok(before.includes(HEADING));
+  for (const part of [before, plain]) assert.ok(part.includes(SUMMARY));
   assert.ok(before.includes(DETAILS));
   for (const [href] of HOME_LINKS) assert.ok(plain.includes(`href="${href}"`) && site.has(href.slice(1)), href);
   assert.ok(!/__SAWARI/.test(home));
@@ -190,13 +249,20 @@ test('sitemap, llms.txt and the key for IndexNow name what is there', () => {
   for (const [, loc] of map.matchAll(/<(?:image:loc|video:thumbnail_loc|video:content_loc)>https:\/\/example\.org([^<]+)</g)) assert.ok(fs.existsSync(`public${loc}`), loc);
   assert.equal(map.match(/<url>/g)?.length, PAGES.filter((p) => !p.noindex).length + 2);
   assert.match(map, /<video:duration>45</);
+  // One day for the video, wherever it is named
+  const days = [map, landing, site.get('gameplay.html')!].map((text) => /(?:publication_date>|uploadDate":")(\d{4}-\d\d-\d\d)/.exec(text)?.[1]);
+  assert.deepEqual([...new Set(days)], [VIDEO_DAY]);
   const [short, full] = [site.get('llms.txt')!, site.get('llms-full.txt')!];
   for (const text of [short, full]) assert.ok(text.includes(SUMMARY) && !/\{\{|__SAWARI|undefined|<\/?[a-z]/.test(text));
   for (const p of PAGES) if (!p.noindex) assert.ok(short.includes(`/${p.file})`), p.file);
   for (const p of PAGES) if (p.answer && p.file !== 'guide.html') assert.ok(full.includes(p.answer), p.file);
   const keys = fs.readdirSync('public').filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
-  assert.equal(keys.length, 1);
-  assert.equal(fs.readFileSync(`public/${keys[0]}`, 'utf8'), keys[0].slice(0, -4));
+  // Several keys may stand side by side; each file has to name itself
+  assert.ok(keys.length > 0);
+  for (const file of keys) assert.equal(fs.readFileSync(`public/${file}`, 'utf8').trim(), file.slice(0, -4));
+  // The one that is sent is chosen by name, not by the order in the folder
+  const sent = fs.readFileSync('scripts/indexnow.mjs', 'utf8').match(/const KEY = '([0-9a-f]{32})';/)?.[1];
+  assert.ok(keys.includes(`${sent}.txt`));
 });
 
 test('the build for a portal carries the container, the name of the portal, and links that say where from', () => {

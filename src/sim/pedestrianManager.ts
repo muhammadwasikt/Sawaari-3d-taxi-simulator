@@ -21,8 +21,8 @@ import { sampleRouteGuidancePoints, type DirectedEdge, type RoadGraph } from '..
 import { junctionRadius, RoadPath } from '../game/roadPath';
 import type { PhysicsSimulation } from '../physics/vehiclePhysics';
 import type { CityDefinition, PassengerJob } from '../types';
-import { footpath, toBox, type Box, type Ground } from './scenes/ground';
-import { BODY_M, layInSteps, layWalkways, linkWays, type Walkway } from './walkway';
+import { footpath, footpathSteps, toBox, type Box, type Ground } from './scenes/ground';
+import { BODY_M, layInSteps, layWalkways, linkSteps, type Walkway } from './walkway';
 import { bearing, chooseSpot, Dice, type Spot, type View } from './nearby';
 
 export interface TrafficColliderBox {
@@ -69,6 +69,8 @@ interface SidewalkWalker {
   walkSpeed: number;
   gaitPhase: number;
   panicTimer: number;
+  /** So many times faster than their usual walk, on the road, in rain or in fright; never at once. */
+  haste: number;
   worldX: number;
   worldZ: number;
   knockOffsetX: number;
@@ -103,6 +105,8 @@ interface SidewalkWalker {
   searchWait: number;
 }
 
+/** Longest search for the way round a corner in one picture, in milliseconds. */
+const ONTO_MS = 1.2;
 /** Of all people about this share is within sight of the taxi; the others are round the corner. */
 const PEOPLE = 24;
 /** People are drawn up to here. */
@@ -331,6 +335,7 @@ export class PedestrianManager {
         walkSpeed: 1.12 + ((i * 7) % 5) * 0.08,
         gaitPhase: i * 0.9,
         panicTimer: 0,
+        haste: 1,
         worldX: pose.x,
         worldZ: pose.z,
         knockOffsetX: 0,
@@ -492,6 +497,15 @@ export class PedestrianManager {
     return ways;
   }
 
+  private *waySteps(graph: RoadGraph, edge: DirectedEdge, sideSign: number): Generator<void, Walkway[]> {
+    const { ground } = this;
+    const key = this.wayKey(edge, sideSign);
+    if (!ground || this.ways.has(key)) return this.waysOf(graph, edge, sideSign);
+    const ways = yield* layInSteps(pavementPath(graph, edge, sideSign), sideSign > 0 ? 1 : -1, ground);
+    if (this.ground === ground) this.ways.set(key, ways);
+    return ways;
+  }
+
   private setPath(w: SidewalkWalker, points: { x: number; z: number }[]): void {
     w.path = new RoadPath(points.flatMap((p) => [p.x, p.z]));
     w.along = 0;
@@ -510,14 +524,48 @@ export class PedestrianManager {
     w.toEnd = true;
   }
 
-  /** Continue round the corner, or sometimes across the road, onto the next pavement. */
+  /** The search for the way round the next corner, and for whom. Begun a few steps before it is needed. */
+  private onto: { w: SidewalkWalker; path: RoadPath; work: Generator<void, (() => void) | null>; found: (() => void) | null | undefined; asked: number } | null = null;
+
+  /**
+   * Continue round the corner, or sometimes across the road, onto the next pavement. For one at a time, and a little
+   * in every picture: on a weak phone the whole search in one picture is a jolt of half a second.
+   */
   private walkOnto(w: SidewalkWalker, graph: RoadGraph): void {
-    const here = { x: w.worldX, z: w.worldZ };
-    if (!w.toEnd) return this.turnBack(w);
+    // Whoever has turned off, or no longer asks, makes room for the next
+    if (this.onto && (this.onto.w.resting || this.onto.w.path !== this.onto.path || this.animFrameTick - this.onto.asked > 2 || this.animFrameTick < this.onto.asked)) this.onto = null;
+    const there = w.along >= w.path.length - 0.02;
+    if (!w.toEnd) {
+      if (there) this.turnBack(w);
+      return;
+    }
+    if (!this.onto) {
+      // The place where the way ends, from which the next one goes on
+      const end = w.path.poseAt(w.path.length);
+      this.onto = { w, path: w.path, work: this.ontoSteps(w, graph, { x: end.x + w.knockOffsetX - end.dirZ * w.aside, z: end.z + w.knockOffsetZ + end.dirX * w.aside }), found: undefined, asked: 0 };
+    }
+    const { onto } = this;
+    if (onto.w !== w) return;
+    onto.asked = this.animFrameTick;
+    const until = performance.now() + ONTO_MS;
+    while (onto.found === undefined) {
+      const step = onto.work.next();
+      if (step.done) onto.found = step.value;
+      else if (performance.now() > until) return;
+    }
+    if (!there) return;
+    this.onto = null;
+    if (onto.found) onto.found();
+    else this.turnBack(w);
+  }
+
+  /** Finds the way; what it gives back puts them onto it. */
+  private *ontoSteps(w: SidewalkWalker, graph: RoadGraph, here: { x: number; z: number }): Generator<void, (() => void) | null> {
     const options: { edge: DirectedEdge; sideSign: number; way: Walkway; gap: number }[] = [];
     for (const edge of graph.adjacency.get(w.toNode) ?? []) {
       for (const sideSign of [1, -1]) {
-        const way = this.waysOf(graph, edge, sideSign)[0];
+        yield;
+        const way = (yield* this.waySteps(graph, edge, sideSign))[0];
         if (!way || way.opens > 4 || way.path.length < 5) continue;
         const start = way.path.poseAt(0);
         const gap = Math.hypot(start.x - here.x, start.z - here.z);
@@ -530,39 +578,65 @@ export class PedestrianManager {
     const tries = crossing ? [...options.slice(1, 2), ...options.slice(0, 1)] : options.slice(0, 2);
     for (const next of tries) {
       const start = next.way.path.poseAt(0);
-      const link = this.ground ? linkWays(this.ground, here, start, this.around.filter((b) => Math.hypot(b.x - here.x, b.z - here.z) < 30), true) : { points: [start], road: true };
+      const link = this.ground ? yield* linkSteps(this.ground, here, start, this.around.filter((b) => Math.hypot(b.x - here.x, b.z - here.z) < 30), true) : { points: [start], road: true };
       if (!link) continue;
       const rest = next.way.path.points;
       const points = [here, ...link.points];
       for (let i = 2; i < rest.length; i += 2) points.push({ x: rest[i], z: rest[i + 1] });
       const linkLength = link.points.reduce((s, p, i) => s + Math.hypot(p.x - points[i].x, p.z - points[i].z), 0);
-      this.setPath(w, points);
-      w.edge = next.edge;
-      w.sideSign = next.sideSign;
-      w.toNode = next.edge.toNodeId;
-      w.toEnd = next.way.closes < 4;
-      if (link.road && this.ground) {
-        // Where the road begins on the way: there they stop and look
-        for (let d = 0; d < linkLength; d += 0.25) {
-          const p = w.path.poseAt(d);
-          if (!this.ground.isRoad(p.x, p.z)) continue;
-          if (!w.roadFrom) w.roadFrom = Math.max(0.01, d - 0.35);
-          w.roadTo = d + 0.4;
+      return () => {
+        // They may have stepped aside meanwhile
+        points[0] = { x: w.worldX, z: w.worldZ };
+        this.setPath(w, points);
+        w.edge = next.edge;
+        w.sideSign = next.sideSign;
+        w.toNode = next.edge.toNodeId;
+        w.toEnd = next.way.closes < 4;
+        if (link.road && this.ground) {
+          // Where the road begins on the way: there they stop and look
+          for (let d = 0; d < linkLength; d += 0.25) {
+            const p = w.path.poseAt(d);
+            if (!this.ground.isRoad(p.x, p.z)) continue;
+            if (!w.roadFrom) w.roadFrom = Math.max(0.01, d - 0.35);
+            w.roadTo = d + 0.4;
+          }
+          w.look = 0.9;
         }
-        w.look = 0.9;
-      }
-      return;
+      };
     }
-    this.turnBack(w);
+    return null;
   }
 
-  /** Back onto the way, or round something that has come to stand on it. */
+  private back: { w: SidewalkWalker; path: RoadPath; work: Generator<void, (() => void) | null>; x: number; z: number; asked: number } | null = null;
+
+  /** Back onto the way, or round something that has come to stand on it. True when that is done, or still being looked for. */
   private rejoin(w: SidewalkWalker): boolean {
-    // One search at a time, and for each not again at once
-    if (!this.ground || this.searched === this.animFrameTick || w.searchWait > 0) return false;
-    this.searched = this.animFrameTick;
-    w.searchWait = 0.6;
-    const { ground } = this;
+    const { ground, back } = this;
+    if (!ground) return false;
+    const over = !back || back.w.resting || back.path !== back.w.path || this.animFrameTick - back.asked > 2 || this.animFrameTick < back.asked || Math.hypot(back.x - back.w.worldX, back.z - back.w.worldZ) > 0.3;
+    if (over) {
+      // One search at a time, and for each not again at once
+      this.back = null;
+      if (this.searched === this.animFrameTick || w.searchWait > 0) return false;
+      this.searched = this.animFrameTick;
+      w.searchWait = 0.6;
+      this.back = { w, path: w.path, work: this.backSteps(w, ground), x: w.worldX, z: w.worldZ, asked: 0 };
+    } else if (back.w !== w) return false;
+    const mine = this.back!;
+    mine.asked = this.animFrameTick;
+    const until = performance.now() + ONTO_MS;
+    for (;;) {
+      const { done, value } = mine.work.next();
+      if (done) {
+        this.back = null;
+        value?.();
+        return Boolean(value);
+      }
+      if (performance.now() > until) return true;
+    }
+  }
+
+  private *backSteps(w: SidewalkWalker, ground: Ground): Generator<void, (() => void) | null> {
     const others = this.around.filter((b) => Math.hypot(b.x - w.worldX, b.z - w.worldZ) < 14);
     const from = { x: w.worldX, z: w.worldZ };
     for (const ahead of [1.5, 3, 5, 8, 11]) {
@@ -570,17 +644,19 @@ export class PedestrianManager {
       const to = w.path.poseAt(w.along + ahead);
       if (others.some((b) => toBox(b, to.x, to.z) < BODY_M)) continue;
       const onRoad = ground.isRoad(from.x, from.z) || w.roadTo > w.along;
-      const way = footpath(ground, from, to, others, BODY_M, ahead + 9, onRoad ? undefined : (x, z) => !ground.isRoad(x, z)) ?? (ahead > 4 ? footpath(ground, from, to, others, BODY_M, ahead + 9) : null);
+      const way = (yield* footpathSteps(ground, from, to, others, BODY_M, ahead + 9, onRoad ? undefined : (x, z) => !ground.isRoad(x, z))) ?? (ahead > 4 ? yield* footpathSteps(ground, from, to, others, BODY_M, ahead + 9) : null);
       if (!way) continue;
       const rest = w.path.slice(w.along + ahead, w.path.length).points;
       const points = [...way];
       for (let i = 2; i < rest.length; i += 2) points.push({ x: rest[i], z: rest[i + 1] });
-      const { roadFrom, roadTo, along } = w;
-      this.setPath(w, points);
-      if (roadTo > along) [w.roadFrom, w.roadTo] = [Math.max(0, roadFrom - along), roadTo - along + 2];
-      return true;
+      return () => {
+        const { roadFrom, roadTo, along } = w;
+        points[0] = { x: w.worldX, z: w.worldZ };
+        this.setPath(w, points);
+        if (roadTo > along) [w.roadFrom, w.roadTo] = [Math.max(0, roadFrom - along), roadTo - along + 2];
+      };
     }
-    return false;
+    return null;
   }
 
   /** Nothing solid here: neither a house nor a tree nor a vehicle. */
@@ -635,6 +711,7 @@ export class PedestrianManager {
     w.knockOffsetX = w.knockOffsetZ = 0;
     w.knockVelX = w.knockVelZ = 0;
     w.panicTimer = 0;
+    w.haste = 1;
     w.placedSec = 0;
     w.hidden = !anywhere;
     w.stay = null;
@@ -1280,6 +1357,7 @@ export class PedestrianManager {
     w.fallTimer = 0;
     w.hitCooldown = 1.5;
     w.panicTimer = 0;
+    w.haste = 1;
     w.knockOffsetX = 0;
     w.knockOffsetZ = 0;
     w.knockVelX = 0;
@@ -1420,7 +1498,10 @@ export class PedestrianManager {
         const wish = stays || w.rises > 0 || watching || w.waits || w.evade > 0 || w.protest > 0 ? 0 : this.paceOf(w, i, dt);
         // Nobody stops or sets off from one picture to the next
         const pace = stays || w.rises > 0 || w.evade > 0 ? 0 : w.moving + THREE.MathUtils.clamp(wish - w.moving, -4.5 * dt, 2.5 * dt);
-        const travel = w.walkSpeed * pace * (w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : this.raining && coverOf(i) === 'none' ? 1.7 : 1) * dt;
+        const haste = w.panicTimer > 0 ? 2.1 : onRoad ? 1.35 : this.raining && coverOf(i) === 'none' ? 1.7 : 1;
+        // A start takes a third of a second, slowing down again longer
+        w.haste += THREE.MathUtils.clamp(haste - w.haste, -1.4 * dt, 2.8 * dt);
+        const travel = w.walkSpeed * pace * w.haste * dt;
         const next = w.path.poseAt(w.along + travel);
         const [nx, nz] = [next.x + w.knockOffsetX - next.dirZ * w.aside, next.z + w.knockOffsetZ + next.dirX * w.aside];
         // Never into anything; whoever is in something already may walk out of it
@@ -1437,7 +1518,7 @@ export class PedestrianManager {
             if (w.stuck > 3.5) this.turnBack(w);
           }
         }
-        if (w.along >= w.path.length - 0.02) this.walkOnto(w, graph);
+        if (w.along >= w.path.length - 2.5) this.walkOnto(w, graph);
       }
 
       const pose = w.path.poseAt(w.along);
@@ -1475,11 +1556,10 @@ export class PedestrianManager {
           const every = w.fallTimer > 0 ? 1 : look.lean ? (far < 16 ? 1 : far < 34 ? 2 : 4) : far < 32 ? 1 : far < 55 ? 2 : 3;
           const shouldTick = (this.animFrameTick + i) % every === 0;
           if (shouldTick) {
-            const hurries = this.raining && coverOf(i) === 'none';
             const animState: HumanAnimState =
-              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.panicTimer > 0 || hurries ? 'running' : 'walking';
+              w.stay?.seat ? 'seated' : w.stay?.with && !watching && w.fallTimer <= 0 ? 'talking' : w.fallTimer > 0.5 ? 'lying' : w.evade > 0 ? 'running' : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 'idle' : w.haste > 1.5 ? 'running' : 'walking';
             const animDt = dt * every;
-            const speed = w.walkSpeed * (w.panicTimer > 0 ? 2.1 : hurries ? 1.7 : 1);
+            const speed = w.walkSpeed * w.haste;
             if (w.carried) handsOff(w.rig.root);
             animateHumanRig(w.rig, animState, animState === 'talking' ? this.talkS + (this.walkers.indexOf(w.stay!.with!) < i ? TALK_S / 2 : 0) : w.gaitPhase, animDt, w.evade > 0 ? 2.6 : w.fallTimer > 0 || watching || w.waits || w.moving < 0.05 ? 0 : speed * w.moving);
             if (w.carried) keepClip(w.rig.root);

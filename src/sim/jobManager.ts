@@ -10,7 +10,7 @@ import { calculateFareBreakdown } from '../game/economy';
 import {
   computeTurnByTurnGuidance,
   findRouteToStop,
-  findKerbStop,
+  kerbStopSteps,
   findNearestRoadNode,
   findShortestRoute,
   type RoadGraph,
@@ -23,6 +23,9 @@ import type {
   TurnInstruction,
   VehicleSpec,
 } from '../types';
+
+/** Longest look for the next ride in one picture, in milliseconds. */
+const OFFER_MS = 1.5;
 
 export class JobManager {
   /** Whose names the passengers have. */
@@ -45,6 +48,7 @@ export class JobManager {
     this.activeRouteNodeIds = [];
     this.latestNavInstruction = null;
     this.nextAutoDispatchAtMs = 0;
+    this.offerWork = null;
   }
 
   /** Milliseconds; the game puts its own clock here, which stands still in menus and scenes. */
@@ -75,6 +79,7 @@ export class JobManager {
     // Never dispatch while a job is active
     if (this.activeJob) {
       this.pendingDispatchOffer = null;
+      this.offerWork = null;
       return { event: 'none', priorityDelta: 0, offerView: null };
     }
 
@@ -111,7 +116,13 @@ export class JobManager {
       this.nextAutoDispatchAtMs = nowMs + 800;
     }
     if (nowMs >= this.nextAutoDispatchAtMs) {
-      const offer = this.createSingleOffer(params.graph, params.playerX, params.playerZ, 0);
+      this.offerWork ??= this.offerSteps(params.graph, params.playerX, params.playerZ, 0);
+      const until = performance.now() + OFFER_MS;
+      let step = this.offerWork.next();
+      while (!step.done && (!this.spread || performance.now() < until)) step = this.offerWork.next();
+      if (!step.done) return { event: 'none', priorityDelta: 0, offerView: null };
+      this.offerWork = null;
+      const offer = step.value;
       if (offer) {
         const totalMs = DISPATCH_OFFER_TIMEOUT_SEC * 1000;
         offer.expiresAtMs = nowMs + totalMs;
@@ -175,12 +186,19 @@ export class JobManager {
     return { declined: true, priorityDelta: -PRIORITY_DECLINE_PENALTY };
   }
 
-  private createSingleOffer(
-    graph: RoadGraph,
-    playerX: number,
-    playerZ: number,
-    indexOffset: number
-  ): PassengerJob | null {
+  /** Looks for the next ride a little in every picture; on a weak phone a whole search is a jolt. */
+  spread = false;
+  private offerWork: Generator<void, PassengerJob | null> | null = null;
+
+  private createSingleOffer(graph: RoadGraph, playerX: number, playerZ: number, indexOffset: number): PassengerJob | null {
+    const work = this.offerSteps(graph, playerX, playerZ, indexOffset);
+    for (;;) {
+      const { done, value } = work.next();
+      if (done) return value;
+    }
+  }
+
+  private *offerSteps(graph: RoadGraph, playerX: number, playerZ: number, indexOffset: number): Generator<void, PassengerJob | null> {
     const nodes = Array.from(graph.nodesById.values());
     if (nodes.length < 4) return null;
 
@@ -203,12 +221,15 @@ export class JobManager {
         ? farCandidates[(this.jobCounter * 7 + indexOffset * 11) % farCandidates.length]
         : nodes[(nodes.length - 1 - indexOffset) % nodes.length];
 
+    yield;
     const route = findShortestRoute(graph, pickup.id, dropoff.id);
+    yield;
     const dist = route
       ? route.totalDistance
       : Math.hypot(dropoff.x - pickup.x, dropoff.z - pickup.z);
-    const from = findKerbStop(graph, pickup.id, this.isClear);
-    const to = findKerbStop(graph, dropoff.id, this.isClear);
+    const from = yield* kerbStopSteps(graph, pickup.id, this.isClear);
+    yield;
+    const to = yield* kerbStopSteps(graph, dropoff.id, this.isClear);
     const isVip = this.jobCounter % 3 === 0 || indexOffset === 2;
     const baseFare = Math.round(45 + dist * 0.42);
     let seed = this.jobCounter * 5 + indexOffset * 3;
@@ -318,6 +339,7 @@ export class JobManager {
   /** No offers for so long: after an accident help comes first. */
   holdOffers(ms: number, nowMs = this.clock()): void {
     this.pendingDispatchOffer = null;
+    this.offerWork = null;
     this.nextAutoDispatchAtMs = Math.max(this.nextAutoDispatchAtMs, nowMs + ms);
   }
 

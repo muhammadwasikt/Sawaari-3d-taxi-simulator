@@ -76,6 +76,7 @@ export class Loader {
     const { root, bar } = this;
     if (!root || !bar) return;
     this.marks.push([name, Math.round(performance.now())]);
+    performance.mark(`start ${name}`);
     const { to, seconds, says } = STEPS[name];
     this.says = says;
     this.write();

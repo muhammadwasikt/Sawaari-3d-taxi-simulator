@@ -50,7 +50,10 @@ export class GarageView {
     this.paint = null;
     this.asking = false;
     this.el = document.createElement('section');
-    this.el.className = 'g gar';
+    // Its panels come in once, not again with every car one looks at
+    this.el.className = 'g gar fresh';
+    const el = this.el;
+    window.setTimeout(() => el.classList.remove('fresh'), 600);
     this.el.dataset.modalOpen = 'true';
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-modal', 'true');

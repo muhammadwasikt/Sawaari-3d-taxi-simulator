@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
 import { renderClosed, renderHome } from './site/home';
 import { renderLanding } from './site/landing';
+import { headersFile, redirectsFile } from './site/cloudflare';
 import { icon, iconFiles } from './site/icons';
 import { HD_MODELS } from './src/config/hdModels';
 
@@ -29,6 +31,16 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
+/** Which build this is, for photographs of `?fps=1`; in the page, so that no other file changes with it. */
+function commit(): string {
+  const { VERCEL_GIT_COMMIT_SHA, WORKERS_CI_COMMIT_SHA } = process.env;
+  try {
+    return (VERCEL_GIT_COMMIT_SHA || WORKERS_CI_COMMIT_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim().slice(0, 7);
+  } catch {
+    return '-';
+  }
+}
+
 /** Where the build goes, known once Vite has read its settings. */
 let outDir = path.resolve(process.cwd(), 'dist');
 
@@ -51,7 +63,7 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
           game && `  <link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n`,
           physics && `  <link rel="preload" as="fetch" crossorigin href="/${physics.fileName}" fetchpriority="low" />\n`,
         ].filter(Boolean).join('');
-        const whole = html.replace('</head>', () => `${early}</head>`);
+        const whole = html.replace('</head>', () => `${early}${portal ? '' : `  <meta name="build" content="${commit()}" />\n`}</head>`);
         return portal === 'crazygames' ? renderClosed(whole) : renderHome(whole, settings, portal);
       },
     },
@@ -95,6 +107,9 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
         const target = path.join(outDir, name);
         fs.writeFileSync(target, applySitePlaceholders(fs.readFileSync(target, 'utf8'), base, email));
       }
+      const host = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+      fs.writeFileSync(path.join(outDir, '_redirects'), redirectsFile(host));
+      fs.writeFileSync(path.join(outDir, '_headers'), headersFile(host, Object.keys(bundle).map((f) => `/${f}`)));
       const ads = path.join(outDir, 'ads.txt');
       fs.writeFileSync(ads, adsTxt(settings.adsense, fs.readFileSync(ads, 'utf8')));
     },
@@ -125,7 +140,9 @@ export default defineConfig(({ mode }) => {
     env.VITE_SITE_URL ||
       process.env.VITE_SITE_URL ||
       process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-      process.env.VERCEL_URL
+      process.env.VERCEL_URL ||
+      // Cloudflare's builds know no address of the site
+      (process.env.WORKERS_CI && 'https://www.playsawari.online')
   );
   const setting = (name: string) => (env[name] || process.env[name] || '').trim();
   const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
@@ -229,7 +246,7 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
-          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/{man,woman}_*.glb', 'assets/people/{medic,medic_b,officer}.glb', ...[...HD_MODELS].map((body) => `assets/models/${body}.glb`), 'assets/cities/{london,tokyo,cairo}*.json', 'assets/cities/seen/{london,tokyo,cairo}*.json'],
+          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/{man,woman}_*.glb', 'assets/people/{medic,medic_b,officer}.glb', ...[...HD_MODELS].map((body) => `assets/models/${body}.glb`), 'assets/models/*_light.glb', 'assets/cities/{london,tokyo,cairo}*.json', 'assets/cities/seen/{london,tokyo,cairo}*.json'],
         },
         devOptions: {
           enabled: true,

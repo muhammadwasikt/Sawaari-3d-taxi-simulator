@@ -16,6 +16,8 @@ export interface Close {
 /** From somebody's shoulder to the palm, with the arm almost straight. */
 const ARM_M = 0.33;
 const UP = new THREE.Vector3(0, 1, 0);
+/** How far ahead of the driver's seat the one who pays stands: clear of the pillar behind the window and of the one before it. */
+const AHEAD_M: Record<string, number> = { sport_coupe: 0.58, jeep_4x4: 0.61 };
 const RAD = Math.PI / 180;
 const { smoothstep } = THREE.MathUtils;
 /** By how much each of the six numbers below may well be changed: metres, then degrees. */
@@ -27,6 +29,10 @@ interface Pose {
   turn: THREE.Quaternion;
 }
 const pose = (): Pose => ({ at: new THREE.Vector3(), turn: new THREE.Quaternion() });
+/** From one place to another with an own share for the height and for the way across: over the sill of a window, not through the door. */
+function overSill(at: THREE.Vector3, to: THREE.Vector3, up: number, across: number): THREE.Vector3 {
+  return at.set(THREE.MathUtils.lerp(at.x, to.x, across), THREE.MathUtils.lerp(at.y, to.y, up), THREE.MathUtils.lerp(at.z, to.z, across));
+}
 /** The same notes, seen from the hand at the other end. */
 const HALF_TURN = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
 
@@ -83,7 +89,7 @@ export class HandOver {
 
   /** Where the one who pays the fare stands: metres out from the car and ahead of the driver's seat, radians to the front, and lower than at other cars. */
   get payerAt(): { out: number; ahead: number; turn: number; bend: number } {
-    return this.first === HandOver.OPEN ? { out: 0.31, ahead: 0.36, turn: 0.35, bend: 0.3 } : { out: 0.31, ahead: 0.6, turn: 0.8, bend: 0 };
+    return this.first === HandOver.OPEN ? { out: 0.31, ahead: 0.36, turn: 0.35, bend: 0.3 } : { out: 0.31, ahead: (AHEAD_M[this.car.spec.vehicleClass] ?? 0.553) - Math.max(0, this.other.hipsM - 0.92) * 1.6, turn: 0.8, bend: 0 };
   }
 
   /** The hand of the driver that is next to the window. */
@@ -96,6 +102,12 @@ export class HandOver {
     const { car, side } = this;
     const own = side === car.driverSide;
     return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), (car.spec.vehicleClass === 'tuk_tuk' ? 0.93 : car.cabin.base) + (own ? 0.17 : 0.23), car.driverSeat.z + (own ? 0.28 : 0.3), out);
+  }
+
+  /** So far straight away from the car, on the side where they meet. */
+  private outside(out: THREE.Vector3, far: number): THREE.Vector3 {
+    const h = this.car.heading;
+    return out.set(Math.cos(h) * this.side * far, 0, -Math.sin(h) * this.side * far);
   }
 
   /** The driver leans to the window as far as the arm needs, `k` from 0 to 1. */
@@ -185,13 +197,22 @@ export class HandOver {
     // Out of the pocket, up, and out to the other one
     this.pocket(from, fromHand, goal);
     const up = smoothstep(show, 0.15, 1);
-    goal.at.lerp(meeting.at, up).y += Math.sin(up * Math.PI) * 0.03;
+    overSill(goal.at, meeting.at, smoothstep(show, 0.05, 0.6), smoothstep(show, 0.56, 1)).y += Math.sin(up * Math.PI) * 0.03;
     goal.turn.slerp(meeting.turn, up);
     // Once let go, the hand draws back along the paper before it sinks
     const back = smoothstep(free, 0.3, 0.7);
     if (back > 0) goal.at.addScaledVector(_v.set(1, 0, 0).applyQuaternion(goal.turn), -0.09 * back);
+    // Whoever stands outside takes the hand out of the window first, or the arm would sink through the door
+    const out = smoothstep(free, 0.55, 0.9);
+    if (out > 0 && !this.driverPays) goal.at.add(this.outside(_v, 0.36 * out)).y += 0.04 * out;
+    // And a little towards the rear, away from the front edge of the window
+    if (free > 0.3 && !this.driverPays) {
+      const h = this.car.heading, aside = 0.07 * smoothstep(free, 0.3, 0.6);
+      goal.at.x -= Math.sin(h) * aside;
+      goal.at.z -= Math.cos(h) * aside;
+    }
     const opens = smoothstep(free, 0, 0.3) * (1 - smoothstep(free, 0.65, 1));
-    from.reach(fromHand, null).palm(fromHand, 0).hold(fromHand, goal.at, goal.turn, smoothstep(show, 0, 0.3) * (1 - smoothstep(free, 0.6, 1)));
+    from.reach(fromHand, null).palm(fromHand, 0).hold(fromHand, goal.at, goal.turn, smoothstep(show, 0, 0.3) * (1 - smoothstep(free, this.driverPays ? 0.6 : 0.8, 1)));
     from.grasp(fromHand, opens, free > 0 ? 1 - smoothstep(free, 0, 0.3) : show > 0 ? 1 : 0);
     payer();
     if (free === 0) from.held(fromHand, paper.at, paper.turn);
@@ -206,7 +227,7 @@ export class HandOver {
     } else {
       const low = this.pocket(to, toHand, pose());
       const k = smoothstep(stow, 0, 0.8);
-      goal.at.copy(meeting.at).lerp(low.at, k);
+      overSill(goal.at.copy(meeting.at), low.at, smoothstep(stow, 0.3, 0.8), smoothstep(stow, 0, 0.5));
       goal.turn.copy(meeting.turn).multiply(HALF_TURN).slerp(low.turn, k);
     }
     to.reach(toHand, null).palm(toHand, 0).hold(toHand, goal.at, goal.turn, smoothstep(take, 0, 0.45) * (1 - smoothstep(stow, 0.8, 1)));
@@ -257,6 +278,7 @@ export class HandOver {
 export function smallWave(actor: Actor, side: Side, t: number, shoulderM: number): void {
   const s = side === 'l' ? 1 : -1;
   const [sin, cos] = [Math.sin(actor.yaw), Math.cos(actor.yaw)];
-  const [across, ahead] = [s * (0.34 + 0.055 * Math.sin(t * 13)), 0.2];
+  // It comes up beside the body, not through whatever stands before it
+  const [across, ahead] = [s * (0.34 + 0.055 * Math.sin(t * 13)), 0.2 * Math.min(1, t * 2.6) - 0.12];
   actor.reach(side, _v.set(actor.position.x + cos * across + sin * ahead, actor.position.y + shoulderM + 0.1, actor.position.z - sin * across + cos * ahead), 12);
 }

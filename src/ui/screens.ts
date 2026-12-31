@@ -220,7 +220,7 @@ export function settingsScreen(ctx: ScreenContext, tab: SettingsTab): string {
     sound: `<label class="set"><span>${t('soundSwitch')}</span><input type="checkbox" class="switch" data-sound-switch ${ctx.muted ? '' : 'checked'}></label>
       ${range('masterVolume', t('volume'), 0, 1)}${range('engineVolume', t('engineVolume'), 0, 1)}${range('sfxVolume', t('sfxVolume'), 0, 1)}`,
     graphics: `${choice('graphicsQuality', t('graphics'), same(['auto', 'lowest', 'low', 'medium', 'high', 'ultra']))}
-      <p class="set-note">${t('autoSub')}</p>
+      <p class="set-note">${t(s.graphicsQuality === 'auto' ? 'autoSub' : `about_${s.graphicsQuality}`)}</p>
       <label class="set"><span>${t('limitFps')}<small>${t('limitFpsSub')}</small></span><input type="checkbox" class="switch" data-setting-check="limitFps" ${s.limitFps ? 'checked' : ''}></label>`,
   };
   return sheet(ctx, t('settings'), tabbed('settings', tab, tabs, pages[tab]));

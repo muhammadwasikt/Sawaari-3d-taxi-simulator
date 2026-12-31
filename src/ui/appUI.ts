@@ -1,3 +1,4 @@
+import { count } from '../start/count';
 import { CLOSED, hasTouch } from '../config/paths';
 import { liveInFrame } from './closed';
 import { carForCity, RICKSHAW_CITY, RICKSHAW_ID } from '../game/homeCity';
@@ -57,6 +58,9 @@ function focusSelector(el: HTMLElement): string | null {
   const parts = Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v ?? '')}"]`);
   return el.id ? `#${el.id}` : parts.length ? parts.join('') : null;
 }
+
+/** Made once: a new one for every amount takes a weak phone several milliseconds. */
+const THOUSANDS = new Intl.NumberFormat('en-US');
 
 export class SawariUI {
   private root: HTMLElement;
@@ -218,7 +222,7 @@ export class SawariUI {
   private fmtMoney(baseCredits: number, cityId = this.saveData.selectedCityId): string {
     const city = getCityDefinition(cityId);
     const val = Math.round(baseCredits * city.currencyRate);
-    return `${city.currencySymbol}${val.toLocaleString('en-US')}`;
+    return `${city.currencySymbol}${THOUSANDS.format(val)}`;
   }
 
   setGameState(state: GameState): void {
@@ -398,6 +402,7 @@ export class SawariUI {
         el.blur();
         this.engine.sound.unlock();
         this.engine.sound.playChime('click');
+        count('drive_pressed', this.saveData.selectedCityId, this.saveData.selectedVehicleId);
         this.engine.setGameState('playing');
       });
     });

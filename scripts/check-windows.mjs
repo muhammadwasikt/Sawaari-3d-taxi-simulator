@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Money through the window, from the passenger to the driver and from the driver to the officer: is the pane
- * down before a hand comes, do the hands meet and hold the notes, do both look at each other, how long does
- * it take, does the picture cut and not fly? All nine cars, driving on the right and on the left.
+ * down before a hand comes, do both look at each other, how long does it take, does the picture cut and not
+ * fly? All nine cars, driving on the right and on the left. How the hands hold the notes is what
+ * check-hands.mjs looks at, finger by finger; the distances printed here (`handCm`, `noteCm`) are from the
+ * middle of a palm to the middle of the notes and belong to an animation in which both hands met at one point.
  *
  * Usage: node scripts/check-windows.mjs <url of a running build> [cars] [cities] [ms] [folder for pictures]
  */
@@ -58,7 +60,7 @@ await Promise.all(cities.split(',').map(async (city) => {
           const dh = driver.hand(deal.driverHand, new V());
           const oh = who.hand(deal.otherHand, new V());
           if (holds) {
-            const m = deal.meet(new V()), ax = deal.across(new V());
+            const m = deal.meet(new V()), ax = new V(1, 0, 0).applyQuaternion(deal.note.quaternion);
             out.miss = [dh.distanceTo(m.clone().addScaledVector(ax, -0.05)), oh.distanceTo(m.clone().addScaledVector(ax, 0.05))].map((x) => Math.round(x * 100));
             const d = dh.distanceTo(oh) * 100;
             out.handCm = out.handCm === null ? d : Math.min(out.handCm, d);
@@ -135,7 +137,7 @@ await Promise.all(cities.split(',').map(async (city) => {
       delete r.pics;
       delete r.cuts;
       delete r.picks;
-      const ok = r.looked > 0 && r.handCm !== null && r.handCm < 17.5 && r.noteCm < 2 && r.pane.startsWith('down') && r.gaze < 32 && r.seconds <= (kind === 'fare' ? 6.8 : 8) && !r.fly && !Object.keys(r.inside).length;
+      const ok = r.looked > 0 && r.pane.startsWith('down') && r.gaze < 32 && r.seconds <= (kind === 'fare' ? 6.8 : 8) && !r.fly && !Object.keys(r.inside).length;
       if (!ok) bad++;
       if (!ok || process.env.ALL) console.log(ok ? 'ok  ' : 'FAIL', city, car, `${ms} ms`, kind, JSON.stringify(r));
     }

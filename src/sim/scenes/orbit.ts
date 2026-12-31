@@ -131,6 +131,13 @@ export class Orbit {
       this.round.take(next);
       const to = from + wrap(w.headingRad + Math.PI + this.round.at - from);
       this.bearing = follow(from, to - turned - moved - this.round.at, to, w.rate / FOLLOW_S, dt);
+      // Beside a standing taxi it never glides from a free place into a wall: it stays, and that is its place now
+      if (w.speedMs < 2 && this.free(w, from, this.up, 0) && !this.free(w, this.bearing, this.up, 0)) {
+        this.bearing = from;
+        this.side = wrap(from - w.headingRad - Math.PI);
+        this.round.set(this.side);
+        [this.lift, this.freeS, this.searchedS] = [Math.max(0, this.up - rise), 0, 0];
+      }
       const wanted = rise + this.lift;
       this.heldS = Math.max(0, this.heldS - dt);
       const goal = wanted < this.up && this.heldS > 0 ? this.up : wanted;
@@ -162,15 +169,16 @@ export class Orbit {
         while (u < HIGHEST && !this.free(w, this.bearing, u, 0)) u = Math.min(HIGHEST, u + 0.06);
         best = { b: this.bearing, u, cost: 9 };
       }
-      const [round, climb] = inside ? [9, 9] : [2.2 * dt, (CLIMB_MS / this.reach) * dt];
+      const [round, climb] = inside ? [9, 9] : [ROUND_S * dt, (CLIMB_MS / this.reach) * dt];
       const by = Math.max(-round, Math.min(round, best.b - this.bearing));
       this.bearing += by;
       this.round.set(this.round.at + by);
       this.up += Math.min(climb, best.u - this.up);
       this.high.set(this.up);
       this.heldS = STAYS_S;
-      // The way to where it wanted to go leads through a wall: it stays where there is room
-      if (inside && best.cost < 9) [this.side, this.lift, this.freeS] = [this.round.at, this.up - rise, 0];
+      // The way to where it wanted to go leads past a wall: it goes for the free place beside it and stays there, or
+      // it would be pulled to the wall and pushed back again and again
+      if (best.cost < 9) [this.side, this.lift, this.freeS, this.searchedS] = [this.round.at + (inside ? 0 : best.b - this.bearing), (inside ? this.up : best.u) - rise, 0, 0];
     }
     Object.assign(this.eye, this.place(w, this.bearing, this.up));
     // Whatever happens, never inside a house, and be it for one picture

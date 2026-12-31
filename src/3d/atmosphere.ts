@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { cloudDome, look as trial } from './look';
-import { skyDome, skyKey, skyPhoto } from './skyPhoto';
+import { lightMirror } from './vehicles/streetMirror';
+import { skyDome, skyKey, skyKnown, skyPhoto } from './skyPhoto';
 import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
 
 interface SkyLook {
@@ -142,7 +143,7 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
       fog: '#e0a07c', fogNear: 30, fogFar: 540, sky: { turbidity: 8, rayleigh: 2.7, mie: 0.007, mieG: 0.86 },
     };
     if (air === 'soft') return { ...evening, sunColor: 0xffb78c, sunIntensity: 5.6, hemiSky: 0xb0b6d8, hemiGround: 0x7d6660, hemiIntensity: 2.8, fog: '#cfa9a0', fogNear: 25, fogFar: 460, sky: { turbidity: 6, rayleigh: 3.4, mie: 0.006, mieG: 0.8 } };
-    if (air === 'dusty') return { ...evening, sunColor: 0xff9a4c, sunIntensity: 7.2, hemiSky: 0xc4a8b4, hemiGround: 0x9c6a42, fog: '#e29c62', fogNear: 20, fogFar: 430, sky: { turbidity: 12, rayleigh: 2.2, mie: 0.012, mieG: 0.86 } };
+    if (air === 'dusty') return { ...evening, sunColor: 0xffb478, sunIntensity: 6.6, hemiSky: 0xc4b0b4, hemiGround: 0x937558, fog: '#e29c62', fogNear: 20, fogFar: 430, sky: { turbidity: 12, rayleigh: 2.2, mie: 0.012, mieG: 0.86 } };
     return evening;
   }
   const day: SkyLook = {
@@ -157,7 +158,7 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const base = usualLook(time, weather, palette);
   const natural = trial.next ? naturalLook(time, weather, base, palette.air ?? 'clear') : base;
-  return trial.hd && skyPhoto(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
+  return trial.hd && skyKnown(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
 }
 
 const EVENING_HAZE = new THREE.Color('#a79aa6');
@@ -455,6 +456,9 @@ export class Atmosphere {
       else if (!dusk && palette.air === 'dusty') this.sun.intensity *= 0.86;
       if (this.standing) this.sun.shadow.intensity = this.standShade;
     }
+    // What the lacquer of the cars mirrors: walls in the light of this hour
+    const wall = weather === 'rain' ? (time === 'day' ? 0.34 : time === 'sunset' ? 0.16 : 0.05) : time === 'day' ? 0.62 : time === 'sunset' ? 0.42 : 0.05;
+    lightMirror(palette.buildingTones, new THREE.Color(time === 'night' ? 0xb8c4e6 : look.sunColor).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(wall), look.darkness);
     this.evening = time === 'sunset' && weather !== 'rain';
     this.baseSky = this.hemi.color.getHex();
   }

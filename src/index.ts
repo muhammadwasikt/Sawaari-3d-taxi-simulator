@@ -5,14 +5,15 @@ import { MONETIZATION_CONFIG } from './config/monetization';
 import { getCityDefinition } from './data/cities';
 import { applyCompletedRideToSave, payFine } from './game/economy';
 import { Loader } from './ui/loader';
+import { count } from './start/count';
 import { codeOf, countStart, DamagedFile, deviceFacts, GraphicsGone, reasonOf } from './start/failure';
 import { openGraphics } from './start/graphics';
 import { patientWasm } from './start/memory';
 import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
-import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
+import { loadSettings, refundRickshawOnce, repairOnce, saveManager, startingQuality } from './game/saveManager';
 import { settleStartCity } from './game/startCity';
-import { breathe } from './3d/pace';
+import { breathe, spans } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
 import { asset } from './config/paths';
 import { VEHICLE_CATALOG } from './constants';
@@ -168,6 +169,7 @@ async function bootstrap(): Promise<void> {
     },
     onRideCompleted: (fare) => {
       const xpBefore = saveData.xp;
+      count('ride_completed', saveData.selectedCityId, saveData.selectedVehicleId);
       const { updated, newlyUnlocked } = applyCompletedRideToSave(saveData, fare);
       saveData = updated;
       void saveManager.writeSave(saveData);
@@ -257,7 +259,8 @@ async function bootstrap(): Promise<void> {
   const car = VEHICLE_CATALOG.find((v) => v.id === saveData.selectedVehicleId) ?? VEHICLE_CATALOG[0];
   // Asked here without `3d/look`, which would draw the whole 3D code into the start
   const hd = new URLSearchParams(location.search).get('look') !== 'old';
-  for (const file of [`models/${car.vehicleClass}${hd && HD_MODELS.has(car.vehicleClass) ? '_hd' : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
+  const plainest = settings.graphicsQuality === 'lowest' || (settings.graphicsQuality === 'auto' && startingQuality() === 'lowest');
+  for (const file of [`models/${car.vehicleClass}${hd && HD_MODELS.has(car.vehicleClass) ? (plainest ? '_light' : '_hd') : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: asset(`assets/${file}.glb`) }));
   }
 
@@ -342,7 +345,7 @@ async function bootstrap(): Promise<void> {
 function showPace(engine: SawariGameEngine, loader: Loader): void {
   const box = document.createElement('pre');
   box.id = 'pace';
-  box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 10px/1.3 monospace;direction:ltr;text-align:left;white-space:pre;border-radius:4px';
+  box.style.cssText = 'position:fixed;left:50%;top:2px;translate:-50% 0;z-index:99999;margin:0;padding:5px 9px;pointer-events:none;background:rgb(0 0 0 / 0.78);color:#7dffb0;font:600 9px/1.25 monospace;direction:ltr;text-align:left;white-space:pre;border-radius:4px';
   (document.getElementById('stage') ?? document.body).append(box);
   const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   /** How long the start took, and its two longest parts. */
@@ -351,7 +354,7 @@ function showPace(engine: SawariGameEngine, loader: Loader): void {
     if (upTo < 0) return 'start: -';
     const marks = loader.marks.slice(0, upTo + 1).filter(([name]) => name !== 'menu');
     const parts = marks.slice(1).map(([, at], i) => [marks[i][0], at - marks[i][1]] as const).sort((a, b) => b[1] - a[1]);
-    return `start: Drive to picture ${startTimes.drive > 0 ? s(startTimes.drive) : '-'}, page to city ${s(marks[marks.length - 1][1])}; longest ${parts.slice(0, 2).map(([name, ms]) => `${name} ${s(ms)}`).join(', ')}`;
+    return `start: Drive to picture ${startTimes.drive > 0 ? s(startTimes.drive) : '-'}, page to city ${s(marks[marks.length - 1][1])}\n ${parts.slice(0, 5).map(([name, ms]) => `${name} ${s(ms)}`).join('  ')}\n ${[...spans].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, ms]) => `${name} ${s(ms)}`).join('  ')}`;
   };
   window.setInterval(() => (box.textContent = [start(), ...engine.paceLines()].join('\n')), 400);
 }

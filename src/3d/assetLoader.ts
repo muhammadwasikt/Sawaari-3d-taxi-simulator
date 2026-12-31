@@ -40,6 +40,28 @@ function halveTextures(scene: THREE.Object3D): void {
   });
 }
 
+/**
+ * Cloth, skin and hair shine less than the plastic that a standard surface is, and dark ones least: a low sun put
+ * bright flecks on black hair, one on every strand that it grazed.
+ */
+function dullPeople(scene: THREE.Object3D): void {
+  scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m?.name !== 'person' || !m.isMeshStandardMaterial) return;
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+float bright = smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3333)));
+material.specularF90 = mix(0.02, 0.5, bright);
+material.specularColor *= mix(0.12, 1.0, bright);
+material.specularColorBlended = material.specularColor;`
+      );
+    };
+    m.customProgramCacheKey = () => 'person';
+  });
+}
+
 class SawariAssetLoader {
   private loadingManager = new THREE.LoadingManager();
   private loader: GLTFLoader;
@@ -48,6 +70,8 @@ class SawariAssetLoader {
   private progressListener: AssetProgressCallback | null = null;
   /** Set before loading on devices with little memory. */
   smallTextures = false;
+  /** The plainest step: light copies of the player's cars, see `scripts/build-light-cars.mjs`. */
+  light = false;
   private totalItems = 0;
   private loadedItems = 0;
 
@@ -74,10 +98,13 @@ class SawariAssetLoader {
     if (existing) return existing;
 
     const promise = (async () => {
-      const { bytes } = await patientBytes(url, { tries });
+      // Only the full cars are kept for offline play
+      const full = url.replace('_light.glb', '_hd.glb');
+      const { bytes } = full === url ? await patientBytes(url, { tries }) : await patientBytes(url, { tries: 1 }).catch(() => patientBytes(full, { tries }));
       const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1)).catch((err: unknown) => {
         throw isMemory(err) ? err : new DamagedFile(url, err);
       });
+      dullPeople(loaded.scene);
       if (this.smallTextures) halveTextures(loaded.scene);
       const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
       this.resolved.set(url, gltf);
@@ -92,7 +119,7 @@ class SawariAssetLoader {
   /** `body` is a vehicle class, or the name of another body for one. */
   getVehicleUrl(body: string): string {
     const external = EXTERNAL_VEHICLES[body as VehicleClass];
-    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${look.hd && HD_MODELS.has(body) ? `${body}_hd` : body}.glb`);
+    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${look.hd && HD_MODELS.has(body) ? `${body}_${this.light ? 'light' : 'hd'}` : body}.glb`);
   }
 
   loadVehicleGLB(body: string): Promise<GLTF> {

@@ -57,11 +57,11 @@ export class BodyMotion {
     const more = 1 + this.loose * 3.2;
     for (let i = 0; i < steps; i++) {
       // About 1.4 swings a second, settling after one
-      this.pitchSpeed += ((-this.accel * 0.0026 - this.pitch) * 80 - this.pitchSpeed * 8) * h;
-      this.rollSpeed += ((this.turn * 0.0036 - this.roll) * 80 - this.rollSpeed * 8) * h;
+      this.pitchSpeed += ((-this.accel * 0.0036 - this.pitch) * 80 - this.pitchSpeed * 8) * h;
+      this.rollSpeed += ((this.turn * 0.0046 - this.roll) * 80 - this.rollSpeed * 8) * h;
       this.heaveSpeed += (-this.heave * 110 - this.heaveSpeed * 9 + bump) * h;
-      this.pitch = clamp(this.pitch + this.pitchSpeed * h, 0.026 * more);
-      this.roll = clamp(this.roll + this.rollSpeed * h, 0.032 * more);
+      this.pitch = clamp(this.pitch + this.pitchSpeed * h, 0.034 * more);
+      this.roll = clamp(this.roll + this.rollSpeed * h, 0.038 * more);
       this.heave = clamp(this.heave + this.heaveSpeed * h, 0.03 * more);
     }
   }

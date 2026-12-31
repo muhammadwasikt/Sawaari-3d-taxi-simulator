@@ -44,7 +44,8 @@ export async function createTextureBundle(
   const size = small ? 512 : 1024;
   // Photos cover the drawn pictures completely, so these are drawn only where the photos are missing
   // The ground right before the wheels keeps its grain; walls far away do not need it
-  const ground = look.hd ? 1024 : size;
+  // The plainest city wears one picture of 256 for all of it: `layeredCity`
+  const ground = look.plainest ? 256 : look.hd ? 1024 : size;
   const asphalt = buildAsphaltTextures(asphaltHex, maxAnisotropy, ground, !photos);
   await breathe();
   const paving = buildPavingTextures(sidewalkHex, maxAnisotropy, ground, !photos);

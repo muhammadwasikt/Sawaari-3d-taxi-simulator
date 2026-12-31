@@ -721,13 +721,31 @@ function routeLanePath(
   return path;
 }
 
+export interface KerbStop {
+  x: number;
+  z: number;
+  headingRad: number;
+  kerbX: number;
+  kerbZ: number;
+  viaNodeId?: string;
+}
+
 /** Kerbside point where a taxi can stop close to a junction without blocking it. */
-export function findKerbStop(
+export function findKerbStop(...args: Parameters<typeof kerbStopSteps>): KerbStop {
+  const work = kerbStopSteps(...args);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** The same with a stop after every place that was looked at, so that it can be spread over several pictures. */
+export function* kerbStopSteps(
   graph: RoadGraph,
   nodeId: string,
   /** Nothing stands there that would be in the way of a door or of somebody on foot. */
   isClear: (x: number, z: number) => boolean = () => true
-): { x: number; z: number; headingRad: number; kerbX: number; kerbZ: number; viaNodeId?: string } {
+): Generator<void, KerbStop> {
   const node = graph.nodesById.get(nodeId)!;
   const arriving: DirectedEdge[] = [];
   for (const seg of graph.segments) {
@@ -757,6 +775,7 @@ export function findKerbStop(
       for (let k = -3; k <= 3; k += 0.75) for (const o of [0.6, 1.2]) if (!at(k, o)) cost += 2;
       if (!best || cost < best.cost - 1e-6) best = { edge, pose, out: out ?? 0.7, cost };
       if (cost < rank * 3 + 2) break;
+      yield;
     }
     if (best && best.cost < (rank + 1) * 3) break;
   }

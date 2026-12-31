@@ -95,6 +95,9 @@ export class Actor {
   private clock = Math.random() * 9;
   private bow = 0;
   private bowWanted = 0;
+  /** Bows further by itself while a hand that has to be somewhere does not get there. */
+  bowsForHands = false;
+  private further = 0;
   private roll = 0;
   private rollWanted = 0;
   private legTuck = 0;
@@ -105,6 +108,8 @@ export class Actor {
   /** Where the feet rest while sitting: height of the floor and how far ahead of the hips, in the body's axes. */
   private footFloor = 0;
   private footAhead = 0.5;
+  /** Less than 1 where there is no room to either side. */
+  private footApart = 1;
 
   constructor(readonly rig: HumanRig, clip: Clip = 'idle') {
     rig.root.traverse((o) => {
@@ -153,7 +158,8 @@ export class Actor {
    * Puts the soles of somebody who sits on the floor of the car, `floor` above the body's own origin and at
    * most `ahead` before the hips. With `weight` 0 the legs are as in the recorded pose.
    */
-  seatLegs(weight: number, floor = this.footFloor, ahead = this.footAhead): this {
+  seatLegs(weight: number, floor = this.footFloor, ahead = this.footAhead, apart = 1): this {
+    this.footApart = apart;
     this.legTuckWanted = THREE.MathUtils.clamp(weight, 0, 1);
     this.footFloor = floor;
     this.footAhead = ahead;
@@ -200,6 +206,18 @@ export class Actor {
       if (bone) low = Math.min(low, bone.getWorldPosition(_a).y - this.position.y - above);
     }
     if (Number.isFinite(low) && bones.hips) bones.hips.position.y -= low;
+  }
+
+  /** Height of the hips above the ground, standing: no two figures are the same. Known once they have stood somewhere. */
+  hipsM = 0.92;
+  private hipsWanted: number | null = null;
+  /**
+   * Height of the hips in the world for the next picture; the body is moved to fit. The clips have them at different
+   * heights, so while one goes over into another nothing else keeps somebody who sits down from sinking too low.
+   */
+  hipsTo(y: number): this {
+    this.hipsWanted = y;
+    return this;
   }
 
   /** Puts a hand on a point in the world. Without a point the arm goes back to the clip. */
@@ -334,7 +352,12 @@ export class Actor {
     root.position.copy(this.position);
     root.quaternion.setFromAxisAngle(_a.set(0, 1, 0), this.yaw).premultiply(this.tilt);
 
-    this.bow += (this.bowWanted - this.bow) * ease;
+    if (this.bowsForHands) {
+      // What the last picture showed: how far the worse of the two hands was away
+      const off = Math.max(...(['l', 'r'] as const).map((side) => (this.reaches[side].exact && this.reaches[side].wanted && this.reaches[side].weight > 0.9 ? this.hand(side, _a).distanceTo(this.reaches[side].target) : 0)));
+      this.further = THREE.MathUtils.clamp(this.further + (off > 0.03 ? Math.min(2.4, off * 22) : -0.9) * dt, 0, 0.75);
+    }
+    this.bow += (Math.min(1.35, this.bowWanted + this.further) - this.bow) * ease;
     if (Math.abs(this.bow) > 0.003) {
       _q.setFromAxisAngle(_a.set(1, 0, 0), this.bow / 2);
       this.bones.spine?.quaternion.multiply(_q);
@@ -347,6 +370,17 @@ export class Actor {
       this.bones.chest?.quaternion.multiply(_q);
     }
     this.plant();
+    if (this.hipsWanted !== null && this.bones.hips) {
+      this.bones.hips.updateWorldMatrix(true, false);
+      const by = this.hipsWanted - this.bones.hips.getWorldPosition(_a).y;
+      root.position.y = this.position.y += by;
+      this.footFloor -= by;
+    }
+    else if (!this.stance && Math.abs(this.bow) < 0.01 && this.legTuck < 0.01 && this.bones.hips && (this.mix.get('idle')?.weight ?? 0) / (sum || 1) > 0.98) {
+      this.bones.hips.updateWorldMatrix(true, false);
+      this.hipsM += (this.bones.hips.getWorldPosition(_a).y - root.position.y - this.hipsM) * ease;
+    }
+    this.hipsWanted = null;
     // Somebody who has just come is sitting already
     this.legTuck += (this.legTuckWanted - this.legTuck) * (this.isNew ? 1 : ease);
     this.isNew = false;
@@ -453,10 +487,11 @@ export class Actor {
     const l2 = knee.distanceTo(ankle);
     foot.getWorldQuaternion(_level);
     const from = root.worldToLocal(_d.copy(hip));
-    const x = from.x * 0.6 + (side === 'l' ? 0.055 : -0.055);
+    const x = (from.x * 0.6 + (side === 'l' ? 0.055 : -0.055)) * this.footApart;
     // From a high seat the feet hang in the air rather than going back under it
     const most = Math.sqrt(Math.max(0.01, ((l1 + l2) * 0.985) ** 2 - (this.footAhead * 0.88) ** 2));
-    const down = Math.max(0.02, Math.min(most, from.y - this.footFloor - ANKLE_M));
+    // Over the high sill of a low car the foot comes a little above the hip
+    const down = Math.max(-0.12, Math.min(most, from.y - this.footFloor - ANKLE_M));
     const far = Math.sqrt(Math.max(0.01, ((l1 + l2) * 0.985) ** 2 - down * down));
     const goal = root.localToWorld(_e.set(x, from.y - down, from.z + Math.min(far, this.footAhead)));
     const line = goal.sub(hip);

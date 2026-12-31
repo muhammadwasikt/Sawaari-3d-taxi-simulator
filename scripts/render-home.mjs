@@ -87,7 +87,7 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
       wait(Number(new URLSearchParams(location.search).get('wait') ?? 150));
       if (name === 'police') {
         wait(1500, () => /police $/.test(e.emergency.scenePlace));
-        wait(40);
+        wait(300, () => e.emergency.stop?.timeline.is('take') && e.emergency.stop.timeline.k > 0.45);
       }
     } else {
       e.jobs.availableJobs = [job];
@@ -99,7 +99,8 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
         wait(900, () => state() === 'EN_ROUTE_DROPOFF');
         e.physics.resetVehicleUpright(job.dropoffX, job.dropoffZ, job.dropoffHeadingRad);
         wait(900, () => /EXITING/.test(state()));
-        if (name === 'pays') wait(110);
+        // Both have hold of the notes
+        if (name === 'pays') wait(600, () => e.pedestrians.alighting?.timeline.is('pay') && e.pedestrians.alighting.timeline.k > 0.8);
         else {
           wait(1200, () => document.querySelector('.result'));
           // The sums count up while pictures are drawn

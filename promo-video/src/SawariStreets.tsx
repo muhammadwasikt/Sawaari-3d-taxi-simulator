@@ -25,7 +25,7 @@ const END = 2.3;
 
 export const STREETS_FRAMES = Math.round((CLIPS.reduce((n, c) => n + c[1], 0) + END) * FPS - CLIPS.length * BLEND);
 
-const Lettering: React.FC = () => (
+export const Lettering: React.FC = () => (
   <style>{`
     @font-face { font-family: 'Sawari Display'; src: url('${staticFile('fonts/barlow-condensed-latin-700-normal.woff2')}') format('woff2'); font-weight: 700; }
     @font-face { font-family: 'Sawari Display'; src: url('${staticFile('fonts/barlow-condensed-latin-800-italic.woff2')}') format('woff2'); font-weight: 800; font-style: italic; }

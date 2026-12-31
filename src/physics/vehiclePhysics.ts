@@ -29,8 +29,8 @@ export interface CollisionImpactEvent {
 
 /** One physics step. Slow frames take several, up to the limit; below that rate the game itself slows. */
 const STEP_S = 1 / 60;
-/** Weak devices take half as many. */
-const COARSE_STEP_S = 1 / 30;
+/** Weak devices take half as many, and those with fewer than ten pictures a second a third. */
+export const STEPS = { fine: STEP_S, coarse: 1 / 30, long: 1 / 20 };
 /** No picture is worked out for longer than this; the engine counts no longer ones either. */
 const MAX_S = 0.25;
 /** Walls of houses further off than this take no part. */
@@ -62,7 +62,18 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 /** Radians a second that a blow from another car turns the taxi at most: the driver keeps hold of the wheel. */
 const MOST_SPIN = 0.7;
 
+/** Backwards no car goes faster than this: 22 km/h. */
+const REVERSE_MOST_MS = 6.2;
+
+/** Hardest braking and hardest cornering, in metres a second squared. A car on the road does 8 to 10; more is for keys, which know no half. */
+const BRAKES_MOST = 14.5;
+const TYRES_MOST = 15;
+
 export class PhysicsSimulation {
+  /** What engine or brake give just now, a kilo. */
+  private pull = 0;
+  /** Metres a second at which the tyres slide sideways, beyond what they do in any bend. */
+  slip = 0;
   private stepDebt = 0;
   /** How the taxi drove before the last step; what is drawn lies between that and now. */
   private before = { forward: 0, steer: 0, spin: 0 };
@@ -123,8 +134,8 @@ export class PhysicsSimulation {
   lastSteps = 0;
   private easing = 0;
   private stepS = STEP_S;
-  set coarse(on: boolean) {
-    this.stepS = on ? COARSE_STEP_S : STEP_S;
+  set stepSeconds(seconds: number) {
+    this.stepS = seconds;
   }
 
   async init(): Promise<void> {
@@ -188,15 +199,15 @@ export class PhysicsSimulation {
         }
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
         if (s.kind === 'trimesh') {
-          const collider = this.world.createCollider(desc);
-          this.staticColliders.push(collider);
-          const wall = { collider, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+          const wall = { collider: null as RAPIER.Collider | null, desc, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
           for (let i = 0; i < s.vertices!.length; i += 3) {
             wall.x0 = Math.min(wall.x0, s.vertices![i]);
             wall.x1 = Math.max(wall.x1, s.vertices![i]);
             wall.z0 = Math.min(wall.z0, s.vertices![i + 2]);
             wall.z1 = Math.max(wall.z1, s.vertices![i + 2]);
           }
+          // Made one after the other where the taxi comes: all of them at once take a weak phone two seconds
+          if (this.stepS === STEP_S) this.staticColliders.push((wall.collider = this.world.createCollider(desc)));
           this.walls.push(wall);
         }
         // Thousands of things stand in a city. They exist for the physics only while the taxi is near
@@ -288,6 +299,8 @@ export class PhysicsSimulation {
     this._pos.set(x, 0.03, z);
     this.stepDebt = 0;
     this.lastSpeedMs = 0;
+    this.asleep = false;
+    this.letGo();
   }
 
   updateVehicleUpgrades(upgrades: VehicleUpgrades): void {
@@ -361,6 +374,8 @@ export class PhysicsSimulation {
   /** After something light: this speed, the heading from before the blow, and no turning. */
   holdLine(vx: number, vz: number): void {
     if (!this.playerBody) return;
+    this.asleep = false;
+    this.stoodS = 0;
     const { x, y, z, w } = this._beforeQuat;
     this.playerBody.setRotation({ x, y, z, w }, true);
     this.playerBody.setLinvel({ x: vx, y: 0, z: vz }, true);
@@ -371,6 +386,8 @@ export class PhysicsSimulation {
   /** After a crash with something that gives way: the speed that is left, and a turn from a blow beside the middle. */
   carryOn(vx: number, vz: number, spin = 0): void {
     if (!this.playerBody) return;
+    this.asleep = false;
+    this.stoodS = 0;
     this.playerBody.setLinvel({ x: vx, y: 0, z: vz }, true);
     // The solver has already turned the taxi for the same blow, and for a wall instead of a car that gives way: once is enough
     this.playerBody.setAngvel({ x: 0, y: Math.max(-MOST_SPIN, Math.min(MOST_SPIN, spin)), z: 0 }, true);
@@ -390,15 +407,23 @@ export class PhysicsSimulation {
   }
 
   /** A city has over a thousand posts and trees; only those around the taxi are worth checking. */
-  private walls: { collider: RAPIER.Collider; x0: number; x1: number; z0: number; z1: number }[] = [];
+  private walls: { collider: RAPIER.Collider | null; desc: RAPIER.ColliderDesc; x0: number; x1: number; z0: number; z1: number }[] = [];
 
   private refreshPosts(): void {
     if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
     this.postsAt.copy(this._pos);
     // Even one that is far off costs something in every step
     const { x, z } = this._pos;
+    let made = 0;
     for (const w of this.walls) {
-      const near = Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1)) < WALL_RANGE_M;
+      const far = Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1));
+      if (!w.collider) {
+        // One ahead of time every fifteen metres, and any that is needed now
+        if (far >= WALL_RANGE_M && (far >= WALL_RANGE_M * 2 || made > 0)) continue;
+        made++;
+        this.staticColliders.push((w.collider = this.world.createCollider(w.desc)));
+      }
+      const near = far < WALL_RANGE_M;
       if (w.collider.isEnabled() !== near) w.collider.setEnabled(near);
     }
     for (const p of this.posts) {
@@ -646,6 +671,8 @@ export class PhysicsSimulation {
       }
     }
 
+    this.asleep = false;
+    this.stoodS = 0;
     // Separate both vehicles cleanly (player 55%, emergency vehicle 45%)
     const pad = 0.03;
     const sep = minOverlap + pad;
@@ -716,6 +743,9 @@ export class PhysicsSimulation {
     const substeps = (this.lastSteps = Math.floor(this.stepDebt / this.stepS + 1e-4));
     this.stepDebt = Math.max(0, this.stepDebt - substeps * this.stepS);
     const subDt = this.stepS;
+    this.asleep = this.maySleep(input, substeps * subDt);
+    // Nothing moves the taxi, and it moves nothing: half of all that a weak phone works out in a picture
+    if (this.asleep) this.simS += substeps * subDt;
     this.refreshPosts();
     this.world.timestep = subDt;
 
@@ -770,7 +800,7 @@ export class PhysicsSimulation {
 
     // Only a fast car could pass through something between two steps
     body.enableCcd(this.lastSpeedMs > 9);
-    for (let s = 0; s < substeps; s++) {
+    for (let s = 0; s < (this.asleep ? 0 : substeps); s++) {
       const t = body.translation();
       const r = body.rotation();
       const lv = body.linvel();
@@ -895,7 +925,8 @@ export class PhysicsSimulation {
       // 4. Longitudinal Drive / Brake / Reverse & Bicycle Yaw Cornering
       if (groundedWheels > 0) {
         const accelScale = (spec.accelerationForce / spec.massKg) * 4.4;
-        const brakeScale = (spec.brakeForce / spec.massKg) * 4.9 * surfaceBrakeMult * damageBrakeMult;
+        // No tyre of a street car stops it harder than this
+        const brakeScale = Math.min(BRAKES_MOST, (spec.brakeForce / spec.massKg) * 4.9) * surfaceBrakeMult * damageBrakeMult;
         let driveForce = 0;
 
         if (input.throttle > 0.01) {
@@ -916,10 +947,18 @@ export class PhysicsSimulation {
         if (input.brake > 0.01) {
           if (vFwd > 0.85) {
             driveForce = -brakeScale * bodyMass * input.brake;
-          } else if (vFwd > -14) {
-            driveForce = -accelScale * 0.66 * damageEngineMult * input.brake * bodyMass;
+          } else if (!input.handbrake && vFwd > -REVERSE_MOST_MS) {
+            // Off at once, for whoever stands before a wall, then less and less towards the most a reverse gear does
+            driveForce = -accelScale * 0.5 * (1 - 0.75 * Math.max(0, -vFwd / REVERSE_MOST_MS)) * damageEngineMult * input.brake * bodyMass;
           }
         }
+
+        // An engine pulls and a brake bites within a moment, not from one step to the next; both let go sooner
+        const asked = driveForce / bodyMass;
+        const rate = asked === 0 || asked * this.pull < 0 ? 22 : Math.abs(asked) < Math.abs(this.pull) ? 14 : asked * vFwd < 0 ? 24 : 11;
+        this.pull += (asked - this.pull) * (1 - Math.exp(-rate * subDt));
+        if (asked === 0 && Math.abs(this.pull) < 0.05) this.pull = 0;
+        driveForce = this.pull * bodyMass;
 
         // Taken off softly by itself; the brakes make no sound and the lamps stay dark
         const over = input.mostMs == null ? -1 : vFwd - input.mostMs;
@@ -949,7 +988,10 @@ export class PhysicsSimulation {
         // Progressive lateral tire grip + mild cornering drive assist so turns hold momentum cleanly
         const stunned = this.simS < this.stunnedUntil;
         const lateralGrip = (stunned ? 2.2 : input.handbrake ? 3.8 : 12.2) * spec.handlingGrip * handlingMult;
-        const lateralForce = -vLat * lateralGrip * bodyMass;
+        // Beyond what the tyres hold the car runs wide instead of turning as if on rails
+        const holds = TYRES_MOST * spec.handlingGrip * handlingMult;
+        const lateralForce = THREE.MathUtils.clamp(-vLat * lateralGrip, -holds, holds) * bodyMass;
+        this.slip = stunned ? 0 : Math.max(0, Math.abs(vLat) - 0.9);
 
         body.applyImpulse(
           {
@@ -1047,7 +1089,7 @@ export class PhysicsSimulation {
 
     const impacts: CollisionImpactEvent[] = [];
     let hitPedestrianIdx = -1;
-    this.eventQueue.drainCollisionEvents((h1, h2, started) => {
+    if (!this.asleep) this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
       if (h1 === this.playerCollider.handle) {
         if (this.pedestrianColliderMap.has(h2)) {
@@ -1059,10 +1101,10 @@ export class PhysicsSimulation {
         }
       }
     });
-    this.eventQueue.drainContactForceEvents(() => {});
+    if (!this.asleep) this.eventQueue.drainContactForceEvents(() => {});
 
     // Reliable fallback for sensor overlap across substeps (zero launch impulse)
-    if (hitPedestrianIdx < 0) {
+    if (hitPedestrianIdx < 0 && !this.asleep) {
       for (let i = 0; i < this.pedestrianBodies.length; i++) {
         const pb = this.pedestrianBodies[i];
         if (this.parked.has(pb)) continue;
@@ -1176,10 +1218,30 @@ export class PhysicsSimulation {
 
   letGo(): void {
     this.stoodAt = null;
+    this.stoodS = 0;
+  }
+
+  /** On weak devices a taxi that is held is not worked out at all, until a pedal, the wheel or a car wakes it. */
+  private asleep = false;
+  private stoodS = 0;
+
+  private maySleep(input: VehicleControlInput, seconds: number): boolean {
+    const quiet = this.stepS !== STEP_S && this.stoodAt && this.lastSpeedMs < 0.02 && input.throttle < 0.02 && Math.abs(input.steer) < 0.01 && Math.abs(this.steerAngle) < 0.001;
+    this.stoodS = quiet ? this.stoodS + seconds : 0;
+    // Until the springs have settled
+    if (this.stoodS < 1.2) return false;
+    for (const [body, to] of this.bound) {
+      // People cannot move a car
+      if (to.headingRad === null || Math.hypot(to.x - this._pos.x, to.z - this._pos.z) > 9) continue;
+      const at = body.translation();
+      if (Math.hypot(at.x - to.x, at.z - to.z) > 0.01) return false;
+    }
+    return true;
   }
 
   /** A car slower than `slowMs` stays exactly where it is. */
   holdStill(slowMs: number): void {
+    if (this.asleep && this.stoodAt) return;
     const v = this.playerBody.linvel();
     const at = this.playerBody.translation();
     // Held before, but something has knocked it on
@@ -1194,7 +1256,9 @@ export class PhysicsSimulation {
   }
 
   resetVehicleUpright(x: number, z: number, headingRad: number): void {
-    this.stoodAt = null;
+    this.pull = this.slip = 0;
+    this.asleep = false;
+    this.letGo();
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingRad);
     this.playerBody.setTranslation({ x, y: 0.03, z }, true);
     this.playerBody.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);

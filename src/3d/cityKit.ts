@@ -179,6 +179,7 @@ export class CityKit {
   private active = new Set<Cell>();
   private queue: { cell: Cell; parts: Placed[]; at: number }[] = [];
   private lastKey = '';
+  private filledAt = 0;
 
   constructor(gltf: GLTF, textures: { brick: THREE.Texture; plaster: THREE.Texture; signs: THREE.Texture; goods: THREE.Texture }, private rules: KitRules, walls: KitWall[], spots: KitSpot[]) {
     this.material = createKitMaterial(textures, textures.signs, textures.goods, rules.cloth);
@@ -280,7 +281,10 @@ export class CityKit {
       }
       this.queue.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.z - z) - Math.hypot(b.cell.x - x, b.cell.z - z));
     }
-    let left = PER_FRAME;
+    // As many a second at 20 pictures a second as at 60: a slow device would else see its first street fill up
+    const now = performance.now();
+    let left = Math.round(PER_FRAME * THREE.MathUtils.clamp((now - this.filledAt) / 17, 1, 5));
+    this.filledAt = now;
     while (left > 0 && this.queue.length > 0) {
       const job = this.queue[0];
       while (left > 0 && job.at < job.parts.length) {

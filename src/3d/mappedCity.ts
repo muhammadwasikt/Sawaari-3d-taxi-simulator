@@ -1,6 +1,8 @@
 import { Insight } from './insight';
 import { PIECE_M as GROUP_M } from './insightRules.mjs';
-import { lessSky, look, wearGround } from './look';
+import { signMirror } from './vehicles/streetMirror';
+import { Steam } from './steam';
+import { ACROSS, lessSky, look, wearGround, softLight, stripedKerb, wearPaint } from './look';
 import { toBox, type Box } from '../sim/scenes/ground';
 import { asset } from '../config/paths';
 import * as THREE from 'three';
@@ -13,7 +15,7 @@ import { cityEdge } from './cityEdge';
 import { buildRoadGraph, type DirectedEdge } from '../game/navigation';
 import { junctionRadius, laneOffset } from '../game/roadPath';
 import type { CityDefinition, CityGeographyData, MapPolygon, RoadNode } from '../types';
-import { createCityDetailTextures, SHOP_BAYS, SIGN_COLUMNS, SIGN_ROWS } from './cityTextures';
+import { createCityDetailTextures, screenPictures, SHOP_BAYS, SIGN_COLUMNS, SIGN_ROWS } from './cityTextures';
 import { assetLoader } from './assetLoader';
 import { CityKit, type KitSpot, type KitWall } from './cityKit';
 import { KIT_RULES } from './kitRules';
@@ -85,8 +87,9 @@ class Mask {
     }
     const rows = 128;
     for (let y = 0; y < size; y += rows) {
-      const rgba = ctx.getImageData(0, y, size, Math.min(rows, size - y)).data;
-      for (let i = 0, to = y * size; i < rgba.length; i += 4) data[to++] = rgba[i + 3];
+      // Whole points at once: how solid each is stands in its last byte
+      const points = new Uint32Array(ctx.getImageData(0, y, size, Math.min(rows, size - y)).data.buffer);
+      for (let i = 0, to = y * size; i < points.length; i++) data[to++] = points[i] >>> 24;
       await rest();
     }
     return mask;
@@ -212,6 +215,7 @@ export async function buildMappedCity(
   const surfaces = track(createSurfaceMaterials(textures, { tintedFacades: true }));
   await rest();
   const detail = track(await createCityDetailTextures(city.id, maxAnisotropy, look.lean));
+  signMirror(detail.shopGlow);
   const shopGlow = detail.shopGlow.map((c) => new THREE.Color(c));
   /** Lit shops along the pavement. */
   const shopWords: { x: number; z: number; word: number }[] = [];
@@ -242,6 +246,21 @@ export async function buildMappedCity(
       map: detail.signs, emissiveMap: detail.signs, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.5,
     })
   );
+  // ---- What glows: tubes along the shops, and big screens
+  const rich = look.hd && !look.lean;
+  const tokyo = city.id === 'tokyo_shibuya';
+  const TUBES = ['#ff3fb4', '#33d6ff', '#ffb02e', '#4dff9a', '#9a7bff', '#ff4d3a', '#fff0d2', '#2f7bff'];
+  const tubeMat = track(new THREE.MeshStandardMaterial({ name: 'tubes', color: 0x8c8c90, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 }));
+  const screenMat = track(new THREE.MeshStandardMaterial({ name: 'screens', color: 0x101114, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.5 }));
+  if (rich) {
+    const data = new Uint8Array(TUBES.flatMap((c) => { const t = new THREE.Color(c).convertLinearToSRGB(); return [t.r * 255, t.g * 255, t.b * 255, 255]; }));
+    const tones8 = new THREE.DataTexture(data, TUBES.length, 1);
+    tones8.colorSpace = THREE.SRGBColorSpace;
+    tones8.needsUpdate = true;
+    tubeMat.emissiveMap = track(tones8);
+    if (tokyo || city.id === 'metro_central') screenMat.emissiveMap = track(screenPictures(city.id, maxAnisotropy));
+  }
+  const tubeAt = (i: number) => ((i % TUBES.length) + 0.5) / TUBES.length;
   const roofMat = track(new THREE.MeshStandardMaterial({ color: 0xb9b6ae, vertexColors: true, roughness: 0.95 }));
   const plain = (color: number, roughness = 0.85, metalness = 0) =>
     track(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
@@ -447,7 +466,8 @@ export async function buildMappedCity(
     const upperHeight = b.height - upperFrom;
     const floors = Math.max(1, Math.round(upperHeight / FLOOR_HEIGHT_M));
     const v1 = (floors * FLOOR_HEIGHT_M) / (FLOOR_HEIGHT_M * FACADE_TILE_FLOORS);
-    let signsLeft = b.kind === 'home' ? 0 : b.height > 11 ? 2 : 0;
+    let signsLeft = b.kind === 'home' ? 0 : b.height > 11 ? (rich && tokyo ? 5 : 2) : 0;
+    let screensLeft = rich && b.kind !== 'home' && b.grounded && b.kind !== 'bridge' && ((tokyo && b.height > 17 && seed % 5 < 2) || (city.id === 'metro_central' && b.height > 30 && seed % 11 === 0)) ? 1 : 0;
 
     for (let i = 0; i < ring.length; i++) {
       if (i % 4 === 3) await rest();
@@ -522,12 +542,16 @@ export async function buildMappedCity(
         });
       }
 
-      // Upright signs that stick out over the pavement
-      if (facesRoad && signsLeft > 0 && b.kind !== 'bridge' && len > 4 && seed % 10 < (city.id === 'tokyo_shibuya' ? 7 : 2)) {
+      // Upright signs that stick out over the pavement; in Tokyo at both ends of a wall, and one above the other
+      const places = facesRoad && b.kind !== 'bridge' && len > 4 && seed % 10 < (tokyo ? (rich ? 9 : 7) : 2)
+        ? rich && tokyo ? [[0.7, 0], ...(len > 9 ? [[len - 0.9, 0]] : []), ...(b.height > 17 ? [[0.7, 1]] : []), ...(len > 9 && b.height > 21 ? [[len - 0.9, 1]] : [])] : [[0.7, 0]]
+        : [];
+      for (const [far, storey] of places) {
+        if (signsLeft <= 0) break;
         signsLeft--;
-        const h = Math.min(6.4, (b.height - 5) * 0.7);
-        const y = 4.9;
-        const along = 0.7 / len;
+        const h = Math.min(6.4, (b.height - 5) * 0.7) * (storey ? 0.86 : 1);
+        const y = 4.9 + storey * 6.9;
+        const along = far / len;
         const sx = from.x + (a.x - from.x) * along;
         const sz = from.y + (a.y - from.y) * along;
         const w = h / 4;
@@ -545,9 +569,43 @@ export async function buildMappedCity(
         const ch = 1 / SIGN_ROWS;
         sign.wall(ix, iz, ox, oz, y, y + h, cu, cu + cw, cv, cv + ch);
         sign.wall(ox + tx * 0.22, oz + tz * 0.22, ix + tx * 0.22, iz + tz * 0.22, y, y + h, cu, cu + cw, cv, cv + ch);
-        signLights.push({ at: new THREE.Vector3((ix + ox) / 2, y + h * 0.4, (iz + oz) / 2), color: new THREE.Color(detail.signGlow[cell]) });
+        if (!storey) signLights.push({ at: new THREE.Vector3((ix + ox) / 2, y + h * 0.4, (iz + oz) / 2), color: new THREE.Color(detail.signGlow[cell]) });
         // Narrow outer edge, coloured like the board
         sign.wall(ox, oz, ox + tx * 0.22, oz + tz * 0.22, y, y + h, cu + cw * 0.02, cu + cw * 0.04, cv, cv + ch);
+      }
+      if (rich && facesRoad && !blank && b.grounded && b.kind !== 'roof' && b.kind !== 'bridge') {
+        const [tx, tz] = [(a.x - from.x) / len, (a.y - from.y) / len];
+        const at = (along: number, out: number) => [from.x + tx * along + nx * out, from.y + tz * along + nz * out] as const;
+        // A tube along the top of the shops, and up the corner of some houses
+        if (hasStreetFloor && b.kind !== 'home' && seed % 10 < (tokyo ? 7 : city.id === 'cairo_nile' ? 3 : 0) && len > 3.5) {
+          const tube = buffer(g, tubeMat);
+          const u = tubeAt(seed + i);
+          const [[x0, z0], [x1, z1]] = [at(0.3, 0.34), at(len - 0.3, 0.34)];
+          tube.wall(x0, z0, x1, z1, upperFrom + 0.16, upperFrom + 0.25, u, u, 0.5, 0.5);
+          if (tokyo && seed % 3 === 0) {
+            const v = tubeAt(seed + i + 3);
+            const [[c0, d0], [c1, d1]] = [at(len - 0.42, 0.3), at(len - 0.32, 0.3)];
+            tube.wall(c0, d0, c1, d1, upperFrom + 0.5, Math.min(b.height - 0.6, upperFrom + 21), v, v, 0.5, 0.5);
+          }
+        }
+        if (screensLeft > 0 && len > 9.5) {
+          screensLeft--;
+          const wide = Math.min(len - 2.4, tokyo ? 13 : 9);
+          const high = (wide * 9) / 16;
+          const y = Math.min(b.height - high - 1.2, tokyo ? 9.6 : 11);
+          if (y > upperFrom + 0.8) {
+            const k = (seed * 3 + i) % 8;
+            const [u, v] = [(k % 4) / 4, k < 4 ? 0.5 : 0];
+            const screen = buffer(g, screenMat);
+            const [m0, m1] = [(len - wide) / 2, (len + wide) / 2];
+            const [[x0, z0], [x1, z1], [b0, e0], [b1, e1]] = [at(m0, 0.62), at(m1, 0.62), at(m0, 0.05), at(m1, 0.05)];
+            screen.wall(x0, z0, x1, z1, y, y + high, u + 0.004, u + 0.246, v + 0.006, v + 0.494);
+            // Its case: the colour of the edge of the picture
+            screen.wall(b0, e0, x0, z0, y, y + high, u + 0.004, u + 0.005, v + 0.2, v + 0.21);
+            screen.wall(x1, z1, b1, e1, y, y + high, u + 0.245, u + 0.246, v + 0.2, v + 0.21);
+            signLights.push({ at: new THREE.Vector3((x0 + x1) / 2, 4.5, (z0 + z1) / 2), color: new THREE.Color(['#ff4fa0', '#33bfff', '#ff8030', '#30d79a', '#ffc21f', '#9c72ff', '#ff6a86', '#39dfd4'][k]) });
+          }
+        }
       }
     }
 
@@ -629,6 +687,7 @@ export async function buildMappedCity(
   const signalPosts: THREE.Matrix4[] = [];
   const free = (x: number, z: number) => !roads.has(x, z) && !solidMask.has(x, z);
   const centreIsYellow = city.id === 'metro_central';
+  const vents: { x: number; z: number }[] = [];
   const side = graph.drivingSide === 'right' ? 1 : -1;
   const lampMats: TrafficLightVisual = {
     nsGreenMat: track(new THREE.MeshBasicMaterial({ color: 0x22c55e })),
@@ -703,7 +762,7 @@ export async function buildMappedCity(
         const isEdge = Math.abs(lateral) > segment.width / 2 - 0.5;
         if (isEdge ? !kerbBeside(Math.sign(lateral)) : !kerbBeside(1) && !kerbBeside(-1)) continue;
         const target = buffer(groupAt(a.x, a.z), mat);
-        target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y);
+        target.strip(a.x, a.z, (b.x - a.x) / len, (b.z - a.z) / len, len + (gap === 0 ? 0.05 : 0), width, PAINT_Y, false, 0.125);
       }
     };
     if (rank >= 2) {
@@ -713,8 +772,22 @@ export async function buildMappedCity(
       const perSide = segment.oneWay ? segment.lanes : segment.lanes;
       if (segment.oneWay) for (let l = 1; l < perSide; l++) lines.push(-segment.width / 2 + (segment.width / perSide) * l);
       else for (let l = 1; l < perSide; l++) lines.push((segment.width / 2 / perSide) * l, (-segment.width / 2 / perSide) * l);
-      for (const lateral of lines) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
-      if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, whitePaint);
+      // Two unbroken yellow lines part the directions in New York
+      const parted = centreIsYellow && !segment.oneWay;
+      for (const lateral of lines) if (lateral !== 0 || !parted) line(lateral, 3, 4, 0.14, lateral === 0 ? centre : whitePaint);
+      if (parted) for (const s of [-1, 1]) line(s * 0.13, 3, 0, 0.11, yellowPaint);
+      // In London two yellow lines along the kerb: nobody may stop there
+      if (city.id === 'london_thames' && look.hd) for (const s of [-1, 1]) for (const off of [0.24, 0.42]) line(s * (segment.width / 2 - off), 2, 0, 0.085, yellowPaint);
+      else if (rank >= 3) for (const s of [-1, 1]) line(s * (segment.width / 2 - 0.35), 2, 0, 0.13, centreIsYellow && segment.oneWay && s < 0 ? yellowPaint : whitePaint);
+      // Steam rises from the covers of the heating pipes, in one lane, here and there
+      if (centreIsYellow && rich && path.length > 50 && vents.length < 60) {
+        const pick = Math.abs(Math.sin(segment.id.length * 7.1 + path.poseAt(0).x * 0.37 + path.poseAt(0).z * 0.21));
+        if (pick > 0.5) {
+          const p = path.poseAt(path.length * (0.25 + 0.5 * pick));
+          const off = (segment.width / 2) * (pick * 1.6 - 1.2);
+          vents.push({ x: p.x - p.dirZ * off, z: p.z + p.dirX * off });
+        }
+      }
     }
 
     // Lamps and trees along both pavements
@@ -869,13 +942,16 @@ export async function buildMappedCity(
     if (path.length < 24) return;
     const at = node.crossingAt ?? 6;
     const p = path.poseAt(at + 1.9);
-    const stripes: [number, number][] = [];
+    // Wheels roll about 75 cm to each side of the middle of a lane
+    const lane = segment.width / Math.max(1, segment.oneWay ? segment.lanes : segment.lanes * 2);
+    const rolls = (lateral: number) => { const at = (lateral + segment.width / 2) / lane; return 1 - Math.min(1, Math.abs(Math.abs((at - Math.floor(at) - 0.5) * lane) - 0.75) / 0.6); };
+    const stripes: [number, number, number][] = [];
     let wanted = 0;
     for (let lateral = -segment.width / 2 + 0.7; lateral < segment.width / 2 - 0.4; lateral += 0.95) {
       wanted++;
       const x = p.x - p.dirZ * lateral - p.dirX * 1.5;
       const z = p.z + p.dirX * lateral - p.dirZ * 1.5;
-      if (roads.has(x, z) && !onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) stripes.push([x, z]);
+      if (roads.has(x, z) && !onOtherRoad(x + p.dirX * 1.5, z + p.dirZ * 1.5, segment.id)) stripes.push([x, z, rolls(lateral)]);
     }
     // Paint whole crossings only, and never two on top of each other
     const clash = crossings.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < (c.width + segment.width) / 2 + 1);
@@ -884,7 +960,7 @@ export async function buildMappedCity(
     const fits = stopAt > at + 3.7;
     const painted = fits && stripes.length >= wanted * 0.85 && !clash;
     if (painted) crossings.push({ x: p.x, z: p.z, width: Math.min(segment.width, 6) });
-    for (const [x, z] of painted ? stripes : []) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y);
+    for (const [x, z, wear] of painted ? stripes : []) buffer(groupAt(x, z), whitePaint).strip(x, z, p.dirX, p.dirZ, 3, 0.48, PAINT_Y, false, wear);
     // Stop line across the lanes that arrive here
     const arriving = !segment.oneWay || segment.to === node.id;
     if (!arriving) return;
@@ -894,7 +970,7 @@ export async function buildMappedCity(
     const centre = segment.oneWay ? 0 : -side * (segment.width / 4);
     const lx = stop.x - stop.dirZ * (centre - half / 2 + 0.3);
     const lz = stop.z + stop.dirX * (centre - half / 2 + 0.3);
-    if (painted) buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y);
+    if (painted) buffer(groupAt(lx, lz), whitePaint).strip(lx, lz, -stop.dirZ, stop.dirX, half - 0.6, 0.4, PAINT_Y, false, ACROSS);
 
     // Signal on the driver's kerb side
     const kerb = -side * (segment.width / 2 + 0.55);
@@ -1120,6 +1196,7 @@ export async function buildMappedCity(
     new THREE.MeshStandardMaterial({ map: detail.leaves, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 })
   );
   const palms = city.id === 'cairo_nile';
+  softLight(leafMat, 0.34);
   leafMat.vertexColors = !palms;
   await rest();
   const lean = look.lean;
@@ -1171,12 +1248,14 @@ export async function buildMappedCity(
   const wallMat = track(layeredWalls(wallKinds, surfaces.facades[0]));
   const stone = track(new THREE.MeshStandardMaterial({ name: 'stone', vertexColors: true, roughness: 0.86 }));
   const lines = track(new THREE.MeshStandardMaterial({ name: 'lines', vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
+  wearPaint(lines);
   const one = look.plainest ? layeredCity([surfaces.asphalt.map!, surfaces.paving.map!, grassMat.map!], 256) : null;
   if (one) track(one.material);
   /** The same material, for what lies flat: that is never hidden behind houses. */
   const flatOne = one ? one.material.clone() : null;
   const kerbStone = track(new THREE.MeshStandardMaterial({ name: 'kerbs', vertexColors: true, roughness: 0.85 }));
   if (look.hd) wearGround(kerbStone, 'paving');
+  if (look.hd && city.id === 'cairo_nile') stripedKerb(kerbStone);
   const flat = new Set<THREE.Material>([surfaces.asphalt, surfaces.paving, grassMat, waterMat, lines, kerbStone]);
   const upright = new Set<THREE.Material>([concreteMat, poleMat, roofMat, hoarding, band, red]);
   /** Small things in small numbers become part of the houses round them. */
@@ -1252,11 +1331,15 @@ export async function buildMappedCity(
     pieces.delete(flatOne);
     flatOne.dispose();
   }
+  const steam = vents.length ? track(new Steam(vents)) : null;
+  if (steam) world.add(steam.mesh);
   const batches: CityBatch[] = [];
   for (const [material, list] of pieces) {
     await rest();
     const batch = track(new CityBatch(material, list, !flat.has(material), material === lines ? 330 : material === kerbStone ? (look.lean ? 280 : 600) : Infinity));
     batch.hides = !flat.has(material);
+    // Lets the road through, and lies below every shadow and every pane
+    if (material === lines && lines.transparent) batch.mesh.renderOrder = -1;
     batches.push(batch);
     world.add(batch.mesh);
   }
@@ -1271,25 +1354,34 @@ export async function buildMappedCity(
 
   let lastSeen: Uint8Array | null = null;
   let lastAt = { x: 0, z: 0 };
+  let fieldsAt = { x: Infinity, z: 0, lean: false };
+  let turn = 0;
 
   let allRound = false;
   freeze(world);
   let kit: CityKit | null = null;
+  let onDetailWanted: (() => void) | null = null;
   let streetDetail: 0 | 1 | 2 | 3 = 0;
   let disposed = false;
   return {
     async loadDetail() {
       const { brickMap, plasterMap } = textures;
       if (!rules || !brickMap || !plasterMap || kit) return;
+      // The plainest step shows none of it; it comes when the quality rises
+      if (look.plainest && streetDetail === 0) return;
       const gltf = await assetLoader.loadGLTF(asset(`assets/kits/${rules.file}.glb`));
       if (disposed || kit) return;
       kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map, goods: detail.goods }, rules, kitWalls, kitSpots);
       kit.setDetail(streetDetail);
       world.add(kit.root);
     },
+    set onDetailWanted(ask: () => void) {
+      onDetailWanted = ask;
+    },
     setStreetDetail(level) {
       streetDetail = level;
       kit?.setDetail(level);
+      if (look.plainest && level > 0 && !kit) onDetailWanted?.();
     },
     setAllRound(on) {
       if (kit) kit.allRound = on;
@@ -1321,6 +1413,7 @@ export async function buildMappedCity(
       return { x: m.elements[12], z: m.elements[14], radius: radius * size, from: from * size };
     }),
     isRoad: (x, z) => roads.has(x, z),
+    inSquares: Number.isInteger(maskHalf),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
     isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),
     setConditions(conditions) {
@@ -1328,9 +1421,12 @@ export async function buildMappedCity(
       const { darkness } = conditions;
       streetMat.emissiveIntensity = darkness * 0.95;
       glassMat.emissiveIntensity = darkness * 0.7;
-      signMat.emissiveIntensity = 0.08 + darkness * 1.15;
+      signMat.emissiveIntensity = 0.08 + darkness * (rich && tokyo ? 1.45 : 1.15);
+      tubeMat.emissiveIntensity = darkness * 2.4;
+      screenMat.emissiveIntensity = 0.42 + darkness * 0.75;
       kit?.material.setNight(darkness);
       lines.roughness = conditions.wet ? 0.3 : 0.7;
+      if (steam) steam.darkness = darkness;
       wallMat.emissiveIntensity = darkness * 0.95;
       if (one) {
         one.tones[1].copy(surfaces.asphalt.color);
@@ -1364,7 +1460,14 @@ export async function buildMappedCity(
       lastAt = { x: playerX, z: playerZ };
       const seen = (lastSeen = seenFrom(camera));
       for (const b of batches) b.update(playerX, playerZ, undefined, seen);
-      if (camera) for (const f of fields) f.update(camera, allRound, look.lean ? 0 : 75, seen);
+      if (!camera) return;
+      // On the plainest step a third of them in every picture; all of them after a jump
+      const jump = !look.plainest || Math.hypot(camera.position.x - fieldsAt.x, camera.position.z - fieldsAt.z) > 6 || look.lean !== fieldsAt.lean;
+      fieldsAt = { x: camera.position.x, z: camera.position.z, lean: look.lean };
+      turn++;
+      fields.forEach((f, i) => {
+        if (jump || i % 3 === turn % 3) f.update(camera, allRound, look.lean ? 0 : 75, seen);
+      });
     },
     dispose() {
       disposed = true;

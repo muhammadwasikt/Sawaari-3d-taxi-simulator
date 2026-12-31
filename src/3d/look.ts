@@ -117,9 +117,90 @@ export function wearGround(material: THREE.MeshStandardMaterial, kind: 'asphalt'
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'asphalt' ? (look.lean ? ASPHALT_LEAN : ASPHALT) : look.lean ? PAVING_LEAN : PAVING}`);
+    // Tar stays grey in the evening; orange sun and violet shade together made it plum. What it mirrors keeps its colour
+    if (kind === 'asphalt' && !look.lean) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += 0.55 * (vec3(dot(totalDiffuse, vec3(0.2126, 0.7152, 0.0722))) - totalDiffuse);\n#include <opaque_fragment>');
   };
   const { lean } = look;
   material.customProgramCacheKey = () => `worn-${kind}-${lean}`;
+}
+
+/** `wear` of a line that lies across the road, so that tyres go over its short side. */
+export const ACROSS = 1.125;
+
+/**
+ * Paint on a road that tyres have worn: a grey film, scratches and cracks along the way they roll, and thin places through
+ * which the asphalt shows, most where the wheels go. `MeshBuffer.strip` tells how much, and measures the paint in metres.
+ */
+export function wearPaint(material: THREE.MeshStandardMaterial): void {
+  if (!look.next || look.lean) return;
+  // The road itself shows through, so nothing has a hard edge
+  material.transparent = true;
+  material.depthWrite = false;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec2 vPaint;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPaint = uv;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vPaint;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float code = floor(vPaint.x * 0.5 + 0.002);
+  vec2 p = vec2(vPaint.x - code * 2.0, vPaint.y);
+  float wheels = min(code / 8.0, 1.0);
+  if (code > 8.5) { p = p.yx; wheels = 0.5; }
+  float close = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z);
+  // Long fields, and scratches a few centimetres wide and half a metre long
+  float field = gNoise(p * vec2(2.4, 0.55) + 3.0);
+  float fine = mix(0.5, gNoise(p * vec2(30.0, 2.2)) * 0.6 + gNoise(p * vec2(75.0, 9.0)) * 0.4, close);
+  float gone = smoothstep(0.5, 0.95, field * 0.62 + fine * 0.38 + 0.2 * wheels) * (0.3 + 0.5 * wheels);
+  // Cracks run with the road and wander a little
+  float crack = abs(gNoise(p * vec2(4.0, 0.45) + 41.0) - 0.5);
+  gone = max(gone, 0.7 * close * (1.0 - smoothstep(0.006, 0.03, crack)) * smoothstep(0.35, 0.6, gNoise(vGround * 0.4 + 9.0)));
+  diffuseColor.a *= 1.0 - gone;
+  diffuseColor.rgb *= 0.93 - 0.16 * wheels * field - 0.08 * fine;
+}`);
+  };
+  material.customProgramCacheKey = () => 'worn-paint';
+}
+
+/** Kerbs painted black and white in turn, a metre each, with the paint chipped and dusty: as along the main streets of Cairo. */
+export function stripedKerb(material: THREE.MeshStandardMaterial): void {
+  if (!look.next || look.lean) return;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vKerbOut;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;\nvKerbOut = vec3(normal.xz, (modelMatrix * vec4(transformed, 1.0)).y);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKerbOut;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float faces = length(vKerbOut.xy);
+  // Small boxes on the roofs wear the same stone
+  if (faces > 0.04 && vKerbOut.z < 0.4) {
+    float along = dot(vGround, vec2(vKerbOut.y, -vKerbOut.x) / faces);
+    float wide = max(fwidth(along), 0.004);
+    float at = abs(fract(along * 0.5) - 0.5) * 2.0;
+    float white = smoothstep(0.5 - wide, 0.5 + wide, at);
+    vec3 paint = mix(vec3(0.035, 0.035, 0.04), vec3(0.66, 0.63, 0.56), white);
+    float chipped = smoothstep(0.6, 0.8, gNoise(vGround * 3.1) * 0.6 + gNoise(vGround * 13.0) * 0.4);
+    // Far away the two run together into one grey, or they would flicker
+    diffuseColor.rgb = mix(mix(paint, vec3(0.33), smoothstep(0.35, 1.1, wide)), diffuseColor.rgb, chipped * 0.8) * (0.82 + 0.3 * gNoise(vGround * 0.6));
+  }
+}`);
+  };
+  material.customProgramCacheKey = () => 'striped-kerb';
+}
+
+/** Bright leaves in full sun would come out white: they roll off as on film and keep their green. */
+export function softLight(material: THREE.MeshStandardMaterial, from: number): void {
+  if (!look.next || look.lean) return;
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `// Flat cards of leaves would flash cream where the low sun glances off them; real leaves lie every way
+outgoingLight -= totalSpecular * 0.85;
+float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+float over = max(most - ${from.toFixed(2)}, 0.0);
+outgoingLight *= (min(most, ${from.toFixed(2)}) + over / (1.0 + over * 3.0)) / max(most, 0.001);
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `soft-${from}`;
 }
 
 /** Soft clouds over the whole sky, worked out once. `size` is the width of the picture. */

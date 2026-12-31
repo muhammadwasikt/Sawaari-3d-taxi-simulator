@@ -34,7 +34,12 @@ export function wheel(R, W, spokes, heavy, style = {}) {
     tread.push([R, (x - g) * h], [R - groove, (x - g * 0.7) * h], [R - groove, (x + g * 0.7) * h], [R, (x + g) * h]);
   }
   const rubber = turned([[R * 0.95, -h * 0.98], [R * 0.985, -h * 0.9], [R, -h * 0.78], ...tread, [R, h * 0.78], [R * 0.985, h * 0.9], [R * 0.95, h * 0.98]], S);
-  const side = (s) => turned([[R * 0.95, s * h * 0.98], [R * 0.88, s * h * 1.03], [R * 0.79, s * h * 1.0], [rim0 * 1.02, s * h * 0.9], [rim0 * 0.985, s * h * 0.84]], S);
+  // Shoulder, a raised line, the belly of the wall, and the lip that keeps the rim off the kerb
+  const wall = R - rim0;
+  const at = (k) => rim0 + wall * k;
+  const side = (s) => turned(style.fine && !heavy
+    ? [[R * 0.95, s * h * 0.98], [at(0.78), s * h * 1.02], [at(0.76), s * h * 1.055], [at(0.7), s * h * 1.055], [at(0.68), s * h * 1.025], [at(0.45), s * h * 1.035], [at(0.26), s * h * 1.0], [at(0.24), s * h * 1.04], [at(0.13), s * h * 1.03], [at(0.1), s * h * 0.95], [rim0 * 0.985, s * h * 0.84]]
+    : [[R * 0.95, s * h * 0.98], [R * 0.88, s * h * 1.03], [R * 0.79, s * h * 1.0], [rim0 * 1.02, s * h * 0.9], [rim0 * 0.985, s * h * 0.84]], S);
   const lip = turned([[rim0 * 0.985, h * 0.84], [rim0 * 0.985, h * 0.92], [rim0 * 0.94, h * 0.92], [rim0 * 0.9, h * 0.7]], S);
   const barrel = turned([[rim0 * 0.9, h * 0.7], [rim0 * 0.86, -h * 0.4], [rim0 * 0.86, -h * 0.9]], S);
   const back = turned([[rim0 * 0.86, h * (style.fine ? -0.62 : -0.5)], [0, h * (style.fine ? -0.62 : -0.5)]], S);
@@ -161,7 +166,8 @@ export function driverOf(c, x) {
   const y = c.seatY, front = c.seats[0];
   const driver = [];
   const s = [x, y + 0.1, front];
-  const wheelAt = [x, c.wheelY, front + (c.reach ?? 0.5)];
+  // As far as arms reach with the elbows bent: 0.5 left every driver's hands 20 cm short of it
+  const wheelAt = [x, c.wheelY, front + (c.reach ?? 0.33)];
   const shoulder = y + 0.56;
   driver.push(['shirt', join(
     solid(new THREE.SphereGeometry(1, 14, 10), { at: [x, y + 0.36, front - 0.12], scale: [0.2, 0.32, 0.135], turn: [-0.18, 0, 0] }),
@@ -180,8 +186,9 @@ export function driverOf(c, x) {
   return { driver, wheelAt };
 }
 
+/** With its column, which turns with it and ends in the dashboard. */
 export function steeringWheel() {
-  const m = [solid(new THREE.TorusGeometry(0.18, 0.016, 6, 20)), box(0.12, 0.09, 0.03, 0.012)];
+  const m = [solid(new THREE.TorusGeometry(0.18, 0.016, 6, 20)), box(0.12, 0.09, 0.03, 0.012), rod([0, 0, 0.01], [0, 0, 0.36], 0.034, 0.042, 8)];
   for (const a of [0, Math.PI, -Math.PI / 2]) m.push(box(0.12, 0.028, 0.014, 0.005, { at: [Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0], turn: [0, 0, a] }));
   return join(...m);
 }

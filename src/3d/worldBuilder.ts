@@ -86,6 +86,8 @@ export interface CityWorldResult {
   showBehind?: () => void;
   whileThin?: (x: number, z: number, draw: () => void) => void;
   isInsideBuilding?: (x: number, z: number) => boolean;
+  /** Houses, water and the end of the map are the same within a whole square metre. */
+  inSquares?: boolean;
   /** Crowns of the trees: middle, radius, and the height they begin at. */
   /** Outlines of what stands on the pavements and is not round. */
   furniture?: Box[];
@@ -105,6 +107,8 @@ export interface CityWorldResult {
   loadDetail?: () => Promise<void>;
   /** How much of them is shown: 0 nothing, 3 everything. */
   setStreetDetail?: (detail: 0 | 1 | 2 | 3) => void;
+  /** Told when fine parts are wanted that were left out at first. */
+  onDetailWanted?: () => void;
   /** The mirrors look behind the player too, so nothing may be left out there. */
   setAllRound?: (on: boolean) => void;
   /** The things on the pavement that are drawn now, for a check. */

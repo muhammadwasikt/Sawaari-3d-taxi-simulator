@@ -1,5 +1,5 @@
 import { RoadPath } from '../game/roadPath';
-import { footpath, type Box, type Ground } from './scenes/ground';
+import { atOnce, footpathSteps, type Box, type Ground } from './scenes/ground';
 
 type Spot = { x: number; z: number };
 
@@ -103,14 +103,16 @@ export interface Crossover {
 }
 
 /** From the end of one pavement to the beginning of another: round the corner, or across. */
-export function linkWays(ground: Ground, from: Spot, to: Spot, others: readonly Box[], mayCross: boolean): Crossover | null {
+export const linkWays = (...args: Parameters<typeof linkSteps>): Crossover | null => atOnce(linkSteps(...args));
+
+export function* linkSteps(ground: Ground, from: Spot, to: Spot, others: readonly Box[], mayCross: boolean): Generator<void, Crossover | null> {
   const far = Math.hypot(to.x - from.x, to.z - from.z);
   if (far < 0.4) return { points: [to], road: false };
   if (far > 34) return null;
   const longest = far * 1.7 + 6;
-  const round = footpath(ground, from, to, others, BODY_M, longest, (x, z) => !ground.isRoad(x, z));
+  const round = yield* footpathSteps(ground, from, to, others, BODY_M, longest, (x, z) => !ground.isRoad(x, z));
   if (round) return { points: round.slice(1), road: false };
   if (!mayCross) return null;
-  const over = footpath(ground, from, to, others, BODY_M, far * 1.4 + 4);
+  const over = yield* footpathSteps(ground, from, to, others, BODY_M, far * 1.4 + 4);
   return over && { points: over.slice(1), road: true };
 }

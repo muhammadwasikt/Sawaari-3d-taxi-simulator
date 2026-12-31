@@ -36,6 +36,20 @@ export function loadSurfacePhotos(): Promise<SurfacePhotos | null> {
   return request;
 }
 
+/** The average colour of each photo; the same few serve for all walls. */
+const means = new WeakMap<HTMLImageElement, number[]>();
+
+function meanOf(photo: HTMLImageElement): number[] {
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 16;
+  const ctx = probe.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(photo, 0, 0, 16, 16);
+  const { data } = ctx.getImageData(0, 0, 16, 16);
+  const mean = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) mean[c] += data[i + c] / 256;
+  return mean;
+}
+
 /** Tiles a photo over a canvas and shifts its average colour to `target`. */
 export function paintPhoto(
   ctx: CanvasRenderingContext2D,
@@ -44,13 +58,8 @@ export function paintPhoto(
   target: readonly [number, number, number]
 ): void {
   const { width, height } = ctx.canvas;
-  const probe = document.createElement('canvas');
-  probe.width = probe.height = 16;
-  const pctx = probe.getContext('2d', { willReadFrequently: true })!;
-  pctx.drawImage(photo, 0, 0, 16, 16);
-  const data = pctx.getImageData(0, 0, 16, 16).data;
-  const mean = [0, 0, 0];
-  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) mean[c] += data[i + c] / 256;
+  const mean = means.get(photo) ?? meanOf(photo);
+  means.set(photo, mean);
 
   const size = width / repeats;
   for (let y = 0; y < height; y += size) for (let x = 0; x < width; x += size) ctx.drawImage(photo, x, y, size, size);

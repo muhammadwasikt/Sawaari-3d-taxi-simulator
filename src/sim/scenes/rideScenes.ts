@@ -10,7 +10,7 @@ export type Floor = (x: number, z: number) => number;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
-type BoardStep = 'walk' | 'reach' | 'open' | 'enter' | 'sit' | 'swing' | 'grasp' | 'close';
+type BoardStep = 'walk' | 'reach' | 'open' | 'enter' | 'sit' | 'swing' | 'grasp' | 'close' | 'rest';
 
 /** The passenger walks to the rear door, opens it, sits down, brings the legs in and pulls it shut. */
 export class BoardingScene {
@@ -24,12 +24,13 @@ export class BoardingScene {
     this.timeline = new Timeline<BoardStep>([
       { name: 'walk', seconds: 2.2, until: () => this.walk?.arrived ?? false },
       { name: 'reach', seconds: 0.12 * door },
-      { name: 'open', seconds: 1.3 * door, until: () => this.move.amount >= 1 },
+      { name: 'open', seconds: 3.2 * door, until: () => this.move.amount >= 1 },
       { name: 'enter', seconds: 0.42 * door },
       { name: 'sit', seconds: 0.45 },
       { name: 'swing', seconds: 0.4 },
       { name: 'grasp', seconds: 0.08 * door },
-      { name: 'close', seconds: door ? 1.3 : 0.2, until: () => door === 1 && this.move.amount <= 0 },
+      { name: 'close', seconds: door ? 3.2 : 0.2, until: () => door === 1 && this.move.amount <= 0 },
+      { name: 'rest', seconds: 0.34 * door },
     ]);
     actor.reach('l', null).reach('r', null).lookAt(null);
   }
@@ -60,11 +61,12 @@ export class BoardingScene {
       stride = 1.6;
     } else if (t.is('sit')) move.dip(t.k, dt);
     else if (t.is('swing')) move.turn(t.ease);
-    else if (t.is('grasp')) move.settle(0, 1);
+    else if (t.is('grasp')) move.settle(0, 1, dt);
     else if (t.is('close') && !t.done) {
       move.pull(0, dt, 0.36);
-      move.settle(1 - move.amount, move.amount);
+      move.settle(1 - move.amount, move.amount, dt);
     }
+    else if (t.is('rest') && !t.done) move.rest();
     else this.finish();
     actor.rig.shadowDisc.visible = t.is('walk', 'reach', 'open', 'enter');
     actor.update(dt, stride);
@@ -79,7 +81,7 @@ export class BoardingScene {
   private finish(): void {
     const { car, actor } = this;
     car.swing(car.rearDoor, 0);
-    actor.play({ sit: 1 }, true).reach('l', null).reach('r', null).lookAt(null).bend(0);
+    actor.rise(null).play({ sit: 1 }, true).reach('l', null).reach('r', null).lookAt(null).bend(0);
     actor.rig.shadowDisc.visible = false;
     car.seat(actor, car.rearSeat);
   }
@@ -115,16 +117,16 @@ export class AlightingScene {
     this.timeline = new Timeline<AlightStep>(
       [
         { name: 'grasp', seconds: 0.08 * door },
-        { name: 'open', seconds: 1.3 * door, until: () => this.move.amount >= 1 },
+        { name: 'open', seconds: 3.2 * door, until: () => this.move.amount >= 1 },
         { name: 'swing', seconds: 0.4 },
         { name: 'stand', seconds: 0.45 },
         { name: 'aside', seconds: 0.5 * door },
-        { name: 'close', seconds: 1.5 * door, until: () => this.move.amount <= 0 },
+        { name: 'close', seconds: 3.2 * door, until: () => this.move.amount <= 0 },
         { name: 'window', seconds: 1.1, until: () => (this.walk?.arrived ?? false) && this.pane >= 1 },
         { name: 'offer', seconds: 0.75 },
         { name: 'pay', seconds: 1.1 },
         { name: 'away', seconds: 0.5 },
-        { name: 'thanks', seconds: 1.1 },
+        { name: 'thanks', seconds: 0.6 },
         { name: 'leave', seconds: 14, until: () => this.away.length === 0 },
       ],
       (name) => {
@@ -161,10 +163,10 @@ export class AlightingScene {
     t.update(dt);
     let stride = 0;
     if (t.is('grasp', 'open', 'swing', 'stand', 'aside', 'close')) {
-      if (t.is('grasp')) move.settle(0.75 - t.ease * 0.25, 0);
+      if (t.is('grasp')) move.settle(0.85 - t.ease * 0.15, 0, dt);
       else if (t.is('open')) {
         move.pull(1, dt, 0.36);
-        move.settle(0.5 - 0.5 * move.amount, move.amount);
+        move.settle(0.7 * (1 - move.amount), move.amount, dt);
       }
       else if (t.is('swing')) {
         move.swing(1);
@@ -172,12 +174,12 @@ export class AlightingScene {
       } else if (t.is('stand')) move.dip(1 - t.k, dt);
       else if (t.is('aside')) {
         move.round(1 - t.ease, dt, true);
-        actor.play({ walk: 1 });
+        actor.play(t.k < 0.6 ? { walk: 1 } : { idle: 1 });
         stride = 1.6;
         if (t.k > 0.75) actor.bend(0.6).reach(near, move.hold(1, _w), 22, true);
       } else {
         actor.play({ idle: 1 });
-        move.pull(0, dt, 0.42);
+        move.pull(0, dt, 0.5);
         move.stand(move.amount, dt);
       }
     } else if (t.is('window', 'offer', 'pay', 'away', 'thanks')) {
@@ -187,18 +189,22 @@ export class AlightingScene {
       car.window('kerb', this.pane);
       const head = driver?.bone('head')?.getWorldPosition(new THREE.Vector3()) ?? null;
       if (t.is('window')) {
-        actor.reach('l', null).reach('r', null).bend(0).play({ walk: 1 });
+        actor.rise(null).reach('l', null).reach('r', null).bend(0).play({ walk: 1 });
         stride = this.walk?.update(dt, car, actor, floor) ?? 0;
         if (stride === 0) actor.play({ idle: 1 }).turnTo(car.heading - side * (Math.PI / 2 - this.deal.payerAt.turn), dt, 14);
       } else {
-        const [x, z] = this.windowAt;
+        const [near0, z] = this.windowAt;
+        // Half a step back from the window before the wave
+        // and the back straightens, once the fingers are off the notes
+        const goes = t.is('thanks') ? 1 : t.is('away') ? THREE.MathUtils.smoothstep(t.k, 0.48, 1) : 0;
+        const x = near0 + side * 0.14 * goes;
         const at = car.model.root.localToWorld(new THREE.Vector3(x, 0, z));
         car.stand(actor, x, z, head && t.is('thanks') ? Math.atan2(head.x - at.x, head.z - at.z) : car.heading - side * (Math.PI / 2 - this.deal.payerAt.turn), dt, floor);
         actor.play({ idle: 1 });
         const free = near;
         // Down to the window: less so beside a high car, or the arm would lie in the sill
         const low = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp((car.cabin.base + 0.265 - 0.89) / 0.43, 0.3, 0.99)), 0.6, 0.95) + deal.payerAt.bend;
-        actor.bend(t.is('offer', 'pay') ? low : t.is('away') ? low * (1 - 0.6 * t.ease) : 0);
+        actor.bend(t.is('offer', 'pay') ? low : t.is('away') ? low * (1 - goes) : 0);
         if (t.is('thanks')) {
           // The empty hand comes back; then a small wave to whoever looks
           this.waveS += dt;

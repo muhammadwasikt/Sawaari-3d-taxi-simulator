@@ -58,6 +58,17 @@ export async function slice(): Promise<void> {
   sliceFrom = performance.now();
 }
 
+/** Milliseconds of the longer parts of the start, some of them side by side, for `?fps=1`. */
+export const spans: [string, number][] = [];
+export async function span<T>(name: string, work: Promise<T>): Promise<T> {
+  const from = performance.now();
+  try {
+    return await work;
+  } finally {
+    if (loading) spans.push([name, performance.now() - from]);
+  }
+}
+
 /** What was built since the last picture, for `?fps=1`. */
 const built: string[] = [];
 /** Does a piece of work and remembers its name when it took long enough to be felt. */
@@ -69,6 +80,52 @@ export function timed<T>(name: string, work: () => T): T {
   return out;
 }
 export const takeBuilt = (): string => built.splice(0).join(', ');
+
+interface LongFrame extends PerformanceEntry {
+  styleAndLayoutStart: number;
+  scripts?: (PerformanceEntry & { invoker?: string; sourceFunctionName?: string })[];
+}
+
+/** What the browser did between two pictures, as far as it tells: work of other scripts, layout of the page. */
+export class Between {
+  private frames: LongFrame[] = [];
+  private heap = 0;
+  /** Memory given back since the last look, in MB: then the browser has cleaned up. */
+  freed = 0;
+
+  constructor() {
+    try {
+      new PerformanceObserver((list) => {
+        this.frames.push(...(list.getEntries() as LongFrame[]));
+        this.frames.splice(0, this.frames.length - 60);
+      }).observe({ type: 'long-animation-frame', buffered: false });
+    } catch {
+      // Not every browser tells
+    }
+  }
+
+  look(): void {
+    const { usedJSHeapSize = 0 } = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory ?? {};
+    this.freed = Math.max(0, this.heap - usedJSHeapSize) / 2 ** 20;
+    this.heap = usedJSHeapSize;
+  }
+
+  /** The largest things between two moments; the game's own pictures are left out. */
+  during(from: number, to: number): string {
+    const sums = new Map<string, number>();
+    const add = (name: string, a: number, b: number) => {
+      const ms = Math.min(b, to) - Math.max(a, from);
+      if (ms > 3) sums.set(name, (sums.get(name) ?? 0) + ms);
+    };
+    for (const f of this.frames) {
+      const end = f.startTime + f.duration;
+      if (end < from || f.startTime > to) continue;
+      if (f.styleAndLayoutStart) add('layout', f.styleAndLayoutStart, end);
+      for (const s of f.scripts ?? []) if (!/requestAnimationFrame|FrameRequestCallback/.test(s.invoker ?? '')) add((s.sourceFunctionName || s.invoker || 'script').slice(0, 18), s.startTime, s.startTime + s.duration);
+    }
+    return [...sums].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name, ms]) => `${name} ${Math.round(ms)}`).join(', ');
+  }
+}
 
 /** Finds things near a place in a list that keeps growing, without looking at all of them. */
 export class Nearby<T> {
