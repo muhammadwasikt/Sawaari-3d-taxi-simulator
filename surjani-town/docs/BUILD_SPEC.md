@@ -29,6 +29,7 @@ Realism target: the light, materials, street layout and details of the real plac
 | Blender | `pip install bpy` gives Blender 5.3.1 for Python 3.13 (428 MB). A Cycles render and a GLB export were run and work. There is no graphics chip: render with Cycles on the CPU, small and with few samples |
 | Engine | `@babylonjs/core` 9.40.0 on npm, Apache-2.0 |
 | Buildings | Overture release 2026-12-16.0: 86,255 footprints in a 9.2 km square around 25.036, 67.066 (Google Open Buildings 62,479; Microsoft 23,746; the rest OSM). None has a height and 4 have floors, so heights must be generated |
+| Better buildings, found later | Google Open Buildings v3 directly: 176,035 footprints in the same square, 160,394 with a height. Use these; see `STREET_VIEWS.md` |
 | Footprint area | 10% under 18 m2, median 65, 90% under 216, 99% under 975 |
 | Roads | Overture 21,410 segments in the same square; OSM has main roads, streets and lanes |
 | Sectors | OSM has 34 name points for sectors 1 to 16, in `data/sectors.json`. It has no boundaries |
@@ -102,7 +103,7 @@ surjani-town/
 
 ### From footprints to streets
 
-Every street gets its own profile, and gaps in the footprint data are filled: see `STREET_VIEWS.md`, which goes before the general rules below.
+Every street gets its own profile, and the houses come from Google Open Buildings with their heights, not from Overture: see `STREET_VIEWS.md`, which goes before the general rules below.
 
 1. Assign buildings to sectors, clip to roads, drop those under 12 m2 or overlapping a road.
 2. A long footprint in the data is usually a row of houses: cut it into plots 5.5 to 9 m wide, across the street side.

@@ -17,7 +17,7 @@ For the auditing session. Check by running the build, not by reading the report.
 ## Streets
 - [ ] Every street has a profile with a grade; no two alike in a sector
 - [ ] Grade A streets compared with their photo from the same position and angle
-- [ ] Lane grids without footprints are filled, marked `inferred` and described; grounds and parks stay free
+- [ ] Houses and floors agree with Google Open Buildings: 200 random buildings per sector, position within 3 m, floors within 1; grounds and parks stay free
 - [ ] Nothing imagined is called real, in the game or on the website
 
 ## Looks

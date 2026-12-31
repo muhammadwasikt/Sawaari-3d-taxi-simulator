@@ -29,14 +29,24 @@ Every street has a grade in the data. Grade C is never called real. More photos 
 
 Missing values are filled from the block, then the sector, by a seed: the same street always looks the same, and neighbouring streets differ. Two streets with an identical profile in one sector are a fault.
 
-## Sector 1 is built up
+## Where the houses come from: Google's own open data
 
-The owner's photos show dense rows, one of them titled "Surjani Town L1", which is the map's name for Sector 1. The empty lanes in the footprint data are therefore a gap in the data, not open land. Fill them:
+The owner asked for data from the Google Maps satellite view. Tracing or extracting from Google Maps imagery is against its terms, and from above it shows roofs, not fronts. But Google publishes what it has read from satellite pictures as open data (CC BY 4.0 or ODbL 1.0, to be named in the credits). `tools/fetch-open-buildings.py` gets it in about 40 seconds. Run on 2026-12-31:
 
-1. Along each lane place plots of the size of the nearest known rows (mostly 80 to 120 sq yd, 5.5 to 9 m wide), back to back, wall to wall.
-2. Leave about one plot in twelve open or half built (the same photo title offers houses and plots).
-3. Keep schools, parks, mosques and grounds named in the map free.
-4. Mark these houses `inferred` in the pack and say so in GEOGRAPHY.md. Do the same check in every sector: a full lane grid without footprints means missing data; no lane grid means open land.
+| | Overture (used in G1) | Google Open Buildings v3 |
+| --- | --- | --- |
+| Footprints in the map square | 86,255 | **176,035** |
+| Inside the edge of Sector 1 | 712 | **3,065** (2,801 with confidence of 0.7 or more) |
+| Height | none | 160,394 have one, from Open Buildings 2.5D Temporal, year 2023 |
+
+Drawn over the roads, the rows of Sector 1 fill the lane grid and leave the open grounds open. So the empty lanes of G1 were a gap in Overture's copy.
+
+1. Replace the building source by this one in every sector. Keep OpenStreetMap's buildings where they carry a name or use. Do not invent rows; the earlier advice to fill lanes is withdrawn.
+2. Confidence under 0.7: keep only when it touches a row or stands clear of roads; drop slivers under 12 m2.
+3. Floors = height / 3.2 m, rounded, at least 1. In and around Sector 1 that gives 1 floor for 511, 2 for 2,313, 3 for 588 and 4 to 7 for 98 buildings, which fits the photos. The heights are estimates by a model on a grid of about 4 m: right for a street's skyline, not for a single house. No height or under 2 m: take the median of the neighbours.
+4. Footprints often join several houses or cut one: split long ones into plots as before, but keep the true outline of the row and its real gaps.
+5. The same raster in earlier years (2016 on) shows which houses are new: use it for the choice between weathered and freshly built fronts. Optional.
+6. Trees, ground and fronts are not in this data. They come from the photos and the street profile.
 
 ## The owner's eight photos
 
