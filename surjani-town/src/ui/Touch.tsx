@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { settings } from '../core/settings.ts';
 import { hint, speed, useCell } from '../core/store.ts';
 import { input, type Button } from '../player/input.ts';
-import { useText, type Word } from './text.ts';
+import { HINTS, PADS } from './text.ts';
 
 const REACH = 52;
 
@@ -65,19 +65,17 @@ function Pads() {
   );
 }
 
-export function Pad({ button, word }: { button: Exclude<Button, 'use'> | 'use'; word?: Word }) {
-  const t = useText();
+export function Pad({ button, word }: { button: Button; word?: keyof typeof HINTS }) {
   useEffect(() => () => input.press(button, false), [button]);
   return (
     <button className={`pad pad-${button}`} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => { input.press(button, true); e.currentTarget.setPointerCapture?.(e.pointerId); }}
-      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{t(word ?? (button as Word))}</button>
+      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{word ? HINTS[word] : PADS[button]}</button>
   );
 }
 
 /** Stays pressed: holding a third finger down is no fun */
 function RunButton() {
-  const t = useText();
   const [on, setOn] = useState(false);
-  return <button className={`pad pad-run${on ? ' on' : ''}`} aria-pressed={on} onPointerDown={() => setOn(input.toggle('run'))}>{t('run')}</button>;
+  return <button className={`pad pad-run${on ? ' on' : ''}`} aria-pressed={on} onPointerDown={() => setOn(input.toggle('run'))}>{PADS.run}</button>;
 }

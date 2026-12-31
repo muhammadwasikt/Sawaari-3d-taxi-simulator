@@ -18,21 +18,23 @@ export async function serve(port = 3101) {
 export const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 /** A page with the game loaded and the start screen up. `errors` collects everything the console complains about. */
-export async function open(browser, url, { width = 1280, height = 720, touch = false, level = 'high', language = 'roman', query = 'debug=1', scale = 1 } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale });
-  await context.addInitScript((s) => { if (!localStorage.getItem('surjani-settings')) localStorage.setItem('surjani-settings', s); }, JSON.stringify({ level, language }));
+export async function open(browser, url, { width = 1280, height = 720, touch = false, level = 'high', query = 'debug=1', scale = 1 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale, reducedMotion: 'reduce' });
+  await context.addInitScript((s) => { if (!localStorage.getItem('surjani-settings')) localStorage.setItem('surjani-settings', s); }, JSON.stringify({ level }));
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) errors.push(m.text().slice(0, 600)); });
   page.on('pageerror', (e) => errors.push(String(e.stack).slice(0, 600)));
-  await page.goto(`${url}?${query}`);
-  await page.waitForSelector('.menu, .name .tag[dir=ltr]', { timeout: 60000 });
-  if (await page.$('.name .tag[dir=ltr]')) throw new Error('the game shows its error page: ' + errors.join('\n'));
+  await page.goto(`${url}play/?${query}`);
+  await page.waitForSelector('.title, .fail', { timeout: 60000 });
+  if (await page.$('.fail')) throw new Error('the game shows its error page: ' + errors.join('\n'));
   return { page, errors, context };
 }
 
 export async function play(page) {
-  await page.click('.main');
+  await page.evaluate(() => document.querySelector('.title')?.click());
+  await page.waitForSelector('.menu');
+  await page.evaluate(() => document.querySelector('.menu button').click());
   await page.waitForSelector('.hud');
 }
 

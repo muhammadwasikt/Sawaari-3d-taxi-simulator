@@ -60,10 +60,11 @@ export class Game {
     if (new URLSearchParams(location.search).has('debug')) {
       this.counters = new SceneInstrumentation(this.scene);
     }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.sound.sleep(); else this.sound.wake(); });
     this.engine.onContextLostObservable.add(() => { input.release(); if (screen.get() === 'play') screen.set('pause'); });
     this.resize();
     settings.on(() => this.resize());
-    screen.on(() => { if (screen.get() === 'play') this.sound.wake(); else this.sound.sleep(); });
+    screen.on(() => { if (screen.get() !== 'play') this.sound.hush(); else if (!this.started) this.glide = 1; });
     addEventListener('resize', () => this.resize());
   }
 
@@ -133,7 +134,21 @@ export class Game {
     });
   }
 
+  /** Behind title and main menu the street lives on, seen by a slow camera */
+  private get showing(): boolean { return !this.started; }
+  started = false;
+  private film = 0;
+  /** From 1 to 0 the eye comes down from there to the player */
+  private glide = 0;
+
   frame(dt: number): void {
+    if (screen.get() === 'play') this.started = true;
+    else if (this.showing && screen.get() !== 'loading' && !this.free) {
+      this.film += dt;
+      this.rest = Math.min(this.rest + dt, STEP * 5);
+      this.will.x = this.will.y = 0; this.will.jump = this.will.use = this.will.brake = false;
+      while (this.rest >= STEP) { this.rest -= STEP; this.life.step(STEP, this.will); }
+    }
     if (screen.get() === 'play') {
       input.poll(dt);
       this.follow.look(input.look.x, input.look.y, dt);
@@ -184,7 +199,7 @@ export class Game {
       if (d < 90) this.blobs.add(c.x, c.y, c.z, c.yaw, s[0] * 1.25, s[2] * 1.1, 0.78);
     };
     if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }
-    else life.draw(play ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
+    else life.draw(play || this.showing ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
     this.crowd.end(); this.fleet.end(); this.blobs.end();
 
     const { me } = life, c = life.car;
@@ -193,6 +208,16 @@ export class Game {
       if (play) this.follow.settle(p.yaw, 1.2 + Math.abs(c.speed) * 0.16, dt);
       this.follow.place(p.x, p.y + 1.45, p.z, { motorcycle: 3.9, rickshaw: 4.9, hatchback: 5.1, van: 5.7 }[c.kind] ?? 5, 0, dt, c.body);
     } else this.follow.place(me.x, me.y + 1.5, me.z, 3.1, 0.42, dt);
+    // Down the street and back again, a little above the heads
+    const show = this.showing && !this.free;
+    if (show || this.glide > 0) {
+      const [sx, , yaw] = this.pack.start, sz = this.pack.start[1], a = Math.sin(this.film * 0.035 + 0.4) * 26, k = show ? 1 : this.glide * this.glide * (3 - 2 * this.glide);
+      const x = sx + 2.5 + Math.sin(yaw) * a, z = sz + 14 + Math.cos(yaw) * a, turn = yaw + Math.sin(this.film * 0.05) * 0.3, cam = this.camera;
+      const swing = Math.atan2(Math.sin(turn - cam.rotation.y), Math.cos(turn - cam.rotation.y));
+      cam.position.set(cam.position.x + (x - cam.position.x) * k, cam.position.y + (2.7 - cam.position.y) * k, cam.position.z + (z - cam.position.z) * k);
+      cam.rotation.set(cam.rotation.x + (0.03 - cam.rotation.x) * k, cam.rotation.y + swing * k, 0);
+      if (!show) this.glide = Math.max(0, this.glide - dt / 1.5);
+    }
     if (this.free) { this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
     life.eye.x = eye.x; life.eye.z = eye.z; life.eye.yaw = this.camera.rotation.y;
     if (play) this.sound.update(c?.kind ?? null, c?.speed ?? 0, c?.nature.top ?? 1, input.move.y, input.isDown('horn'), this.walker.grounded ? this.walker.speed * dt : 0);
@@ -201,7 +226,7 @@ export class Game {
   /** Five times a second: what may wait */
   private slow(): void {
     const { x, z } = this.life.at;
-    if (screen.get() === 'play') this.sky.pass(0.2);
+    if (screen.get() === 'play' || this.showing) this.sky.pass(0.2);
     hint.set(this.life.say);
     speed.set(this.life.car ? Math.round(Math.abs(this.life.car.speed) * 3.6) : -1);
     this.town.update(x, z, level());

@@ -19,7 +19,7 @@ class Input {
   start(canvas: HTMLElement): void {
     const map: Record<string, Button> = { Space: 'jump', KeyE: 'use', KeyF: 'use', KeyH: 'horn', ShiftLeft: 'run', ShiftRight: 'run' };
     addEventListener('keydown', (e) => {
-      if (e.repeat || (e.target as HTMLElement).closest?.('input,select')) return;
+      if (e.repeat) return;
       this.keys.add(e.code);
       if (map[e.code]) { this.press(map[e.code], true); if (e.code === 'Space') e.preventDefault(); }
       this.onKey(e.code);

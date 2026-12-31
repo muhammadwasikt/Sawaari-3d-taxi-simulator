@@ -15,6 +15,12 @@ const results = await Promise.all([1, 2, 3, 4].map(async (seed) => {
     const will = { x: 0, y: 1, run: false, jump: false, use: false, brake: false, yaw: 0 };
     const houses = g.town.plan.houses, inside = (x, z, by) => houses.some(({ plot: p, over }) => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.face), q = Math.sin(p.face), f = dx * c + dz * q; return f > -p.d / 2 + by && f < p.d / 2 - over - by && Math.abs(dz * c - dx * q) < p.w / 2 - by; });
     const ways = l.ways.list.filter((w) => w.inside && w.length > 25);
+    // The slow camera behind the title: its whole way, and the way down to the player, must be free
+    g.started = false;
+    for (let f = 0; f < 400; f += 2) { g.film = f; g.draw(0); const c = g.camera.position; if (inside(c.x, c.z, -0.1)) bad.push(`title camera in a wall at ${c.x.toFixed(1)},${c.z.toFixed(1)}`); }
+    g.started = true;
+    for (let k = 1; k > 0; k -= 0.05) { g.glide = k; g.film = 0; g.draw(0); const c = g.camera.position; if (inside(c.x, c.z, 0)) bad.push(`glide through a wall at ${c.x.toFixed(1)},${c.z.toFixed(1)}`); }
+    g.glide = 0;
     let ride = 0, rides = 0, metres = 0, still = 0, last = { ...l.at }, worst = 0, draws = 0, tris = 0;
     const w0 = ways[Math.floor(r() * ways.length)]; g.walker.place(w0.p[0], 0.1, w0.p[1]); l.arrive(); await g.settle();
     for (let i = 0; i < 150 * 60; i++) {

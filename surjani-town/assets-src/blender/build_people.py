@@ -240,7 +240,7 @@ def limb(d, joints, radii, slot, colour=(1, 1, 1), K=12, n=14, t0=0.0, t1=1.0, f
         y = np.cross(x, dr)
         r = np.interp(q, [0, la, la + lb], radii)
         if top_r:
-            r = min(r, np.interp(q, [0, 0.045, 0.1], [top_r, (top_r + radii[0]) / 2, radii[0]]))
+            r = min(r, np.interp(q, [-0.05, 0.03, 0.1], [top_r, (top_r + radii[0]) / 2, radii[0]]))
         r *= 1 + bunch * math.sin(i * 2.4) * smooth(0.75, 1.0, s)
         ring, w, tone = [], [], []
         for k in range(K):
@@ -251,7 +251,7 @@ def limb(d, joints, radii, slot, colour=(1, 1, 1), K=12, n=14, t0=0.0, t1=1.0, f
             v = np.zeros(len(BONES))
             v[BID[joints[0]]], v[BID[joints[1]]] = 1 - k1, k1
             if root:
-                h = 0.55 * smooth(0.16, 0.0, q)
+                h = min(0.9, 0.55 * smooth(0.16, 0.0, q) + 0.45 * smooth(0.0, -0.05, q))
                 v *= 1 - h
                 v[BID[root]] += h
             w.append(v)
@@ -269,7 +269,7 @@ def limb(d, joints, radii, slot, colour=(1, 1, 1), K=12, n=14, t0=0.0, t1=1.0, f
 
 def sleeves(d, slot, wrist=0.045, end=0.96, colour=(1, 1, 1)):
     for s in "lr":
-        limb(d, (f"arm_{s}", f"forearm_{s}", f"hand_{s}"), (0.066, 0.056, wrist), slot, colour, K=12, n=14, t0=0.0, t1=end, folds=0.006, bunch=0.05, top_r=0.058, root=f"clavicle_{s}")
+        limb(d, (f"arm_{s}", f"forearm_{s}", f"hand_{s}"), (0.066, 0.056, wrist), slot, colour, K=12, n=15, t0=-0.1, t1=end, folds=0.006, bunch=0.05, top_r=0.056, both=False, root=f"clavicle_{s}")
 
 
 def shalwar(d, slot, colour=(1, 1, 1), cuff=0.058, wide=1.0):

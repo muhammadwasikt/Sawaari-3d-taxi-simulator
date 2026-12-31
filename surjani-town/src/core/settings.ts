@@ -1,8 +1,7 @@
 import { Cell } from './store.ts';
 
 export type Level = 'low' | 'medium' | 'high' | 'ultra';
-export type Language = 'roman' | 'urdu' | 'english';
-export interface Settings { level: Level | 'auto'; language: Language; look: number; invert: boolean; buttons: number; lefty: boolean; sound: number }
+export interface Settings { level: Level | 'auto'; look: number; invert: boolean; buttons: number; lefty: boolean; sound: number }
 
 export const LEVELS: Record<Level, { sight: number; detail: number; plain: number; scale: number; shadows: number; shade: number; traffic: number; people: number; texture: number; /** how soon people and vehicles get simpler */ near: number }> = {
   low: { sight: 220, detail: 1, plain: 34, scale: 1, shadows: 0, shade: 0, traffic: 6, people: 10, texture: 512, near: 0.5 },
@@ -12,7 +11,7 @@ export const LEVELS: Record<Level, { sight: number; detail: number; plain: numbe
 };
 
 const KEY = 'surjani-settings';
-const first: Settings = { level: 'auto', language: 'roman', look: 1, invert: false, buttons: 1, lefty: false, sound: 0.7 };
+const first: Settings = { level: 'auto', look: 1, invert: false, buttons: 1, lefty: false, sound: 0.7 };
 
 function read(): Settings {
   try { return { ...first, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return first; }

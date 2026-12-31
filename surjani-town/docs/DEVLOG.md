@@ -62,4 +62,24 @@ Download: all files 20.5 MB, about 11.3 MB as sent with gzip; start pack budget 
 - Steering by touch uses the walking stick; not tried by a human hand.
 - The step from one level of detail to the next was not checked for visible popping.
 
-Pictures of this state: `g3-shops.jpg`, `g3-motorcycle.jpg`, `g3-vehicles.jpg`, `g3-people.jpg`.
+Pictures of this state: `g3-motorcycle.jpg`, `g3-vehicles.jpg`, `g3-people.jpg`.
+
+## Second round for G2 and G3: real rows, light, the interface
+
+This goes before the numbers above where they differ.
+
+- **Houses** now come from Google Open Buildings v3 with heights (`tools/fetch-open-buildings.py`, then `python3 tools/pack-sector.py <raw> 1 --buildings <buildings.json>`): 3,509 plots inside the edge, 7,778 with the neighbourhood. Floors are height / 3.2 m. 1,063 cells were dropped or cut away in the first packing because they reached into a road; how many of those stand inside the edge was not counted. All 16 tests pass on it, among them every street walked.
+- **Look:** clear morning sun is the first hour, haze begins later, deeper shade under overhangs and at the foot of walls, plaster patches on bare blocks, run marks, calmer litter, dim rooms with bars in place of black holes, grey zigzag pavers in some lanes, brown strip tiles, bellied balconies, meters, covered cars, more neem.
+- Which lanes have pavers is chosen by number, not known: grade C, imagined. `data/streets/s01.json` with a profile for each street does **not** exist yet.
+- **Interface:** English only. Title over the living street, main menu, pause, settings, map and credits; keys, mouse, touch and gamepad go through the menus (tested with keys and a simulated gamepad). Round minimap. The game lives at `/play/`; `/` is only a placeholder with a link.
+- Not there yet: sector table map, garage, New Game and Continue (nothing is saved yet), money, stamina, jobs, staged moments, vibration, camera sway, bloom.
+
+| Worst of 14 places | Draw calls (budget) | Triangles (budget) |
+| --- | --- | --- |
+| Low | 57 (120) | 161 k (200 k); 207 k at one moment of the ten-minute test, 7 k over |
+| Medium | 120 (200) | 446 k (450 k) |
+| High | 195 (350) | 902 k (1 M) |
+
+`check-play.mjs low`: no fault. It now also follows the camera of the title screen; longest standstill of a vehicle 16.2 s.
+
+Pictures: `g2-lane.jpg`, `g2-lane2.jpg`, `g2-market.jpg`, `g3-menu.jpg`, `g3-people.jpg`.

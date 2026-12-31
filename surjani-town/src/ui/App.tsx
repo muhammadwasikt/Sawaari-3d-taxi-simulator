@@ -1,31 +1,31 @@
-import { useEffect, useState } from 'react';
-import { change, settings, type Language, type Level } from '../core/settings.ts';
+import { useEffect, useRef, useState } from 'react';
+import { change, settings, type Level, type Settings } from '../core/settings.ts';
 import { debugText, hint, place, problem, progress, screen, speed, useCell, type Screen } from '../core/store.ts';
 import type { Game } from '../game.ts';
 import { input } from '../player/input.ts';
 import { BigMap, MiniMap } from './Maps.tsx';
-import { say, useText, type Word } from './text.ts';
+import { back, hear, startNav } from './nav.ts';
+import { HINTS, KEYS, THUMBS, TIPS } from './text.ts';
 import { Touch } from './Touch.tsx';
 
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 export function App({ game }: { game?: Game }) {
   const now = useCell(screen);
-  const { language } = useCell(settings);
-  const [from, setFrom] = useState<Screen>('start');
+  const [from, setFrom] = useState<Screen>('menu');
+  const open = (s: Screen) => { setFrom(screen.get()); go(s); };
+  // What B, Esc and Back do on this screen
+  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from) }[now as string] ?? (() => {});
   useEffect(() => {
-    document.documentElement.lang = { roman: 'ur-Latn', urdu: 'ur', english: 'en' }[language];
-    document.documentElement.dir = language === 'urdu' ? 'rtl' : 'ltr';
-    if (language === 'urdu') void Promise.all([import('@fontsource/noto-nastaliq-urdu/arabic-400.css'), import('@fontsource/noto-nastaliq-urdu/arabic-700.css')]);
-  }, [language]);
-  useEffect(() => {
+    if (!game) return;
+    hear((k) => { game.sound.wake(); game.sound.tick(k); });
+    startNav(() => screen.get() === 'play', () => go('pause'));
     input.onKey = (code) => {
       const s = screen.get();
-      if (code === 'KeyM' && s === 'play') go('map');
-      else if (code === 'KeyM' && s === 'map') go('play');
-      else if (code === 'Escape' && s === 'play') go('pause');
-      else if (code === 'Escape' && s === 'pause') go('play');
-      else if (code === 'Escape' && s === 'map') go('play');
+      if (s === 'title') setTimeout(() => go('menu')); // after this key, or it would press the first button too
+      else if (code === 'KeyM' && s === 'play') { setFrom('play'); go('map'); }
+      else if (code === 'KeyM' && s === 'map') back.do();
+      else if (code === 'Escape') { if (s === 'play') go('pause'); else back.do(); }
     };
     const hide = () => { if (document.hidden && screen.get() === 'play') go('pause'); };
     // Esc frees the mouse first; the browser does not pass that key on
@@ -33,16 +33,16 @@ export function App({ game }: { game?: Game }) {
     document.addEventListener('visibilitychange', hide);
     document.addEventListener('pointerlockchange', free);
     return () => { document.removeEventListener('visibilitychange', hide); document.removeEventListener('pointerlockchange', free); };
-  }, []);
-  const open = (s: Screen) => { setFrom(screen.get()); go(s); };
+  }, [game]);
   switch (now) {
     case 'loading': return <Loading />;
-    case 'start': return <Start open={open} />;
-    case 'play': return game ? <Hud game={game} /> : null;
-    case 'pause': return <Pause open={open} />;
-    case 'map': return <Sheet title="map" back={() => go('play')} wide>{game && <BigMap pack={game.pack} />}</Sheet>;
-    case 'settings': return <SettingsSheet back={() => go(from)} />;
-    case 'credits': return <Credits back={() => go(from)} licence={game?.pack.licence ?? ''} />;
+    case 'title': return <button className="title" onClick={() => { game?.sound.wake(); go('menu'); }}><Logo /><span className="press">{coarse() ? 'Tap to start' : 'Press any key'}</span></button>;
+    case 'menu': return <Menu name="Surjani Town" note={coarse() ? THUMBS : KEYS} items={[['Play', () => go('play')], ['Settings', () => open('settings')], ['Credits', () => open('credits')]]} />;
+    case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ['Settings', () => open('settings')]]} />;
+    case 'play': return game ? <Hud game={game} open={open} /> : null;
+    case 'map': return <Panel name="Map" wide>{game && <BigMap pack={game.pack} />}</Panel>;
+    case 'settings': return <SettingsPanel />;
+    case 'credits': return <Panel name="Credits"><Credits licence={game?.pack.licence ?? ''} /></Panel>;
     case 'error': return <Failure />;
   }
 }
@@ -50,110 +50,107 @@ export function App({ game }: { game?: Game }) {
 export function go(s: Screen): void {
   input.release();
   screen.set(s);
-  if (s === 'play' && !coarse()) void (document.getElementById('view') as HTMLCanvasElement).requestPointerLock?.()?.catch?.(() => {});
-  else if (document.pointerLockElement) document.exitPointerLock();
+  if (s !== 'play') { if (document.pointerLockElement) document.exitPointerLock(); return; }
+  if (!coarse()) { void (document.getElementById('view') as HTMLCanvasElement).requestPointerLock?.()?.catch?.(() => {}); return; }
+  if (!document.fullscreenElement) {
+    void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+      .then(() => (screen_().lock?.('landscape') as Promise<void> | undefined)?.catch(() => {})).catch(() => {});
+  }
+}
+const screen_ = () => globalThis.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+
+function Logo() {
+  return <span className="logo"><i>Karachi</i><b>Surjani</b><b>Town</b></span>;
 }
 
 function Loading() {
-  const p = useCell(progress), t = useText();
+  const p = useCell(progress), [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  return <main className="load"><Logo /><p className="hint">{tip}</p><div className="bar" role="progressbar" aria-label="Loading" aria-valuenow={Math.round(p * 100)}><i style={{ transform: `scaleX(${p})` }} /></div></main>;
+}
+
+function Menu({ name, items, note }: { name: string; items: [string, () => void][]; note?: string }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
   return (
-    <main className="cover">
-      <Title />
-      <div className="load"><p>{t('loading')}</p><div className="bar" role="progressbar" aria-valuenow={Math.round(p * 100)}><i style={{ width: `${p * 100}%` }} /></div></div>
+    <main className="menu">
+      <h1>{name}</h1>
+      <nav>{items.map(([word, act], i) => <button key={word} ref={i ? undefined : first} style={{ '--i': i } as React.CSSProperties} onClick={act}>{word}</button>)}</nav>
+      {note && <p className="hint">{note}</p>}
     </main>
   );
 }
 
-function Title() {
-  const t = useText();
-  return <header className="name"><p className="plate">{t('sector')} 1</p><h1>{t('title')}</h1><p className="tag">{t('tagline')}</p></header>;
+function Panel({ name, children, wide }: { name: string; children: React.ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => ref.current?.querySelector<HTMLButtonElement>('.scroll button, .leave')?.focus({ preventScroll: true }), []);
+  return <main className={`panel${wide ? ' wide' : ''}`} ref={ref}><h2>{name}</h2><div className="scroll">{children}</div><button className="leave" data-back onClick={() => back.do()}>Back</button></main>;
 }
 
-function Start({ open }: { open: (s: Screen) => void }) {
-  const t = useText();
+/** One setting: a click or right goes on, left goes back */
+function Row({ word, value, onSide }: { word: string; value: string; onSide: (by: number) => void }) {
+  const ref = useRef<HTMLButtonElement>(null), act = useRef(onSide);
+  act.current = onSide;
+  useEffect(() => {
+    const b = ref.current!, f = (e: Event) => act.current((e as CustomEvent<number>).detail);
+    b.addEventListener('side', f);
+    return () => b.removeEventListener('side', f);
+  }, []);
   return (
-    <main className="cover see">
-      <Title />
-      <nav className="menu">
-        <button className="main" onClick={() => go('play')}>{t('play')}</button>
-        <div className="row"><button onClick={() => open('settings')}>{t('settings')}</button><button onClick={() => open('credits')}>{t('credits')}</button></div>
-        <Languages />
-        <p className="hint">{t(coarse() ? 'touch' : 'keys')}</p>
-        {coarse() && <p className="hint upright">{t('turn')}</p>}
-      </nav>
-    </main>
+    <button className="set" ref={ref} data-row onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onSide(e.clientX && e.clientX < r.left + r.width * 0.68 && e.clientX > r.left + r.width * 0.45 ? -1 : 1); }}>
+      <span>{word}</span><em><i>◂</i>{value}<i>▸</i></em>
+    </button>
   );
 }
 
-function Languages() {
-  const { language } = useCell(settings);
+const LEVEL_NAMES: Record<Level | 'auto', string> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+function SettingsPanel() {
+  const s = useCell(settings), levels = Object.keys(LEVEL_NAMES) as (Level | 'auto')[];
+  const slide = (k: 'sound' | 'look' | 'buttons', lo: number, hi: number, step: number) => (by: number) => {
+    const v = s[k] + by * step;
+    change({ [k]: Math.round((v > hi + 1e-6 ? lo : v < lo - 1e-6 ? hi : v) * 100) / 100 } as Partial<Settings>);
+  };
   return (
-    <div className="pick" role="group" aria-label={say('language', language)}>
-      {(['roman', 'urdu', 'english'] as Language[]).map((l) => (
-        <button key={l} aria-pressed={l === language} lang={l === 'urdu' ? 'ur' : undefined} onClick={() => change({ language: l })}>{{ roman: 'Roman', urdu: 'اردو', english: 'English' }[l]}</button>
-      ))}
+    <Panel name="Settings">
+      <Row word="Graphics" value={LEVEL_NAMES[s.level]} onSide={(by) => change({ level: levels[(levels.indexOf(s.level) + by + levels.length) % levels.length] })} />
+      <Row word="Sound" value={`${Math.round(s.sound * 10)}`} onSide={slide('sound', 0, 1, 0.1)} />
+      <Row word="Camera speed" value={s.look.toFixed(1)} onSide={slide('look', 0.4, 2.4, 0.2)} />
+      <Row word="Camera up and down" value={s.invert ? 'Inverted' : 'Normal'} onSide={() => change({ invert: !s.invert })} />
+      <Row word="Touch button size" value={`${Math.round(s.buttons * 100)}%`} onSide={slide('buttons', 0.8, 1.4, 0.1)} />
+      <Row word="Touch buttons" value={s.lefty ? 'Left' : 'Right'} onSide={() => change({ lefty: !s.lefty })} />
+    </Panel>
+  );
+}
+
+function Credits({ licence }: { licence: string }) {
+  return (
+    <div className="roll">
+      <h3>Map</h3><p>{licence}</p><p>Streets and the places of the houses follow the map. The face of each house does not.</p>
+      <h3>People</h3><p>Based on Microsoft Rocketbox, MIT licence, © 2020 Microsoft. Clothes made for this game.</p>
+      <h3>Textures</h3><p>Poly Haven, CC0, and our own.</p>
+      <h3>Engine and type</h3><p>Babylon.js and Rapier, Apache 2.0. Anton and Rubik, SIL Open Font License.</p>
+      <p>Full licence texts: /LICENSES.txt</p>
     </div>
   );
 }
 
-function Hud({ game }: { game: Game }) {
-  const t = useText(), street = useCell(place), debug = useCell(debugText), say = useCell(hint), v = useCell(speed);
+function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
+  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), v = useCell(speed);
   return (
     <>
       <Touch />
       <div className="hud">
-        <MiniMap pack={game.pack} onOpen={() => go('map')} label={t('map')} />
-        <p className="where"><b>{t('sector')} 1</b>{street && <span dir="auto">{street}</span>}</p>
-        <button className="stop" onClick={() => go('pause')} aria-label={t('pause')}><i /><i /></button>
-        {say && <p className={`say${say.startsWith('get') ? ' key' : ''}`}>{!coarse() && say.startsWith('get') && <kbd>E</kbd>}{t(say)}</p>}
-        {v >= 0 && <p className="speed"><b>{v}</b> km/h</p>}
+        <MiniMap pack={game.pack} onOpen={() => open('map')} label="Map" />
+        <p className="where"><b>Sector 1</b>{street && <span key={street} dir="auto">{street}</span>}</p>
+        <button className="stop" onClick={() => go('pause')} aria-label="Pause"><i /><i /></button>
+        {say && <p className={`say${say.startsWith('get') ? ' key' : ''}`}>{!coarse() && say.startsWith('get') && <kbd>E</kbd>}{HINTS[say]}</p>}
+        {v >= 0 && <p className="speed"><b>{v}</b>km/h</p>}
         {debug && <output className="debug">{debug}</output>}
       </div>
     </>
   );
 }
 
-function Pause({ open }: { open: (s: Screen) => void }) {
-  const t = useText();
-  return (
-    <main className="cover see">
-      <header className="name"><p className="plate">{t('sector')} 1</p><h1>{t('pause')}</h1></header>
-      <nav className="menu">
-        <button className="main" onClick={() => go('play')}>{t('resume')}</button>
-        <div className="row"><button onClick={() => open('map')}>{t('map')}</button><button onClick={() => open('settings')}>{t('settings')}</button></div>
-      </nav>
-    </main>
-  );
-}
-
-export function Sheet({ title, back, children, wide }: { title: Word; back: () => void; children: React.ReactNode; wide?: boolean }) {
-  const t = useText();
-  return <main className={`sheet${wide ? ' wide' : ''}`}><header><h2>{t(title)}</h2><button onClick={back}>{t('back')}</button></header><section>{children}</section></main>;
-}
-
-function SettingsSheet({ back }: { back: () => void }) {
-  const t = useText(), s = useCell(settings);
-  return (
-    <Sheet title="settings" back={back}>
-      <div className="field"><h3>{t('language')}</h3><Languages /></div>
-      <div className="field"><h3>{t('graphics')}</h3>
-        <div className="pick">{(['auto', 'low', 'medium', 'high', 'ultra'] as (Level | 'auto')[]).map((l) => <button key={l} aria-pressed={s.level === l} onClick={() => change({ level: l })}>{t(l)}</button>)}</div></div>
-      <label className="field"><h3>{t('sound')}</h3><input type="range" min="0" max="1" step="0.05" value={s.sound} onChange={(e) => change({ sound: +e.target.value })} /></label>
-      <label className="field"><h3>{t('look')}</h3><input type="range" min="0.3" max="2.5" step="0.1" value={s.look} onChange={(e) => change({ look: +e.target.value })} /></label>
-      <label className="field"><h3>{t('buttons')}</h3><input type="range" min="0.75" max="1.5" step="0.05" value={s.buttons} onChange={(e) => change({ buttons: +e.target.value })} /></label>
-      <label className="field line"><h3>{t('invert')}</h3><input type="checkbox" checked={s.invert} onChange={(e) => change({ invert: e.target.checked })} /></label>
-      <label className="field line"><h3>{t('lefty')}</h3><input type="checkbox" checked={s.lefty} onChange={(e) => change({ lefty: e.target.checked })} /></label>
-    </Sheet>
-  );
-}
-
-function Credits({ back, licence }: { back: () => void; licence: string }) {
-  const t = useText();
-  return <Sheet title="credits" back={back}><h3>{t('mapData')}</h3><p dir="ltr">{licence}</p><p>{t('fronts')}</p>
-    <h3>{t('art')}</h3><p dir="ltr">Textures: Poly Haven (CC0). People: based on Microsoft Rocketbox (MIT, © 2020 Microsoft), clothes our own. Fonts: Rubik, Noto Nastaliq Urdu (OFL). Engine: Babylon.js, Rapier (Apache-2.0). <a href="/LICENSES.txt">Licences</a></p></Sheet>;
-}
-
 function Failure() {
-  const t = useText(), p = useCell(problem);
-  return <main className="cover"><header className="name"><h1>{t('error')}</h1><p className="tag" dir="ltr">{p.split('\n')[0]}</p></header><nav className="menu"><button className="main" onClick={() => location.reload()}>{t('retry')}</button></nav></main>;
+  const p = useCell(problem);
+  return <main className="menu fail"><h1>The street is closed</h1><p className="hint">{p.split('\n')[0]}</p><nav><button onClick={() => location.reload()}>Try again</button></nav></main>;
 }

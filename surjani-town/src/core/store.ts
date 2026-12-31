@@ -15,7 +15,7 @@ export class Cell<T> {
 
 export const useCell = <T,>(c: Cell<T>): T => useSyncExternalStore(c.on, c.get);
 
-export type Screen = 'loading' | 'start' | 'play' | 'pause' | 'map' | 'settings' | 'credits' | 'error';
+export type Screen = 'loading' | 'title' | 'menu' | 'play' | 'pause' | 'map' | 'settings' | 'credits' | 'error';
 export const screen = new Cell<Screen>('loading');
 export const progress = new Cell(0);
 export const problem = new Cell('');

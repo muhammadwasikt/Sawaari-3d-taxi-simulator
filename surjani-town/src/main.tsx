@@ -1,4 +1,5 @@
 import '@fontsource-variable/rubik/wght.css';
+import '@fontsource/anton/latin-400.css';
 import './ui/style.css';
 import { createRoot } from 'react-dom/client';
 import { problem, screen } from './core/store.ts';
@@ -16,13 +17,16 @@ async function boot(): Promise<void> {
     await game.load();
     input.start(canvas);
     game.start();
-    screen.set('start');
+    screen.set('title');
   } catch (e) {
     console.error(e);
     problem.set(String((e as Error)?.message ?? e));
     screen.set('error');
   }
 }
+
+// Nothing here may behave like a page
+for (const e of ['contextmenu', 'gesturestart', 'dragstart', 'selectstart']) addEventListener(e, (v) => v.preventDefault());
 
 const root = createRoot(document.getElementById('ui')!);
 root.render(<App />);

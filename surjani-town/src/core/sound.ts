@@ -25,7 +25,23 @@ export class Sound {
     s.buffer = b; s.loop = true; g.gain.value = 0.35;
     s.connect(g).connect(this.out); s.start();
   }
+  /** Engine and horn fall silent; the street goes on behind the menus */
+  hush(): void { this.update(null, 0, 1, 0, false, 0); }
   sleep(): void { void this.ctx?.suspend(); }
+
+  /** Menus answer: a wooden tick for moving, two notes for yes, one falling for back */
+  tick(kind: 'move' | 'ok' | 'back'): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    this.out.gain.value = settings.get().sound;
+    const notes = { move: [[1250, 0, 0.03]], ok: [[587, 0, 0.09], [880, 0.07, 0.16]], back: [[660, 0, 0.07], [440, 0.05, 0.12]] }[kind];
+    for (const [f, at, long] of notes) {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(kind === 'move' ? 0.05 : 0.11, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + long + 0.02);
+    }
+  }
 
   private tap(): void {
     const c = this.ctx!, n = 900, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);

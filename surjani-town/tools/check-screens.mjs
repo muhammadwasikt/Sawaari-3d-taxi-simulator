@@ -9,10 +9,14 @@ const bad = [];
 
 const faults = (page) => page.evaluate(() => {
   const out = [], w = innerWidth, h = innerHeight;
-  const list = [...document.querySelectorAll('#ui button, #ui input, #ui h1, #ui h2, .where b, .where span, .tag, .hint')].filter((e) => e.checkVisibility() && e.getClientRects().length);
+  const list = [...document.querySelectorAll('#ui button, #ui input, #ui h1, #ui h2, .where b, .where span, .hint')].filter((e) => { // what is rolled out of a list is not on the screen
+    if (!e.checkVisibility() || !e.getClientRects().length) return false;
+    const box = e.closest('.scroll')?.getBoundingClientRect(), r = e.getBoundingClientRect();
+    return !box || (r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+  });
   const boxes = list.map((e) => ({ e, r: e.getBoundingClientRect(), n: `${e.tagName}.${e.className}:${e.textContent.slice(0, 16)}` }));
   for (const { e, r, n } of boxes) {
-    const roll = e.closest('.cover, .sheet section');
+    const roll = e.closest('.scroll');
     const scrolls = roll && roll.scrollHeight > roll.clientHeight;
     if (r.left < -0.5 || r.right > w + 0.5 || (!scrolls && (r.top < -0.5 || r.bottom > h + 0.5))) out.push(`cut off ${n}`);
     if (e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' && !e.className.includes('mini')) out.push(`text too wide ${n}`);
@@ -29,23 +33,23 @@ const faults = (page) => page.evaluate(() => {
 
 async function size([width, height]) {
   const touch = Math.min(width, height) < 800 && width !== 1366;
-  for (const language of ['roman', 'urdu']) {
-    const { page, errors, context } = await open(browser, s.url, { width, height, touch, level: 'low', language, query: '' });
+  {
+    const { page, errors, context } = await open(browser, s.url, { width, height, touch, level: 'low', query: '' });
     // The picture behind does not matter here and costs time
     await page.evaluate(() => { const g = globalThis.surjani; g.engine.setHardwareScalingLevel(innerWidth / 160); g.resize = () => {}; });
     const see = async (name) => {
-      for (const f of await faults(page)) bad.push(`${width}x${height} ${language} ${name}: ${f}`);
-      if (language === 'urdu' || width < 900) await page.screenshot({ path: `${OUT}/ui-${width}x${height}-${language}-${name}.jpg`, type: 'jpeg', quality: 80 });
+      for (const f of await faults(page)) bad.push(`${width}x${height} ${name}: ${f}`);
+      await page.screenshot({ path: `${OUT}/ui-${width}x${height}-${name}.jpg`, type: 'jpeg', quality: 80 });
     };
     await page.waitForTimeout(250);
-    await see('start');
-    await page.click('.row button >> nth=0'); await see('settings');
-    await page.click('.sheet header button');
-    await page.click('.row button >> nth=1'); await see('credits');
-    await page.click('.sheet header button');
-    await play(page); await see('play');
+    const press = (t) => page.evaluate((t) => [...document.querySelectorAll('.menu button, .panel button')].find((b) => b.textContent.startsWith(t)).click(), t);
+    await see('title');
+    await page.evaluate(() => document.querySelector('.title').click()); await page.waitForSelector('.menu'); await see('menu');
+    await press('Settings'); await page.waitForSelector('.panel'); await see('settings'); await press('Back');
+    await press('Credits'); await page.waitForSelector('.panel'); await see('credits'); await press('Back');
+    await press('Play'); await page.waitForSelector('.hud'); await see('play');
     await page.evaluate(() => document.querySelector('.stop').click()); await page.waitForSelector('.menu'); await see('pause');
-    await page.click('.row button >> nth=0'); await page.waitForSelector('.big'); await see('map');
+    await press('Map'); await page.waitForSelector('.big'); await see('map');
     if (errors.length) bad.push(`${width}x${height} console: ${errors.join(' | ')}`);
     await context.close();
   }
@@ -76,12 +80,31 @@ async function thumbs() {
   if (Math.hypot(d.x - e.x, d.z - e.z) > 0.1) bad.push('thumbs: still walking after letting go');
   console.log('thumbs: walked', Math.hypot(b.x - a.x, b.z - a.z).toFixed(1), 'm, turned', (b.yaw - a.yaw).toFixed(2), ', jumped', top.toFixed(2), 'm', c.x.toFixed());
   // Rotation while playing
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await page.waitForTimeout(200);
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
   for (const f of await faults(page)) bad.push(`turned: ${f}`);
   await context.close();
 }
 
-const jobs = [thumbs, ...SIZES.map((z) => () => size(z))];
+/** The whole way through the menus with keys alone, then with a gamepad alone */
+async function hands() {
+  const { page, context } = await open(browser, s.url, { width: 1366, height: 768, level: 'low', query: '' });
+  const at = () => page.evaluate(() => (document.querySelector('.hud') ? 'play' : document.querySelector('.panel h2, .menu h1')?.textContent ?? 'title'));
+  const need = async (what, how) => { await page.waitForTimeout(350); const now = await at(); if (now !== what) bad.push(`${how}: at ${now}, wanted ${what}`); };
+  const key = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(80); };
+  await key('Enter'); await need('Surjani Town', 'keys'); await key('ArrowDown'); await key('Enter'); await need('Settings', 'keys');
+  const level = () => page.evaluate(() => JSON.parse(localStorage.getItem('surjani-settings')).level), before = await level();
+  await key('ArrowRight'); if ((await level()) === before) bad.push('keys: right does not change a setting');
+  await key('Escape'); await need('Surjani Town', 'keys'); await key('Enter'); await need('play', 'keys');
+  await key('KeyM'); await need('Map', 'keys'); await key('Escape'); await need('play', 'keys');
+  await page.evaluate(() => { globalThis.pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [globalThis.pad]; });
+  const push = async (n) => { await page.evaluate((n) => { globalThis.pad.buttons[n].pressed = true; }, n); await page.waitForTimeout(160); await page.evaluate((n) => { globalThis.pad.buttons[n].pressed = false; }, n); await page.waitForTimeout(160); };
+  await push(9); await need('Paused', 'pad'); await push(13); await push(0); await need('Map', 'pad'); await push(1); await need('Paused', 'pad'); await push(0); await need('play', 'pad');
+  console.log('keys and gamepad: whole way through the menus');
+  await context.close();
+}
+
+const jobs = [thumbs, hands, ...SIZES.map((z) => () => size(z))];
 await Promise.all([0, 1, 2, 3].map(async () => { for (let j; (j = jobs.shift());) await j(); }));
 await browser.close(); s.stop();
 console.log(bad.length ? bad.join('\n') : 'all screens right');
