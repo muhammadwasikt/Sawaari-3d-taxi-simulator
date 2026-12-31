@@ -936,6 +936,8 @@ def weld(d, size):
 
 def lighter(d, count):
     """Fewer triangles, piece by piece, so that a cheek never takes the colour of a collar. Linings are left out."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
     from scipy.spatial import cKDTree
     pieces = [p for p in d.parts if not p[6]]
     total = [len(p[0]) / 3 * (2.2 if p[4][0] == FIXED and i == 0 else 1) for i, p in enumerate(pieces)]
@@ -943,8 +945,11 @@ def lighter(d, count):
     for (pos, nor, uv, col, slot, w, _), size in zip(pieces, total):
         n = len(pos) // 3
         share = min(1, count * size / sum(total) / n)
-        key = np.round(np.column_stack([pos, uv * 0.5]), 4)
-        _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        # The shape is thinned as one closed skin; where the picture has its seams, they are found again afterwards
+        _, first, inv = np.unique(np.round(pos, 4), axis=0, return_index=True, return_inverse=True)
+        _, sf, sv = np.unique(np.round(np.column_stack([pos, uv * 0.5]), 4), axis=0, return_index=True, return_inverse=True)
+        sv = sv.reshape(-1, 3)
+        _, isle = connected_components(coo_matrix((np.ones(len(sv) * 2), (sv[:, [0, 1]].ravel(), sv[:, [1, 2]].ravel())), shape=(len(sf), len(sf))), directed=False)
         me = bpy.data.meshes.new("lod")
         faces = inv.reshape(-1, 3)
         q = pos[first][faces]
@@ -965,9 +970,15 @@ def lighter(d, count):
         bpy.data.objects.remove(o)
         if not len(t2):
             continue
-        near = first[cKDTree(pos[first]).query(p2)[1]]
-        t2 = t2[np.ptp(uv[near][t2], axis=1).max(1) < 0.35].reshape(-1)
-        k = near[t2]
+        # each triangle belongs to the part of the picture that lies nearest to its middle, facing the same way
+        mid, up = pos[sf][sv].mean(1), np.cross(pos[sf][sv[:, 1]] - pos[sf][sv[:, 0]], pos[sf][sv[:, 2]] - pos[sf][sv[:, 0]])
+        up /= np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-9)
+        q = p2[t2]; face = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
+        home = isle[sv[cKDTree(np.column_stack([mid, up * 0.05])).query(np.column_stack([q.mean(1), face * 0.05]))[1], 0]]
+        k = np.empty(t2.shape, int)
+        for i in np.unique(home):
+            own = np.flatnonzero(isle == i); k[home == i] = sf[own[cKDTree(pos[sf[own]]).query(q[home == i].reshape(-1, 3))[1]]].reshape(-1, 3)
+        t2, k = t2.reshape(-1), k.reshape(-1)
         out.parts.append((p2[t2], nor[k], uv[k], col[k], slot[k], w[k], False))
     return out
 

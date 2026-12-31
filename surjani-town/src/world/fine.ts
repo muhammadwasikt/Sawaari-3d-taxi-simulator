@@ -4,10 +4,16 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
+import { level } from '../core/settings.ts';
 import type { House } from './house.ts';
 
 /** The fine picture: light from a photographed sky, physically based surfaces, people from the originals. For now only in the sample (?sample). */
-export const FINE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sample');
+export const SAMPLE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sample');
+/** Low keeps the light picture; only the people and the things of the lane are there */
+export const FINE = SAMPLE && level() !== 'low';
+/** What each level gets of the fine picture. cascades, dots of a shadow map, contact shade, figures in full detail, metres to which people cast */
+const HAVE = { low: { cascades: 0, dots: 0, contact: 0, figures: 0 }, medium: { cascades: 2, dots: 2048, contact: 0, figures: 2 }, high: { cascades: 2, dots: 3072, contact: 9, figures: 3 }, ultra: { cascades: 3, dots: 4096, contact: 34, figures: 3 } };
+export const have = HAVE[SAMPLE ? level() : 'low'];
 
 /** Towards the sun of the photographed sky */
 export const SUN = [-0.12 * 0.789, 0.614, -0.993 * 0.789] as const;
@@ -78,5 +84,5 @@ float openAt(vec3 p, vec3 n) { vec4 o = texture2D(sOpen, (p.xz + n.xz * 0.9 - uO
   return v; }`;
 /** Before the parts of the light are added up: the sky only as far as one sees it, and the warm light that sunlit walls and sand throw into the shade */
 export const SHADE = `
-{ float o = openAt(vPositionW, normalW); vec3 back = surfaceAlbedo.rgb * vec3(0.38, 0.315, 0.235) * (1.0 - o) * (1.1 - 0.25 * normalW.y);
+{ float o = openAt(vPositionW, normalW); vec3 back = surfaceAlbedo.rgb * vec3(0.36, 0.325, 0.275) * (1.0 - o) * (1.1 - 0.25 * normalW.y);
   finalIrradiance = finalIrradiance * o * 0.92 + back; finalRadianceScaled *= mix(0.25, 1.0, o); }`;

@@ -6,13 +6,14 @@ import glob, os, sys, tempfile
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOX, WANT = sys.argv[1], sys.argv[2:]
 OUT = os.path.join(HERE, "../../public/packs/folk")
 TMP = tempfile.mkdtemp()
+EDGE = 1.752
 SHAPES = {"AK_09_EyeBlinkLeft": "blinkL", "AK_10_EyeBlinkRight": "blinkR", "AK_25_JawOpen": "jaw", "AA_VI_10_aa": "aa", "AA_VI_13_O": "oh", "AA_VI_01_PP": "pp", "AA_VI_12_I": "ih",
           "AK_44_MouthSmileLeft": "smileL", "AK_45_MouthSmileRight": "smileR", "AK_03_BrowInnerUp": "brow"}
 
@@ -248,6 +249,10 @@ def waistcoat(body):
 
 # ---------------------------------------------------------------- movements
 
+# how far a hand at ease is bent at its three joints, degrees; the recordings keep the fingers almost straight
+EASE = {"1": (30, 32, 22), "2": (38, 38, 24), "3": (43, 40, 26), "4": (46, 42, 28)}
+
+
 def motion(arm, name, spec):
     """Turns of the recorded skeleton, laid on this one; places come from this one's own bones. A walk stays on the spot, its speed is written down."""
     file, _, cut = spec.partition(":")
@@ -270,6 +275,9 @@ def motion(arm, name, spec):
                 turn = fr[bn].to_quaternion(); at = base.translation.copy()
                 if bn == "Bip01 Pelvis":
                     p = fr[bn].translation - way * (i / (len(frames) - 1)); at = Vector((p.x - a.x, p.y - a.y, p.z * rest[bn].translation.z / 0.90 if False else p.z))
+                if "Finger" in bn and bn[-1].isdigit() and bn.split("Finger")[1][0] in EASE:
+                    j = bn.split("Finger")[1]; k = 0 if len(j) == 1 else int(j[1]); own = fr[up[bn]].to_quaternion().inverted() @ turn; bent = np.degrees(own.to_euler("XYZ").z)
+                    turn = done[up[bn]].to_quaternion() @ own @ Quaternion((0, 0, 1), np.radians(0.7 * max(0, EASE[j[0]][k] - bent)))
                 want = Matrix.LocRotScale(at, turn, None)
             else: want = base
             done[bn] = want; q = base.inverted() @ want; pb[bn].rotation_mode = "QUATERNION"
@@ -326,6 +334,9 @@ def build(name, o):
             cap = body.copy(); cap.data = body.data.copy(); bpy.context.scene.collection.objects.link(cap)
             on_cap = lambda f, uv: "head" in mats[f.material_index] and (lambda u, v: v < 0.38 and u > 0.12 and not (v < 0.17 and u < 0.37))(*(sum((l[uv].uv for l in f.loops), Vector((0, 0))) / len(f.loops)))
             keep_faces(cap, on_cap); parts.append((cap, "cap"))
+        if "cap" in o:  # short hair that comes out under the edge of the cap
+            op = head.copy(); op.data = head.data.copy(); bpy.context.scene.collection.objects.link(op)
+            keep_faces(op, lambda f, uv: "opacity" in hm[f.material_index] and f.calc_center_median().z < EDGE); parts.append((op, "opacity")); print("    hair cards", len(op.data.polygons))
         keep_faces(head, lambda f, uv: "head" in hm[f.material_index])
     keep_faces(body, lambda f, uv: "body" in mats[f.material_index])
     body.shape_key_clear() if body.data.shape_keys else None
@@ -334,7 +345,7 @@ def build(name, o):
         if k in ("cap", "opacity") and p.data.shape_keys: p.shape_key_clear()
         p.name = k
     if "cap" in o:
-        cap = parts[0][0]; vs = [v.co for v in cap.data.vertices]; mid = sum(vs, Vector()) / len(vs)
+        cap = next(p for p, k in parts if k == "cap"); vs = [v.co for v in cap.data.vertices]; mid = sum(vs, Vector()) / len(vs)
         for v in cap.data.vertices: v.co = mid + Vector(((v.co.x - mid.x) * 1.075, (v.co.y - mid.y) * 1.06, (v.co.z - mid.z) * 1.02)) + Vector((0, 0, o.get("lift", 0.0)))
     if "vest" in o: parts.append((waistcoat(body), "vest"))
 
@@ -373,6 +384,7 @@ def build(name, o):
         fold = lin(bc).mean(-1, keepdims=True); wool = wool * (fold / np.median(fold)) ** 0.7
         n = T // 32; wool[-n:, :n] = (0.05, 0.028, 0.016); wool[-n:, n:3 * n] = np.array(o["vest"], np.float32) * 0.42  # buttons, pocket edges
         tex["vest"] = (save(gam(wool), name + "_vest", T), tex["body"][1], None)
+    if "cap" in o: tex["opacity"] = (save(tga(o["head"], "opacity", "color"), name + "_opacity", (512, 512)), None, None)
     if "dupatta" in o:
         a = tga(o["head"], "opacity", "color"); s, v = hue(a); w = soft(0.17, 0.10, s) * soft(0.35, 0.5, v); d = dye(a, w, o["dupatta"]); rgb = gam(lin(a[..., :3]) * (1 - w[..., None]) + d * w[..., None])
         tex["opacity"] = (save(np.concatenate([rgb, a[..., 3:]], -1), name + "_opacity", (1024, 256)), None, None)

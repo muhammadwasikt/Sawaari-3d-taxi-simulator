@@ -212,3 +212,18 @@ Nothing carried over; only `/play/?sample`.
 - Eyes less glassy. Rust instead of pale clouds on gates.
 - **Triangles** with all passes: 1.10 to 1.32 million at High, although the lane holds more: houses far away stay out of the depth pass for contact shade. Still over the budget.
 - **Way to High and Medium, proposed, not built or measured:** three cascades to two and people casting only in the first (High); no contact shade pass, one cascade, 512 px pictures, two fine figures at a time, bodies shared with other colours (Medium); Low stays as it is.
+
+## G6, third round: the levels, built and measured
+
+`docs/g6-levels.jpg`: High, Medium, Low beside each other in four views. Triangles with all passes, software renderer, eight views (Low six):
+
+| Level | Budget | Sample | What it has |
+| --- | --- | --- | --- |
+| High | 1,000,000 | 901,000 to 1,095,000 | three fine figures, two cascades of 3072, contact shade within 9 m |
+| Medium | 450,000 | 349,000 to 406,000 | same light and surfaces, two fine figures, no contact shade, two cascades of 2048 |
+| Low | 180,000 | 106,000 to 136,000 | the light picture as in the game, with the colours and things of the lane |
+
+- **The look can be carried to Medium** as far as triangles go. Frame rates are **not** known: no real graphics chip here. High is up to 10 % over. Fronts beyond 5 m are flat on Medium (gates without ribs); finer ones cost 600,000 to 750,000, so the middle form of gates and windows needs a better model.
+- **A fault of the whole game mended:** the light forms of all people had holes in their clothes (`lighter()` in `build_people.py` cut bodies open along the seams of the picture and threw away triangles across them). Seen most on Low, on the weakest phones. Now closed, 2,400 and 615 triangles instead of 2,050 and 477.
+- Fingers at ease; short hair under the edge of the elder's cap; heaps of broken blocks and bricks instead of a brown cloth; chips irregular; shade less brown.
+- Children, more bodies and carrying over wait for the owner.

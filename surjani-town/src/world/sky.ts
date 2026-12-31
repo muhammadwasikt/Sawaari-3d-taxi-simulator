@@ -13,7 +13,7 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { FINE, sky as photo, SUN } from './fine.ts';
+import { FINE, have, sky as photo, SUN } from './fine.ts';
 import { L } from './layers.ts';
 import { air, FILM } from './surface.ts';
 
@@ -108,8 +108,8 @@ export class Sky {
     this.shadows?.dispose();
     this.shadows = null;
     if (!n) return;
-    const g = new CascadedShadowGenerator(FINE ? 4096 : n > 1 ? 2048 : 1024, this.sun);
-    g.numCascades = FINE ? 3 : Math.max(2, n);
+    const g = new CascadedShadowGenerator(FINE ? have.dots : n > 1 ? 2048 : 1024, this.sun);
+    g.numCascades = FINE ? have.cascades : Math.max(2, n);
     g.shadowMaxZ = far;
     g.lambda = 0.8;
     g.stabilizeCascades = true;

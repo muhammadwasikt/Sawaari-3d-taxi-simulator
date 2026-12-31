@@ -1,4 +1,4 @@
-// Pictures and film of the sample. node tools/sample.mjs [name|film|all] [width] -> $OUT/sample-*.jpg
+// Pictures and film of the sample. node tools/sample.mjs [name|film|all] [width] [level] -> $OUT/sample-*.jpg
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { freeze, launch, open, OUT, serve } from './browser.mjs';
@@ -13,7 +13,8 @@ export const VIEWS = {
 const what = process.argv[2] ?? 'all', W = +(process.argv[3] ?? 1280), H = Math.round(W * 9 / 16 / 2) * 2;
 fs.mkdirSync(OUT, { recursive: true });
 const s = await serve(), browser = await launch();
-const start = async () => { const o = await open(browser, s.url, { level: 'high', width: W, height: H, query: 'debug&sample' }); await freeze(o.page); return o; };
+const level = process.argv[4] ?? 'high';
+const start = async () => { const o = await open(browser, s.url, { level, width: W, height: H, query: 'debug&sample' }); await freeze(o.page); return o; };
 const shot = (page, t, view) => page.evaluate(([t, view]) => {
   const g = globalThis.surjani; g.sample.view = view; g.sample.seek(t);
   const a = performance.now(); g.frame(0); if (!globalThis.warm) { for (let i = 0; i < 3; i++) g.frame(0); globalThis.warm = 1; }
@@ -29,7 +30,7 @@ if (what === 'film') {
 } else {
   const { page, errors } = await start();
   const list = Object.entries(VIEWS).filter(([n]) => what === 'all' || what.split(',').includes(n)).sort((a, b) => a[1][0] - b[1][0]);
-  for (const [n, [t, eye, to, fov]] of list) { const [d, ms, k] = await shot(page, t, { eye, to, fov }); put(`${OUT}/sample-${n}.jpg`, d); console.log(n, ms, 'ms', k, 'k triangles'); }
+  for (const [n, [t, eye, to, fov]] of list) { const [d, ms, k] = await shot(page, t, { eye, to, fov }); put(`${OUT}/sample-${n}${level === 'high' ? '' : '-' + level}.jpg`, d); console.log(n, ms, 'ms', k, 'k triangles'); }
   if (errors.length) console.log('ERRORS', errors.slice(0, 6));
 }
 await browser.close(); s.stop();

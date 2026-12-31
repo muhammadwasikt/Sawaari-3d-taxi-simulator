@@ -51,7 +51,7 @@ export function dressLane(scene: Scene, kit: Kit, houses: House[], skin: MultiMa
     for (let i = 0; i < edges.length; i += 2) if (edges[i + 1] - edges[i] > 0.16) s.box(f, edges[i], edges[i + 1], g0, n % 2 ? g1 - 0.12 : g0 + 1.05, z0, z0 + 0.025, n % 2 ? DARKTILE : GREY, 'f', 0.75);
     for (const o of h.openings) if (o.part.startsWith('gate')) { // a gate in two metals
       const m = n % 3 ? BRASS : STEEL;
-      for (let k = 0; k < 6; k++) { const y = g0 + 0.32 + k * 0.36; for (const e of [-1, 1]) s.box(f, Math.min(e * 0.09, e * (o.w / 2 - 0.12)) + o.x, Math.max(e * 0.09, e * (o.w / 2 - 0.12)) + o.x, y, y + 0.045, z0 - 0.02, z0 + 0.012, m, 'f'); }
+      for (let k = 0; k < 6; k++) { const y = g0 + 0.32 + k * 0.36; for (const e of [-1, 1]) s.box(f, Math.min(e * 0.09, e * (o.w / 2 - 0.12)) + o.x, Math.max(e * 0.09, e * (o.w / 2 - 0.12)) + o.x, y, y + 0.045, z0 - 0.02, z0 + 0.045, m, 'f'); }
     }
     for (const t of h.steps) {
       if (!t.ramp) { for (let k = 0; k < t.n; k++) { const y = (g0 * (t.n - k)) / (t.n + 1); s.box(f, t.x - t.w / 2 - 0.015, t.x + t.w / 2 + 0.015, y - 0.03, y + 0.012, (t.deep * k) / t.n, (t.deep * (k + 1)) / t.n + 0.02, n % 2 ? GREY : CEMENT, 'bf'); } continue; }
@@ -70,13 +70,22 @@ export function dressLane(scene: Scene, kit: Kit, houses: House[], skin: MultiMa
   for (const [right, y] of [[-1.35, 3.62], [-1.32, 3.7], [-1.3, 3.55], [2.05, 4.02], [2.08, 3.9]] as const) for (let k = 0; k < 7; k++) {
     const p = spot(-6 + k * 5, right), q = spot(-1 + k * 5, right); s.wire([p.x, y, p.z], [q.x, y, q.z], 0.1 + r() * 0.16, 0.011, 7, WIRE);
   }
+  // A broken lump: a box with every corner pushed about, half sunk in what lies round it
+  const lump = (x: number, y: number, z: number, big: number, p: Paint) => {
+    const f = frame(x, z, r() * 6.3, y), c = [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((k) => [i, j, k].map((v) => v * big * (0.45 + r() * 0.6))))), tilt = r() - 0.5;
+    for (const q of c) { q[1] = q[1] * 0.7 + q[0] * tilt; }
+    for (const [a, b, d, e] of [[1, 5, 7, 3], [4, 0, 2, 6], [0, 1, 3, 2], [5, 4, 6, 7], [3, 7, 6, 2]]) s.quad(f, [...c[a], ...c[b], ...c[d], ...c[e]], p, [0.6, 0.6, 1, 1]);
+  };
+  const BRICK = paint(L.CEMENT, '#b8735a'), rubble = (along: number, right: number, wide: number, n: number) => {
+    for (let k = 0; k < n; k++) { const a = r() * 6.3, q = Math.sqrt(r()) * wide, { x, z } = spot(along + Math.cos(a) * q * 1.4, right + Math.sin(a) * q), big = 0.02 + r() * r() * 0.10; lump(x, high(x, z) + (1 - q / wide) * wide * 0.38 * r() + big * 0.2, z, big, r() < 0.7 ? CEMENT : BRICK); }
+  };
   const lay = (part: string, along: number, right: number, big: number, turn = r() * 6) => { const { x, z } = spot(along, right); s.part(part, frame(x, z, 0, high(x, z)), 0, 0, 0, WHITE, { sx: big, sy: big, sz: big, turn }); };
-  lay('heap_rubble', 12.9, 2.2, 0.42); lay('heap_rubble', 0.6, -1.75, 0.3); lay('heap_trash', 20.6, -1.7, 0.5); lay('heap_sand', 24.5, 2.0, 0.5); lay('blocks', 13.6, -1.75, 0.5, 0.2); lay('crates', 5.0, 2.35, 0.7, 1.5);
+  rubble(12.9, 2.1, 0.55, 90); rubble(0.6, -1.7, 0.42, 70); lay('heap_trash', 20.6, -1.7, 0.5); lay('heap_sand', 24.5, 2.0, 0.5); lay('blocks', 13.6, -1.75, 0.5, 0.2); lay('crates', 5.0, 2.35, 0.7, 1.5);
   lay('neem_a', 26.6, -1.6, 0.8); lay('neem_b', -7.5, 2.4, 0.7);
   // Wrappers, leaves and chips of brick, most along the walls
   for (let k = 0; k < 230; k++) {
     const side = r() < 0.5 ? -1 : 1, { x, z } = spot(-6 + r() * 33, r() < 0.8 ? (side < 0 ? -1.95 + r() * r() * 1.3 : 2.3 - r() * r() * 1.5) : -1.6 + r() * 3.4), f = frame(x, z, r() * 6.3, high(x, z)), a = 0.015 + r() * r() * 0.075, b = a * (0.5 + r());
-    if (k % 3 === 0) s.box(f, -a * 0.6, a * 0.6, 0, a * 0.7, -b * 0.5, b * 0.5, r() < 0.6 ? CEMENT : paint(L.PLAIN, '#9a5a3c'), 'b', 0.7);
+    if (k % 3 === 0) lump(x, high(x, z), z, 0.008 + r() * r() * 0.03, r() < 0.7 ? CEMENT : BRICK);
     else { const u = 0.006 + r() * 0.03; s.quad(f, [-a, 0.006, b, a, u, b, a, 0.008, -b, -a, u, -b], SCRAPS[Math.floor(r() * SCRAPS.length)]); }
   }
   const d = s.done(), e = scene.getEngine(), m = new Mesh('dress', scene), n = d.pos.length / 3;
