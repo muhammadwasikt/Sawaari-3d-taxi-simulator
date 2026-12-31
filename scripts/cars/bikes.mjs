@@ -157,7 +157,7 @@ function bars(c, trim, stem, mirrors = true) {
   trim('chassis', c.pedal ? 'blackMatte' : 'chrome', join(rod([-gx, top, gz], [-0.07, top - 0.02, stem], 0.011), rod([gx, top, gz], [0.07, top - 0.02, stem], 0.011), rod([-0.07, top - 0.02, stem], [0.07, top - 0.02, stem], 0.014), rod([0, top - 0.02, stem], [0, top - 0.2, stem + 0.05], 0.024)));
   trim('chassis', 'rubber', join(...[1, -1].map((s) => rod([s * (gx - 0.09), top, gz + 0.02], [s * (gx + 0.01), top, gz - 0.005], 0.017))));
   if (!mirrors) return;
-  trim('chassis', 'blackMatte', join(...[1, -1].flatMap((s) => [rod([s * (gx - 0.12), top, gz + 0.04], [s * (gx - 0.04), top + 0.17, gz + 0.06], 0.006, 0.006, 6), ball(0.055, { at: [s * (gx - 0.04), top + 0.2, gz + 0.06], scale: [1, 0.72, 0.3] }, 12)])));
+  trim('chassis', 'blackMatte', join(...[1, -1].flatMap((s) => [rod([s * (gx - 0.12), top, gz + 0.04], [s * (gx - 0.04), top + 0.18, gz + 0.06], 0.011, 0.01, 8), ball(0.055, { at: [s * (gx - 0.04), top + 0.2, gz + 0.06], scale: [1, 0.72, 0.3] }, 12)])));
   trim('chassis', 'chrome', join(...[1, -1].map((s) => solid(new THREE.CircleGeometry(0.047, 14), { at: [s * (gx - 0.04), top + 0.2, gz + 0.041], turn: [0, Math.PI, 0], scale: [1, 0.72, 1] }))));
 }
 
@@ -219,6 +219,8 @@ function sport(c, { put, trim }) {
   for (const [name, s] of [['indicator_l', 1], ['indicator_r', -1]]) put('chassis', name, join(box(0.05, 0.018, 0.03, 0.007, { at: [s * 0.12, 0.93, -0.93] }), box(0.02, 0.02, 0.05, 0.007, { at: [s * 0.2, 0.86, 0.56] })));
   trim('chassis', 'white', box(0.17, 0.11, 0.008, 0.003, { at: [0, 0.78, -0.92], turn: [-0.3, 0, 0] }));
   trim('chassis', 'plastic', rod([0, 0.92, -0.86], [0, 0.74, -0.9], 0.02, 0.012, 6));
+  // The rear indicators on a stalk under the tail
+  trim('chassis', 'blackMatte', rod([-0.12, 0.93, -0.93], [0.12, 0.93, -0.93], 0.009, 0.009, 6));
   bars(c, trim, f - 0.22);
 }
 
@@ -305,7 +307,9 @@ function bicycle(c, { put, trim, node }) {
   trim('chassis', 'blackMatte', join(sweep([[seatTop[2] - 0.14, c.seat[1], 0.075, 0.03], [seatTop[2], c.seat[1] + 0.005, 0.05, 0.028], [seatTop[2] + 0.14, c.seat[1], 0.02, 0.02]], 2.4, 12, 8), rod([0, seatTop[1] - 0.1, seatTop[2]], [0, seatTop[1], seatTop[2]], 0.013),
     ...[1, -1].map((s) => rod([s * 0.055, 0.68, f - 0.17], [s * 0.055, r, f], 0.018, 0.014)), rod([-0.06, 0.68, f - 0.17], [0.06, 0.68, f - 0.17], 0.018)));
   trim('chassis', 'steel', join(solid(new THREE.CylinderGeometry(0.085, 0.085, 0.005, 24).rotateZ(Math.PI / 2), { at: [-0.05, bbY, bbZ] }), solid(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16).rotateZ(Math.PI / 2), { at: [-0.05, r, -f] }), rod([-0.05, bbY + 0.083, bbZ], [-0.05, r + 0.044, -f], 0.004, 0.004, 5), rod([-0.05, bbY - 0.083, bbZ], [-0.05, r - 0.044, -f], 0.004, 0.004, 5)));
-  put('chassis', 'headlight_l', ball(0.024, { at: [0, c.grip[1] - 0.05, c.grip[2] + 0.12] }, 10));
+  // The lamp sits on a bracket at the stem
+  put('chassis', 'headlight_l', ball(0.024, { at: [0, c.grip[1] - 0.09, f - 0.155] }, 10));
+  trim('chassis', 'blackMatte', box(0.034, 0.034, 0.07, 0.008, { at: [0, c.grip[1] - 0.09, f - 0.2] }));
   put('chassis', 'taillight', box(0.04, 0.035, 0.02, 0.008, { at: [0, c.seat[1] - 0.14, seatTop[2] - 0.07] }));
   bars(c, trim, f - 0.27, false);
   // Everything that turns, each part modelled downwards from its joint
@@ -378,7 +382,7 @@ function shapes(c, tools) {
   trim('chassis', 'steel', join(...[1, -1].map((s) => rod([s * 0.075, r, f], [s * 0.07, c.scooter ? 0.5 : 0.84, stem + 0.03], 0.021, 0.024))));
   trim('chassis', 'blackMatte', join(
     rod([-c.grip[0], top, c.grip[2]], [-0.08, top + 0.0, stem], 0.015), rod([c.grip[0], top, c.grip[2]], [0.08, top, stem], 0.015), rod([-0.08, top, stem], [0.08, top, stem], 0.018), rod([0, top, stem], [0, top - 0.18, stem + 0.05], 0.03),
-    ...[1, -1].flatMap((s) => [rod([s * (c.grip[0] - 0.12), top, c.grip[2] + 0.04], [s * (c.grip[0] - 0.05), top + 0.17, c.grip[2] + 0.06], 0.007, 0.007, 6), ball(0.058, { at: [s * (c.grip[0] - 0.05), top + 0.2, c.grip[2] + 0.06], scale: [1, 0.68, 0.3] }, 12)])
+    ...[1, -1].flatMap((s) => [rod([s * (c.grip[0] - 0.12), top, c.grip[2] + 0.04], [s * (c.grip[0] - 0.05), top + 0.18, c.grip[2] + 0.06], 0.011, 0.01, 8), ball(0.058, { at: [s * (c.grip[0] - 0.05), top + 0.2, c.grip[2] + 0.06], scale: [1, 0.68, 0.3] }, 12)])
   ));
   trim('chassis', 'chrome', join(...[1, -1].map((s) => solid(new THREE.CircleGeometry(0.05, 14), { at: [s * (c.grip[0] - 0.05), top + 0.2, c.grip[2] + 0.041], turn: [0, Math.PI, 0], scale: [1, 0.68, 1] }))));
   // Mudguard over the front wheel

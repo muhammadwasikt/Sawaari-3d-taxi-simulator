@@ -751,7 +751,7 @@ export class PedestrianManager {
     if (alone) {
       const { x, z, yaw } = alone.stay!;
       const [nx, nz] = [x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95];
-      if (!this.isFree(nx, nz) || !lonely(nx, nz) || !unseen(nx, nz)) return;
+      if (!this.isFree(nx, nz, 0.4) || !lonely(nx, nz) || !unseen(nx, nz)) return;
       stand(nx, nz, yaw + Math.PI + 0.2, null, alone);
       alone.stay!.with = w;
       return;

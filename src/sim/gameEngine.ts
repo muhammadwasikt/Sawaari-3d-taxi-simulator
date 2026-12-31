@@ -2090,6 +2090,7 @@ export class SawariGameEngine {
     // Nobody drives or walks through the lens of a scene
     const lens = this.shot ? { x: this.camera.position.x, z: this.camera.position.z } : null;
     this.traffic.quiet = this.emergency.place;
+    this.traffic.eye = this.camera.position;
     this.traffic.view = this.pedestrians.view = { x: phys.position.x, z: phys.position.z, headingRad: playerHeading, seen: this.seenByPlayer };
     const playerBox = this.taxiBox(phys.position.x, phys.position.z, playerHeading);
     this.traffic.update(

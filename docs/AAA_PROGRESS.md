@@ -278,6 +278,12 @@ Second round, after looking at pictures (`check-limbs` on the build before: driv
 - The hand beside the door holds it, the other lies on the thigh; knees bend instead of a deep bow; hands hang relaxed on the way to the seat; feet are lifted over the sill one after the other. The rickshaw is entered in steps: a foot on the floor, a hand on the post, the other foot, turn, sit.
 - `check-limbs` also measures trunk and legs against seats and panels, arms against the own chest, and that a foot stands until the hips sit. A fault counts when it lasts four pictures (0.13 s) or is deeper than 8 cm; shorter and smaller ones are printed as notes. All nine cars pass with six figures. Left as notes: 2 to 4 cm for one or two pictures in hatchback, SUV, pickup, van and jeep.
 
+## Riders and traffic near by
+
+- Riders: hair stays under the helmet, the hands lie on the grips with the fingers round them, mirrors stand on visible stalks, the lamp of the bicycle sits on the stem (`src/3d/riders.ts`, `scripts/cars/bikes.mjs`).
+- Plain dolls, black discs for wheels, jagged arches and cabs without a driver are the distant models of the traffic. They were shown whenever the player's car was more than 36 m away, even right before the camera. Now the distance to the camera counts as well; in the game itself, where the camera follows the car, nothing is drawn more.
+- People who talk: in all four cities none of about 12,000 observed places touches shop goods, benches, bins or posts. The one seen in crates could not be repeated; the second person now keeps 0.4 m instead of 0.2 m.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

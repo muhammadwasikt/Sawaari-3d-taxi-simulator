@@ -242,6 +242,8 @@ export class TrafficManager {
   private agents: TrafficAgent[] = [];
   /** Beyond this distance cars use their light version. */
   detailRangeM = 36;
+  /** From where the street is looked at: what is near to it is shown in full, also when that is not the player's car. */
+  eye: { x: number; z: number } | null = null;
   /** Share of the usual traffic; automatic quality takes some away before the picture gets blurred. */
   crowd = 1;
   /** Cars stay as they look from afar; nothing more is loaded for them. */
@@ -1264,7 +1266,8 @@ export class TrafficManager {
           a.model.root.position.set(a.x, 0, a.z);
           a.model.root.rotation.set(0, a.headingRad, a.leanRad);
           // A margin between the two distances keeps a car from flickering between versions
-          a.near = pDist < (a.near ? this.detailRangeM + 5 : this.detailRangeM);
+          const eyeM = this.eye ? Math.min(pDist, Math.hypot(this.eye.x - a.x, this.eye.z - a.z)) : pDist;
+          a.near = eyeM < (a.near ? this.detailRangeM + 5 : this.detailRangeM);
           a.model.contactShadow.visible = a.near || !a.model.farModel;
           if (a.model.farModel) setVehicleDetail(a.model, a.near);
           else for (const w of a.model.wheels) w.steerPivot.visible = pDist < 80;
