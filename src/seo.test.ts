@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { PAGES, VIDEO_DAY } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
-import { headersFile, redirectsFile, type HostSettings } from '../site/cloudflare';
+import { FILM_FOLDERS, filmHeaders, headersFile, redirectsFile, type HostSettings } from '../site/cloudflare';
 import { iconFiles } from '../site/icons';
 import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderClosed, renderHome } from '../site/home';
 import { GAME_PARAMS, renderLanding } from '../site/landing';
@@ -60,7 +60,12 @@ test('the files for Cloudflare say the same as vercel.json', () => {
   assert.ok(!paths.some((p) => /[():|]/.test(p)));
 
   const wrangler = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
-  assert.deepEqual(wrangler.assets, { directory: './dist', html_handling: 'none', not_found_handling: '404-page' });
+  assert.deepEqual(wrangler.assets, { binding: 'ASSETS', directory: './dist', html_handling: 'none', not_found_handling: '404-page', run_worker_first: FILM_FOLDERS.map((dir) => `${dir}*.mp4`) });
+  assert.equal(filmHeaders([['/promo/a.mp4', 12]]), '\n/promo/a.mp4\n  X-File-Size: 12\n');
+  // A film anywhere else would not play in Safari
+  const films = (fs.readdirSync('public', { recursive: true }) as string[]).filter((f) => f.endsWith('.mp4'));
+  assert.ok(films.length >= 3);
+  for (const f of films) assert.ok(FILM_FOLDERS.includes(`/${f.slice(0, f.lastIndexOf('/') + 1)}`), f);
 });
 
 test('no link inside the site leads nowhere, and no page is left without one', () => {

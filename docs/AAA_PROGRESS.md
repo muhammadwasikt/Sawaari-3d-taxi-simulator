@@ -245,6 +245,8 @@ Checks: states, hang, handling, crashes, drop-off, traffic, smooth, corners, sta
 
 `wrangler.jsonc`, and `_headers` and `_redirects` written from `vercel.json` at build time (`site/cloudflare.ts`). `scripts/check-hosting.mjs` against `wrangler dev`: all 94 addresses answer as promised. Not deployed from here. The build there needs the same variables as on Vercel (`VITE_ADSENSE_CLIENT` and the others in `.env.example`); without `VITE_SITE_URL` it takes www.playsawari.online.
 
+Films: static files there answer a Range request with 200 and the whole file, and Safari plays no film that way. The three `.mp4` files (`/promo/`, `/assets/site/`) therefore go through a small Worker (`site/worker.ts`, `site/range.ts`), which gives 206, 416 and 304; `run_worker_first` in `wrangler.jsonc` names only them. Each request to a film counts against the daily limit of the free plan; past it films answer 429 and the rest of the site goes on. A film in another folder needs its folder in `FILM_FOLDERS` and `wrangler.jsonc`: a unit test says so. `scripts/check-hosting.mjs` asks for them in parts too.
+
 ## Films for social media
 
 Upright 1080 x 1920, 33 s, and wide 1920 x 1080, 45 s: `scripts/shots/social.mjs`, `promo-video/src/SawariSocial.tsx`, music by `generate-audio.mjs wide|upright`. The finished files are not in the repository. The gameplay video of the site is the wide one in 720p.

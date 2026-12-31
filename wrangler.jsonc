@@ -1,12 +1,16 @@
 {
-  // The site on Cloudflare: only files, no code of its own. Addresses and headers come from vercel.json: site/cloudflare.ts
+  // The site on Cloudflare: only files, and a small Worker for the films alone (parts of a film: site/worker.ts). Addresses and headers come from vercel.json: site/cloudflare.ts
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "sawaari-3d-taxi-simulator",
   "compatibility_date": "2026-12-01",
+  "main": "site/worker.ts",
   "assets": {
+    "binding": "ASSETS",
     "directory": "./dist",
     // Addresses keep their .html, as in the sitemap
     "html_handling": "none",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    // Every request to these counts on the free plan; past its daily limit they answer 429, all other addresses go on
+    "run_worker_first": ["/promo/*.mp4", "/assets/site/*.mp4"]
   }
 }

@@ -8,7 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
 import { renderClosed, renderHome } from './site/home';
 import { renderLanding } from './site/landing';
-import { headersFile, redirectsFile } from './site/cloudflare';
+import { FILM_FOLDERS, filmHeaders, headersFile, redirectsFile } from './site/cloudflare';
 import { icon, iconFiles } from './site/icons';
 import { HD_MODELS } from './src/config/hdModels';
 
@@ -111,7 +111,8 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
       }
       const host = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
       fs.writeFileSync(path.join(outDir, '_redirects'), redirectsFile(host));
-      fs.writeFileSync(path.join(outDir, '_headers'), headersFile(host, Object.keys(bundle).map((f) => `/${f}`)));
+      const films = FILM_FOLDERS.flatMap((dir) => fs.readdirSync(path.join(outDir, dir)).filter((f) => f.endsWith('.mp4')).map((f) => [dir + f, fs.statSync(path.join(outDir, dir, f)).size] as const));
+      fs.writeFileSync(path.join(outDir, '_headers'), headersFile(host, Object.keys(bundle).map((f) => `/${f}`)) + filmHeaders(films));
       const ads = path.join(outDir, 'ads.txt');
       fs.writeFileSync(ads, adsTxt(settings.adsense, fs.readFileSync(ads, 'utf8')));
     },

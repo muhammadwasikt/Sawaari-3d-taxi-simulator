@@ -21,6 +21,14 @@ export function redirectsFile({ redirects, rewrites }: HostSettings): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** Tells site/worker.ts how long a film is: the static files do not say so when asked with HEAD. It never leaves the Worker. */
+export const SIZE_HEADER = 'X-File-Size';
+/** The folders of the films it serves, as in `run_worker_first` of wrangler.jsonc. */
+export const FILM_FOLDERS = ['/promo/', '/assets/site/'];
+
+/** `sizes`: address and bytes of every film. */
+export const filmHeaders = (sizes: readonly (readonly [string, number])[]): string => sizes.map(([path, bytes]) => `\n${path}\n  ${SIZE_HEADER}: ${bytes}\n`).join('');
+
 /** A name with a hash in it: such a file never changes. */
 const HASHED = /-[\w-]{8}\.\w+$/;
 
