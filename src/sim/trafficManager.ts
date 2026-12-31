@@ -171,8 +171,9 @@ const DRAW_RANGE_M = 190;
 /** Cars at the kerb are drawn up to here. */
 const PARKED_RANGE_M = 125;
 /** So many parked cars have their whole model, within this distance. */
-const PARKED_CLOSE = 3;
+const PARKED_CLOSE = 4;
 const PARKED_CLOSE_M = 22;
+const PARKED_AHEAD_M = 16;
 /** Lorries and buses keep to roads at least this wide. */
 const HEAVY_MIN_ROAD_M = 6.5;
 const COMFORT_BRAKE = 3.4;
@@ -402,6 +403,7 @@ export class TrafficManager {
   parked: readonly ParkedCar[] = [];
   /** How many of them are shown at most. */
   parkedMost = 26;
+  private parkedWay = { x: 0, z: 0 };
   private parkedAt = { x: 1e9, z: 1e9 };
   /** Whole models for the parked cars right beside the player; the simple shape is meant for a distance. */
   private closeUp = new Map<ParkedCar, VehicleModelInstance | null>();
@@ -409,9 +411,11 @@ export class TrafficManager {
   private closeParts: { textures: TextureBundle; prepare: (root: THREE.Object3D) => Promise<unknown> } | null = null;
 
   /** Fetches the models of the nearest ones, one at a time, and lets go of those left behind. */
-  private bringClose(near: { car: ParkedCar; d: number }[]): void {
+  /** `way`: where the taxi is going. Whoever stands ahead is made whole early, for it takes a moment and one drives on meanwhile. */
+  private bringClose(all: { car: ParkedCar; d: number }[], at: { x: number; z: number }, way: { x: number; z: number }): void {
     const { closeParts: parts } = this;
     if (!parts) return;
+    const near = all.map(({ car, d }) => ({ car, d: d - (PARKED_AHEAD_M * Math.max(0, (car.x - at.x) * way.x + (car.z - at.z) * way.z)) / Math.max(d, 1) })).sort((a, b) => a.d - b.d);
     const most = this.onlyFar || this.detailRangeM < 30 ? 0 : PARKED_CLOSE;
     const wanted = near.filter((c) => c.d < PARKED_CLOSE_M).slice(0, most).map((c) => c.car);
     for (const [car, model] of this.closeUp) {
@@ -453,9 +457,11 @@ export class TrafficManager {
 
   private showParked(at: { x: number; z: number }): void {
     if (this.parked.length === 0 || Math.hypot(at.x - this.parkedAt.x, at.z - this.parkedAt.z) < 7) return;
+    const gone = Math.hypot(at.x - this.parkedAt.x, at.z - this.parkedAt.z);
+    if (gone < 60) this.parkedWay = { x: (at.x - this.parkedAt.x) / gone, z: (at.z - this.parkedAt.z) / gone };
     this.parkedAt = { x: at.x, z: at.z };
     const near = this.parked.map((car) => ({ car, d: Math.hypot(car.x - at.x, car.z - at.z) })).filter((c) => c.d < PARKED_RANGE_M).sort((a, b) => a.d - b.d);
-    this.bringClose(near);
+    this.bringClose(near, at, this.parkedWay);
     this.fleet?.park(near.slice(0, this.parkedMost).map((c) => c.car).filter((car) => !this.closeUp.get(car)));
     // They stand there as well, in their own models
     for (const [car, model] of this.closeUp) if (model) this.fleet?.standing.push(car);
