@@ -10,6 +10,8 @@ export interface SectorPack {
   spots: { x: number; y: number; k: string; n: string | null }[]; start: [number, number, number];
   /** x, z, radius: stretches of the main streets where the market is at its thickest. Chosen, not known */
   bazaars: [number, number, number][];
+  /** Only in the sample: number of a house -> its front, wall and gate, chosen by hand after photographs of such lanes */
+  paint?: Record<number, { front: number; wall: string; trim: string; gate: string }>;
 }
 
 export interface Plot { x: number; z: number; w: number; d: number; face: number; rank: number; apron: number; free: number; big: boolean; inside: boolean; seed: number; floors: number }

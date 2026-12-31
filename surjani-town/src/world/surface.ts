@@ -170,6 +170,9 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
   c = mix(c, c * 0.42, smoothstep(0.70, 0.84, big.r * 0.55 + fine.r * 0.45) * uAir.w);
   shine = pool * 0.6;
   warm = uAir.y * (1.0 - uSky.w) * 0.5 * exp(min(d.b, 0.0) * 0.34) * (0.35 + big.g);
+#ifdef S_FINE
+  { float damp = smoothstep(-1.1, -0.1, d.b + (fine.g - 0.5) * 1.1) * smoothstep(0.40, 0.62, big.g * 0.5 + fine.r * 0.5); c *= 1.0 - 0.42 * damp; shine = max(shine, damp * 0.10); } // water that runs along the walls
+#endif
   c *= 1.0 - 0.38 * smoothstep(-0.55, 0.1, d.b); // shade where walls meet the ground
 #ifdef S_BUMP
   { float l = firm > 0.5 ? ${L.DUST}.0 : ${L.SAND}.0; vec2 n = texture(sSlope, vec3(p / 2.5, l)).rg * 2.0 - 1.0;
@@ -202,7 +205,7 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
     c *= 0.93 + 0.14 * c3.b; }
   if (l == ${L.METAL}.0 || l == ${L.SHUTTER}.0 || l == ${L.IRON}.0) { // sheet iron: rust from below and in scratches, dust on the lower half, paint bleached above
     vec3 c2 = texture(sColour, vec3(q / 0.9, ${L.CLOUDS}.0)).rgb, c3 = texture(sColour, vec3(q.yx / 0.33, ${L.CLOUDS}.0)).rgb; float low = smoothstep(1.7, 0.15, vPositionW.y);
-    float rust = smoothstep(0.63, 0.70, c2.g * 0.6 + c3.r * 0.4 + 0.16 * low - 0.04);
+    float rust = smoothstep(0.66, 0.73, c2.g * 0.6 + c3.r * 0.4 + 0.16 * low - 0.04);
     c = mix(c, vec3(0.45), 0.10 * c2.b * (1.0 - low)); c = mix(c, vec3(0.42, 0.33, 0.24), 0.30 * low * (0.4 + c2.r));
     c = mix(c, mix(vec3(0.10, 0.045, 0.022), vec3(0.24, 0.11, 0.05), c3.g), rust * 0.85); }
 #endif

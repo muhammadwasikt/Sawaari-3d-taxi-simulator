@@ -343,10 +343,11 @@ def build(name, o):
     hc = tga(o["head"], "head", "color")[..., :3]; m = is_skin(hc)[..., None]; h = lin(hc); h = h * (1 - m) + h * skin * m
     # the eye lies in its own round: whites in the shade of the lids, the iris in the colour wanted
     eu, ev = EYE.get(o["head"], (0.262, 0.932)); H = hc.shape[0]; y, x = np.mgrid[0:H, 0:H]; r = np.hypot(x - eu * H, y - ev * H) / H
-    white = soft(0.062, 0.045, r)[..., None]; h = h * (1 - white * (1 - np.array((0.62, 0.57, 0.53))))
+    white = soft(0.062, 0.045, r)[..., None]; h = h * (1 - white * (1 - np.array((0.50, 0.45, 0.41))))
     # teeth and gums lie in the shade of the lips, and no sky is mirrored in there
     mouth = blur(((x < 0.225 * H) & (y > 0.60 * H) & (r > 0.078)).astype(np.float32), 2)[..., None]; h = h * (1 - 0.72 * mouth)
     hr = rough(tga(o["head"], "head", "specular"), 0.74, 1.15); hr = hr * (1 - mouth) + np.array((1, 0.97, 0)) * mouth
+    hr = np.maximum(hr, np.array((0, 0.62, 0)) * white)  # an eye under lids mirrors less sky than a ball in the open
     if "eyes" in o: ring = soft(0.0195, 0.0175, r)[..., None]; h = h * (1 - ring) + h.mean(-1, keepdims=True) * np.array(o["eyes"], np.float32) * ring
     if "dupatta" in o:
         s, v = hue(hc); w = blur(soft(0.17, 0.10, s) * soft(0.35, 0.5, v) * 1.0, 1.0); w[int(0.8 * len(w)):, : int(0.36 * len(w))] = 0

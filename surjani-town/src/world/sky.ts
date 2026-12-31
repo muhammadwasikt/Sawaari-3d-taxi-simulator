@@ -26,7 +26,7 @@ const DUSK: Light = { sun: [1, 0.6, 0.32], sunPower: 0.55, dome: [0.75, 0.72, 0.
 const NIGHT: Light = { sun: [0.55, 0.66, 1], sunPower: 0.07, dome: [0.55, 0.62, 0.9], domePower: 0.1, earth: [0.3, 0.26, 0.24], top: [0.008, 0.012, 0.03], low: [0.05, 0.045, 0.05], cloud: 0.3, exposure: 1.9, night: 1 };
 
 /** Strength of the sun beside a sky that gives a white floor 1 */
-const FINE_SUN = 7;
+const FINE_SUN = 10;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 function blend(a: Light, b: Light, t: number): Light {
   const out = {} as Record<string, unknown>;
@@ -161,7 +161,7 @@ export class Sky {
     if (FINE) { // one hour only, that of the photographed sky
       const dir = new Vector3(-SUN[0], -SUN[1], -SUN[2]).normalize(), p = this.paint;
       this.sun.direction = dir; this.sun.diffuse = this.sun.specular = new Color3(1, 0.915, 0.79); this.sun.intensity = FINE_SUN; this.dome.intensity = 0;
-      air.haze = [1.02, 1.0, 0.96]; air.sky = [0.9, 0.95, 1]; air.exposure = 1.0; air.night = 0; air.wet = 0;
+      air.haze = [0.86, 0.94, 1.02]; air.sky = [0.9, 0.95, 1]; air.exposure = 1.0; air.night = 0; air.wet = 0;
       p.setVector4('uAir', new Vector4(air.exposure, 0, 0, 0)); p.setVector4('uHaze', new Vector4(...(air.haze as V), air.far));
       return;
     }

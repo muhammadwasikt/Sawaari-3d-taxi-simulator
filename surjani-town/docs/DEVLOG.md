@@ -203,3 +203,12 @@ Only with `/play/?sample`; the game itself is as before, except that gate frames
 - Pictures from the running game: `docs/g6-*.jpg`. `node tools/sample.mjs all` makes them, `film` the film (scratch, not in the repository).
 - Weak: eyes a little too light and glassy; hair of the elder is short cards; cloth moves with the bones only, not by itself; the rickshaw is the old model with new light; edges of steps and plinths are still sharp; one hour of the day only; people do not touch or hold anything yet; the owner's photos P1 to P8 are not here, so no comparison side by side with them, only with the video by eye.
 - After the auditor's first look: herringbone, buttons and pocket edges on the waistcoat, rust and dust on gates and shutters (sample only), more contrast, the blank yellow card taken off every rickshaw, sources of each head, body and motion in `ASSET_INVENTORY.md`. Still open: stiff, spread hands; hair at the edge of the elder's cap; cloth and feet in motion were looked at in single frames only.
+
+## G6, second round on the same lane (after `audits/realism-sample.md`)
+
+Nothing carried over; only `/play/?sample`.
+- **Colour and contrast:** blue sky, stronger sun, darker shade, less haze; nine houses painted by hand (`SAMPLE_PAINT` in `src/world/dress.ts`: turquoise, orange, cream, blue-grey tile, yellow).
+- **Life** (`dress.ts`): four motorcycles, plants in pots, tiled ramps with small steps, tiles between the doors, fins and slabs on the fronts, gates in two metals, 17 cables across and five along the lane, rubble, crates, 230 wrappers and chips, damp along the walls, two trees.
+- Eyes less glassy. Rust instead of pale clouds on gates.
+- **Triangles** with all passes: 1.10 to 1.32 million at High, although the lane holds more: houses far away stay out of the depth pass for contact shade. Still over the budget.
+- **Way to High and Medium, proposed, not built or measured:** three cascades to two and people casting only in the first (High); no contact shade pass, one cascade, 512 px pictures, two fine figures at a time, bodies shared with other colours (Medium); Low stays as it is.

@@ -25,6 +25,7 @@ import { readKit } from './world/kit.ts';
 import { Marks, Prop } from './world/props.ts';
 import { fetchWithProgress, insidePolygon, type SectorPack } from './world/pack.ts';
 import { Sky } from './world/sky.ts';
+import { SAMPLE_PAINT } from './world/dress.ts';
 import { FINE, loadSky } from './world/fine.ts';
 import { air, loadSurfaces } from './world/surface.ts';
 import type { Sample } from './sample.ts';
@@ -123,6 +124,7 @@ export class Game {
     ]);
     const read = (b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b));
     this.pack = read(json);
+    if (FINE) this.pack.paint = SAMPLE_PAINT;
     this.sky = new Sky(this.scene, surfaces.noise);
     this.sky.setShadows(q.shadows, q.shade);
     this.town = new Town(this.scene, this.pack, read(table), blob, surfaces, this.sky);
@@ -153,7 +155,7 @@ export class Game {
     this.life.counts = { traffic: q.traffic, people: q.people, posts: q.posts };
     this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
     this.life.arrive();
-    if (FINE) this.sample = await (await import('./sample.ts')).makeSample(this);
+    if (FINE) this.sample = await (await import('./sample.ts')).makeSample(this, kit);
     progress.set(0.95);
     await this.scene.whenReadyAsync();
     progress.set(1);

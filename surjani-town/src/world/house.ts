@@ -95,12 +95,14 @@ function plan(plot: Plot, seed: number, busy: boolean): House {
 /** Plans every house; a house that would look like one near it is thrown anew. */
 export function planTown(pack: SectorPack): House[] {
   const cells = new Map<string, House[]>();
-  return pack.plots.map((row) => {
+  return pack.plots.map((row, n) => {
     const plot = readPlot(row), i = Math.floor(plot.x / 20), j = Math.floor(plot.z / 20);
     const near: House[] = [], busy = inBazaar(pack, plot.x, plot.z);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.push(...(cells.get(`${i + a},${j + b}`) ?? []));
     let h = plan(plot, plot.seed, busy);
     for (let k = 1; k < 8 && near.some((n) => Math.hypot(n.plot.x - plot.x, n.plot.z - plot.z) < 20 && twins(n, h)); k++) h = plan(plot, (plot.seed + k * 7919) >>> 0, busy);
+    const by = pack.paint?.[n];
+    if (by) h = { ...h, front: by.front, colour: by.wall, palette: [dye(by.wall), dye(by.trim), dye(by.gate), h.palette[3]], sideColour: h.side === L.PLASTER ? dye(by.wall) : h.sideColour };
     const key = `${i},${j}`;
     if (cells.has(key)) cells.get(key)!.push(h); else cells.set(key, [h]);
     return h;

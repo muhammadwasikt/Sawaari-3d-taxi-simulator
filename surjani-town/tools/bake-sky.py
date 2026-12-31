@@ -38,8 +38,8 @@ a *= (np.minimum(lum, top) / np.maximum(lum, 1e-9))[..., None]
 w = np.cos(el) * (np.pi / H) * (2 * np.pi / W); E = (a * (np.maximum(np.sin(el), 0) * w)[:, None, None]).sum((0, 1)); print("light from the sky", E)
 a /= E.mean() / np.pi  # a white floor under the open sky is 1
 E = E / (E.mean() / np.pi); print("sky", E / np.pi)
-# Karachi's air: less blue, whiter towards the horizon
-g = a.mean(-1, keepdims=True); a = a * 0.62 + g * np.array([1.03, 1.0, 0.95]) * 0.38
+# On clear winter days the sky over Surjani is plainly blue, paler towards the horizon
+g = a.mean(-1, keepdims=True); up2 = np.clip(el / 0.9, 0, 1)[:, None, None]; a = a * np.array([0.92, 1.0, 1.07]) ** (0.4 + up2); a = np.maximum(g + (a - g) * (1.0 + 0.55 * up2), 0) * (1 - 0.22 * up2)
 seen = a.copy()
 lit = SAND * (E / np.pi + np.array([1, 0.93, 0.80]) * 1.5) * 0.62  # half of the ground lies in shade
 t = np.clip(-el / 0.06, 0, 1)[:, None, None]; a = a * (1 - t) + lit * t

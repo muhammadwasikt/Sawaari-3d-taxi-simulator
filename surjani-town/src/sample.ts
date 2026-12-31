@@ -6,6 +6,8 @@ import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Game } from './game.ts';
 import { Person } from './people/person.ts';
+import { dressLane } from './world/dress.ts';
+import type { Kit } from './world/kit.ts';
 import { mapSky } from './world/fine.ts';
 
 /** The sample of the realism round (docs/REALISM.md): one lane, three people, one rickshaw. /play/?sample
@@ -20,7 +22,7 @@ interface Shot { from: number; eye: [number, number, number]; to: [number, numbe
 /** eye and aim: along, right, height */
 const SHOTS: Shot[] = [
   { from: 0, eye: [-3.5, 0.3, 1.62], to: [8, 0.2, 1.45], eye2: [-1.2, 0.3, 1.6], to2: [8, 0.4, 1.4], fov: 0.85 },
-  { from: 7, eye: [6.4, -1.5, 1.6], to: [7.9, 0.9, 1.42], eye2: [6.6, -1.1, 1.6], fov: 0.62 },
+  { from: 7, eye: [6.2, -1.75, 1.6], to: [7.9, 0.9, 1.42], eye2: [6.4, -1.55, 1.6], fov: 0.62 },
   { from: 12, eye: [7.0, -0.35, 1.62], to: [8.35, 1.05, 1.58], eye2: [7.1, -0.3, 1.62], fov: 0.48 },
   { from: 16, eye: [8.6, -0.7, 1.6], to: [6.9, 0.35, 1.58], fov: 0.5 },
   { from: 19.5, eye: [13.6, -0.9, 1.5], to: [6, 0.5, 1.35], eye2: [12.6, -0.9, 1.5], fov: 0.8 },
@@ -52,7 +54,7 @@ export class Sample {
     elder.speaks = t > there && t < 15.4 ? 1 : 0; player.speaks = t > 15.8 && t < 19.2 ? 1 : 0;
     elder.smile = 0.25; player.smile = 0.18 + 0.25 * ease(19, 20, t);
     // A woman walks the other way
-    const w = 19 - woman.speed * t; this.stand(woman, w, -1.35, Math.PI); woman.clip = woman.before = 'walk'; woman.t = t - d;
+    const w = 19 - woman.speed * t; this.stand(woman, w, -0.95, Math.PI); woman.clip = woman.before = 'walk'; woman.t = t - d;
     const head = (p: Person) => ({ x: p.at.position.x, y: p.at.position.y + 1.62, z: p.at.position.z });
     player.look = t > there - 2 ? head(elder) : null; elder.look = head(player); woman.look = null;
     for (const p of [player, elder, woman]) p.update(t, d);
@@ -66,7 +68,7 @@ export class Sample {
   seek(t: number): void { this.runs = false; if (t < this.time) this.last = -1; while (this.time < t - 1e-6) { this.time = Math.min(t, this.time + 1 / 30); this.step(0); } }
 }
 
-export async function makeSample(g: Game): Promise<Sample> {
+export async function makeSample(g: Game, kit: Kit): Promise<Sample> {
   const style = document.createElement('style'); style.textContent = '#ui{opacity:0}'; document.head.append(style);
   g.walker.place(ORIGIN.x, 0.2, ORIGIN.z);
   mapSky(g.scene, g.town.plan.houses, ORIGIN.x, ORIGIN.z);
@@ -74,6 +76,9 @@ export async function makeSample(g: Game): Promise<Sample> {
   const { x, z } = spot(10.3, 1.55);
   g.stage = []; g.stageCars = [{ kind: 'rickshaw', x, y: g.physics.heights.at(x, z), z, yaw: ORIGIN.yaw + Math.PI + 0.05, pitch: 0, roll: 0, steer: 0.25, spin: 0, dye: [1, 1, 1] }];
   for (const m of g.scene.meshes) if (/^rickshaw/.test(m.name) && !/glass/.test(m.name)) g.sky.cast(m, true);
+  for (const [a, r, turn, dye] of [[6.35, 2.28, 0.06, [0.62, 0.1, 0.1]], [3.0, -1.72, Math.PI - 0.08, [0.1, 0.11, 0.13]], [17.9, -1.95, 0.1, [0.62, 0.1, 0.1]], [19.3, 1.75, Math.PI + 0.2, [0.12, 0.2, 0.42]]] as [number, number, number, [number, number, number]][]) { const p = spot(a, r); g.stageCars.push({ kind: 'motorcycle', ...p, y: g.physics.heights.at(p.x, p.z), yaw: ORIGIN.yaw + turn, pitch: 0, roll: 0.13, steer: 0.4, spin: 0, dye }); }
+  for (const m of g.scene.meshes) if (/^motorcycle/.test(m.name)) g.sky.cast(m, true);
+  g.sky.cast(dressLane(g.scene, kit, g.town.plan.houses, g.town.skin, spot, (x, z) => g.physics.heights.at(x, z)), true);
   await g.settle();
   // Babylon turns the normals of figures with a normal map twice, which put a dark patch on every chest
   ShaderStore.ShadersStore['geometryVertexShader'] = ShaderStore.ShadersStore['geometryVertexShader'].replace('vWorldView=view*finalWorld;', 'vWorldView=view;');
@@ -81,6 +86,6 @@ export async function makeSample(g: Game): Promise<Sample> {
   ao.radius = 0.28; ao.totalStrength = 1.0; ao.base = 0; ao.samples = 16; ao.maxZ = 60; ao.minZAspect = 0.5; ao.expensiveBlur = true; ao.textureSamples = 4;
   // Fringes are pictures with holes; as whole sheets they would throw shade that nobody understands
   const rt = g.scene.geometryBufferRenderer!.getGBuffer(), list: AbstractMesh[] = [];
-  rt.getCustomRenderList = (_l, all) => { list.length = 0; for (const m of all ?? g.scene.getActiveMeshes().data as AbstractMesh[]) if (m && !/opacity|glass/.test(m.material?.name ?? '') && !/^sky$/.test(m.name)) list.push(m); return list; };
+  rt.getCustomRenderList = (_l, all) => { list.length = 0; for (const m of all ?? g.scene.getActiveMeshes().data as AbstractMesh[]) if (m && !/opacity|glass/.test(m.material?.name ?? '') && !/^(sky|far)/.test(m.name) && (m.alwaysSelectAsActiveMesh || m.getBoundingInfo().boundingSphere.centerWorld.subtract(g.camera.position).length() < 34 + m.getBoundingInfo().boundingSphere.radiusWorld * 0.5)) list.push(m); return list; };
   return new Sample(g, ...people);
 }

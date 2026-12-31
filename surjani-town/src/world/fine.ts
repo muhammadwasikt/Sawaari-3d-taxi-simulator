@@ -62,7 +62,7 @@ vec3 film(vec3 c) { c *= uAir.x;
   c = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * c;
   c = clamp((log2(max(c, 1e-6)) + 12.47393) / 16.5, 0.0, 1.0); vec3 a = c * c, b = a * a;
   c = 15.5 * b * a - 40.14 * b * c + 31.96 * b - 6.868 * a * c + 0.4298 * a + 0.1191 * c - 0.00232;
-  c = pow(max(c, 0.0), vec3(1.26)) * 1.05; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = l + (c - l) * 1.16;
+  c = pow(max(c, 0.0), vec3(1.34)) * 1.075; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = l + (c - l) * 1.16;
   c = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c;
   return clamp(c, 0.0, 1.0); }
 vec3 through(vec3 c, float d) { return mix(c, uHaze.rgb, 1.0 - exp(-pow(d / 260.0, 1.7) - pow(d / uHaze.w, 2.7) * 3.4)); }`;
@@ -78,5 +78,5 @@ float openAt(vec3 p, vec3 n) { vec4 o = texture2D(sOpen, (p.xz + n.xz * 0.9 - uO
   return v; }`;
 /** Before the parts of the light are added up: the sky only as far as one sees it, and the warm light that sunlit walls and sand throw into the shade */
 export const SHADE = `
-{ float o = openAt(vPositionW, normalW); vec3 back = surfaceAlbedo.rgb * vec3(0.44, 0.36, 0.26) * (1.0 - o) * (1.1 - 0.25 * normalW.y);
-  finalIrradiance = finalIrradiance * o + back; finalRadianceScaled *= mix(0.25, 1.0, o); }`;
+{ float o = openAt(vPositionW, normalW); vec3 back = surfaceAlbedo.rgb * vec3(0.38, 0.315, 0.235) * (1.0 - o) * (1.1 - 0.25 * normalW.y);
+  finalIrradiance = finalIrradiance * o * 0.92 + back; finalRadianceScaled *= mix(0.25, 1.0, o); }`;

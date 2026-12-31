@@ -24,7 +24,7 @@ export class Town {
   private blocks: Block[] = [];
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private busy = 0;
-  private skin: MultiMaterial;
+  readonly skin: MultiMaterial;
   private idle: (() => void)[] = [];
   private ready: Promise<void>;
   private near = [0, 0];
