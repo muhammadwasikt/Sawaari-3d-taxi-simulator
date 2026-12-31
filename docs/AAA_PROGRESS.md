@@ -285,6 +285,10 @@ Second round, after looking at pictures (`check-limbs` on the build before: driv
 - People who talk in Cairo: the crates and awning poles before the shops belong to the walls of the kit and were in no list of obstacles. Nobody stops to talk within 2 m of a shop there now.
 - The canopy of the motorcycle rickshaw is 15 cm higher, clear of the heads on the benches; the passengers have their hands on the thighs.
 
+## The owner's page for feedback
+
+`/inbox.html` (`src/inbox/`): sign in with Google, newest first, 50 at a time, filters, search, CSV, delete after a question. Who may read is decided by `firestore.rules` alone; the page holds no address and no secret. It is in the ordinary build only, is named in no other file, has no Tag Manager and no advertisements, and `vercel.json` adds noindex and no-store. `scripts/check-inbox.mjs <folder of the build>` tests it with a store of its own; the sign-in with a real Google account can only be tried on the live address.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

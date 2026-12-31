@@ -55,6 +55,7 @@ if (closed) {
 } else if (html.split('googletagmanager.com/gtm.js').length !== 2 || !html.includes('dataLayer.push({"platform":')) faults.push('Tag Manager is missing, there twice, or without the name of the portal');
 // The SDK of one portal is nothing for the others
 if (!closed) for (const f of files) if (/\.(html|js|css|json|txt)$/.test(f) && /crazygames/i.test(fs.readFileSync(f, 'utf8'))) faults.push(`${path.relative(out, f)} names CrazyGames`);
+if (files.some((f) => /inbox/.test(path.relative(out, f)))) faults.push("the owner's page is in it");
 if (files.some((f) => /(^|\/)(sw|workbox[^/]*)\.js$/.test(f))) faults.push('there is a service worker');
 if (faults.length) {
   console.error(faults.join('\n'));
