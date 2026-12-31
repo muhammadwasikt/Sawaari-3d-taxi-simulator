@@ -11,6 +11,8 @@ A new open-world browser game of Surjani Town, Karachi. It is separate from the 
 
 One session builds, another audits against `AUDIT_CHECKLIST.md`. The owner has no computer: everything runs in the cloud and is looked at in a phone or desktop browser. Write to the owner in simple Roman Urdu.
 
+**First of all now: `REALISM.md`.** It goes before further jobs and sectors.
+
 ## What the owner asked for
 
 1. Babylon.js game in the browser: third person, on foot and driving.

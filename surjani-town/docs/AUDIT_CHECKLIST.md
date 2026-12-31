@@ -21,6 +21,9 @@ For the auditing session. Check by running the build, not by reading the report.
 - [ ] Nothing imagined is called real, in the game or on the website
 
 ## Looks
+- [ ] Judged at 100% size, from two metres and in motion, not from small overview pictures
+- [ ] Beside the owner's photo at the same angle: list the three things that give the game away; no pass while one of them is people, light or interface
+- [ ] The owner has seen the sample and agreed
 - [ ] Eight fixed camera points in the gate's sector (from Sector 7 on also in 7B, against the video), at noon, evening, night and overcast, compared with the reference
 - [ ] In any view at most two houses with the same front, never side by side
 - [ ] Contact sheet of every model from four sides: proportions, holes, flipped faces, stretched textures
