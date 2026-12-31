@@ -114,6 +114,14 @@ export class HandOver {
     const { seat, back, neck, feet } = car.postureOf(driver, 'driver');
     car.seat(driver, _v.copy(seat).setX(seat.x + side * shift * k), 0, 1, car.cabin.floor, feet);
     driver.slouch(back, neck);
+    // Leaning across, the other hand goes along the rim to where its arm still reaches
+    const pivot = car.model.steeringWheelPivot;
+    if (own || !pivot || car.spec.vehicleClass === 'tuk_tuk') return;
+    const s = this.driverHand === 'l' ? -1 : 1;
+    const a = THREE.MathUtils.lerp(0.35, 1.75, Math.min(1, k * 1.4));
+    const turned = pivot.rotation.z - ((pivot.userData.baseRotZ as number | undefined) ?? 0);
+    const at = s > 0 ? a - turned : Math.PI - a - turned;
+    driver.reach(s > 0 ? 'l' : 'r', pivot.localToWorld(_v.set(Math.cos(at) * 0.18, Math.sin(at) * 0.18, 0)), 12, true);
     driver.play({ sit: 1 }).bend(0.1 * k).lean(side * Math.asin(THREE.MathUtils.clamp((need - shift) / 0.4, 0, own ? 0.5 : 0.99)) * k);
   }
 
@@ -284,7 +292,7 @@ export function smallWave(actor: Actor, side: Side, t: number): void {
   const s = side === 'l' ? 1 : -1;
   const [sin, cos] = [Math.sin(actor.yaw), Math.cos(actor.yaw)];
   // It comes up beside the body, not through whatever stands before it
-  const [across, ahead] = [s * (0.33 + 0.055 * Math.sin(t * 13)), 0.2 * Math.min(1, t * 2.6) - 0.17];
+  const [across, ahead] = [s * (0.42 + 0.055 * Math.sin(t * 13)), 0.2 * Math.min(1, t * 2.6) - 0.17];
   const shoulder = actor.bone(`arm_${side}`)?.getWorldPosition(_a).y ?? actor.position.y + 1.35;
-  actor.reach(side, _v.set(actor.position.x + cos * across + sin * ahead, shoulder + 0.12, actor.position.z - sin * across + cos * ahead), 12);
+  actor.reach(side, _v.set(actor.position.x + cos * across + sin * ahead, shoulder + 0.2, actor.position.z - sin * across + cos * ahead), 12);
 }
