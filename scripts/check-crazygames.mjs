@@ -325,7 +325,7 @@ if (part('ad')) {
   await go();
   await page.waitForTimeout(500);
   const asking = await now();
-  const blocked = await frame.evaluate(() => document.querySelector('[data-action="continue-after-fare"]').disabled);
+  const blocked = await frame.evaluate(() => { const b = document.querySelector('[data-action="continue-after-fare"]'); return b.disabled && b.getAttribute('aria-busy') === 'true' && getComputedStyle(b).animationName === 'g-wait'; });
   await frame.evaluate(() => window.__adCalls.adStarted());
   await page.waitForTimeout(11000);
   const during = await now();

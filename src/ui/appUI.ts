@@ -645,6 +645,7 @@ export class SawariUI {
           // The bill stays, and its button can be pressed once only
           if (this.inBreak) return;
           this.inBreak = (target as HTMLButtonElement).disabled = true;
+          target.setAttribute('aria-busy', 'true');
           void this.betweenRides().then(() => {
             this.inBreak = false;
             goOn();
