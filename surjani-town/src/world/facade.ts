@@ -77,7 +77,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
     if (t.ramp) {
       const y = g0 - 0.02, a = t.x - t.w / 2, b = t.x + t.w / 2;
       s.quad(f, [a, 0, t.deep, b, 0, t.deep, b, y, 0, a, y, 0], LEDGE, [0.8, 0.8, 1, 1]);
-      s.quad(f, [a, 0, 0, a, 0, t.deep, a, 0, t.deep, a, y, 0], LEDGE, [0.6, 0.6, 0.6, 0.8]);
+      s.quad(f, [a, 0, 0, a, 0, t.deep, a, y, 0, a, y, 0], LEDGE, [0.6, 0.6, 0.8, 0.8]);
       s.quad(f, [b, 0, t.deep, b, 0, 0, b, y, 0, b, y, 0], LEDGE, [0.6, 0.6, 0.8, 0.8]);
     } else for (let k = 0; k < t.n; k++) {
       s.box(f, t.x - t.w / 2, t.x + t.w / 2, 0, (g0 * (t.n - k)) / (t.n + 1), (t.deep * k) / t.n, (t.deep * (k + 1)) / t.n, LEDGE, 'bf', 0.7);
@@ -109,7 +109,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
   // ---- under the overhang
   if (over) {
     s.quad(f, [-w, g1, z0, w, g1, z0, w, g1, 0, -w, g1, 0], RAW, [0.4, 0.4, 0.62, 0.62]);
-    if (lod === 0) for (let i = 0, n = Math.max(2, Math.round((2 * w) / 2.8) + 1); i < n; i++) s.part('bracket', f, -w + 0.12 + ((2 * w - 0.24) * i) / (n - 1), g1 - 0.46, z0, palette);
+    if (lod === 0 && h.kind !== 'shops' && h.kind !== 'flats') for (let i = 0, n = Math.max(2, Math.round((2 * w) / 2.8) + 1); i < n; i++) s.part('bracket', f, -w + 0.12 + ((2 * w - 0.24) * i) / (n - 1), g1 - 0.46, z0, palette);
   }
 
   // ---- upper floors
@@ -219,7 +219,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
       const sign = signFor(q.part, h.sign + i);
       s.part('signboard' + suffix, f, q.x, g0 + 2.62, z0 + 0.02, palette, { sx: 0.93, du: (sign % 2) * 0.5, dv: -(sign >> 1) * 0.125 });
       const v = r();
-      if (!over && q.part !== 'shop_shut' && plot.apron > 1.2 && v < 0.7) s.part((v < 0.35 ? 'canopy_tin' : 'canopy_cloth') + suffix, f, q.x, 0.18, 0.02, palette, { sz: Math.min(1, plot.apron / 2.6) });
+      if (q.part !== 'shop_shut' && plot.apron > (over ? 2.6 : 1.2) && v < (over ? 0.45 : 0.7)) s.part((v < 0.24 ? 'canopy_tin' : 'canopy_cloth') + suffix, f, q.x, 0.18, 0.02, palette, { sz: Math.min(1, plot.apron / 2.6) });
     });
   }
 }

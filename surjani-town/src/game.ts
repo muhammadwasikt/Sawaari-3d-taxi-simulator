@@ -43,7 +43,7 @@ export class Game {
   private counters?: SceneInstrumentation;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas, false, { antialias: false, powerPreference: 'high-performance', stencil: false, audioEngine: false }, false);
+    this.engine = new Engine(canvas, level() !== 'low', { antialias: level() !== 'low', powerPreference: 'high-performance', stencil: false, audioEngine: false }, false);
     this.scene = new Scene(this.engine, { useGeometryUniqueIdsMap: true, useMaterialMeshMap: true, useClonedMeshMap: true });
     this.scene.skipPointerMovePicking = this.scene.skipPointerDownPicking = this.scene.skipPointerUpPicking = true;
     this.camera = new FreeCamera('eye', new Vector3(0, 2, 0), this.scene);
@@ -85,7 +85,7 @@ export class Game {
     const read = (b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b));
     this.pack = read(json);
     this.sky = new Sky(this.scene, surfaces.noise);
-    this.sky.setShadows(q.shadows, q.plain);
+    this.sky.setShadows(q.shadows, q.shade);
     this.town = new Town(this.scene, this.pack, read(table), blob, surfaces, this.sky);
     this.physics = new Physics(this.pack, this.town.plan.houses, this.town.plan.streets.items);
     this.walker = new Walker(this.physics, this.pack.start[0], this.pack.start[1]);

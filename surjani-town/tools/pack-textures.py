@@ -205,11 +205,11 @@ def dyed_ground(name, colour, gain, seed):
 
 
 def sand():
-    return pack(dyed_ground("gravelly_sand", (0.72, 0.62, 0.485), 1.15, 51), photo_normal("gravelly_sand"), 0.97)
+    return pack(dyed_ground("gravelly_sand", (0.70, 0.612, 0.505), 1.15, 51), photo_normal("gravelly_sand"), 0.97)
 
 
 def dust():
-    return pack(dyed_ground("sandy_gravel_02", (0.765, 0.67, 0.54), 0.9, 52), photo_normal("sandy_gravel_02", 0.8), 0.97)
+    return pack(dyed_ground("sandy_gravel_02", (0.745, 0.665, 0.565), 0.9, 52), photo_normal("sandy_gravel_02", 0.8), 0.97)
 
 
 def asphalt():

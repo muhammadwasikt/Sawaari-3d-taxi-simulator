@@ -7,6 +7,8 @@ import { frame, Sink, type MeshData } from './sink.ts';
 import { planStreets, type Item, type Streets, type Wire } from './streets.ts';
 
 export const CHUNK = 48;
+/** From far, squares of 4 by 4 chunks are one mesh */
+export const FAR = 4;
 export interface Chunk { x: number; z: number; houses: House[]; items: Item[]; wires: Wire[]; walls: number[][] }
 
 /** The whole sector planned and dealt out into squares. The same in the worker and beside it. */
@@ -50,4 +52,25 @@ export function buildChunk(c: Chunk, lod: 0 | 1 | 2, kit: Kit): MeshData {
     s.box(f, -l, l, 2.2, 2.3, -0.13, 0.13, CAP, 'blr');
   }
   return s.done();
+}
+
+export interface FarData { mesh: MeshData; /** per chunk: number, first index and count of the solid part, then of the leaves */ parts: number[] }
+
+/** The far form of several chunks in one mesh; every chunk keeps its own stretch of the index */
+export function buildFar(chunks: Chunk[], numbers: number[], kit: Kit): FarData {
+  const all = numbers.map((n) => buildChunk(chunks[n], 2, kit));
+  const sum = (f: (m: MeshData) => number) => all.reduce((a, m) => a + f(m), 0);
+  const nv = sum((m) => m.pos.length / 3), solid = sum((m) => m.leaves);
+  const mesh: MeshData = { pos: new Float32Array(nv * 3), nor: new Int8Array(nv * 4), uv: new Float32Array(nv * 2), col: new Uint8Array(nv * 4), idx: new Uint32Array(sum((m) => m.idx.length)), leaves: solid };
+  const parts: number[] = [];
+  let v = 0, i = 0, l = solid;
+  all.forEach((m, k) => {
+    mesh.pos.set(m.pos, v * 3); mesh.nor.set(m.nor, v * 4); mesh.uv.set(m.uv, v * 2); mesh.col.set(m.col, v * 4);
+    const leaves = m.idx.length - m.leaves;
+    parts.push(numbers[k], i, m.leaves, l, leaves);
+    for (let q = 0; q < m.leaves; q++) mesh.idx[i++] = m.idx[q] + v;
+    for (let q = m.leaves; q < m.idx.length; q++) mesh.idx[l++] = m.idx[q] + v;
+    v += m.pos.length / 3;
+  });
+  return { mesh, parts };
 }

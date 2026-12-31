@@ -20,7 +20,7 @@ export const air = {
 
 /** Shared by every surface and the sky, so that all meet the same air and the same film */
 export const FILM = `
-vec3 film(vec3 c) { c *= uAir.x; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+vec3 film(vec3 c) { c *= uAir.x; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.14) * vec3(1.015, 0.998, 0.985); }
 vec3 through(vec3 c, float d) { float h = 1.0 - exp(-pow(d / uHaze.w, 2.2) * 3.0 - d * 0.0006); return mix(c, uHaze.rgb, h); }`;
 
 type Role = 'town' | 'leaves' | 'ground';
@@ -89,7 +89,7 @@ uniform sampler2D sGround;
 #endif
 float shine; float glow; vec3 dustC;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
-shine = 0.0; glow = 0.0; dustC = vec3(0.45, 0.335, 0.215);
+shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #ifdef S_LEAVES
 { vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.5) discard;
   baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb;
@@ -101,7 +101,7 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.45, 0.335, 0.215);
   float road = d.r + (fine.b - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
   float bare = smoothstep(0.7, 3.6, road) * 0.85, firm = smoothstep(-0.6, 0.6, road);
   vec3 dirt = pic(p / 2.5, ${L.SAND}.0), dust = pic(p / 2.5 + 0.37, ${L.DUST}.0);
-  float waste = smoothstep(0.52, 0.72, fine.r * 0.6 + big.b * 0.4 + 0.12 * smoothstep(-0.3, -2.5, d.r));
+  float waste = smoothstep(0.66, 0.84, fine.r * 0.62 + big.b * 0.38 + 0.10 * smoothstep(-0.3, -2.5, d.r) + 0.12 * smoothstep(-2.5, -0.5, d.b));
   vec3 c = mix(mix(dirt, pic(p / 3.0, ${L.LITTER}.0), waste), dust, firm);
   c = mix(c, pic(p / 4.0, ${L.ASPHALT}.0) * 1.15, bare);
   c *= 0.84 + 0.3 * big.b;
