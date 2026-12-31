@@ -5,7 +5,8 @@
  * to be read at the sizes the portal shows, the page around it never moves, and touch controls only for fingers.
  *
  * Usage: node scripts/check-crazygames.mjs [folder for screenshots]
- * ONLY=buttons leaves out the nine sizes, ALL=1 names every button it presses.
+ * ONLY=buttons leaves out the nine sizes, ONLY=sdk runs only the portal's SDK, ALL=1 names every button it presses.
+ * The SDK is a stand-in written here from what is known of its functions; the real one is tried in the portal's own QA tool.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -62,10 +63,33 @@ const listenIn = () => {
   window.open = function (...a) { window.__asked.push(`open ${a[0]}`); return open.apply(this, a); };
 };
 
-async function start(options = {}, before = null) {
+/** The one address outside the folder that may be asked for. */
+const SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+/** Stands in for the SDK and writes down what it is told. `way`: works, rejects (init fails), silent (init never answers). */
+const sdkStandIn = (way) => `(() => {
+  const said = window.__said = [];
+  const listeners = [];
+  const settings = { muteAudio: false, disableChat: false };
+  let ready = false;
+  const say = (name) => function () { if (!ready) throw new Error('before init'); if (this !== game) throw new Error('lost this'); said.push(name); return Promise.resolve(); };
+  const game = { settings, addSettingsChangeListener: (l) => listeners.push(l) };
+  for (const name of ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop', 'happytime']) game[name] = say(name);
+  window.__portalMute = (on) => { settings.muteAudio = on; listeners.forEach((l) => l(settings)); };
+  window.CrazyGames = { SDK: { environment: 'crazygames', game, init: () => { said.push('init'); return ${way === 'rejects' ? "Promise.reject(new Error('no'))" : way === 'silent' ? 'new Promise(() => {})' : 'new Promise((r) => setTimeout(() => { ready = true; r(); }, 50))'}; } } };
+})();`;
+
+async function start(options = {}, before = null, sdk = 'works') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, ...options });
   const outside = [];
-  await context.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname), (r) => { outside.push(r.request().url()); return r.abort(); });
+  const asked = { sdk: 0 };
+  await context.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname), (r) => {
+    if (r.request().url() !== SDK) { outside.push(r.request().url()); return r.abort(); }
+    asked.sdk++;
+    if (sdk === 'blocked') return r.abort('blockedbyclient');
+    // Never an answer
+    if (sdk === 'hangs') return undefined;
+    return r.fulfill({ contentType: 'text/javascript', body: sdkStandIn(sdk) });
+  });
   await context.addInitScript(listenIn);
   if (before) await context.addInitScript(before);
   const page = await context.newPage();
@@ -74,7 +98,7 @@ async function start(options = {}, before = null) {
   if (process.env.ALL) page.on('console', (m) => m.text().startsWith('press') && console.log(m.text()));
   await page.goto(`http://localhost:${portal.address().port}/`);
   const frame = await (await page.waitForSelector('#game')).contentFrame();
-  return { context, page, frame, outside, errors };
+  return { context, page, frame, outside, errors, asked };
 }
 const playing = (frame) => frame.waitForFunction(() => document.body.dataset.state === 'playing' && document.getElementById('loader').hidden, null, { timeout: 90000 });
 const linksOf = (frame) => frame.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.href));
@@ -178,6 +202,96 @@ async function everyButton(frame, state, modals) {
   if (r.dead.length || process.env.ALL) console.log('    ', r.pressed, 'pressed');
 }
 
+// ---- The SDK of the portal ------------------------------------------------------------
+/** Every start has its stop, nothing twice, never driving while loading. */
+const paired = (said) => {
+  let [loading, driving] = [false, false];
+  for (const s of said.filter((x) => x !== 'init')) {
+    if (s === 'loadingStart' && !loading && !driving) loading = true;
+    else if (s === 'loadingStop' && loading) loading = false;
+    else if (s === 'gameplayStart' && !driving && !loading) driving = true;
+    else if (s === 'gameplayStop' && driving) driving = false;
+    else return false;
+  }
+  return true;
+};
+{
+  const { context, page, frame, outside, errors, asked } = await start();
+  const said = () => frame.evaluate(() => window.__said.join(' '));
+  await frame.waitForSelector('.title-play');
+  await frame.waitForFunction(() => document.getElementById('loader').hidden, null, { timeout: 90000 });
+  check('SDK: loading is told once, nobody drives in the menu', (await said()) === 'init loadingStart loadingStop', await said());
+  await frame.click('.title-play');
+  await playing(frame);
+  const wants = async (name, more) => {
+    const was = await said();
+    await more();
+    await page.waitForTimeout(500);
+    const now = await said();
+    return [name, now.slice(was.length).trim()];
+  };
+  check('SDK: driving begins with Drive', (await said()).endsWith('loadingStop gameplayStart'), await said());
+  const got = [
+    await wants('pause', () => page.keyboard.press('KeyP')),
+    await wants('garage', async () => { await frame.click('[data-open-modal=garage]'); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); }),
+    await wants('on', async () => { await frame.evaluate(() => { const ui = window.__sawariUi; ui.garage.close(); ui.activeModal = 'none'; window.__sawariEngine.setGameState('playing'); }); }),
+    await wants('focus lost', () => frame.evaluate(() => { window.dispatchEvent(new Event('blur')); })),
+    await wants('police', async () => { await frame.evaluate(() => { const m = window.__sawariEngine.emergency; Object.defineProperty(m, 'isStopSequenceActive', { configurable: true, value: () => true }); }); await page.waitForTimeout(1500); }),
+    await wants('let go', async () => { await frame.evaluate(() => { delete window.__sawariEngine.emergency.isStopSequenceActive; }); await page.waitForTimeout(1500); }),
+  ];
+  const [pause, garage, on, blur, police, free] = got.map(([, what]) => what);
+  check('SDK: pause, garage and police stop it, losing the focus does not', pause === 'gameplayStop' && garage === '' && on === 'gameplayStart' && blur === '' && police === 'gameplayStop' && free === 'gameplayStart', JSON.stringify(got));
+  const sound = () => frame.evaluate(() => { const s = window.__sawariEngine.sound; return { level: s.masterGain.gain.value, own: s.isMuted(), stored: localStorage.getItem('sawari_muted_v1') }; });
+  const loud = await sound();
+  await frame.evaluate(() => window.__portalMute(true));
+  await page.waitForTimeout(800);
+  const quiet = await sound();
+  await frame.evaluate(() => window.__portalMute(false));
+  await page.waitForTimeout(800);
+  const again = await sound();
+  check('SDK: the portal switches the sound off and on, the player\'s own switch stays', loud.level > 0.1 && quiet.level < 0.01 && again.level > 0.1 && !quiet.own && quiet.stored === loud.stored, JSON.stringify([loud, quiet, again]));
+  // Another city: loading once more, and driving only after it
+  const city = await wants('city', async () => {
+    await page.keyboard.press('KeyP');
+    await frame.evaluate(() => { void window.__sawariUi.handleSelectCity('london', true); });
+    await frame.waitForFunction(() => !document.getElementById('loader').hidden);
+    await frame.waitForFunction(() => document.getElementById('loader').hidden, null, { timeout: 90000 });
+  });
+  await frame.evaluate(() => window.__sawariEngine.setGameState('playing'));
+  await page.waitForTimeout(300);
+  check('SDK: another city is loading again', city[1].startsWith('gameplayStop loadingStart loadingStop'), city[1]);
+  await frame.evaluate(autodrive);
+  await frame.evaluate(() => {
+    window.__run(1);
+    const e = window.__sawariEngine;
+    for (let k = 0; k < 3000 && !e.jobs.pendingDispatchOffer; k++) window.__step(false, 0, 1 / 30);
+    e.acceptDispatchOffer();
+    const to = (done) => { window.__sawariTestWarp(); window.__run(25, 0, done); };
+    to(() => e.jobs.activeJob?.state === 'EN_ROUTE_DROPOFF');
+    to(() => document.body.dataset.state === 'ride_summary');
+  });
+  const all = await said();
+  check('SDK: the bill stops it, and every start has its stop', (await frame.evaluate(() => document.body.dataset.state)) === 'ride_summary' && all.endsWith('gameplayStop') && paired(all.split(' ')), all);
+  check('SDK: asked for once, nothing else outside, no errors', asked.sdk === 1 && !outside.length && !errors.length, [...outside, ...errors].join(' '));
+  await context.close();
+}
+for (const way of ['blocked', 'hangs', 'rejects', 'silent']) {
+  const { context, page, frame, outside, errors, asked } = await start({}, null, way);
+  await frame.waitForSelector('.title-play');
+  await frame.click('.title-play');
+  await playing(frame);
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(600);
+  const r = await frame.evaluate(() => ({ state: document.body.dataset.state, said: (window.__said ?? []).join(' '), toast: document.querySelector('#hud-toast:not([hidden])')?.textContent.trim() ?? '' }));
+  check(`SDK ${way}: the game drives and pauses, no error and no word of it`, r.state === 'paused' && asked.sdk === 1 && /^(init)?$/.test(r.said) && !outside.length && !errors.length && !/sdk|crazy|portal|error/i.test(r.toast), JSON.stringify({ ...r, outside, errors }));
+  await context.close();
+}
+if (process.env.ONLY === 'sdk') {
+  await browser.close();
+  console.log(bad ? `${bad} rules broken.` : 'Fit for the portal.');
+  process.exit(bad ? 1 : 0);
+}
+
 // ---- A computer: every screen at every size, and a whole ride ------------------------
 {
   const { context, page, frame, outside, errors } = await start();
@@ -249,7 +363,7 @@ async function everyButton(frame, state, modals) {
   const own = `http://127.0.0.1:${game.address().port}/`;
   const wrong = [...links].filter((l) => l && !CREDITS.test(l) && !(l.startsWith(own) && /\.(txt|html)(\?.*)?$/.test(l)));
   check('links lead only to the credits of the map and to licences in the folder', (links.size > 3 || process.env.ONLY === 'buttons') && !wrong.length, wrong.join(' ') || `${links.size} links`);
-  check('not one request to anybody else, from loading to the bill', !outside.length, outside.join(' '));
+  check('not one request to anybody but the SDK of the portal, from loading to the bill', !outside.length, outside.join(' '));
   check('no full screen, no turning, no worker, no window of its own', !(await frame.evaluate(() => window.__asked.length)), (await frame.evaluate(() => window.__asked)).join(' '));
   check('no errors', !errors.length, errors.join('; '));
   await context.close();

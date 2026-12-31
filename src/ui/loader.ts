@@ -23,6 +23,11 @@ export class Loader {
   private tipTimer = 0;
   /** The start and changes of city that are not finished yet. */
   private tasks = 1;
+  get busy(): boolean {
+    return this.tasks > 0;
+  }
+  /** Something began to load, or the last of it is there. */
+  onBusy: (() => void) | null = null;
   private tip = Math.floor(Math.random() * TIPS.length);
   /** Marks for the question which part takes how long. */
   readonly marks: [LoadStep | 'menu' | 'city', number][] = [];
@@ -109,6 +114,7 @@ export class Loader {
     const { root, bar } = this;
     if (!root || !bar) return;
     this.tasks++;
+    this.onBusy?.();
     this.front();
     if (!root.hidden) return;
     root.hidden = false;
@@ -125,6 +131,7 @@ export class Loader {
     const { root } = this;
     if (!root || --this.tasks > 0 || root.classList.contains('done')) return;
     this.marks.push(['city', Math.round(performance.now())]);
+    this.onBusy?.();
     window.clearInterval(this.tipTimer);
     root.classList.add('done');
     window.setTimeout(() => {

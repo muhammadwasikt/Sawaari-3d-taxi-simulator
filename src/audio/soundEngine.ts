@@ -44,7 +44,13 @@ export class SoundEngine {
   private shiftUntil = 0;
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
-  private muted = localFlag(MUTED_KEY);
+  /** The player's own switch. */
+  private off = localFlag(MUTED_KEY);
+  /** Silence for other reasons, which leaves that switch alone. */
+  private hushes = new Set<string>();
+  private get muted(): boolean {
+    return this.off || this.hushes.size > 0;
+  }
   private settings: GameSettings;
 
   constructor(settings: GameSettings) {
@@ -79,16 +85,24 @@ export class SoundEngine {
   }
 
   setMuted(muted: boolean): void {
-    this.muted = muted;
+    this.off = muted;
     try {
       localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
     } catch {
       // Without storage it holds until the page is closed
     }
-    if (this.masterGain && this.ctx) {
-      const vol = muted ? 0 : this.settings.masterVolume;
-      this.masterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.04);
-    }
+    this.level();
+  }
+
+  /** Quiet for a reason of its own, until that one is over. */
+  hush(why: string, on: boolean): void {
+    if (on) this.hushes.add(why);
+    else this.hushes.delete(why);
+    this.level();
+  }
+
+  private level(): void {
+    if (this.masterGain && this.ctx) this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.settings.masterVolume, this.ctx.currentTime, 0.04);
   }
 
   /** The page is out of sight: silence, whatever was playing. */
@@ -106,7 +120,7 @@ export class SoundEngine {
   }
 
   isMuted(): boolean {
-    return this.muted;
+    return this.off;
   }
 
   unlock(): void {

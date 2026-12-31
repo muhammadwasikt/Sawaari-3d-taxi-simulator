@@ -1322,6 +1322,11 @@ export class SawariGameEngine {
     }
   }
 
+  /** The car has been taken out of the player's hands. */
+  inPoliceOrRescueScene(): boolean {
+    return this.emergency.isStopSequenceActive();
+  }
+
   setGameState(nextState: GameState): void {
     const light = this.timeOfDayNow();
     this.gameState = nextState;

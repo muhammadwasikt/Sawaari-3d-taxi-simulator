@@ -253,6 +253,12 @@ Upright 1080 x 1920, 33 s, and wide 1920 x 1080, 45 s: `scripts/shots/social.mjs
 
 The painted pool of light round each lamp lies 17 cm above the road, because the pavement is 16 cm high, and shone on the lowest hand's breadth of every tyre and shoe in it. Now the ground is drawn first, then the light on it, then everything that stands there (`GROUND_ORDER` in `src/3d/nightLights.ts`). Before on the left, Tokyo on high, night in rain, dry night, day: `docs/aaa/tyres_at_night.webp`. Brightness of the road before the camera: the same on low and lowest and by day, 118.7 to 118.6 on high, 124.6 to 123.0 on medium.
 
+## The CrazyGames SDK
+
+Only in the build for CrazyGames (`src/portal/crazyGames.ts`); `scripts/build-portal.mjs` fails when another portal's build names it, and when this one has lost it. The script comes from `sdk.crazygames.com` beside the game and nothing waits for it. The portal hears when the game loads, and when somebody can really drive: not in menus, pause, garage, on the bill, or while the police or the ambulance are on the stage. Its switch for the sound works without touching the player's own.
+
+Tried only against a stand-in written from what is known of the SDK's functions (`ONLY=sdk node scripts/check-crazygames.mjs`): working, blocked, never arriving, `init` refusing, `init` never answering. The real SDK could not be reached from here; the portal's QA tool has to be run by hand.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

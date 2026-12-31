@@ -2,9 +2,9 @@
 type Text = [heading: string, words: string][];
 
 export const CLOSED_PRIVACY: Text = [
-  ['In short', 'This version of Sawari sends nothing to its maker or to anybody else. There is no account, no form, no advertising in the game and no counting of visits by the game.'],
+  ['In short', 'This version of Sawari sends nothing to its maker. There is no account, no form and no counting of visits by the game. The only thing it asks for outside its own folder is the script of the portal CrazyGames, on which it is played.'],
   ['What is stored on your device', 'The game keeps your progress, vehicles, play money, ride history and settings in your browser (localStorage and IndexedDB). This is needed for the game and stays on your device. You delete it by clearing the data for this site in your browser. If the browser allows no storage, the game runs all the same and forgets everything when it is closed.'],
-  ['The site you play on', 'The game is delivered by the site whose page you see around it. That site has its own rules for privacy; please read them there.'],
+  ['The site you play on', 'The game is delivered by CrazyGames, whose page you see around it. The game loads the script of that portal from sdk.crazygames.com. Through it the portal learns when the game loads and when you drive or pause, and can switch off its sound. If the script is blocked, the game runs all the same. The portal has its own rules for privacy; please read them there.'],
   ['Tilt steering', 'If you choose to steer by turning the phone, the game reads the sensor while you drive. The readings are used at once and not stored.'],
 ];
 

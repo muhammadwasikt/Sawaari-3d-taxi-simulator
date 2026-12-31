@@ -25,6 +25,7 @@ import { SoundEngine } from './audio/soundEngine';
 import type { EngineCallbacks, SawariGameEngine } from './sim/gameEngine';
 import { LateEngine } from './sim/lateEngine';
 import { SawariUI } from './ui/appUI';
+import { followMute, loadSdk, Moments } from './portal/crazyGames';
 import { guideSliders } from './ui/slider';
 import { text, type TextKey } from './ui/strings';
 import { fitInterface } from './ui/viewport';
@@ -129,9 +130,15 @@ async function bootstrap(): Promise<void> {
   let ui!: SawariUI;
   const say = (key: TextKey, values?: Record<string, string | number>) => ui?.notifyToast(text(key, values), weightOf(key));
 
+  const moments = CLOSED ? new Moments() : null;
+  /** Driving is when the player can: not behind the loading screen, and not while the police or the ambulance have the stage. */
+  const tellPortal = () => moments?.set(loader.busy, document.body.dataset.state === 'playing' && Boolean(game) && !game?.inPoliceOrRescueScene());
+  if (CLOSED) loader.onBusy = tellPortal;
+
   const callbacks: EngineCallbacks = {
     onStateChange: (state) => {
       ui?.setGameState(state);
+      if (CLOSED) tellPortal();
       if (reached === 'menu' || reached === 'driving') reached = state === 'playing' ? 'driving' : 'menu';
       if (state === 'playing' && !startTimes.drive && game) {
         startTimes.drive = -1;
@@ -139,7 +146,10 @@ async function bootstrap(): Promise<void> {
         void game.nextPicture().then(() => (startTimes.drive = performance.now() - pressed));
       }
     },
-    onTelemetry: (telemetry) => ui?.updateTelemetry(telemetry),
+    onTelemetry: (telemetry) => {
+      ui?.updateTelemetry(telemetry);
+      if (CLOSED) tellPortal();
+    },
     onLoadStep: (step) => {
       reached = step;
       loader.step(step);
@@ -212,6 +222,14 @@ async function bootstrap(): Promise<void> {
 
   const sound = new SoundEngine(settings);
   let game: SawariGameEngine | null = null;
+  if (CLOSED) {
+    tellPortal();
+    void loadSdk().then((sdk) => {
+      if (!sdk) return;
+      followMute(sdk, (on) => sound.hush('portal', on));
+      moments?.attach(sdk.game);
+    });
+  }
   const late: LateEngine = new LateEngine(sound, () => saveData, () => {
     rememberDrive(true);
     loader.front();
