@@ -25,6 +25,23 @@ interface Hold {
   weight: number;
 }
 
+/** What a figure measures, for whoever has to find room for it. */
+export interface Build {
+  thigh: number;
+  shin: number;
+  /** Height of the hips above the root while sitting. */
+  sitsAt: number;
+  /**
+   * Sitting with the back leaning by `back` and the neck bent forward by `neck`: the least that `above(y, z)` gives for
+   * any point of head and hair, seen from the hips, and how far before the hips the shoulder blades are.
+   */
+  sitting(back: number, neck: number, above: (y: number, z: number) => number): { room: number; shoulders: number };
+}
+/** Lower and upper half of the back, neck and head: how they share a lean and a nod. */
+const SHARE = { spine: 0.6, chest: 0.4, neck: 0.55, head: 0.45 };
+/** Outline of a head with its hair: for heights above its joint the farthest that anything stands off, whichever way it turns. */
+const outlines = new WeakMap<THREE.BufferGeometry, [y: number, r: number][]>();
+
 /** What had to give so that a hand came to its place; all 0 when the arm did it with ease. */
 export interface Strain {
   /** Turn of the hand about the forearm, and bend of the wrist, in radians, as wanted. */
@@ -305,9 +322,83 @@ export class Actor {
     return this;
   }
 
+  private posture = { back: 0, neck: 0, backWanted: 0, neckWanted: 0 };
+  /** Leans the back of somebody who sits against the seat and bends the neck forward, in radians. */
+  slouch(back: number, neck: number): this {
+    [this.posture.backWanted, this.posture.neckWanted] = [back, neck];
+    return this;
+  }
+
+  private measured: Build | null | undefined;
+  /** Null for a figure without a head or a way to sit. */
+  get build(): Build | null {
+    return (this.measured === undefined ? (this.measured = this.measure()) : this.measured);
+  }
+
+  private measure(): Build | null {
+    const clip = this.rig.actions.sit?.getClip();
+    const names = ['hips', 'spine', 'chest', 'neck', 'head'];
+    const chain = names.map((n) => this.bones[n]);
+    let mesh: THREE.SkinnedMesh | null = null;
+    this.rig.body.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh && o.name !== 'person_far') mesh = o as THREE.SkinnedMesh;
+    });
+    if (!clip || !mesh || chain.some((b) => !b)) return null;
+    const { geometry, skeleton } = mesh as THREE.SkinnedMesh;
+    const scale = this.rig.body.scale.y;
+    let outline = outlines.get(geometry);
+    if (!outline) {
+      const at = skeleton.bones.indexOf(this.bones.head as THREE.Bone);
+      const { position, skinIndex, skinWeight } = geometry.attributes;
+      const rings = new Map<number, number>();
+      for (let i = 0; i < position.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === at) w += skinWeight.getComponent(i, k);
+        if (w < 0.5) continue;
+        const p = _a.fromBufferAttribute(position, i).applyMatrix4(skeleton.boneInverses[at]);
+        const ring = Math.ceil(p.y / 0.025);
+        rings.set(ring, Math.max(rings.get(ring) ?? 0, Math.hypot(p.x, p.z)));
+      }
+      outline = [...rings].filter(([ring]) => ring > 2).map(([ring, r]) => [ring * 0.025, r]);
+      outlines.set(geometry, outline);
+    }
+    // The first picture of the clip: how each joint is turned about the axis from hip to hip
+    const start = (bone: string, what: string) => clip.tracks.find((t) => t.name === `${bone}.${what}`)?.values;
+    const pitch = names.map((n) => {
+      const q = start(n, 'quaternion');
+      return q ? 2 * Math.atan2(q[0], q[3]) : 0;
+    });
+    const steps = chain.slice(1).map((b) => [b.position.y * scale, b.position.z * scale]);
+    const crown = outline.map(([y, r]) => [y * scale, r * scale]);
+    const sitting: Build['sitting'] = (back, neck, above) => {
+      const more = [0, -back * SHARE.spine, -back * SHARE.chest, neck * SHARE.neck, neck * SHARE.head];
+      let [y, z, turn, shoulders] = [0, 0, pitch[0], 0];
+      steps.forEach(([dy, dz], i) => {
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        [y, z] = [y + dy * cos - dz * sin, z + dy * sin + dz * cos];
+        turn += pitch[i + 1] + more[i + 1];
+        // Between the shoulder blades, three quarters up the chest
+        if (names[i + 1] === 'chest') shoulders = z + Math.sin(turn) * 0.2 * scale;
+      });
+      const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+      let room = Infinity;
+      for (const [dy, r] of crown) for (const s of [-r, 0, r]) room = Math.min(room, above(y + dy * cos - s * sin, z + dy * sin + s * cos));
+      return { room, shoulders };
+    };
+    const long = (n: string) => this.bones[n].position.length() * scale;
+    return { thigh: long('shin_l'), shin: long('foot_l'), sitsAt: (start('hips', 'position')?.[1] ?? 0.34) * scale, sitting };
+  }
+
   /** Bends the upper body forward, in radians. */
   bend(angle: number): this {
     this.bowWanted = angle;
+    return this;
+  }
+
+  private lap = { now: 0, wanted: 0 };
+  /** Hands that have nothing to do lie on the thighs, the fingers down over them. */
+  handsOnLap(on: boolean): this {
+    this.lap.wanted = on ? 1 : 0;
     return this;
   }
 
@@ -363,6 +454,12 @@ export class Actor {
       this.bones.spine?.quaternion.multiply(_q);
       this.bones.chest?.quaternion.multiply(_q);
     }
+    const p = this.posture;
+    p.back += (p.backWanted - p.back) * (this.isNew ? 1 : ease);
+    p.neck += (p.neckWanted - p.neck) * (this.isNew ? 1 : ease);
+    if (Math.abs(p.back) + Math.abs(p.neck) > 0.003) for (const [name, by] of [['spine', -p.back * SHARE.spine], ['chest', -p.back * SHARE.chest], ['neck', p.neck * SHARE.neck], ['head', p.neck * SHARE.head]] as const) {
+      this.bones[name]?.quaternion.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), by));
+    }
     this.roll += (this.rollWanted - this.roll) * ease;
     if (Math.abs(this.roll) > 0.003) {
       _q.setFromAxisAngle(_a.set(0, 0, 1), -this.roll / 2);
@@ -393,12 +490,14 @@ export class Actor {
     this.twists.l.now += (this.twists.l.wanted - this.twists.l.now) * (1 - Math.exp(-8 * dt));
     this.twists.r.now += (this.twists.r.wanted - this.twists.r.now) * (1 - Math.exp(-8 * dt));
     this.hands?.update(dt);
+    this.lap.now += (this.lap.wanted - this.lap.now) * (1 - Math.exp(-7 * dt));
     const holds = this.hands && this.holds.l.weight + this.holds.r.weight > 0;
-    if (!needsTuck && !holds && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01) return;
+    if (!needsTuck && !holds && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01 && this.lap.now <= 0.01) return;
 
     root.updateWorldMatrix(true, true);
     if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.legTuck);
     if (this.look.weight > 0.01) this.turnHead();
+    if (this.lap.now > 0.01) for (const [side, r] of [['l', rL], ['r', rR]] as const) this.layHand(side, this.lap.now * (1 - r.weight) * (1 - this.holds[side].weight));
     for (const [side, r] of [['l', rL], ['r', rR]] as const) {
       if (r.weight <= 0.01) continue;
       this.bendArm(side, r.target, r.weight);
@@ -510,6 +609,43 @@ export class Actor {
     shin.updateWorldMatrix(false, true);
     foot.quaternion.slerp(shin.getWorldQuaternion(_s).invert().multiply(_level), weight);
     foot.updateWorldMatrix(false, true);
+  }
+
+  /** A hand flat on its thigh, a little behind the knee, with a loose elbow. */
+  private layHand(side: Side, weight: number): void {
+    const [thigh, shin, lower, hand] = [this.bones[`thigh_${side}`], this.bones[`shin_${side}`], this.bones[`forearm_${side}`], this.bones[`hand_${side}`]];
+    if (weight <= 0.01 || !thigh || !shin || !lower || !hand) return;
+    const s = side === 'l' ? 1 : -1;
+    const hip = thigh.getWorldPosition(new THREE.Vector3());
+    const along = shin.getWorldPosition(new THREE.Vector3()).sub(hip);
+    const { quaternion } = this.rig.root;
+    // Off the bone by the thickness of the leg, square to it
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
+    up.addScaledVector(along, -up.dot(along) / along.lengthSq()).normalize();
+    const wrist = hip.addScaledVector(along, 0.5).addScaledVector(up, 0.092).add(_e.set(-s * 0.012, 0, 0).applyQuaternion(quaternion));
+    // `bendArm` stops the wrist short of its goal by the length of a palm
+    const shoulder = this.bones[`arm_${side}`].getWorldPosition(new THREE.Vector3());
+    this.bendArm(side, wrist.addScaledVector(shoulder.sub(wrist).normalize(), -0.07), weight);
+    // The palm looks into the leg and the fingers lie along it, turned in a little
+    along.normalize().addScaledVector(_e.set(-s, 0, 0).applyQuaternion(quaternion), 0.35).normalize();
+    const from = this.palmOf(side);
+    const y = along.clone().negate();
+    const palm = up.negate().addScaledVector(y, -up.dot(y)).normalize();
+    const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm.clone().cross(y).negate(), y, palm.clone())).multiply(from);
+    hand.quaternion.slerp(lower.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want), weight);
+    hand.updateWorldMatrix(false, true);
+  }
+
+  private palms: Partial<Record<Side, THREE.Quaternion>> = {};
+  /** From the axes of a palm (y to the wrist, z out of the palm) to those of the hand bone, which hangs in the rest pose with the thumb ahead. */
+  private palmOf(side: Side): THREE.Quaternion {
+    return (this.palms[side] ??= (() => {
+      const s = side === 'l' ? 1 : -1;
+      const y = new THREE.Vector3(-0.45 * s, 0.85, -0.3).normalize();
+      const z = new THREE.Vector3(-0.88 * s, -0.45, 0.045);
+      z.addScaledVector(y, -z.dot(y)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)).invert();
+    })());
   }
 
   private turnHead(): void {

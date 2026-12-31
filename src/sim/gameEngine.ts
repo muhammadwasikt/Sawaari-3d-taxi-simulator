@@ -2678,14 +2678,14 @@ export class SawariGameEngine {
     // Seen from behind through a pane: on a weak device every third step is enough for hands on a wheel, and none behind dark panes
     this.driverDt += dt;
     if (this.smallTextures && !this.shot && !this.sceneBusy && (!driver.rig.root.visible || this.driverDt < (this.tier === 'lowest' ? 0.3 : 0.09))) {
-      carFrame.seat(driver, carFrame.driverSeat);
+      carFrame.sit(driver, 'driver');
       driver.follow();
       return;
     }
     // Also while a passenger gets in or out: until a scene moves the driver, the hands belong on the wheel
     this.holdWheel(driver);
     driver.lookAt(null);
-    carFrame.seat(driver, carFrame.driverSeat);
+    carFrame.sit(driver, 'driver');
     driver.play({ sit: 1 }).bend(0.1);
     driver.update(this.driverDt);
     this.driverDt = 0;

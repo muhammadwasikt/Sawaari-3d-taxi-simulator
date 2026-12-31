@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor, Side } from '../../3d/actor';
 import type { CarFrame, Door } from './carFrame';
+import type { Posture } from './posture';
 import type { Floor } from './rideScenes';
 
 const _v = new THREE.Vector3();
@@ -11,6 +12,8 @@ const mix = THREE.MathUtils.lerp;
 const WIDE_RAD = 1.28;
 /** How far one bends to get under the hood of a rickshaw. */
 const DUCK_RAD = 0.8;
+/** Neck and head bow with the back, to come in under the edge of a roof. */
+const NECK_RAD = 0.42;
 /** So much higher than on the bench they are while they climb in with bent knees. */
 const CROUCH_M = 0.07;
 /** Room a body needs beyond the free edge of the door. */
@@ -72,7 +75,20 @@ export class DoorMove {
   readonly sillZ: number;
   readonly edgeX: number;
 
-  constructor(private car: CarFrame, private actor: Actor, readonly door: Door | null, private seat: THREE.Vector3, private floor: Floor) {
+  private readonly seat: THREE.Vector3;
+  private readonly bow: number;
+  /** Nobody slides forward before the door is shut: there would be the post in front of the face. */
+  private readonly backZ: number;
+  /** How this person will sit in the end. */
+  private readonly sits: Posture;
+
+  constructor(private car: CarFrame, private actor: Actor, readonly door: Door | null, private floor: Floor) {
+    this.sits = car.postureOf(actor, 'guest');
+    const seat = (this.seat = this.sits.seat);
+    this.backZ = Math.min(seat.z, car.rearSeat.z);
+    // As far as it takes from the hips on the edge of the seat to a crown under the frame of the door
+    const long = (actor.build?.thigh ?? 0.4) * 1.62;
+    this.bow = Math.acos(THREE.MathUtils.clamp((car.cabin.roof - 0.46 - (seat.y + (actor.build?.sitsAt ?? 0.31))) / long, 0.5, 0.85));
     this.side = car.kerb;
     this.near = this.side < 0 ? 'r' : 'l';
     this.hinge = door?.front ?? seat.z + 0.6;
@@ -95,6 +111,12 @@ export class DoorMove {
     const a = mix(start, this.wide, k);
     // Bent knees need room before them
     return [this.side * (this.car.halfW + Math.sin(a) * r + this.stoop * 0.08), this.hinge - Math.cos(a) * r];
+  }
+
+  /** From here the last steps lead to the handle: beside the door and well clear of the rear wheel. */
+  get approach(): [x: number, z: number] {
+    const [x, z] = this.outside(0);
+    return [x + this.side * 0.5, z + 0.12];
   }
 
   /** Back to the seat, before the opening. */
@@ -135,7 +157,7 @@ export class DoorMove {
       const late = this.misses > 0.12 || (this.door.closed.y < 0.82 && k < 0.6 && k > 0);
       if (Math.hypot(gx, gz) > (late ? 0.03 : 0.05)) {
         const more = Math.min(1, dt * 6);
-        this.closer.set(this.closer.x + gx * more, this.closer.y + gz * more).clampLength(0, late ? CLOSER_M : Math.max(0.09, this.closer.length()));
+        this.closer.set(this.closer.x + gx * more, this.closer.y + gz * more).clampLength(0, late ? CLOSER_M * (k < 0.35 ? 0.5 : 1) : Math.max(0.09, this.closer.length()));
       }
       const above = hand.y - this.grip.y;
       if (above > 0.012) this.stoop = Math.min(1.5, this.stoop + Math.min(above * 60, 5) * dt);
@@ -143,7 +165,7 @@ export class DoorMove {
     }
     actor.position.x += this.closer.x;
     actor.position.z += this.closer.y;
-    actor.bend(holds ? mix(0.72, 0.5, k) + Math.max(0, 0.84 + actor.position.y - this.door.closed.y) * 3.2 * (1 - THREE.MathUtils.smoothstep(k, 0.3, 0.7) * (this.door.closed.y < 0.72 ? 0.45 : 1)) : 0).lean(0);
+    actor.bend(holds ? mix(0.72, 0.5, k) - THREE.MathUtils.clamp((this.door.closed.y - 0.8) * 3, 0, 0.3) + Math.max(0, 0.84 + actor.position.y - this.door.closed.y) * 3.2 * (1 - THREE.MathUtils.smoothstep(k, 0.3, 0.7) * (this.door.closed.y < 0.72 ? 0.45 : 1)) : 0).lean(0);
     if (this.stoop > 0) actor.rise(1, holds ? this.stoop : 0);
     this.gripped = holds;
     if (holds) actor.reach(near, this.grip.copy(p), 22, true).lookAt(p);
@@ -168,21 +190,41 @@ export class DoorMove {
     car.stand(actor, q(ax, bx, cx), q(az, bz, cz), car.heading + yaw, dt, floor);
     actor.position.x += this.closer.x * (1 - k);
     actor.position.z += this.closer.y * (1 - k);
-    actor.bend(0).lean(0);
-    this.tuck();
+    actor.bend(0).lean(0).slouch(0, 0);
+    if (this.door) this.hang();
+    else this.tuck();
   }
 
-  /** Both hands before the belly: an arm does not swing against the door or a post. */
+  /** Under the hood of a rickshaw both hands stay before the belly: an arm does not swing against the bench or a post. */
   private tuck(): void {
     const { actor } = this;
     const { x, z } = actor.position;
     const y = (actor.bone('hips')?.getWorldPosition(_v).y ?? actor.position.y + actor.hipsM) + 0.02;
     actor.lookAt(null);
     for (const s of ['l', 'r'] as const) {
-      // Folded where it is as narrow as between the bench and the post of a rickshaw
-      const o = (s === 'l' ? 1 : -1) * (this.door ? 0.01 : -0.08);
+      const o = (s === 'l' ? 1 : -1) * -0.08;
       actor.reach(s, _v.set(x + Math.sin(actor.yaw) * 0.33 + Math.cos(actor.yaw) * o, y, z + Math.cos(actor.yaw) * 0.33 - Math.sin(actor.yaw) * o), 16, false, -4);
     }
+  }
+
+  /** On the few steps to the seat the arms hang close to the body. */
+  private hang(): void {
+    const { actor } = this;
+    const { x, z } = actor.position;
+    const y = (actor.bone('hips')?.getWorldPosition(_v).y ?? actor.position.y + actor.hipsM) - 0.13;
+    actor.lookAt(null).handsOnLap(false);
+    for (const s of ['l', 'r'] as const) {
+      const o = (s === 'l' ? 1 : -1) * 0.2;
+      actor.reach(s, _v.set(x + Math.sin(actor.yaw) * 0.1 + Math.cos(actor.yaw) * o, y, z + Math.cos(actor.yaw) * 0.1 - Math.sin(actor.yaw) * o), 12);
+    }
+  }
+
+  /** One hand on the open door, the other on its thigh. */
+  private steady(holds: boolean): void {
+    const { car, actor, door, near } = this;
+    actor.lookAt(null).handsOnLap(true).reach(near === 'l' ? 'r' : 'l', null);
+    if (door && holds) this.reachS = 1;
+    actor.reach(near, door && holds ? car.inside(door, _w) : null, 12, true);
   }
 
   private climbed = 0;
@@ -218,8 +260,8 @@ export class DoorMove {
     const back = THREE.MathUtils.smoothstep(k, 0, 0.8);
     const at = _v.set(x, seat.y + CROUCH_M * (1 - THREE.MathUtils.smoothstep(k, 0.4, 1)), mix(sillZ, seat.z, back));
     car.seat(actor, at, 0, 1, car.cabin.floor, mix(0.2, car.footRoom(seat), back));
-    actor.play({ sit: 1 }).bend(0.45 * Math.sin(Math.min(1, k * 1.1) * Math.PI)).lean(0);
-    actor.reach('l', null).reach('r', null).lookAt(null);
+    actor.play({ sit: 1 }).bend(0.45 * Math.sin(Math.min(1, k * 1.1) * Math.PI)).slouch(this.sits.back * k, this.sits.neck * k).lean(0);
+    actor.reach('l', null).reach('r', null).lookAt(null).handsOnLap(true);
   }
 
   /** From standing before the seat (0) to sitting on its edge with the feet outside (1). */
@@ -235,32 +277,45 @@ export class DoorMove {
     actor.hipsTo(mix(stands + actor.hipsM, p.y + actor.hipsM * SITS, down));
     actor.tilt.identity();
     actor.turnTo(car.heading + side * (Math.PI / 2), dt, 14);
-    actor.play({ sit: down > 0.25 ? 1 : 0, idle: down > 0.25 ? 0 : 1 }).bend(0.85 * Math.sin(Math.min(1, k * 1.15) * Math.PI));
+    actor.play({ sit: down > 0.25 ? 1 : 0, idle: down > 0.25 ? 0 : 1 }).bend(this.bow * THREE.MathUtils.smoothstep(k, 0, 0.6)).slouch(0, NECK_RAD * down);
     // The feet stay on the ground
     actor.seatLegs(down, stands - actor.position.y, 0.42);
-    this.tuck();
+    this.steady(k > 0.25);
   }
 
-  /** On the edge of the seat: legs outside (0), legs in the car (1). They are lifted over the sill. */
+  /** Across the car, once the legs are in: under the roof, but still near enough for the door. */
+  private get inX(): number {
+    return Math.max(Math.abs(this.seat.x), this.edgeX - 0.12);
+  }
+
+  /** On the edge of the seat: legs outside (0), legs in the car (1). They are lifted over the sill, and the head stays low until it is in. */
   turn(k: number): void {
     if (!this.door) return this.sink(k);
     const { car, actor, side, seat, sillZ } = this;
     const lift = Math.sin(Math.min(1, k * 1.05) * Math.PI);
-    const z = mix(sillZ, Math.max(seat.z, sillZ - 0.12), THREE.MathUtils.smoothstep(k, 0.5, 1));
+    const z = mix(sillZ, Math.max(this.backZ, sillZ - 0.12), THREE.MathUtils.smoothstep(k, 0.5, 1));
     const ground = this.floor(actor.position.x, actor.position.z);
     const inside = car.cabin.floor;
     const low = mix(ground, inside, THREE.MathUtils.smoothstep(k, 0, 0.3)) + 0.21 * lift ** 0.6;
-    car.seat(actor, _v.set(side * this.edgeX, seat.y + 0.03 * lift, z), side * (Math.PI / 2) * (1 - k), 1, low, mix(0.42, 0.28, THREE.MathUtils.smoothstep(lift, 0.55, 1)));
-    actor.play({ sit: 1 }).bend(-0.12 * lift).lean(0);
-    this.tuck();
+    const x = mix(this.edgeX, this.inX, THREE.MathUtils.smoothstep(k, 0, 0.6));
+    car.seat(actor, _v.set(side * x, seat.y + 0.03 * lift, z), side * (Math.PI / 2) * (1 - THREE.MathUtils.smoothstep(k, 0.1, 1)), 1, low, mix(0.42, 0.28, THREE.MathUtils.smoothstep(lift, 0.55, 1)));
+    actor.play({ sit: 1 }).bend(this.bow * mix(1, 0.7, k)).slouch(0, NECK_RAD).lean(0);
+    this.steady(true);
+  }
+
+  private reachS = 0;
+  /** So far from the door towards the middle of the car, and up. */
+  private across(out: THREE.Vector3, far: number): THREE.Vector3 {
+    const h = this.car.heading;
+    return out.set(-Math.cos(h) * this.side * far, far * 0.6, Math.sin(h) * this.side * far);
   }
 
   /** The hand from the pull into the lap, away from the door, before the arm hangs as it likes. */
   rest(): void {
-    const { car, actor, seat, near, side } = this;
-    car.seat(actor, seat);
+    const { car, actor, near } = this;
+    car.sit(actor, 'guest');
     this.gripped = false;
-    actor.play({ sit: 1 }).bend(0).lean(0).lookAt(null).reach(near, car.world(seat.x - side * 0.02, seat.y + 0.5, seat.z + 0.3, _w), 14, false, -0.6);
+    actor.play({ sit: 1 }).bend(0).lean(0).lookAt(null).handsOnLap(true).reach(near, null, 9);
   }
 
   /** From the edge of the seat (0) into its middle (1), a hand on the pull of the door, which shuts with it. */
@@ -271,8 +326,9 @@ export class DoorMove {
     // Slides forward to the edge of the seat for a pull that is far ahead
     const slides = car.cabin.roof > 1.8 ? 0 : this.stretch * (this.long > 1.1 ? 0.24 : 0.14);
     this.seated = true;
-    const z = Math.max(seat.z, sillZ - 0.12) + slides;
-    car.seat(actor, _v.set(side * mix(mix(Math.min(this.edgeX, car.halfW - 0.27), this.edgeX, open), Math.abs(seat.x), k), seat.y, mix(z, seat.z + slides * open, k)));
+    const z = Math.max(this.backZ, sillZ - 0.12) + slides;
+    car.seat(actor, _v.set(side * mix(this.inX, Math.abs(seat.x), k), seat.y, mix(z, seat.z + slides * open, k)), 0, 1, car.cabin.floor, mix(0.28, this.sits.feet, k));
+    actor.slouch(this.sits.back * THREE.MathUtils.smoothstep(k, 0, 0.7), mix(NECK_RAD, this.sits.neck, k)).handsOnLap(true);
     // Leans out after the door, as far as the pull is away
     const ahead = this.door ? car.model.chassisGroup.worldToLocal(car.inside(this.door, _w)).z - mix(z, seat.z, k) : 0;
     if (holds && this.gripped) {
@@ -280,10 +336,13 @@ export class DoorMove {
       if (short > 0.02) this.stretch = Math.min(0.75, this.stretch + Math.min(short * 40, 3) * dt);
     }
     const more = holds ? this.stretch : 0;
-    actor.play({ sit: 1 }).bend(holds ? Math.min(1.3, THREE.MathUtils.clamp((ahead - 0.22) * 2.6, 0.2, 1.1) + more * 0.7) : 0);
-    actor.lean(this.door && holds ? side * (0.5 * open + more * 0.7) : 0);
-    this.gripped = holds;
-    if (this.door && holds) actor.reach(near, car.inside(this.door, this.grip), 22, true).lookAt(this.grip);
+    actor.play({ sit: 1 }).bend(holds ? Math.min(1.3, THREE.MathUtils.clamp((ahead - 0.22) * 2.6, 0.2 + 0.5 * open, 1.1) + more * 0.7) : 0);
+    actor.lean(this.door && holds ? side * (0.25 * open + more * 0.7) : 0);
+    // From the lap the hand first comes free of the arm rest, then onto the pull
+    this.reachS = holds ? this.reachS + dt : 0;
+    const free = 1 - THREE.MathUtils.smoothstep(this.reachS, 0.06, 0.2);
+    this.gripped = holds && free === 0;
+    if (this.door && holds) actor.reach(near, car.inside(this.door, this.grip).add(this.across(_w, 0.14 * free)), 22, true).lookAt(this.grip);
     else actor.reach(near, null).lookAt(null);
   }
 }

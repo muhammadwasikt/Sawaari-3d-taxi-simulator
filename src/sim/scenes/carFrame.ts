@@ -4,6 +4,7 @@ import cabins from '../../3d/vehicles/cabins.json';
 import type { WiperPlan } from '../../3d/wipers';
 import type { VehicleSpec } from '../../types';
 import type { Actor } from '../../3d/actor';
+import { fitPosture, type Posture } from './posture';
 import { footpath, type Box, type Ground } from './ground';
 import { walkRound, type Point } from './walkRound';
 
@@ -90,7 +91,7 @@ export class CarFrame {
     // The same place as in scripts/build-cars.mjs
     const [zf, zr] = [box.max.z, box.min.z];
     const isRear = pivot === this.model.passengerDoorPivot && at.z + zf < this.cabin.doorFront - 0.2;
-    const pull = new THREE.Vector3(outer - side * 0.13, this.cabin.base - 0.13 - at.y, (zf + zr) / 2 + (isRear ? 0.14 : -0.06));
+    const pull = new THREE.Vector3(outer - side * 0.139, this.cabin.base - 0.13 - at.y, (zf + zr) / 2 + (isRear ? 0.14 : -0.06));
     return { pivot, handle, pull, closed: handle.clone().add(at), front: at.z + box.max.z, rear: at.z + box.min.z, opens: -side };
   }
 
@@ -178,6 +179,31 @@ export class CarFrame {
     return THREE.MathUtils.clamp((driver ? this.cabin.doorFront - 0.12 : front - 0.36) - at.z, 0.34, 0.66);
   }
 
+  private postures = { driver: new WeakMap<Actor, Posture>(), guest: new WeakMap<Actor, Posture>() };
+  /** How this person has to sit here; found out once, for people and roofs differ in height. */
+  postureOf(actor: Actor, who: 'driver' | 'guest'): Posture {
+    let p = this.postures[who].get(actor);
+    if (!p) {
+      const { cabin: c, spec } = this;
+      const seat = who === 'driver' ? this.driverSeat : this.rearSeat;
+      const infront = seat.z > c.seats[0] - 0.4;
+      const z = infront ? c.seats[0] : c.seats[1] ?? c.seats[0] - 0.85;
+      p = fitPosture(actor, spec.model ?? spec.vehicleClass, who, {
+        seat, seatY: c.seatY, floor: c.floor, rest: z - 0.2, before: infront ? c.doorFront - 0.1 : c.seats[0] - 0.29,
+        slide: spec.vehicleClass === 'tuk_tuk' ? 0 : who === 'driver' ? 0.09 : infront ? 0.16 : 0.32, feet: this.footRoom(seat),
+      });
+      this.postures[who].set(actor, p);
+    }
+    return p;
+  }
+
+  /** Seats somebody in their own posture, leaning with the car. */
+  sit(actor: Actor, who: 'driver' | 'guest'): void {
+    const { seat, back, neck, feet } = this.postureOf(actor, who);
+    this.seat(actor, seat, 0, 1, this.cabin.floor, feet);
+    actor.slouch(back, neck);
+  }
+
   /** Seats somebody, moving and leaning with the car. `turn` is the way they face: 0 is ahead. */
   seat(actor: Actor, at: THREE.Vector3, turn = 0, legs = 1, floor = this.cabin.floor, ahead = this.footRoom(at)): void {
     this.model.chassisGroup.updateWorldMatrix(true, false);
@@ -201,7 +227,7 @@ export class CarFrame {
     actor.position.set(p.x, Math.abs(up) < 0.2 ? actor.position.y + THREE.MathUtils.clamp(up, -KERB_MS * dt, KERB_MS * dt) : y, p.z);
     actor.turnTo(yaw, dt);
     actor.tilt.identity();
-    actor.seatLegs(0);
+    actor.seatLegs(0).slouch(0, 0).handsOnLap(false);
   }
 }
 
@@ -211,9 +237,17 @@ export class CarWalk {
   arrived = false;
   readonly at: { x: number; z: number };
 
-  constructor(car: CarFrame, from: THREE.Vector3, to: Point, private speed = WALK_MS) {
+  /** `by`: a place through which the last steps lead, so that nobody comes along the wheels. */
+  constructor(car: CarFrame, from: THREE.Vector3, to: Point, private speed = WALK_MS, by: Point | null = null) {
     const start = car.local(from, new THREE.Vector3());
     this.at = { x: start.x, z: start.z };
+    if (by && Math.hypot(start.x - to[0], start.z - to[1]) > Math.hypot(by[0] - to[0], by[1] - to[1]) + 0.1) {
+      const way = this.wayPast(car, from, by);
+      if (way) {
+        this.path = [...way, to];
+        return;
+      }
+    }
     this.path = this.wayPast(car, from, to) ?? walkRound([start.x, start.z], to, Math.abs(to[1]) > car.halfL + 0.45 ? car.halfW + 0.42 : Math.min(car.halfW + 0.42, Math.abs(to[0]) - 0.001), car.halfL + 0.45);
   }
 
@@ -234,6 +268,11 @@ export class CarWalk {
       const q = car.local(new THREE.Vector3(p.x, 0, p.z), new THREE.Vector3());
       return [q.x, q.z] as Point;
     });
+  }
+
+  /** Metres that are left. */
+  get left(): number {
+    return this.path.reduce(([sum, x, z], [px, pz]) => [sum + Math.hypot(px - x, pz - z), px, pz], [0, this.at.x, this.at.z])[0];
   }
 
   update(dt: number, car: CarFrame, actor: Actor, floor: (x: number, z: number) => number): number {

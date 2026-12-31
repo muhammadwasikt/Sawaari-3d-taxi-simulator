@@ -971,7 +971,7 @@ export class PedestrianManager {
       if (this.skipPending && !this.boarding) {
         this.skipPending = false;
         this.rollsS = 0;
-        car.seat(actor, car.rearSeat);
+        car.sit(actor, 'guest');
         result.boardingDone = true;
         return result;
       }
@@ -1029,14 +1029,16 @@ export class PedestrianManager {
   /** Sits, gives way to braking and turning, looks about, and holds on when it gets rough. */
   private ridePassenger(actor: Actor, car: CarFrame, dt: number, stage: PassengerStage): void {
     this.rideTime += dt;
-    const push = THREE.MathUtils.clamp(-stage.accel * 0.035, -0.12, 0.3);
+    const push = THREE.MathUtils.clamp(-stage.accel * 0.035, -0.04, 0.3);
     const rough = Math.max(Math.abs(stage.accel) / 5.5, Math.abs(stage.sideAccel) / 4.5, stage.bumped ? 2 : 0);
     if (rough > 1) this.holdOn = 1.6;
     this.holdOn = Math.max(0, this.holdOn - dt);
-    actor.play({ sit: 1 }).bend(push);
-    car.seat(actor, car.rearSeat);
-    // Lean against the turn
-    actor.tilt.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.clamp(stage.sideAccel * 0.018, -0.1, 0.1)));
+    // Whoever leans far back under a low roof has little room to come forward
+    actor.play({ sit: 1 }).bend(push * Math.max(0.2, 1 - car.postureOf(actor, 'guest').back * 1.7));
+    car.sit(actor, 'guest');
+    actor.handsOnLap(true);
+    // Lean against the turn, from the hips: those stay in the seat
+    actor.lean(THREE.MathUtils.clamp(-stage.sideAccel * 0.018, -0.1, 0.1));
     const c = car.cabin;
     const outer = car.kerb < 0 ? 'r' : 'l';
     actor.reach(outer, this.holdOn > 0 ? car.world(car.kerb * c.roofHalf * 0.86, c.roof - 0.15, car.rearSeat.z + 0.32, this._look) : null);

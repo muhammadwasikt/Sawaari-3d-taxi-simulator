@@ -19,15 +19,15 @@ export class BoardingScene {
   private move: DoorMove;
 
   constructor(private car: CarFrame, private actor: Actor, private floor: Floor) {
-    this.move = new DoorMove(car, actor, car.rearDoor, car.rearSeat, floor);
+    this.move = new DoorMove(car, actor, car.rearDoor, floor);
     const door = car.rearDoor ? 1 : 0;
     this.timeline = new Timeline<BoardStep>([
       { name: 'walk', seconds: 2.2, until: () => this.walk?.arrived ?? false },
       { name: 'reach', seconds: 0.12 * door },
       { name: 'open', seconds: 3.2 * door, until: () => this.move.amount >= 1 },
       { name: 'enter', seconds: 0.42 * door },
-      { name: 'sit', seconds: 0.45 },
-      { name: 'swing', seconds: 0.4 },
+      { name: 'sit', seconds: 0.6 },
+      { name: 'swing', seconds: 0.62 },
       { name: 'grasp', seconds: 0.08 * door },
       { name: 'close', seconds: door ? 3.2 : 0.2, until: () => door === 1 && this.move.amount <= 0 },
       { name: 'rest', seconds: 0.34 * door },
@@ -47,9 +47,11 @@ export class BoardingScene {
     t.update(dt);
     let stride = 0;
     if (t.is('walk')) {
-      this.walk ??= new CarWalk(car, actor.position, move.outside(0), this.pace());
+      this.walk ??= new CarWalk(car, actor.position, move.outside(0), this.pace(), move.approach);
       stride = this.walk.update(dt, car, actor, floor);
-      actor.play({ walk: 1 });
+      // The arms stop swinging before they are at the car
+      const near = Math.min(1, this.walk.left / 0.4);
+      actor.play({ walk: near, idle: 1 - near });
       move.swing(0);
     } else if (t.is('reach', 'open')) {
       actor.play({ idle: 1 });
@@ -83,7 +85,8 @@ export class BoardingScene {
     car.swing(car.rearDoor, 0);
     actor.rise(null).play({ sit: 1 }, true).reach('l', null).reach('r', null).lookAt(null).bend(0);
     actor.rig.shadowDisc.visible = false;
-    car.seat(actor, car.rearSeat);
+    actor.handsOnLap(true);
+    car.sit(actor, 'guest');
   }
 }
 
@@ -111,15 +114,15 @@ export class AlightingScene {
     private leaveBy: () => { x: number; z: number }[],
     onPaid: () => void
   ) {
-    this.move = new DoorMove(car, actor, car.rearDoor, car.rearSeat, floor);
+    this.move = new DoorMove(car, actor, car.rearDoor, floor);
     const door = car.rearDoor ? 1 : 0;
     this.deal = new HandOver(car, driver ?? actor, actor, car.kerb, car.kerb < 0 ? 'l' : 'r', false);
     this.timeline = new Timeline<AlightStep>(
       [
         { name: 'grasp', seconds: 0.08 * door },
         { name: 'open', seconds: 3.2 * door, until: () => this.move.amount >= 1 },
-        { name: 'swing', seconds: 0.4 },
-        { name: 'stand', seconds: 0.45 },
+        { name: 'swing', seconds: 0.62 },
+        { name: 'stand', seconds: 0.6 },
         { name: 'aside', seconds: 0.5 * door },
         { name: 'close', seconds: 3.2 * door, until: () => this.move.amount <= 0 },
         { name: 'window', seconds: 1.1, until: () => (this.walk?.arrived ?? false) && this.pane >= 1 },

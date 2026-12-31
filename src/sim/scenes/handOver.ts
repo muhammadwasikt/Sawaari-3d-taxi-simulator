@@ -117,7 +117,9 @@ export class HandOver {
     const own = side === car.driverSide;
     const need = own ? car.halfW + 0.05 - car.cabin.seatX - 0.16 - ARM_M + 0.06 : car.halfW - 0.3 + car.cabin.seatX - 0.16 - ARM_M;
     const shift = Math.min(own ? 0.08 : car.frameless ? 0.46 : 0.36, need * (own ? 0.5 : 0.68));
-    car.seat(driver, _v.copy(car.driverSeat).setX(car.driverSeat.x + side * shift * k));
+    const { seat, back, neck, feet } = car.postureOf(driver, 'driver');
+    car.seat(driver, _v.copy(seat).setX(seat.x + side * shift * k), 0, 1, car.cabin.floor, feet);
+    driver.slouch(back, neck);
     driver.play({ sit: 1 }).bend(0.1 * k).lean(side * Math.asin(THREE.MathUtils.clamp((need - shift) / 0.4, 0, own ? 0.5 : 0.99)) * k);
   }
 
