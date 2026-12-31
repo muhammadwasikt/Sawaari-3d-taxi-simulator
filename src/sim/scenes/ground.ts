@@ -306,7 +306,7 @@ export function* footpathSteps(ground: Ground, from: { x: number; z: number }, t
   push(0, start);
   let looked = 0;
   while (heap.length) {
-    if (++looked % 10 === 0) yield;
+    if (++looked % 6 === 0) yield;
     const [, k] = pop();
     if (k === goal) break;
     const [i, j] = [k % nx, Math.floor(k / nx)];
@@ -337,7 +337,10 @@ export function* footpathSteps(ground: Ground, from: { x: number; z: number }, t
   for (let i = 0; i < raw.length - 1; ) {
     let j = raw.length - 1;
     yield;
-    while (j > i + 1 && !straight(raw[i], raw[j])) j--;
+    while (j > i + 1 && !straight(raw[i], raw[j])) {
+      j--;
+      yield;
+    }
     out.push(raw[j]);
     i = j;
   }

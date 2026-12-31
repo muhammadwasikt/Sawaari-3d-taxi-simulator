@@ -15,25 +15,34 @@ const domes = new Map<SkyKey, THREE.Texture>();
 /** The sky one sees, from `scripts/light/sky-dome.py`; only by day and at dusk. */
 export const skyDome = (key: SkyKey): THREE.Texture | null => domes.get(key) ?? null;
 
-const coming = new Map<SkyKey, Promise<void>>();
+/** Looked for, and there: the light of the hour is then that of the photograph. */
+const known = new Set<SkyKey>();
+export const skyKnown = (key: SkyKey): boolean => known.has(key);
+
+const coming = new Map<string, Promise<void>>();
 /** Asked for by the title, the drive and the weather, often for the same one at the same time: made once. */
-export function loadSkyPhoto(key: SkyKey): Promise<void> {
-  let sky = coming.get(key);
+export function loadSkyPhoto(key: SkyKey, /** Only what one sees of it, for devices on which nothing mirrors it. */ seenOnly = false): Promise<void> {
+  const name = seenOnly ? `${key} seen` : key;
+  let sky = coming.get(name);
   if (!sky) {
-    sky = makeSky(key).finally(() => skies.has(key) || coming.delete(key));
-    coming.set(key, sky);
+    sky = makeSky(key, seenOnly).finally(() => known.has(key) || coming.delete(name));
+    coming.set(name, sky);
   }
   return sky;
 }
 
 /** Colour in the upper half of the picture, its power of two in the lower. The sun stands at +X. */
-async function makeSky(key: SkyKey): Promise<void> {
+async function makeSky(key: SkyKey, seenOnly: boolean): Promise<void> {
   try {
-    if (key === 'day' || key === 'dusk') {
+    if ((key === 'day' || key === 'dusk') && !domes.has(key)) {
       const seen = await new THREE.TextureLoader().loadAsync(asset(`assets/light/sky_${key}.webp`));
       seen.colorSpace = THREE.SRGBColorSpace;
       seen.wrapS = THREE.RepeatWrapping;
       domes.set(key, seen);
+    }
+    if (seenOnly) {
+      known.add(key);
+      return;
     }
     const blob = await (await fetch(asset(`assets/light/${key}.webp`))).blob();
     const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -60,6 +69,7 @@ async function makeSky(key: SkyKey): Promise<void> {
     texture.magFilter = texture.minFilter = THREE.LinearFilter;
     texture.wrapS = THREE.RepeatWrapping;
     texture.needsUpdate = true;
+    known.add(key);
     skies.set(key, texture);
   } catch (error) {
     console.warn('No sky photograph; the calculated sky lights the street', error);

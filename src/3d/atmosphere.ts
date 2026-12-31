@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { cloudDome, look as trial } from './look';
 import { lightMirror } from './vehicles/streetMirror';
-import { skyDome, skyKey, skyPhoto } from './skyPhoto';
+import { skyDome, skyKey, skyKnown, skyPhoto } from './skyPhoto';
 import type { CityPalette, TimeOfDay, WeatherMode } from '../types';
 
 interface SkyLook {
@@ -158,7 +158,7 @@ function naturalLook(time: TimeOfDay, weather: WeatherMode, base: SkyLook, air: 
 function skyLook(time: TimeOfDay, weather: WeatherMode, palette: CityPalette): SkyLook {
   const base = usualLook(time, weather, palette);
   const natural = trial.next ? naturalLook(time, weather, base, palette.air ?? 'clear') : base;
-  return trial.hd && skyPhoto(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
+  return trial.hd && skyKnown(skyKey(time, weather)) ? photoLook(time, weather, natural) : natural;
 }
 
 const EVENING_HAZE = new THREE.Color('#a79aa6');

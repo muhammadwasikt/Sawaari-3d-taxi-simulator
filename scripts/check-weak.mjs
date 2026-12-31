@@ -2,7 +2,7 @@
 /**
  * What the game works out for a picture on a very weak phone, part by part. Such a phone has shown so few pictures in the
  * first minutes that the browser has not yet made fast code of anything: so the browser is told not to (COLD=0 leaves it alone),
- * and pictures are 150 ms apart. Standing beside the road and driving, drawing apart.
+ * and pictures are 150 ms apart by the game's clock. Standing beside the road and driving, drawing apart.
  *
  * Usage: [COLD=0] [PARTS=0] node scripts/check-weak.mjs <url> [city] [pictures] [quality]
  */
@@ -29,9 +29,8 @@ await page.waitForTimeout(3000);
 const r = await page.evaluate(async ([pictures, parts]) => {
   const e = window.__sawariEngine;
   e.renderer.setAnimationLoop(null);
-  const real = performance.now.bind(performance);
+  const real = () => performance.now();
   let now = real();
-  performance.now = () => now;
   e.lastTimeMs = now;
   let sums = {};
   const stack = [];
@@ -59,11 +58,20 @@ const r = await page.evaluate(async ([pictures, parts]) => {
   }
   const out = [];
   for (const how of ['stands', 'drives']) {
+    const setOff = () => {
+      const edge = [...e.roadGraph.adjacency.values()].flat().sort((a, b) => b.path.length - a.path.length)[0];
+      const q = edge.path.poseAt(10);
+      e.physics.resetVehicleUpright(q.x, q.z, Math.atan2(q.dirX, q.dirZ));
+      e.emergency.reset();
+      e.keysHeld.add('ArrowUp');
+    };
     const [sim, draw, each] = [[], [], []];
     for (let i = 0; i < pictures; i++) {
       now += 150;
+      // Down the same long street again and again, before anything is run over
+      if (how === 'drives' && i % 40 === 0) setOff();
       sums = {};
-      if (e.keys) e.keys.up = how === 'drives';
+      if (how === 'drives') e.keysHeld[e.speedKmh < 42 ? 'add' : 'delete']('ArrowUp');
       const s = real();
       e.advanceFrame(now);
       const m = real();
@@ -74,7 +82,7 @@ const r = await page.evaluate(async ([pictures, parts]) => {
       if (i % 4 === 0) await new Promise((go) => setTimeout(go, 0));
     }
     const at = (l, k) => +[...l].sort((a, b) => a - b)[Math.floor((l.length - 1) * k)].toFixed(2);
-    out.push({ how, sim: [at(sim, 0.5), at(sim, 0.95), at(sim, 1)], draw: [at(draw, 0.5), at(draw, 0.95), at(draw, 1)], calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles, step: JSON.stringify(e.quality), 
+    out.push({ how, kmh: Math.round(e.speedKmh), sim: [at(sim, 0.5), at(sim, 0.95), at(sim, 1)], draw: [at(draw, 0.5), at(draw, 0.95), at(draw, 1)], calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles, step: JSON.stringify(e.quality), 
       // The middle of every part, and the parts of the three pictures that took the game longest
       parts: [...new Set(each.flatMap((o) => Object.keys(o)))].map((k) => [k, at(each.map((o) => o[k] ?? 0), 0.5)]).sort((a, b) => b[1] - a[1]).slice(0, 26),
       worst: sim.map((ms, i) => [ms, i]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(([ms, i]) => `picture ${i}: ${ms.toFixed(1)} ms = ${Object.entries(each[i]).filter(([k]) => !k.startsWith('renderer')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}`) });
@@ -82,7 +90,7 @@ const r = await page.evaluate(async ([pictures, parts]) => {
   return out;
 }, [Number(pictures), PARTS !== '0']);
 for (const o of r) {
-  console.log(`${o.how}: game ${o.sim.join(' / ')} ms, drawing ${o.draw.join(' / ')} ms, ${o.calls} calls, ${Math.round(o.tris / 1000)}k triangles, ${o.step}`);
+  console.log(`${o.how} (${o.kmh} km/h): game ${o.sim.join(' / ')} ms, drawing ${o.draw.join(' / ')} ms, ${o.calls} calls, ${Math.round(o.tris / 1000)}k triangles, ${o.step}`);
   if (PARTS !== '0') console.log('   ' + o.parts.map(([k, v]) => `${k} ${v.toFixed(3)}`).join('\n   ') + '\n   ' + o.worst.join('\n   '));
 }
 await browser.close();

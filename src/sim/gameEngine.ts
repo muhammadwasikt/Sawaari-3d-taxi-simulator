@@ -1,7 +1,8 @@
 import { Banknotes } from '../3d/banknotes';
 import { Crowd } from '../3d/crowd';
 import { ClosedCar } from '../3d/closedCar';
-import { loadSkyPhoto, skyKey } from '../3d/skyPhoto';
+import { withoutHidden } from '../3d/hidden';
+import { loadSkyPhoto, skyKey, skyKnown, skyPhoto } from '../3d/skyPhoto';
 import { Stance } from '../3d/vehicles/stance';
 import { HandSteering, lockAt, steerFor } from './steering';
 import { TurnGuide } from './turnGuide';
@@ -65,7 +66,7 @@ import {
   findSpawnPose,
   type RoadGraph,
 } from '../game/navigation';
-import { HIT_MS, personKnock, PhysicsSimulation, type CollisionImpactEvent, type VehicleControlInput } from '../physics/vehiclePhysics';
+import { HIT_MS, personKnock, PhysicsSimulation, STEPS, type CollisionImpactEvent, type VehicleControlInput } from '../physics/vehiclePhysics';
 import { EmergencyManager, type EmergencyCallbacks } from '../sim/emergencyManager';
 import { JobManager } from '../sim/jobManager';
 import { PedestrianManager } from '../sim/pedestrianManager';
@@ -340,7 +341,7 @@ export class SawariGameEngine {
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
-    this.physics.coarse = this.smallTextures;
+    this.physics.stepSeconds = this.smallTextures ? STEPS.coarse : STEPS.fine;
     this.pictureLimit = this.tier === 'lowest' ? 2 ** 17 : this.tier === 'low' ? 2 ** 19 : Infinity;
 
     // SwiftShader, llvmpipe, headless Chromium
@@ -463,7 +464,8 @@ export class SawariGameEngine {
       await this.renderer.compileAsync(this.scene, this.camera);
     }
     beforeDriving(false);
-    if (look.hd) void this.loadOtherSkies();
+    // Four pictures of the sky, a quarter of a second each on a weak phone, for a change that may never come
+    if (look.hd && this.tier !== 'lowest') void this.loadOtherSkies();
     window.setTimeout(this.lookForFaults, 6000);
 
     this.lastTimeMs = performance.now();
@@ -697,7 +699,17 @@ export class SawariGameEngine {
   private async firstSkies(): Promise<void> {
     if (!look.hd) return;
     const { weather, timeOfDay } = this.settings;
-    await Promise.all([loadSkyPhoto(skyKey(this.timeOfDayNow(), weather)), loadSkyPhoto(skyKey(timeOfDay, weather))]);
+    await Promise.all([loadSkyPhoto(skyKey(this.timeOfDayNow(), weather), this.lightTier === 'lowest'), loadSkyPhoto(skyKey(timeOfDay, weather), this.lightTier === 'lowest')]);
+  }
+
+  /** The sky of the light that is set now, when it was not there from the start; on the plainest step only that one is fetched. */
+  private async loadThisSky(): Promise<void> {
+    const key = skyKey(this.timeOfDayNow(), this.settings.weather);
+    const seenOnly = this.lightTier === 'lowest';
+    const there = () => (seenOnly ? skyKnown(key) : skyPhoto(key) !== null);
+    if (!look.hd || there()) return;
+    await loadSkyPhoto(key, seenOnly).catch(() => {});
+    if (!this.disposed && there() && key === skyKey(this.timeOfDayNow(), this.settings.weather)) this.applyAtmosphere();
   }
 
   private async loadOtherSkies(): Promise<void> {
@@ -917,6 +929,7 @@ export class SawariGameEngine {
     this.crowd?.update(this.camera, Boolean(this.cockpit?.shown));
     this.drawStandingShade();
     if (this.post) this.post.render(0);
+    else if (look.plainest) withoutHidden(() => this.renderer.render(this.scene, this.camera));
     else this.renderer.render(this.scene, this.camera);
     const { tier, scale, streets } = this.quality;
     if (this.gameState === 'playing' && !this.post) this.watch.after(this.renderer, performance.now(), `${tier} ${scale}/${streets}`);
@@ -1560,6 +1573,9 @@ export class SawariGameEngine {
       return;
     }
     this.frameMsShown += (frameMs - this.frameMsShown) * 0.05;
+    // Below ten pictures a second the taxi is worked out in longer steps too
+    if (this.tier === 'lowest' && this.frameMsShown > 95) this.physics.stepSeconds = STEPS.long;
+    else if (this.frameMsShown < 75) this.physics.stepSeconds = this.smallTextures ? STEPS.coarse : STEPS.fine;
     const before = this.tier;
     if (!this.adaptive.sample(frameMs, nowMs, this.thirty)) return;
     if (!this.light) rememberQuality(this.tier, this.adaptive.number);
@@ -1648,6 +1664,7 @@ export class SawariGameEngine {
     this.atmosphere.viewRangeM = lowest ? 300 : this.lightTier === 'low' ? 560 : Infinity;
     const timeOfDay = this.timeOfDayNow();
     this.atmosphere.apply(timeOfDay, weather, this.currentCity.palette);
+    if (this.gameState !== 'loading') void this.loadThisSky();
     this.shadeStale = true;
     this.atmosphere.follow(this.lastPlayerX, 0, this.lastPlayerZ);
     if (this.camera) this.shadeAhead();

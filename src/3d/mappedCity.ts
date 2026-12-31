@@ -1353,6 +1353,8 @@ export async function buildMappedCity(
 
   let lastSeen: Uint8Array | null = null;
   let lastAt = { x: 0, z: 0 };
+  let fieldsAt = { x: Infinity, z: 0, lean: false };
+  let turn = 0;
 
   let allRound = false;
   freeze(world);
@@ -1450,7 +1452,14 @@ export async function buildMappedCity(
       lastAt = { x: playerX, z: playerZ };
       const seen = (lastSeen = seenFrom(camera));
       for (const b of batches) b.update(playerX, playerZ, undefined, seen);
-      if (camera) for (const f of fields) f.update(camera, allRound, look.lean ? 0 : 75, seen);
+      if (!camera) return;
+      // On the plainest step a third of them in every picture; all of them after a jump
+      const jump = !look.plainest || Math.hypot(camera.position.x - fieldsAt.x, camera.position.z - fieldsAt.z) > 6 || look.lean !== fieldsAt.lean;
+      fieldsAt = { x: camera.position.x, z: camera.position.z, lean: look.lean };
+      turn++;
+      fields.forEach((f, i) => {
+        if (jump || i % 3 === turn % 3) f.update(camera, allRound, look.lean ? 0 : 75, seen);
+      });
     },
     dispose() {
       disposed = true;

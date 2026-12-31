@@ -1,9 +1,69 @@
 import * as THREE from 'three';
+import { look } from './look';
 
 const _matrix = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 const _sphere = new THREE.Sphere();
 const _at = new THREE.Vector3();
+
+interface BatchInside {
+  _visibilityChanged: boolean;
+  _instanceInfo: { visible: boolean; active: boolean; geometryIndex: number }[];
+  _geometryInfo: { start: number; count: number }[];
+  _multiDrawStarts: Int32Array;
+  _multiDrawCounts: Int32Array;
+  _multiDrawCount: number;
+  _multiDrawBytesPerElement: number;
+  _indirectTexture: THREE.DataTexture;
+}
+
+/**
+ * Picks the pieces in the picture like three.js, but knows that all of them stand where they were made: their
+ * spheres are reckoned once, and as long as nobody turns or drives nothing is picked anew. On a weak phone this was a
+ * quarter of the drawing.
+ */
+class StandingBatch extends THREE.BatchedMesh {
+  private spheres: Float32Array | null = null;
+  private readonly picked = new Float64Array(16).fill(NaN);
+
+  override onBeforeRender = (_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera, geometry: THREE.BufferGeometry): void => {
+    const inside = this as unknown as BatchInside;
+    const { _instanceInfo: instances, _geometryInfo: shapes, _multiDrawStarts: starts, _multiDrawCounts: counts, picked } = inside as BatchInside & { picked: Float64Array };
+    const { elements } = _matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
+    if (!inside._visibilityChanged && elements.every((v, i) => v === picked[i])) return;
+    picked.set(elements);
+    _frustum.setFromProjectionMatrix(_matrix, camera.coordinateSystem, camera.reversedDepth);
+    if (!this.spheres) {
+      this.spheres = new Float32Array(instances.length * 4);
+      instances.forEach((o, i) => {
+        this.getBoundingSphereAt(o.geometryIndex, _sphere);
+        this.spheres!.set([_sphere.center.x, _sphere.center.y, _sphere.center.z, _sphere.radius], i * 4);
+      });
+    }
+    const { spheres } = this;
+    const { planes } = _frustum;
+    const bytes = geometry.index!.array.BYTES_PER_ELEMENT;
+    const order = inside._indirectTexture.image.data as Uint32Array;
+    let n = 0;
+    pieces: for (let i = 0; i < instances.length; i++) {
+      const o = instances[i];
+      if (!o.visible || !o.active) continue;
+      const k = i * 4;
+      for (let p = 0; p < 6; p++) {
+        const { normal, constant } = planes[p];
+        if (normal.x * spheres[k] + normal.y * spheres[k + 1] + normal.z * spheres[k + 2] + constant < -spheres[k + 3]) continue pieces;
+      }
+      const shape = shapes[o.geometryIndex];
+      starts[n] = shape.start * bytes;
+      counts[n] = shape.count;
+      order[n++] = i;
+    }
+    inside._indirectTexture.needsUpdate = true;
+    inside._multiDrawCount = n;
+    inside._multiDrawBytesPerElement = bytes;
+    inside._visibilityChanged = false;
+  };
+}
 
 /** One material of the whole city as one draw call. The chip only gets the pieces that are in the picture. */
 export class CityBatch {
@@ -14,7 +74,7 @@ export class CityBatch {
 
   constructor(material: THREE.Material, pieces: { geometry: THREE.BufferGeometry; x: number; z: number; piece?: number }[], shadow: boolean, /** Beyond this it is not drawn, in metres. */ private reach = Infinity) {
     const sum = (f: (g: THREE.BufferGeometry) => number) => pieces.reduce((s, p) => s + f(p.geometry), 0);
-    this.mesh = new THREE.BatchedMesh(pieces.length, sum((g) => g.getAttribute('position').count), sum((g) => g.index!.count), material);
+    this.mesh = (new StandingBatch(pieces.length, sum((g) => g.getAttribute('position').count), sum((g) => g.index!.count), material) as THREE.Object3D) as THREE.BatchedMesh;
     this.mesh.name = `city ${material.name}`;
     this.mesh.sortObjects = false;
     this.mesh.frustumCulled = false;
@@ -34,7 +94,7 @@ export class CityBatch {
     this.thinned = !all;
     // Standing, or a step further, changes nothing that one could see hundreds of metres away
     const { last } = this;
-    if (last.reach === reach && last.seen === seen && Math.abs(last.x - x) < 1 && Math.abs(last.z - z) < 1) return;
+    if (last.reach === reach && last.seen === seen && Math.abs(last.x - x) < (look.plainest ? 3 : 1) && Math.abs(last.z - z) < (look.plainest ? 3 : 1)) return;
     this.last = { x, z, reach, seen };
     for (let i = 0; i < this.places.length; i++) {
       const p = this.places[i];
@@ -103,7 +163,9 @@ export class Field {
   update(camera: THREE.Camera, round: boolean, near: number, seen: Uint8Array | null = null): void {
     if (this.all) return;
     const { fov = 0 } = camera as THREE.PerspectiveCamera;
-    if (seen === this.lastSeen && this.lastAt.distanceToSquared(camera.position) < 0.04 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99999 && Math.abs(fov - this.lastFov) < 0.5) return;
+    // Picking them costs a weak phone a quarter of the game: there a little more than the picture is picked, and less often
+    const [step, turn] = look.plainest ? [2.5, 0.9995] : [0.2, 0.99999];
+    if (seen === this.lastSeen && this.lastAt.distanceToSquared(camera.position) < step * step && Math.abs(this.lastTurn.dot(camera.quaternion)) > turn && Math.abs(fov - this.lastFov) < 0.5) return;
     this.lastAt.copy(camera.position);
     this.lastSeen = seen;
     this.lastTurn.copy(camera.quaternion);
@@ -111,11 +173,15 @@ export class Field {
     _frustum.setFromProjectionMatrix(_matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { x, z } = camera.position;
     const { spots, pieces } = this;
+    const most = this.shapes[this.shapes.length - 1].upTo;
     this.fill((i) => {
-      const d = Math.hypot(spots[i * 2] - x, spots[i * 2 + 1] - z);
+      const [dx, dz] = [spots[i * 2] - x, spots[i * 2 + 1] - z];
+      // Most of a city is too far away
+      if (Math.abs(dx) > most || Math.abs(dz) > most) return -1;
+      const d = Math.sqrt(dx * dx + dz * dz);
       if (seen && pieces && d > 30 && !seen[pieces[i]]) return -1;
       if (d > near && !(round && d < 140)) {
-        _sphere.set(_at.set(spots[i * 2], this.high, spots[i * 2 + 1]), this.radius + 0.6);
+        _sphere.set(_at.set(spots[i * 2], this.high, spots[i * 2 + 1]), this.radius + 0.6 + (look.plainest ? 2.5 + d * 0.07 : 0));
         if (!_frustum.intersectsSphere(_sphere)) return -1;
       }
       return this.shapes.findIndex((s) => d < s.upTo);
