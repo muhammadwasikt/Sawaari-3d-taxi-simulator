@@ -25,7 +25,9 @@ import { readKit } from './world/kit.ts';
 import { Marks, Prop } from './world/props.ts';
 import { fetchWithProgress, insidePolygon, type SectorPack } from './world/pack.ts';
 import { Sky } from './world/sky.ts';
+import { FINE, loadSky } from './world/fine.ts';
 import { air, loadSurfaces } from './world/surface.ts';
+import type { Sample } from './sample.ts';
 import { Town } from './world/town.ts';
 
 const STEP = 1 / 60;
@@ -63,10 +65,11 @@ export class Game {
   /** For the picture of a stage: these are drawn instead of the town's people */
   stage: Actor[] | null = null;
   /** Only for pictures: an eye without a body */
-  free: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
+  free: { x: number; y: number; z: number; yaw: number; pitch: number; fov?: number } | null = null;
   hidden = false;
   private rest = 0;
   private clock = 0;
+  sample: Sample | null = null;
   private counters?: SceneInstrumentation;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -116,6 +119,7 @@ export class Game {
       loadSurfaces(this.scene, q.texture, q.shadows > 0, add),
       Physics.load(),
       loadSave(),
+      FINE && loadSky(this.scene),
     ]);
     const read = (b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b));
     this.pack = read(json);
@@ -149,6 +153,7 @@ export class Game {
     this.life.counts = { traffic: q.traffic, people: q.people, posts: q.posts };
     this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
     this.life.arrive();
+    if (FINE) this.sample = await (await import('./sample.ts')).makeSample(this);
     progress.set(0.95);
     await this.scene.whenReadyAsync();
     progress.set(1);
@@ -472,6 +477,7 @@ export class Game {
   private riding(p: CarPose): boolean { const c = this.life.car; return !!c && c.kind === p.kind && Math.hypot(c.x - p.x, c.z - p.z) < 1; }
 
   private draw(dt: number): void {
+    this.sample?.step(dt);
     const { life } = this, t = this.rest / STEP, play = screen.get() === 'play';
     this.crowd.begin(); this.fleet.begin(); this.blobs.begin();
     const eye = this.camera.position, sight = air.far * 0.9, near = LEVELS[level()].near;
@@ -509,6 +515,7 @@ export class Game {
     if (!this.stage) for (const r of m.now?.act.riders ?? []) { const p: CarPose = { kind: 'motorcycle', x: r.x, y: this.physics.heights.at(r.x, r.z), z: r.z, yaw: r.yaw, pitch: 0, roll: 0, steer: 0, spin: r.spin, dye: r.look % 2 ? [0.62, 0.1, 0.1] : [0.12, 0.13, 0.14] }; car(p); person(life.driver(p, r.look), false); }
     air.power = m.now && !m.now.act.power ? 0 : Math.min(1, air.power + dt * 1.5);
     this.things();
+    if (FINE) this.blobs.begin(); // real shadows instead
     this.crowd.end(); this.fleet.end(); this.blobs.end();
 
     const { me } = life, c = life.car;
@@ -540,7 +547,7 @@ export class Game {
       if (!show) this.glide = Math.max(0, this.glide - dt / 1.5);
     }
     if (this.staged && !this.free) this.shot(dt);
-    if (this.free) { this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
+    if (this.free) { if (this.free.fov) this.camera.fov = this.free.fov; this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
     life.eye.x = eye.x; life.eye.z = eye.z; life.eye.yaw = this.camera.rotation.y;
     if (play) this.sound.update(c?.kind ?? null, c?.speed ?? 0, c?.nature.top ?? 1, input.move.y, input.isDown('horn'), this.walker.grounded ? this.walker.speed * dt : 0);
   }

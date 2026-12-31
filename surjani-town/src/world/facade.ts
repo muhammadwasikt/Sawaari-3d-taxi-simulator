@@ -90,7 +90,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
   h.openings.forEach((o, i) => { if (o.part.startsWith('gate')) { holes[i][3] += 0.6; vents.push(i); } });
   if (lod === 0) pierced(s, f, -w, w, g0, g1, z0, holes, flat, true, over > 0);
   else s.quad(f, [-w, g0, z0, w, g0, z0, w, g1, z0, -w, g1, z0], flat, [0.7, 0.7, over ? 0.5 : 1, over ? 0.5 : 1]);
-  const inset = lod === 0 ? -0.09 : 0.03;
+  const inset = lod === 0 ? -0.06 : 0.03; // the frame stands 3 cm before the wall; level with it the two would flicker
   for (const o of h.openings) {
     const shop = o.part.startsWith('shop');
     const window = o.part.startsWith('window');

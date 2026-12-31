@@ -7,6 +7,10 @@
 | Anton (font) | The Anton Project Authors | OFL 1.1 | https://www.npmjs.com/package/@fontsource/anton |
 | Textures: asphalt_04, gravelly_sand, sandy_gravel_02, painted_plaster_wall, painted_metal_shutter, green_metal_rust, marble_tiles, concrete_wall_008, bark_willow (recoloured) | Jenelle van Heerden, Sergej Majboroda, Dario Barresi, Rob Tuytel, Amal Kumar, Rico Cilliers, Charlotte Baglioni, Dimitrios Savva | CC0 | https://polyhaven.com/textures (page = name) |
 | Heads, hands, feet, shirts and basic movements of the people, from Sawari's `public/assets/people/hd` | Microsoft Rocketbox | MIT, notice in `public/LICENSES.txt` | https://github.com/microsoft/Microsoft-Rocketbox |
+| Sample of the realism round: bodies, faces, clothes and recorded movements in `public/packs/folk` (Male_Adult_05, 15, 17, Female_Adult_06), recoloured, waistcoat own | Microsoft Rocketbox | MIT, notice in `public/LICENSES.txt` | https://github.com/microsoft/Microsoft-Rocketbox |
+| Sky in `public/packs/sky`: kloofendal_38d_partly_cloudy_puresky, sun and ground replaced | Greg Zaal, Jarod Guest (Poly Haven) | CC0 1.0 | https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky |
+| `public/textures/fine`: concrete_pavers_03, plaster_grey_04, recoloured | Charlotte Baglioni, Rob Tuytel (Poly Haven) | CC0 1.0 | https://polyhaven.com/textures |
+| Film curve in `src/world/fine.ts`, after AgX | Troy Sobotka, Benjamin Wrensch | MIT | https://iolite-engine.com/blog_posts/minimal_agx_implementation |
 | Rickshaw model `assets-src/blender/rickshaw.glb` | own, from Sawari's `scripts/blender/rickshaw` | own | this repository |
 | Rubik (variable font) | The Rubik Project Authors | OFL 1.1 | https://www.npmjs.com/package/@fontsource-variable/rubik |
 | Noto Nastaliq Urdu (street signs only) | The Noto Project Authors | OFL 1.1 | https://www.npmjs.com/package/@fontsource/noto-nastaliq-urdu |

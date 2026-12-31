@@ -1,12 +1,12 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Clip } from '../people/actor.ts';
 import type { Colour } from '../world/layers.ts';
+import type { Skin } from '../world/surface.ts';
 
 interface Lod { v: number; at: number; idx: number; i: number }
 type Part = 'body' | 'steer' | 'wheel' | 'glass';
@@ -29,7 +29,7 @@ export class Fleet {
   private sets = new Map<string, Partial<Record<Part, Set[]>>>();
   private a = new Matrix(); private b = new Matrix(); private c = new Matrix();
 
-  constructor(scene: Scene, readonly table: CarTable, blob: ArrayBuffer, paint: StandardMaterial, glass: StandardMaterial) {
+  constructor(scene: Scene, readonly table: CarTable, blob: ArrayBuffer, paint: Skin, glass: Skin) {
     const engine = scene.getEngine();
     for (const [name, kind] of Object.entries(table)) {
       const parts: Partial<Record<Part, Set[]>> = {};

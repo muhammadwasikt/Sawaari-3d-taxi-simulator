@@ -18,7 +18,7 @@ export function offline(): Plugin {
           const at = `${dir}/${e.name}`, full = path.join(out, at);
           if (e.isDirectory()) { walk(at); continue; }
           if (at.endsWith('.bin')) { const b = fs.readFileSync(full); if (b[0] !== 0x1f || b[1] !== 0x8b) fs.writeFileSync(full, gzipSync(b, { level: 9 })); }
-          if (!/^\/(play|packs|textures)\//.test(at) || at === '/play/sw.js') continue;
+          if (!/^\/(play|packs|textures)\//.test(at) || at === '/play/sw.js' || /^\/(packs\/(folk|sky)|textures\/fine)\//.test(at)) continue; // the sample's files are fetched only by who opens the sample
           files[at === '/play/index.html' ? '/play/' : at] = createHash('sha256').update(fs.readFileSync(full)).digest('hex').slice(0, 12);
         }
       };
