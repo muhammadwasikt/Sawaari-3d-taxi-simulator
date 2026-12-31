@@ -62,6 +62,9 @@ export const personKnock = (speedMs: number): number => Math.max(4.5, Math.min(1
 /** Radians a second that a blow from another car turns the taxi at most: the driver keeps hold of the wheel. */
 const MOST_SPIN = 0.7;
 
+/** Backwards no car goes faster than this: 22 km/h. */
+const REVERSE_MOST_MS = 6.2;
+
 /** Hardest braking and hardest cornering, in metres a second squared. A car on the road does 8 to 10; more is for keys, which know no half. */
 const BRAKES_MOST = 14.5;
 const TYRES_MOST = 15;
@@ -925,8 +928,9 @@ export class PhysicsSimulation {
         if (input.brake > 0.01) {
           if (vFwd > 0.85) {
             driveForce = -brakeScale * bodyMass * input.brake;
-          } else if (vFwd > -14) {
-            driveForce = -accelScale * 0.66 * damageEngineMult * input.brake * bodyMass;
+          } else if (!input.handbrake && vFwd > -REVERSE_MOST_MS) {
+            // Off at once, for whoever stands before a wall, then less and less towards the most a reverse gear does
+            driveForce = -accelScale * 0.5 * (1 - 0.75 * Math.max(0, -vFwd / REVERSE_MOST_MS)) * damageEngineMult * input.brake * bodyMass;
           }
         }
 

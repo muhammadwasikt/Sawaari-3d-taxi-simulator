@@ -182,3 +182,22 @@ test('a car that is set down somewhere else does not throw the taxi in between',
     }
   }
 });
+
+test('the reverse gear is slow, and a handbrake holds', async () => {
+  for (const spec of VEHICLE_CATALOG) {
+    const p = await world([], spec);
+    const speeds: number[] = [];
+    for (let i = 0; i < 180; i++) {
+      p.step(1 / 60, { ...REST, brake: 1 });
+      const v = bodyOf(p).linvel();
+      if (i % 30 === 29) speeds.push(Math.hypot(v.x, v.z) * 3.6);
+    }
+    // Off a wall within half a second, but never as fast as forwards
+    assert.ok(speeds[0] > 4 && speeds[0] < 14, `${spec.id}: ${speeds.map((v) => v.toFixed(0))}`);
+    assert.ok(speeds.at(-1)! > 17 && Math.max(...speeds) < 25, `${spec.id}: ${speeds.map((v) => v.toFixed(0))}`);
+    const held = await world([], spec);
+    for (let i = 0; i < 120; i++) held.step(1 / 60, { ...REST, brake: 1, handbrake: true });
+    const v = bodyOf(held).linvel();
+    assert.ok(Math.hypot(v.x, v.z) < 0.05, `${spec.id} rolls against its handbrake`);
+  }
+});
