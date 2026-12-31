@@ -168,6 +168,24 @@ Also: thin instances, freezing of still meshes, block-level culling, fog that hi
 - Language: English only, for every menu, HUD text, job, subtitle, error and install text (owner's decision). Shop signs and wall paintings in the streets stay Urdu and English mixed, as in the real place: they are scenery.
 - Loading picture with true progress, start screen, pause, map, minimap, settings, credits, error screen with retry, and recovery when the graphics context is lost.
 
+## Two parts: a website, and the game on its own screen
+
+Owner's decision. `/` is a full website that presents the game; `/play` is the game alone, full window, nothing around it. A large **Play now** button on every page of the site leads to `/play`. The rules of the next section hold for `/play` only.
+
+**Home page**, in this order: hero with real gameplay film and Play now; what one does in the game; the sectors with their state; pictures; vehicles and people; works on phones and offline, how to install; how it was made from real map data; the maker with photo and bio; questions; footer with all pages.
+
+**Pages:** About and maker's bio, How to play, Controls, Sectors (one overview, and a page for a sector only once it is playable and has something of its own to say), Vehicles, Phones and offline, Making of, FAQ, Changelog, Credits and licences, Contact, Privacy (with cookies and ads), Terms, 404.
+
+- **Content:** English, written for this game, with facts and pictures taken from the game itself. No copied text from Sawari, no thin or doorway pages, no invented numbers, reviews, awards or player counts. Nothing is announced as ready before it is.
+- **Film and pictures** are recorded from the real game, not before G3 has passed. Until then the site stays unpublished. Film: MP4 and WebM, silent, with a still picture first, loaded late.
+- **Bio:** Muhammad Wasi Imran Khatri. Take facts, links and photo from Sawari's `site/` (copy the files, do not link across). Anything more must come from the owner.
+- **SEO:** real HTML rendered at build time, readable without JavaScript; own title, description, canonical and share picture per page; `sitemap.xml`, `robots.txt`; internal links; JSON-LD for VideoGame, Person, VideoObject, FAQPage and BreadcrumbList that says only what the page shows.
+- **AEO and GEO:** each page begins with a direct answer in two or three sentences; questions as headings; tables for facts; sources named; `llms.txt`; answer engines allowed in `robots.txt`. No ranking is promised.
+- **AdSense:** the owner's one existing publisher account, with this site added to it; `ads.txt` and the id from an environment variable. Ads only in long articles, marked, never on `/play`, Contact, Privacy or Terms, and never near Play now, where they could be clicked by mistake. Auto ads off. A certified consent tool for EEA, UK and Switzerland. No approval is promised.
+- **Weight:** the site never loads the game's code or packs. Largest content under 2.5 s on a slow 4G phone, layout shift under 0.1, home page under 1 MB before the film.
+- **PWA:** installs the game: `start_url` and scope serve `/play`; the service worker must not hold back new versions of the site's pages.
+- Look at Sawari's `site/`, `docs/SEO.md` and `docs/ADSENSE.md` for what worked. Copy the method, not the words.
+
 ## It must feel like a game, not a website
 
 Owner's decision: the interface and graphics are those of a real console or mobile open-world game.
@@ -193,7 +211,7 @@ Commit and push after each step. At each gate write numbers and pictures into `d
 | G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch; first game-like HUD and start screen over the live world | One can walk every street of Sector 1 on a phone-sized screen |
 | G2 | Blender kit: 4 house fronts, 3 shops, poles, cables, road and dust materials; light and sky | Side by side with the reference, one street of Sector 1 is recognised as Surjani |
 | G3 | People, motorcycle, rickshaw, hatchback, van; driving, traffic, walkers; doors | Vertical slice: ten minutes of play without a fault |
-| G4 | Quality levels, streaming, PWA offline, deployment | All budgets kept; plays with the network off; public address opened and played |
+| G4 | Quality levels, streaming, PWA offline; the website with all its pages; deployment | All budgets kept; plays with the network off; public address opened and played; website section of the checklist passed |
 | G5 | Sector 1 complete with jobs, stars and saving; Sector 2 opens | The level loop works from start to the next sector |
 | G6 onward | One sector per gate, 2 to 16 in order, with the new models each needs | Same checks for each sector |
 | Last | Full check of all sectors, credits, benchmarks | Whole checklist passed |

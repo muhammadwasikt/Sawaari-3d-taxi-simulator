@@ -30,7 +30,17 @@ For the auditing session. Check by running the build, not by reading the report.
 - [ ] Traffic neither blocks for good nor drives through people
 - [ ] Two stars open the next sector; closed sectors cannot be entered; progress survives reload, update and airplane mode
 
-## Feels like a game
+## Website
+- [ ] `/` shows the site, `/play` the game alone; Play now works from every page with mouse, touch and keyboard, and Back returns
+- [ ] Every page of the list exists, is in English, says something of its own and is linked; no dead link; wrong addresses give 404
+- [ ] Film and pictures come from the real game; no claim that the game does not keep
+- [ ] Pages are complete with JavaScript off; titles, descriptions, canonicals differ; sitemap, robots, llms.txt and ads.txt right
+- [ ] JSON-LD valid and in agreement with the visible page
+- [ ] No ad or tracker on `/play`; none before consent where the law asks for it
+- [ ] Site does not download game files; loading and layout figures within the limits; readable on all sizes, contrast at least 4.5
+- [ ] Bio holds only facts the owner gave
+
+## Feels like a game (`/play`)
 - [ ] Every player-facing text is English and proofread; street signs excepted
 - [ ] Ten screenshots of menus and HUD shown without context: none could be taken for a website
 - [ ] The live world is behind start screen, main menu and pause
