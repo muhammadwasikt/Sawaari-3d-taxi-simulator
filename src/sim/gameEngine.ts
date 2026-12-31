@@ -2663,7 +2663,7 @@ export class SawariGameEngine {
       const a = (side === 'l' ? 0.35 : Math.PI - 0.35) + follow;
       // The grips of the rickshaw's bar
       if (bar) this._v2.set(side === 'l' ? 0.3 : -0.3, -0.055, -0.14);
-      else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0);
+      else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0.008);
       driver.reach(side, pivot.localToWorld(this._v2));
     }
   };
@@ -2714,7 +2714,7 @@ export class SawariGameEngine {
     const [tx, tz] = leaves ? [job.dropoffX, job.dropoffZ] : [job.pickupX, job.pickupZ];
     if (Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 8) return false;
     const rear = car.rearDoor ? (car.rearDoor.rear + car.rearDoor.front) / 2 : car.rearSeat.z;
-    const spots = [[0.52, rear - 0.35], [0.4, rear + 0.1], ...(leaves ? [[0.45, car.driverSeat.z + 0.32]] : [])];
+    const spots = [[0.52, rear - 0.35], [0.4, rear + 0.1], ...(leaves ? [[0.45, car.besideDriver + 0.32]] : [])];
     return spots.some(([out, along]) => {
       const p = car.model.root.localToWorld(this._v1.set(car.kerb * (car.halfW + out), 0, along));
       return !streets.ground.clear(p.x, p.z, 0.27);

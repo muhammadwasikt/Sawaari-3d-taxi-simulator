@@ -29,16 +29,16 @@ const RAD = Math.PI / 180;
 
 export interface Place {
   seat: THREE.Vector3;
-  /** Height of the cushion as the cabin file has it, and the floor. */
-  seatY: number;
   floor: number;
-  /** The upright of the seat behind the back, along the car, half a metre above the cushion. */
+  /** The upright of the seat behind the shoulder blades, along the car. */
   rest: number;
   /** What the knees must not touch. */
   before: number;
   /** Most the hips may slide forward, and the most room for the feet. */
   slide: number;
   feet: number;
+  /** No foot goes further ahead: there is the cushion of the seat in front, or a partition. */
+  toes: number;
 }
 
 const heightAt = ({ from, heights }: Line, z: number): number => {
@@ -66,16 +66,16 @@ export function fitPosture(actor: Actor, model: string, who: 'driver' | 'guest',
   const { seat } = place;
   for (const slide of who === 'driver' ? [0, 0.03, 0.06] : [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32]) {
     if (slide > place.slide) break;
-    for (const lower of [0, 0.015, 0.03, 0.045]) for (const feet of [place.feet - slide * 0.3, place.feet - slide * 0.65, place.feet - slide]) {
+    for (const lower of [0, 0.015, 0.03, 0.045, 0.06]) for (const feet of [place.feet - slide * 0.3, place.feet - slide * 0.65, place.feet - slide]) {
       const hipY = seat.y - lower + b.sitsAt;
       const hipZ = seat.z + slide;
-      const ahead = Math.max(0.3, feet);
+      const ahead = Math.max(0.26, Math.min(feet, place.toes - hipZ));
       const knees = hipZ + kneeAhead(hipY, place.floor, ahead, b.thigh, b.shin) + KNEE_M;
       const tight = Math.max(0, knees - place.before);
       for (let back = who === 'driver' ? 0 : -20; back <= 34; back += 4) for (let neck = Math.max(0, back - 8); neck <= Math.min(44, back + 24); neck += 4) {
         const { room, shoulders } = b.sitting(back * RAD, neck * RAD, (y, z) => heightAt(line, hipZ + z) - LINING_M - (hipY + y));
         // The back of a driver is right as it is: there it is only about the roof
-        const into = who === 'driver' ? 0 : Math.max(0, place.rest - (hipZ + shoulders - BACK_M));
+        const into = Math.max(0, place.rest - (hipZ + shoulders - BACK_M));
         const gap = who === 'driver' ? 0 : Math.max(0, hipZ + shoulders - BACK_M - place.rest);
         const cost =
           (Math.max(0, AIR_M - room) * 100) ** 2 * 40 + (into * 100) ** 2 * 6 + (tight * 100) ** 2 * 8 +

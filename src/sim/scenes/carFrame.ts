@@ -8,7 +8,7 @@ import { fitPosture, type Posture } from './posture';
 import { footpath, type Box, type Ground } from './ground';
 import { walkRound, type Point } from './walkRound';
 
-type Cabin = Omit<(typeof cabins)['hatchback'], 'wipers'> & { wipers: WiperPlan };
+type Cabin = Omit<(typeof cabins)['police_sedan'], 'wipers'> & { wipers: WiperPlan; cushion?: number };
 
 export interface Door {
   pivot: THREE.Object3D;
@@ -34,7 +34,7 @@ const _qHeading = new THREE.Quaternion();
 const _tmp = new THREE.Vector3();
 const WALK_MS = 1.75;
 /** How fast somebody comes up a kerb. */
-const KERB_MS = 0.5;
+const KERB_MS = 1;
 
 /** Places on and around the player's car, in its own axes: x to the car's left, z ahead. */
 export class CarFrame {
@@ -48,6 +48,8 @@ export class CarFrame {
   readonly driverDoor: Door | null;
   readonly driverSeat: THREE.Vector3;
   readonly rearSeat: THREE.Vector3;
+  /** Along the car: where somebody outside stands who talks to the driver. */
+  readonly besideDriver: number;
 
   /** What stands round the car, so that people on foot find a way past it. */
   around: { ground: Ground; others: () => Box[] } | null = null;
@@ -65,12 +67,14 @@ export class CarFrame {
     this.driverDoor = model.driverDoorPivot ? this.readDoor(model.driverDoorPivot) : null;
     const [front, rear = front - 0.85] = c.seats;
     // The hips of the sitting clip are 0.32 above its feet; tall people must fit under the roof
-    const y = (roof: number) => Math.min(c.seatY - 0.15, roof - 1.235);
-    const seatRootY = y(c.roof);
-    this.driverSeat = new THREE.Vector3(this.driverSide * c.seatX, seatRootY, front - 0.17);
+    // Where the seats are made to measure, they sit on the cushion and before the upright, not in them
+    const fits = c.cushion !== undefined;
+    const seatRootY = fits ? c.cushion! - (spec.vehicleClass === 'tuk_tuk' ? 0.225 : 0.165) : Math.min(c.seatY - 0.15, c.roof - 1.235);
+    this.besideDriver = front - 0.17;
+    this.driverSeat = new THREE.Vector3(this.driverSide * c.seatX, seatRootY, front - (spec.vehicleClass === 'tuk_tuk' ? 0.1 : fits ? 0.065 : 0.17));
     // Through the one long door of a coupe nobody gets to the back: the guest rides in front
     const two = this.rearDoor !== null && this.rearDoor.front > c.doorFront - 0.2;
-    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), seatRootY, two ? front - 0.17 : rear - 0.1);
+    this.rearSeat = new THREE.Vector3(this.kerb * (spec.vehicleClass === 'tuk_tuk' ? 0.2 : c.seatX * 0.92), seatRootY, (two ? front : rear) - (spec.vehicleClass === 'tuk_tuk' ? 0.06 : fits ? 0.075 : 0.1));
   }
 
   private readDoor(pivot: THREE.Object3D): Door | null {
@@ -172,11 +176,20 @@ export class CarFrame {
     door.pivot.rotation.y = amount * 1.05 * door.opens;
   }
 
+  /** How high the bench is over the floor, beyond that of a low car: 0 to 0.12. */
+  get highSeat(): number {
+    return THREE.MathUtils.clamp(((this.cabin.cushion ?? 0) - this.cabin.floor - 0.15) * 0.6, 0, 0.12);
+  }
+
   /** How far before the hips the feet can stand: up to the pedals, or under the seat in front. */
   footRoom(at: THREE.Vector3): number {
-    const front = this.cabin.seats[0];
+    const { cabin: c } = this;
+    const front = c.seats[0];
     const driver = at.z > front - 0.4;
-    return THREE.MathUtils.clamp((driver ? this.cabin.doorFront - 0.12 : front - 0.36) - at.z, 0.34, 0.66);
+    const behind = this.spec.vehicleClass === 'tuk_tuk' ? c.pillar - 0.2 : front - 0.42;
+    // From a high bench the feet stand nearer, or the thighs would lie in its edge
+    const high = 0.56 - (this.spec.vehicleClass === 'tuk_tuk' ? 0 : this.highSeat * 0.75);
+    return THREE.MathUtils.clamp((driver ? c.doorFront - 0.12 : behind) - at.z, 0.3, driver ? (this.spec.vehicleClass === 'tuk_tuk' ? 0.3 : this.spec.vehicleClass === 'van' ? 0.56 : 0.66) : high);
   }
 
   private postures = { driver: new WeakMap<Actor, Posture>(), guest: new WeakMap<Actor, Posture>() };
@@ -189,8 +202,11 @@ export class CarFrame {
       const infront = seat.z > c.seats[0] - 0.4;
       const z = infront ? c.seats[0] : c.seats[1] ?? c.seats[0] - 0.85;
       p = fitPosture(actor, spec.model ?? spec.vehicleClass, who, {
-        seat, seatY: c.seatY, floor: c.floor, rest: z - 0.2, before: infront ? c.doorFront - 0.1 : c.seats[0] - 0.29,
+        seat, floor: c.floor, before: infront ? Math.min(c.doorFront - 0.1, who === 'driver' ? Infinity : c.seats[0] + 0.5) : spec.vehicleClass === 'tuk_tuk' ? c.pillar - 0.05 : c.seats[0] - (c.cushion ? 0.35 : 0.29),
+        // The upright leans back a little, away from hips that sit right before it
+        rest: spec.vehicleClass === 'tuk_tuk' ? z - 0.2 : c.cushion ? z - 0.255 : z - 0.2,
         slide: spec.vehicleClass === 'tuk_tuk' ? 0 : who === 'driver' ? 0.09 : infront ? 0.16 : 0.32, feet: this.footRoom(seat),
+        toes: infront ? Infinity : spec.vehicleClass === 'tuk_tuk' ? c.pillar - 0.2 : c.seats[0] - 0.45,
       });
       this.postures[who].set(actor, p);
     }
@@ -201,6 +217,7 @@ export class CarFrame {
   sit(actor: Actor, who: 'driver' | 'guest'): void {
     const { seat, back, neck, feet } = this.postureOf(actor, who);
     this.seat(actor, seat, 0, 1, this.cabin.floor, feet);
+    actor.plantFoot('l', null).plantFoot('r', null);
     actor.slouch(back, neck);
   }
 
@@ -214,7 +231,7 @@ export class CarFrame {
     actor.yaw = heading + turn;
     // What is left of the car's attitude once its heading is taken out
     actor.tilt.copy(_q).multiply(_qHeading.setFromAxisAngle(_up, -heading));
-    actor.seatLegs(legs, floor - at.y, ahead);
+    actor.seatLegs(legs, floor - at.y + 0.012, ahead);
   }
 
   /** On the ground beside the car. */
@@ -227,7 +244,7 @@ export class CarFrame {
     actor.position.set(p.x, Math.abs(up) < 0.2 ? actor.position.y + THREE.MathUtils.clamp(up, -KERB_MS * dt, KERB_MS * dt) : y, p.z);
     actor.turnTo(yaw, dt);
     actor.tilt.identity();
-    actor.seatLegs(0).slouch(0, 0).handsOnLap(false);
+    actor.seatLegs(0).plantFoot('l', null).plantFoot('r', null).slouch(0, 0).handsOnLap(false);
   }
 }
 

@@ -144,6 +144,8 @@ export class Actor {
       action.play();
       this.mix.set(name as Clip, { weight: name === clip ? 1 : 0, wanted: name === clip ? 1 : 0 });
     }
+    const stands = rig.actions.idle?.getClip().tracks.find((t) => t.name === 'hips.position')?.values[1];
+    if (stands) this.hipsM = stands * rig.body.scale.y;
     // The clips are driven by weight alone from here on
     rig.currentClipName = clip;
   }
@@ -161,6 +163,7 @@ export class Actor {
     this.position.set(x, y, z);
     this.yaw = yaw;
     // Wherever that is, it is not the seat of a car
+    this.planted = {};
     return this.slouch(0, 0).handsOnLap(false);
   }
 
@@ -396,9 +399,11 @@ export class Actor {
     return this;
   }
 
-  private lap = { now: 0, wanted: 0 };
+  /** `tucked`: the side on which there is no room for an elbow. */
+  private lap = { now: 0, wanted: 0, tucked: null as Side | null };
   /** Hands that have nothing to do lie on the thighs, the fingers down over them. */
-  handsOnLap(on: boolean): this {
+  handsOnLap(on: boolean, tucked: Side | null = null): this {
+    this.lap.tucked = tucked;
     this.lap.wanted = on ? 1 : 0;
     return this;
   }
@@ -482,7 +487,8 @@ export class Actor {
     // Somebody who has just come is sitting already
     this.legTuck += (this.legTuckWanted - this.legTuck) * (this.isNew ? 1 : ease);
     this.isNew = false;
-    const needsTuck = this.legTuck > 0.005;
+    const steps = Boolean(this.planted.l || this.planted.r);
+    const needsTuck = this.legTuck > 0.005 || steps;
     this.look.weight += (this.look.wanted - this.look.weight) * (1 - Math.exp(-5 * dt));
     const rL = this.reaches.l;
     const rR = this.reaches.r;
@@ -496,7 +502,7 @@ export class Actor {
     if (!needsTuck && !holds && this.look.weight <= 0.01 && rL.weight <= 0.01 && rR.weight <= 0.01 && this.lap.now <= 0.01) return;
 
     root.updateWorldMatrix(true, true);
-    if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.legTuck);
+    if (needsTuck) for (const side of ['l', 'r'] as const) this.restFoot(side, this.planted[side] ? 1 : this.legTuck);
     if (this.look.weight > 0.01) this.turnHead();
     if (this.lap.now > 0.01) for (const [side, r] of [['l', rL], ['r', rR]] as const) this.layHand(side, this.lap.now * (1 - r.weight) * (1 - this.holds[side].weight));
     for (const [side, r] of [['l', rL], ['r', rR]] as const) {
@@ -540,7 +546,7 @@ export class Actor {
     line.normalize();
     // Elbows hang, a little out and back
     const s = side === 'l' ? 1 : -1;
-    const pole = new THREE.Vector3(s * 0.28, -1, -0.62).applyQuaternion(this.rig.root.quaternion);
+    const pole = new THREE.Vector3(s * (0.28 + 0.55 * Math.max(weight > 0 ? 1 - weight : 0, THREE.MathUtils.clamp((-line.y - 0.3) * 3, 0, 1) * THREE.MathUtils.clamp(this.bow * 2 - 0.5, 0, 1))), -1, -0.62).applyQuaternion(this.rig.root.quaternion);
     pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
     const elbow = pole.multiplyScalar(l1 * Math.sqrt(1 - cos * cos)).addScaledVector(line, l1 * cos);
@@ -573,6 +579,17 @@ export class Actor {
     upper.updateWorldMatrix(false, true);
   }
 
+  /** The feet stand under the hips. */
+  private kneesAhead = false;
+  private planted: Partial<Record<Side, THREE.Vector3>> = {};
+  /** Keeps the sole of a foot on a point in the world while the body moves on; null gives the leg back. */
+  plantFoot(side: Side, at: THREE.Vector3 | null, under = false): this {
+    this.kneesAhead = under;
+    if (at) (this.planted[side] ??= new THREE.Vector3()).copy(at);
+    else delete this.planted[side];
+    return this;
+  }
+
   /** Bends hip and knee so that the foot stands on the floor before the seat, level as it was. */
   private restFoot(side: Side, weight: number): void {
     const thigh = this.bones[`thigh_${side}`];
@@ -594,10 +611,14 @@ export class Actor {
     const down = Math.max(-0.12, Math.min(most, from.y - this.footFloor - ANKLE_M));
     const far = Math.sqrt(Math.max(0.01, ((l1 + l2) * 0.985) ** 2 - down * down));
     const goal = root.localToWorld(_e.set(x, from.y - down, from.z + Math.min(far, this.footAhead)));
+    const planted = this.planted[side];
+    if (planted) goal.copy(planted).y += ANKLE_M;
     const line = goal.sub(hip);
     const reach = THREE.MathUtils.clamp(line.length(), Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.003);
+    const short = planted ? line.length() - reach : 0;
     line.normalize();
-    const pole = _d.set(side === 'l' ? 0.12 : -0.12, 1, 0.1).applyQuaternion(root.quaternion);
+    // Over a foot that stands under the hips a knee goes forward, not up
+    const pole = (planted && this.kneesAhead ? _d.set(side === 'l' ? 0.1 : -0.1, 0.45, 1) : _d.set(side === 'l' ? 0.12 : -0.12, 1, 0.1)).applyQuaternion(root.quaternion);
     pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
     const newKnee = pole.multiplyScalar(l1 * Math.sqrt(1 - cos * cos)).addScaledVector(line, l1 * cos);
@@ -608,6 +629,8 @@ export class Actor {
     foot.getWorldPosition(_c);
     this.swing(shin, _c.sub(_b), newAnkle.sub(_b), weight);
     shin.updateWorldMatrix(false, true);
+    // Too short a leg stands on its toes
+    if (short > 0.005) _level.premultiply(_q.setFromAxisAngle(_e.set(1, 0, 0).applyQuaternion(root.quaternion), Math.min(0.7, short / 0.14)));
     foot.quaternion.slerp(shin.getWorldQuaternion(_s).invert().multiply(_level), weight);
     foot.updateWorldMatrix(false, true);
   }
@@ -623,9 +646,14 @@ export class Actor {
     // Off the bone by the thickness of the leg, square to it
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
     up.addScaledVector(along, -up.dot(along) / along.lengthSq()).normalize();
-    const wrist = hip.addScaledVector(along, 0.5).addScaledVector(up, 0.092).add(_e.set(-s * 0.012, 0, 0).applyQuaternion(quaternion));
+    // Bowed low there is no room between belly and thigh: then it lies nearer to the knee
+    const low = THREE.MathUtils.clamp(this.bow - 0.1, 0, 0.8);
+    // A knee drawn up to the chest leaves the hand further down the thigh, not before the face
+    const drawn = THREE.MathUtils.clamp(along.y / along.length() - 0.15, 0, 0.6);
+    const wrist = hip.addScaledVector(along, 0.57 + 0.35 * low - (this.lap.tucked === side ? 0 : 0.7) * drawn).addScaledVector(up, 0.092 - 0.03 * low).add(_e.set(s * ((this.lap.tucked === side ? 0.07 : 0.11) * low + (this.lap.tucked === side ? 0 : 0.1) * drawn - 0.008), 0, 0).applyQuaternion(quaternion));
     // `bendArm` stops the wrist short of its goal by the length of a palm
     const shoulder = this.bones[`arm_${side}`].getWorldPosition(new THREE.Vector3());
+    if (!this.reaches[side].wanted) this.reaches[side].out = -0.2 + (this.lap.tucked === side ? (this.hipsM > 0.93 ? 0.25 : 0.5) : 0.65) * low;
     this.bendArm(side, wrist.addScaledVector(shoulder.sub(wrist).normalize(), -0.07), weight);
     // The palm looks into the leg and the fingers lie along it, turned in a little
     along.normalize().addScaledVector(_e.set(-s, 0, 0).applyQuaternion(quaternion), 0.35).normalize();

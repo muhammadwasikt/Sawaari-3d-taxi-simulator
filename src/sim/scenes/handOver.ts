@@ -17,7 +17,7 @@ export interface Close {
 const ARM_M = 0.33;
 const UP = new THREE.Vector3(0, 1, 0);
 /** How far ahead of the driver's seat the one who pays stands: clear of the pillar behind the window and of the one before it. */
-const AHEAD_M: Record<string, number> = { sport_coupe: 0.58, jeep_4x4: 0.57 };
+const AHEAD_M: Record<string, number> = { sport_coupe: 0.58, jeep_4x4: 0.57, van: 0.66 };
 const RAD = Math.PI / 180;
 const { smoothstep } = THREE.MathUtils;
 /** By how much each of the six numbers below may well be changed: metres, then degrees. */
@@ -101,7 +101,7 @@ export class HandOver {
   meet(out: THREE.Vector3): THREE.Vector3 {
     const { car, side } = this;
     const own = side === car.driverSide;
-    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), (car.spec.vehicleClass === 'tuk_tuk' ? 0.93 : car.cabin.base) + (own ? 0.17 : 0.15), car.driverSeat.z + (own ? 0.28 : 0.3), out);
+    return car.world(side * (car.halfW + (own ? 0.05 : -0.3)), (car.spec.vehicleClass === 'tuk_tuk' ? 0.93 : car.cabin.base) + (own ? 0.17 : 0.15), car.besideDriver + (own ? 0.28 : car.spec.vehicleClass === 'van' ? 0.42 : 0.3), out);
   }
 
   /** The driver leans to the window as far as the arm needs, `k` from 0 to 1. */
@@ -112,8 +112,10 @@ export class HandOver {
     const need = own ? car.halfW + 0.05 - car.cabin.seatX - 0.16 - ARM_M + 0.06 : car.halfW - 0.3 + car.cabin.seatX - 0.16 - ARM_M;
     const shift = Math.min(own ? 0.08 : car.frameless ? 0.46 : 0.36, need * (own ? 0.5 : 0.68));
     const { seat, back, neck, feet } = car.postureOf(driver, 'driver');
-    car.seat(driver, _v.copy(seat).setX(seat.x + side * shift * k), 0, 1, car.cabin.floor, feet);
+    car.seat(driver, _v.set(seat.x + side * shift * k, seat.y + (own ? 0 : (car.highSeat > 0.05 ? 0.085 : 0.035) * Math.min(1, Math.max(0, k) * 1.4)), seat.z), 0, 1, car.cabin.floor, feet);
     driver.slouch(back, neck);
+    // The feet stay where they are while the hips slide over
+    for (const foot of ['l', 'r'] as const) driver.plantFoot(foot, k > 0.02 ? car.world(seat.x * 0.94 + (foot === 'l' ? 0.1 : -0.1), car.cabin.floor + 0.012, seat.z + feet, _v) : null);
     // Leaning across, the other hand goes along the rim to where its arm still reaches
     const pivot = car.model.steeringWheelPivot;
     if (own || !pivot || car.spec.vehicleClass === 'tuk_tuk') return;
@@ -188,7 +190,7 @@ export class HandOver {
     // The arm hangs from the shoulder, wherever a bent back has brought that: from there it swings, the elbow never up
     const shoulder = who.bone(`arm_${hand}`)?.getWorldPosition(new THREE.Vector3());
     const b = who.build;
-    const from = shoulder ? shoulder.add(at(s * 0.05, -0.62 * ((b?.thigh ?? 0.4) / 0.4), -0.02)) : who.position.clone().add(at(s * 0.24, 0.86, 0.12));
+    const from = shoulder ? shoulder.add(at(s * 0.08, -0.62 * ((b?.thigh ?? 0.4) / 0.4), -0.02)) : who.position.clone().add(at(s * 0.24, 0.86, 0.12));
     return lay(out, from, at(s * 0.05, -1, 0.3), at(-s * 0.35, 0.1, 1));
   }
 
@@ -260,7 +262,8 @@ export class HandOver {
   /** From over the bonnet: both faces and the hands between them, and never a post or a wall before it. */
   get picture(): Close {
     const { car, side } = this;
-    const { cabin, driverSeat: seat } = car;
+    const { cabin } = car;
+    const seat = { z: car.besideDriver };
     const own = side === car.driverSide;
     // Whoever stands beside a rickshaw is taller than its roof: seen from before it both faces are free
     if (car.spec.vehicleClass === 'tuk_tuk') return {

@@ -46,7 +46,7 @@ export class WindowStop {
     const back = this.timeline?.is('nod') ? this.timeline.ease * 0.3 : 0;
     // The last steps come from the rear, where the other car stands
     const far = this.patrol ? 1 - THREE.MathUtils.smoothstep(this.sayS, 0, 0.75) : 0;
-    return [this.car.driverSide * (this.car.halfW + 0.5 + back + far * 0.35), this.car.driverSeat.z + 0.62 - far * 1.5];
+    return [this.car.driverSide * (this.car.halfW + 0.5 + back + far * 0.35), this.car.besideDriver + 0.62 - far * 1.5];
   }
   private get facing(): number {
     // In front of the window, turned back to the driver: his face is towards the street behind
@@ -89,9 +89,9 @@ export class WindowStop {
   get frame(): { people: Watched[]; from: number } {
     const { car } = this;
     const at = (x: number, z: number) => car.model.root.localToWorld(_v.set(car.driverSide * x, 0, z));
-    const p = at(car.halfW + 0.5, car.driverSeat.z + 0.62);
+    const p = at(car.halfW + 0.5, car.besideDriver + 0.62);
     const officer = { x: p.x, z: p.z, head: 1.65, body: 1.1 };
-    const q = at(car.halfW + 0.05, car.driverSeat.z + 0.25);
+    const q = at(car.halfW + 0.05, car.besideDriver + 0.25);
     return { people: [officer, { x: q.x, z: q.z, head: 1.25, body: 0.95, weight: 0.8 }], from: car.heading + car.driverSide * (Math.PI - 0.75) };
   }
 

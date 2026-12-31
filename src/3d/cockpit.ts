@@ -13,7 +13,7 @@ import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
 import cabins from './vehicles/cabins.json';
 import { WIPE_S, Wipers, type WiperPlan } from './wipers';
 
-type Cabin = Omit<(typeof cabins)['hatchback'], 'wipers'> & { wipers: WiperPlan };
+type Cabin = Omit<(typeof cabins)['police_sedan'], 'wipers'> & { wipers: WiperPlan };
 
 /** What each class has in front of the driver. Shapes are invented; they only follow the kind of car. */
 interface DashStyle {

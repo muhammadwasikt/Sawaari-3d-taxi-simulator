@@ -272,6 +272,12 @@ Measured on every point of head, hair and back: in the modern taxi all six figur
 - Paying: the hand with the notes swings up from the hip and meets the driver's in the middle of the window; both take the straight way back.
 - `check-limbs` now measures head, hair and back against roof, posts and doors, and feet against wheels, in all states, nine cars, six figures; it fails under 2 cm of air. On the build before it fails for every car, now it passes for all. Least air over the hair while riding: 6.1 cm under the outer sheet (coupe).
 
+Second round, after looking at pictures (`check-limbs` on the build before: driver 7 to 9 cm in the seat, passengers up to 15 cm):
+
+- The player's cars have seats made to measure: low cushion, thin upright, a flat console between the front seats over which the driver slides to take the fare. Driver and passengers rest on them, no longer in them.
+- The hand beside the door holds it, the other lies on the thigh; knees bend instead of a deep bow; hands hang relaxed on the way to the seat; feet are lifted over the sill one after the other. The rickshaw is entered in steps: a foot on the floor, a hand on the post, the other foot, turn, sit.
+- `check-limbs` also measures trunk and legs against seats and panels, arms against the own chest, and that a foot stands until the hips sit. A fault counts when it lasts four pictures (0.13 s) or is deeper than 8 cm; shorter and smaller ones are printed as notes. All nine cars pass with six figures. Left as notes: 2 to 4 cm for one or two pictures in hatchback, SUV, pickup, van and jeep.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

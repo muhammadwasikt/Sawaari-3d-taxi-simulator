@@ -444,7 +444,7 @@ function buildCar(file, c) {
     if (c.bed) trim('chassis', 'cabin', box(half * 1.86, c.top[0][1] - y0, 0.03, 0.006, { at: [0, (c.top[0][1] + y0) / 2, wallsEnd + 0.02] }));
     // Bulkhead before the feet
     const top = c.top[Math.floor(c.top.length / 2)][1] - 0.06;
-    trim('chassis', 'cabin', clearOfWheels(box(half * 1.86, top - y0, 0.03, 0.006, { at: [0, (top + y0) / 2, Math.min(z0 + 0.12, axle - 0.05)] })));
+    trim('chassis', 'cabin', clearOfWheels(box(half * 1.86, top - y0, 0.03, 0.006, { at: [0, (top + y0) / 2, axle - 0.05 > c.seats[0] + 0.7 ? Math.min(z0 + 0.12, axle - 0.05) : z0 + 0.12] })));
     trim('chassis', 'seat', clearOfWheels(box(out * 2 - 0.3, 0.02, z0 - wallsEnd, 0.004, { at: [0, floor + 0.012, (z0 + wallsEnd) / 2] })));
   }
 
