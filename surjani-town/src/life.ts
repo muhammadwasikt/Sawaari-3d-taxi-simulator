@@ -8,14 +8,15 @@ import type { CarPose, CarTable } from './vehicles/fleet.ts';
 import { DYES, Traffic, type Soft } from './vehicles/traffic.ts';
 import { dye } from './world/layers.ts';
 import type { SectorPack } from './world/pack.ts';
+import type { Me } from './missions/acts.ts';
 import type { Parked, Post } from './world/streets.ts';
 import { Ways } from './world/ways.ts';
 
 /** What the hands want in this step */
 export interface Will { x: number; y: number; run: boolean; jump: boolean; use: boolean; brake: boolean; /** where the eye looks */ yaw: number }
-export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | 'talk' | 'give' | '';
+export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | 'talk' | 'give' | 'take' | '';
 /** Work to be done here: asked before vehicles are */
-export interface Desk { offer(at: { x: number; z: number }): 'talk' | 'give' | null; use(at: { x: number; z: number }): void }
+export interface Desk { offer(me: Me): 'talk' | 'give' | 'take' | null; use(me: Me): void }
 
 const SEAT_TIME = 0.45;
 
@@ -34,6 +35,13 @@ export class Life {
   private stand = { x: 0, y: 0, z: 0, h: 0 };
   private wait: Parked[];
   desk: Desk | null = null;
+  /** Somebody who rides with the player; he stays in his seat when the player steps out */
+  guest: { a: Actor; car: Car } | null = null;
+  /** The player as the jobs see him */
+  get self(): Me {
+    const { car, walker } = this, c = car && this.seat >= 1 ? car : null;
+    return { x: this.at.x, y: walker.now.y, z: this.at.z, speed: c ? Math.abs(c.speed) : walker.speed, car: c && { kind: c.kind, x: c.x, z: c.z, speed: c.speed, turn: c.turnRate } };
+  }
   say: Say = '';
   private sayTime = 0;
   private slowClock = 0;
@@ -76,7 +84,7 @@ export class Life {
     }
     for (let i = this.parked.length - 1; i >= 0; i--) {
       const c = this.parked[i];
-      if (Math.hypot(c.x - x, c.z - z) < 125) continue;
+      if (Math.hypot(c.x - x, c.z - z) < 125 || c === this.guest?.car) continue;
       this.wait.push({ kind: c.kind, x: c.x, z: c.z, yaw: c.yaw, look: Math.max(0, DYES[c.kind].indexOf(c.dye)) });
       c.free();
       this.parked.splice(i, 1);
@@ -115,8 +123,8 @@ export class Life {
         if (will.jump) walker.jump();
         walker.step(dt, dx, dz);
         if (pace) { const want = Math.atan2(dx, dz); this.heading += Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading)) * 0.2; }
-        const work = this.desk?.offer(walker.now) ?? null, near = work ? null : this.reach();
-        if (work && will.use) this.desk!.use(walker.now);
+        const work = this.desk?.offer(this.self) ?? null, near = work ? null : this.reach();
+        if (work && will.use) this.desk!.use(this.self);
         else if (will.use && near) this.enter(near);
         else if (this.sayTime <= 0) this.say = work ?? (near ? 'getIn' : '');
       }
@@ -233,6 +241,8 @@ export class Life {
     }
     for (const w of this.walkers.list) person(w.a, true);
     for (const w of this.walkers.posted) person(w.a, w.a.clip !== 'sit' && !w.post!.inside);
+
+    if (this.guest) { const { a, car: c } = this.guest; person(this.sit(a, c.pose(c === this.car && this.seat >= 1 ? t : 1), 1), false); }
 
     const { me, walker, car } = this;
     if (car) {

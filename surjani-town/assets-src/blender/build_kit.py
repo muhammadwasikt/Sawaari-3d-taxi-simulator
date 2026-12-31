@@ -59,7 +59,7 @@ def to_object(name, part):
     bm.to_mesh(me)
     bm.free()
     me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
-    me.set_sharp_from_angle(angle=math.radians(80 if name.startswith(("stall_", "cart")) else 38))  # heaps of round things
+    me.set_sharp_from_angle(angle=math.radians(80 if name.startswith(("stall_", "cart", "goat")) else 38))  # heaps of round things
     me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
     me.color_attributes.active_color_index = me.color_attributes.render_color_index = 0
     me.materials.append(bpy.data.materials.new(name))

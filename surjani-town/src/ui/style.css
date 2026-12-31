@@ -92,3 +92,4 @@ h2 { font-size: clamp(2rem, 8.5vmin, 4.2rem); }
   @keyframes slam { from { transform: translateX(-105%); } } @keyframes rise { from { opacity: 0; transform: translateY(14px); } } @keyframes pop { from { transform: scale(0) rotate(-60deg); } }
   .line { animation-name: rise2; } @keyframes rise2 { from { opacity: 0; } }
 }
+.goal .meter { align-items: center; gap: 10px; margin-top: 5px; } .meter i { width: clamp(80px, 24vmin, 150px); height: 9px; background: rgb(23 16 15 / .65); box-shadow: 0 0 0 1px rgb(255 241 214 / .6); } .meter u { display: block; height: 100%; background: var(--teal); transform-origin: left; transition: transform .2s; }

@@ -397,6 +397,88 @@ def kettle():
     return p
 
 
+@part("eggs")
+def eggs():
+    """Trays of eggs, tied one on the other"""
+    p = Part()
+    tray, egg = Look("9b8f7d", PLASTER), Look("efe3cf")
+    LITE_was, LITE[0] = LITE[0], False
+    for k in range(5):
+        p.box(-0.15, 0.15, k * 0.055, k * 0.055 + 0.045, -0.15, 0.15, tray, "", 0.006)
+    for i in range(5):
+        for j in range(5):
+            p.lathe(-0.112 + i * 0.056, -0.112 + j * 0.056, [(0.021, 0.265), (0.021, 0.283), (0.012, 0.302), (0, 0.306)], egg, 6)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("kite")
+def kite():
+    """Paper kite of red and green with a fork tail and the end of its line"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    top, low, l, r, mid = (0, 0.48, 0), (0, -0.48, 0), (-0.52, 0.06, -0.05), (0.52, 0.06, -0.05), (0, 0.06, 0.05)
+    for tri, c in (((top, l, mid), "ff5a48"), ((top, mid, r), "3fd07a"), ((l, low, mid), "3fd07a"), ((mid, low, r), "ff5a48")):
+        q = [*tri, tri[2]]
+        n = len(p.verts)
+        for pts, off in ((tri, 0.0), (tri[::-1], -0.012)):
+            n = len(p.verts)
+            p.verts += [(x, y, z + off) for x, y, z in pts]
+            p.faces.append((n, n + 1, n + 2)); p.looks.append(Look(c)); p.uvs.append([(x, y) for x, y, _ in pts])
+    p.rod(low, top, 0.006, bamboo, 4, keep=True)
+    p.path([l, (0, 0.2, 0.02), r], 0.005, bamboo, 4, keep=True)
+    for s in (-1, 1):
+        cloth(p, [(s * 0.02, -0.46, 0), (s * 0.14, -0.72, 0), (s * 0.08, -0.74, 0), (s * -0.01, -0.5, 0)][::s], Look("ffd84a"))
+    p.path([(0, 0.06, 0.05), (0.05, -0.8, 0.2), (0.02, -1.8, 0.1), (0.1, -2.9, 0.22)], 0.012, Look("f4efe2"), 4, keep=True)
+    p.verts = [(x * 1.4, y * (1.4 if y > -0.8 else 1), z * 1.4) for x, y, z in p.verts]
+    LITE[0] = LITE_was
+    return p
+
+
+def tube(p, rings, look, sides=9):
+    """A skin over ovals: (z, y, half width, half height)"""
+    for (z0, y0, w0, h0), (z1, y1, w1, h1) in zip(rings, rings[1:]):
+        for k in range(sides):
+            a, b = k / sides * math.tau, (k + 1) / sides * math.tau
+            f = lambda t, z, y, w, h: (math.sin(t) * w, y + math.cos(t) * h, z)
+            p.quad([f(a, z0, y0, w0, h0), f(b, z0, y0, w0, h0), f(b, z1, y1, w1, h1), f(a, z1, y1, w1, h1)][::-1], look)
+
+
+@part("goat")
+def goat():
+    """Rani: a brown goat, white belly and blaze, a red ribbon with a brass bell. Looks towards z; the legs are a part of their own"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    coat, pale, horn = Look("7a4a2b", PLASTER), Look("e8dcc6", PLASTER), Look("4a4038")
+    tube(p, [(-0.44, 0.6, 0.02, 0.03), (-0.41, 0.59, 0.09, 0.1), (-0.3, 0.57, 0.125, 0.15), (-0.08, 0.54, 0.145, 0.165), (0.14, 0.55, 0.13, 0.16), (0.27, 0.59, 0.1, 0.14), (0.34, 0.63, 0.05, 0.08)], coat, 11)
+    tube(p, [(-0.25, 0.47, 0.09, 0.09), (0.0, 0.445, 0.11, 0.1), (0.2, 0.47, 0.09, 0.09)], pale, 9)
+    p.rod((0, 0.62, 0.24), (0, 0.86, 0.42), 0.085, coat, 9, 0.055, keep=True)
+    tube(p, [(0.36, 0.93, 0.03, 0.03), (0.4, 0.92, 0.06, 0.07), (0.5, 0.89, 0.056, 0.062), (0.6, 0.85, 0.036, 0.042), (0.65, 0.835, 0.026, 0.03), (0.662, 0.832, 0.002, 0.002)], coat, 9)
+    p.quad([(-0.018, 0.958, 0.47), (0.018, 0.958, 0.47), (0.014, 0.893, 0.63), (-0.014, 0.893, 0.63)][::-1], pale)
+    for s in (-1, 1):
+        p.path([(s * 0.03, 0.97, 0.41), (s * 0.045, 1.07, 0.37), (s * 0.06, 1.12, 0.28)], 0.013, horn, 6, keep=True)
+        q = [(s * 0.05, 0.945, 0.42), (s * 0.13, 0.9, 0.42), (s * 0.15, 0.79, 0.43), (s * 0.075, 0.85, 0.44)]
+        p.quad(q, coat); p.quad([(x, y, z - 0.012) for x, y, z in q][::-1], coat)
+        p.lathe(s * 0.053, 0.485, [(0, 0.897), (0.011, 0.905), (0, 0.915)], black, 6)
+    p.rod((0, 0.66, -0.41), (0, 0.74, -0.47), 0.02, coat, 6, 0.01, keep=True)
+    p.rod((0, 0.835, 0.655), (0, 0.77, 0.6), 0.012, coat, 5, 0.003, keep=True)
+    p.path([(math.sin(t) * 0.082, 0.735 + math.cos(t) * 0.05, 0.345 + math.cos(t) * -0.055) for t in [k / 10 * math.tau for k in range(11)]], 0.011, Look("c8302a"), 5, keep=True)
+    p.lathe(0, 0.41, [(0.028, 0.625), (0.026, 0.65), (0.016, 0.675), (0, 0.68)], Look("d9a534", METAL), 9)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("goat_leg")
+def goat_leg():
+    """Hangs from its hip at nought"""
+    p = Part()
+    coat = Look("7a4a2b", PLASTER)
+    p.rod((0, 0.06, 0), (0, -0.2, -0.01), 0.045, coat, 7, 0.024, keep=True)
+    p.rod((0, -0.2, -0.01), (0, -0.4, 0.0), 0.022, Look("e8dcc6", PLASTER), 7, 0.018, keep=True)
+    p.rod((0, -0.4, 0.0), (0, -0.44, 0.008), 0.024, Look("2b2320"), 7, 0.027, caps=True, keep=True)
+    return p
+
+
 @part("crates", True)
 def crates():
     """Bottle crates and sacks before a shop"""

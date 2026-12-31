@@ -17,7 +17,7 @@ export class Car implements CarPose {
   y = 0; pitch = 0; roll = 0; steer = 0; spin = 0;
   /** ahead, m/s */
   speed = 0;
-  private turnRate = 0;
+  turnRate = 0;
   readonly nature: Nature;
   before = { x: 0, z: 0, yaw: 0 };
 

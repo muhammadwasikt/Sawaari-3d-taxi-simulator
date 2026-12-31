@@ -12,7 +12,7 @@ import { Sound } from './core/sound.ts';
 import { Life, type Will } from './life.ts';
 import { game as saved, fresh, load as loadSave, write as writeSave } from './core/save.ts';
 import { FOR_A_STAR, JOBS } from './missions/jobs.ts';
-import { Missions, type News, type Plan, type Standing } from './missions/run.ts';
+import { Missions, type Me, type News, type Plan, type Standing } from './missions/run.ts';
 import { turnTo, type Actor } from './people/actor.ts';
 import { dress } from './people/walkers.ts';
 import { Crowd } from './people/crowd.ts';
@@ -48,7 +48,7 @@ export class Game {
   blobs!: Blobs;
   missions!: Missions;
   private marks!: Marks;
-  private props = new Map<string, Prop>();
+  private props: [string, Prop][] = [];
   /** Givers and customers of the jobs, always there while they are wanted */
   private cast: { s: Standing; a: Actor; speaks: number }[] = [];
   private asked: Plan | null = null;
@@ -129,14 +129,14 @@ export class Game {
     this.crowd = new Crowd(this.scene, read(folk), folkBlob);
     this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars, surfaces.glass);
     this.blobs = new Blobs(this.scene);
-    this.missions = new Missions(this.pack, this.town.plan.houses, this.town.plan.streets, (n) => this.news(n), (id) => saved.get().jobs[id]?.best);
+    this.missions = new Missions(this.pack, this.town.plan.houses, this.town.plan.streets, (n) => this.news(n), (id) => saved.get().jobs[id]?.best, (kind, near) => this.vehicle(kind, near));
     // Where somebody gives or takes work, nobody else stands in the way
-    const doors = this.missions.plans.flatMap((p) => [p.giver, ...p.stops]), posts = this.town.plan.streets.posts.filter((p) => doors.every((d) => Math.hypot(d.x - p.x, d.z - p.z) > 3));
+    const doors = this.missions.plans.flatMap((p) => [p.giver, ...p.spots]), posts = this.town.plan.streets.posts.filter((p) => doors.every((d) => Math.hypot(d.x - p.x, d.z - p.z) > 3));
     this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker, posts);
     this.life.heading = this.follow.yaw;
-    this.life.desk = { offer: (at) => this.missions.offer(at), use: (at) => this.deal(at) };
+    this.life.desk = { offer: (me) => this.missions.offer(me), use: (me) => this.deal(me) };
     const kit = readKit(read(table), blob);
-    for (const { carry } of JOBS) if (carry) this.props.set(carry, new Prop(this.scene, kit, carry, surfaces.town));
+    for (const n of ['kettle', 'eggs', 'kite', 'goat', 'goat_leg', 'goat_leg', 'goat_leg', 'goat_leg']) this.props.push([n, new Prop(this.scene, kit, n, surfaces.town)]);
     this.marks = new Marks(this.scene);
     this.people();
     this.crowd.full = q.full;
@@ -223,7 +223,9 @@ export class Game {
     w.jump = input.take('jump'); w.use = input.take('use'); w.yaw = this.follow.yaw;
     w.brake = input.isDown('brake') || (!!this.life.car && input.isDown('jump'));
     this.life.step(STEP, w);
-    this.missions.step(STEP, this.life.at);
+    const act = this.missions.now?.act, guest = act?.guest;
+    this.missions.step(STEP, this.life.self);
+    if (act && act.guest !== guest) this.people();
   }
 
   // ---------------------------------------------------------------- jobs
@@ -232,6 +234,9 @@ export class Game {
 
   /** Brings the people of the jobs up to date */
   private people(): void {
+    const guest = this.missions.now?.act.guest ?? null, { life } = this;
+    if (!guest) life.guest = null;
+    else if (!life.guest && life.car) life.guest = { car: life.car, a: { ...dress(guest.kind, guest.look), x: 0, y: 0, z: 0, heading: 0, clip: 'sit', t: 0, from: 'sit', fade: 0, fromT: 0 } };
     const want = this.missions.people;
     this.cast = want.map((s) => this.cast.find((c) => c.s.who === s.who) ?? {
       s, speaks: 0, a: { ...dress(s.who.kind, s.who.look), x: s.at.x, y: this.physics.heights.at(s.at.x, s.at.z), z: s.at.z, heading: s.at.heading, clip: 'idle', t: 0, from: 'idle', fade: 0, fromT: 0 },
@@ -241,12 +246,12 @@ export class Game {
   private tell(who: string, says: string): void { line.set({ who, says }); this.lineTime = 2.2 + says.length * 0.055; }
 
   /** The use button at somebody of the jobs */
-  private deal(at: { x: number; z: number }): void {
-    const plan = this.missions.asks(at);
-    if (!plan) { this.missions.give(at); return; }
+  private deal(me: Me): void {
+    const plan = this.missions.asks(me);
+    if (!plan) { this.missions.use(me); this.people(); return; }
     this.asked = plan;
     const { job } = plan;
-    talk.set({ who: job.giver.name, lines: job.asks, name: job.name, pay: job.pay, tip: job.tip, time: plan.time });
+    talk.set({ who: job.giver.name, lines: job.asks, name: job.name, pay: job.pay, tip: job.tip, well: job.well, time: plan.time });
     line.set(null);
     screen.set('talk');
   }
@@ -266,13 +271,25 @@ export class Game {
 
   giveUp(): void { this.missions.drop(); this.people(); line.set(null); }
 
+  /** The nearest vehicle of a kind that nobody drives */
+  private vehicle(kind: string, near: { x: number; z: number }): { x: number; z: number } | null {
+    let best: { x: number; z: number } | null = null, d = Infinity;
+    if (this.life.guest && this.life.guest.car.kind === kind) return this.life.guest.car;
+    for (const p of [...this.life.parked, ...this.town.plan.streets.parked]) { const q = Math.hypot(p.x - near.x, p.z - near.z); if (p.kind === kind && q < d) { d = q; best = p; } }
+    return best;
+  }
+
   private news(n: News): void {
-    if (n.is === 'given') {
+    if (n.is === 'says') {
       const c = this.cast.find((q) => q.s.who === n.who);
       if (c) c.speaks = 3.5;
       this.tell(n.who.name, n.says);
-      this.sound.tick('given');
-      navigator.vibrate?.(40);
+      return;
+    }
+    if (n.is === 'sound') { this.sound.tick(n.what); navigator.vibrate?.(n.what === 'lose' ? [60, 40, 60] : 40); return; }
+    if (n.is === 'bell') {
+      const eye = this.camera.position, dx = n.x - eye.x, dz = n.z - eye.z, d = Math.hypot(dx, dz) || 1, yaw = this.camera.rotation.y;
+      this.sound.bell(d, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0);
       return;
     }
     const { job, ok, pay, tip, seconds, best } = n.result, s = saved.get();
@@ -280,9 +297,10 @@ export class Game {
       const old = s.jobs[job.id];
       saved.set({ ...s, money: s.money + pay + tip, jobs: { ...s.jobs, [job.id]: { n: (old?.n ?? 0) + 1, best: Math.min(old?.best ?? Infinity, seconds) } } });
     }
+    this.life.guest = null;
     this.people();
     line.set(null);
-    reward.set({ ok, name: job.name, pay, tip, seconds, best, late: ok ? job.back.says : job.late, done: JOBS.filter((j) => saved.get().jobs[j.id]).length, need: FOR_A_STAR });
+    reward.set({ ok, name: job.name, pay, tip, seconds, best, late: ok ? job.done : job.late, done: JOBS.filter((j) => saved.get().jobs[j.id]).length, need: FOR_A_STAR });
     this.sound.tick(ok ? 'win' : 'lose');
     navigator.vibrate?.(ok ? [30, 60, 30, 60, 120] : 180);
     this.turnAround = 0;
@@ -294,17 +312,19 @@ export class Game {
   save(): void {
     if (!this.started || !this.life) return;
     const { x, z } = this.life.at;
-    saved.set({ ...saved.get(), at: { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, yaw: Math.round(this.follow.yaw * 100) / 100 }, hour: this.sky.hour });
+    saved.set({ ...saved.get(), at: { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, yaw: Math.round(this.follow.yaw * 100) / 100 }, job: this.missions.keep(), hour: this.sky.hour });
     void writeSave();
   }
 
   /** New Game or Continue: to the right place, dark in between if it is not in view */
   async enter(anew: boolean): Promise<void> {
     if (anew) saved.set(fresh());
-    const { at, hour } = saved.get(), [sx, sz, syaw] = this.pack.start;
+    const { at, hour, job } = saved.get(), [sx, sz, syaw] = this.pack.start;
     const ok = at && insidePolygon(this.pack.play, at.x, at.z) && !this.town.plan.houses.some(({ plot: p }) => { const dx = at.x - p.x, dz = at.z - p.z, c = Math.cos(p.face), s = Math.sin(p.face); return Math.abs(dx * c + dz * s) < p.d / 2 + 0.3 && Math.abs(dz * c - dx * s) < p.w / 2 + 0.3; });
     const [x, z, yaw] = ok ? [at.x, at.z, at.yaw] : [sx, sz, syaw], { now } = this.walker, far = Math.hypot(x - now.x, z - now.z);
-    this.missions.drop(); this.people(); line.set(null);
+    this.missions.drop(); line.set(null);
+    if (ok && job) this.missions.resume(job);
+    this.people();
     this.sky.hour = hour;
     if (this.life.car) this.life.setDown();
     if (far > 1) {
@@ -342,13 +362,34 @@ export class Game {
       x = a.x + ux * back + uz * side; z = a.z + uz * back - ux * side; y = me.y + 1.68; tx = a.x - uz * side * 0.35; tz = a.z + ux * side * 0.35; ty = a.y + 1.42;
     } else {
       this.turnAround += dt;
-      const t = this.life.heading + 0.5 + this.turnAround * 0.22, far = Math.max(1.3, this.follow.room(me.x, me.y + 1.45, me.z, Math.sin(t), Math.cos(t), 3));
+      const t = this.life.heading + 0.5 + this.turnAround * 0.22, far = Math.max(1.3, this.follow.room(me.x, me.y + 1.45, me.z, Math.sin(t), Math.cos(t), this.life.car ? 4.6 : 3, this.life.car?.body));
       x = me.x + Math.sin(t) * far; z = me.z + Math.cos(t) * far; y = me.y + 1.55; tx = me.x; ty = me.y + 1.3; tz = me.z;
     }
     cam.position.set(x, y, z);
     cam.rotation.set(Math.atan2(y - ty, Math.hypot(tx - x, tz - z)), Math.atan2(tx - x, tz - z), 0);
   }
 
+  /** What belongs to the job under way: the thing in the hand, the load, the goat, the kite */
+  private things(): void {
+    for (const [, p] of this.props) p.mesh.setEnabled(false);
+    const act = this.missions.now?.act, { life } = this;
+    if (!act || this.stage || this.showing) return;
+    let used = 0;
+    const put = (name: string, x: number, y: number, z: number, heading: number, tilt = 0, roll = 0) => {
+      const found = this.props.filter(([n]) => n === name), p = found[name === 'goat_leg' ? used++ : 0]?.[1].mesh;
+      if (p) { p.position.set(x, y, z); p.rotation.set(roll, heading - Math.PI / 2, tilt); p.setEnabled(true); }
+    };
+    if (act.carry && !life.car) { this.crowd.hold(life.me, 16, [0.585, 0.98, 0.09], this.hand); put(act.carry, this.hand.x, this.hand.y, this.hand.z, life.me.heading); }
+    if (life.guest) { const { a } = life.guest; put('eggs', a.x + Math.sin(a.heading) * 0.3, a.y + 0.66, a.z + Math.cos(a.heading) * 0.3, a.heading); }
+    for (const g of act.things) {
+      if (g.part === 'kite') { put('kite', g.x, g.y, g.z, g.heading + Math.PI, 0.12, g.lean); continue; }
+      const s = Math.sin(g.heading), c = Math.cos(g.heading), y = this.physics.heights.at(g.x, g.z), stride = Math.sin(g.t * 9) * 0.5;
+      put('goat', g.x, y + Math.abs(Math.sin(g.t * 9)) * 0.02, g.z, g.heading);
+      for (const [r, f, k] of [[0.09, 0.24, 1], [-0.09, 0.24, -1], [0.09, -0.26, -1], [-0.09, -0.26, 1]]) put('goat_leg', g.x + c * r + s * f, y + 0.44, g.z - s * r + c * f, g.heading, stride * k * (g.t ? 1 : 0));
+      this.blobs.add(g.x, y, g.z, g.heading, 0.2, 0.45, 0.6);
+    }
+  }
+  private side = 0.42;
   private hand = { x: 0, y: 0, z: 0 };
   private riding(p: CarPose): boolean { const c = this.life.car; return !!c && c.kind === p.kind && Math.hypot(c.x - p.x, c.z - p.z) < 1; }
 
@@ -376,21 +417,18 @@ export class Game {
     if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }
     else life.draw(play || this.showing || this.staged ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
     const time = air.time, m = this.missions;
+    const target = m.now?.act.target ?? null;
+    let marked = false;
     this.marks.begin();
     if (!this.stage) for (const c of this.cast) {
       person(c.a, true);
-      const target = m.target, on = target ? target.x === c.s.at.x && target.z === c.s.at.z : c.s.no === 0 && !m.now;
+      const on = target ? target.x === c.s.at.x && target.z === c.s.at.z : !m.now;
+      if (on) marked = true;
       if (on && play) { const d = Math.hypot(c.a.x - eye.x, c.a.z - eye.z); this.marks.add(c.a.x, c.a.y, c.a.z, time, d, d > sight ? 0 : 1); }
     }
+    if (target && !marked && play && !this.stage) { const d = Math.hypot(target.x - eye.x, target.z - eye.z); this.marks.add(target.x, this.physics.heights.at(target.x, target.z), target.z, time, d, d > sight ? 0 : 1); }
     this.marks.end(time);
-    for (const p of this.props.values()) p.mesh.setEnabled(false);
-    const thing = m.now?.plan.job.carry && this.props.get(m.now.plan.job.carry);
-    if (thing && !life.car && !this.stage && !this.showing) {
-      this.crowd.hold(life.me, 16, [0.585, 0.98, 0.09], this.hand);
-      thing.mesh.position.set(this.hand.x, this.hand.y, this.hand.z);
-      thing.mesh.rotation.y = life.me.heading + Math.PI / 2;
-      thing.mesh.setEnabled(true);
-    }
+    this.things();
     this.crowd.end(); this.fleet.end(); this.blobs.end();
 
     const { me } = life, c = life.car;
@@ -398,7 +436,12 @@ export class Game {
       const p = c.pose(t);
       if (play) this.follow.settle(p.yaw, 1.2 + Math.abs(c.speed) * 0.16, dt);
       this.follow.place(p.x, p.y + 1.45, p.z, { motorcycle: 3.9, rickshaw: 4.9, hatchback: 5.1, van: 5.7 }[c.kind] ?? 5, 0, dt, c.body);
-    } else this.follow.place(me.x, me.y + 1.5, me.z, 3.1, 0.42, dt);
+    } else {
+      // Whoever speaks to the player is not hidden by his back
+      const near = this.cast.some((q) => q.speaks > 0 && Math.hypot(q.a.x - me.x, q.a.z - me.z) < 4);
+      this.side += ((near ? 1.25 : 0.42) - this.side) * (1 - Math.exp(-dt * 4));
+      this.follow.place(me.x, me.y + 1.5, me.z, 3.1, this.side, dt);
+    }
     // Down the street and back again, a little above the heads
     const show = this.showing && !this.free;
     if (show || this.glide > 0) {
@@ -425,10 +468,10 @@ export class Game {
     this.town.update(x, z, level());
     position.set({ x, z, heading: this.follow.yaw });
     place.set(this.streetAt(x, z));
-    const m = this.missions, t = m.target, open = m.now ? [] : m.plans, first = open.find((p) => !saved.get().jobs[p.job.id]);
-    if (t) goal.set({ text: t.goal, far: Math.round((m.route?.length ?? Math.hypot(t.x - x, t.z - z)) / 5) * 5, left: Math.ceil(m.now!.left) });
-    else goal.set(first ? { text: `${first.job.giver.name} has work for you`, far: Math.round(Math.hypot(first.giver.x - x, first.giver.z - z) / 5) * 5, left: -1 } : null);
-    trail.set({ way: m.route?.p ?? null, marks: t ? [{ x: t.x, z: t.z, now: true }] : open.map((p) => ({ x: p.giver.x, z: p.giver.z, now: false })) });
+    const m = this.missions, act = m.now?.act, t = act?.target ?? null, open = m.now ? [] : m.plans, first = open.find((p) => !saved.get().jobs[p.job.id]);
+    if (act) goal.set({ text: act.text, far: t ? Math.round((m.route?.length ?? Math.hypot(t.x - x, t.z - z)) / 5) * 5 : -1, left: Math.ceil(act.left), meter: act.meter });
+    else goal.set(first ? { text: `${first.job.giver.name} has work for you`, far: Math.round(Math.hypot(first.giver.x - x, first.giver.z - z) / 5) * 5, left: -1, meter: null } : null);
+    trail.set({ way: t ? m.route?.p ?? null : null, marks: t ? [{ x: t.x, z: t.z, now: true }] : open.map((p) => ({ x: p.giver.x, z: p.giver.z, now: false })) });
     if (this.counters) {
       const tris = this.scene.getActiveIndices() / 3;
       debugText.set(`${this.engine.getFps().toFixed(0)} fps · ${this.counters.drawCallsCounter.current} draws · ${(tris / 1000).toFixed(0)}k tris · ${level()} · ${this.engine.getRenderWidth()}x${this.engine.getRenderHeight()} · ${x.toFixed(0)}, ${z.toFixed(0)}`);

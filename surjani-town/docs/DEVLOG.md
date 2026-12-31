@@ -167,3 +167,13 @@ Still weak: the points on people of the third round; people inside a shop do not
 - `node tools/check-job.mjs [phone]` plays it in the browser: talk, three doors, reward, reload, Continue with the money still there, too late. The player is set down before each door there; the running is what the test above does.
 - Website: menu button on small screens, Play now in view from 320 px, more substance in How to play, Sectors, Vehicles, Controls.
 - Not there yet: five more story jobs, side jobs, places to find, stars, table map, Sector 2, garage, stamina, children, street profiles. Customers stand at the door from the start of the job. While driving the kettle is not shown.
+
+## G5, second part: four jobs, each played in another way
+
+- **Remarks on the first job:** 195 s for 674 m, a runner needs 137 s (1.4 times); a stroller is late. The first door lies in a lane. Whoever speaks after a hand-over is no longer hidden: the camera moves to the side. A job under way goes on after a reload (the kite does not: it is gone).
+- `acts.ts`: every kind of job is a class of its own with one common language (goal, target, meter, use, step, keep); `run.ts` only runs them.
+- **Thirty dozen** (rickshaw): Nisar rides in the back with trays of eggs. Hard braking, fast corners and knocks break them, he comments, the bar counts. No clock. Test driver with real physics: gentle 298 of 360 whole, wild sent away.
+- **A bell in the lanes** (listening and stalking): Rani stands at one of three doors, not on the map. Bell with distance, side and a duller sound from behind; the same as a bar for those without sound. Running feet within 8 m scare her to another door, away from the player. Taken by the rope she follows in his footsteps. Goat made in Blender, legs move.
+- **Cut loose** (chase): a kite drifts over the streets in gusts, hangs in wires for a breath, sinks; its line must be reached, a jump helps. Caught by a runner after 35 s on 307 m.
+- Test: `src/missions/run.test.ts` plays all four with bodies in the real sector; `tools/check-job.mjs` plays them in the browser.
+- Weak: nobody has judged how hard they are with a thumb; the goat bleats not; the kite ignores roofs; the baker is a mark on the ground, not a person.

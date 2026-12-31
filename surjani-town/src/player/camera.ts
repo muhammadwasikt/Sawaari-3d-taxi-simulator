@@ -41,7 +41,7 @@ export class Follow {
   }
 
   /** Metres of room from a point along a level way, up to `far` */
-  room(x: number, y: number, z: number, dx: number, dz: number, far: number): number { return this.cast(x, y, z, dx, 0, dz, far); }
+  room(x: number, y: number, z: number, dx: number, dz: number, far: number, skip?: RAPIER.RigidBody): number { return this.cast(x, y, z, dx, 0, dz, far, skip); }
   free(x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
     const d = Math.hypot(tx - x, ty - y, tz - z);
     return this.cast(x, y, z, (tx - x) / d, (ty - y) / d, (tz - z) / d, d) >= d - 0.05;

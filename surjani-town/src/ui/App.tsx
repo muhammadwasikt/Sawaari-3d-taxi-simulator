@@ -166,7 +166,7 @@ function Talk({ game }: { game: Game }) {
     <main className="menu talk">
       <p className="who">{t.who}</p>
       <p className="says" key={n} aria-live="polite">{t.lines[n]}</p>
-      {last && <p className="deal"><b>Rs {t.pay}</b> and up to Rs {t.tip} more if you are quick. {clock(t.time)} minutes.</p>}
+      {last && <p className="deal"><b>Rs {t.pay}</b> and up to Rs {t.tip} more {t.well}.{t.time > 0 && ` ${clock(t.time)} minutes.`}</p>}
       <nav>{last ? <><button ref={first} style={{ '--i': 0 } as React.CSSProperties} onClick={() => say(true)}>I'll do it</button><button data-back style={{ '--i': 1 } as React.CSSProperties} onClick={() => say(false)}>Not now</button></>
         : <button ref={first} onClick={() => setN(n + 1)}>Go on</button>}</nav>
     </main>
@@ -199,7 +199,7 @@ function Reward() {
       <p className="says">{r.late}</p>
       {r.ok && <>
         <p className="sum">Rs {pay}</p>
-        <p className="deal">{r.tip ? `Rs ${r.tip} of it for being quick. ` : ''}{clock(r.seconds)}{r.best ? ', your best time' : ''}. In your pocket: Rs {money}.</p>
+        <p className="deal">{r.tip ? `Rs ${r.tip} of it on top for good work. ` : ''}{clock(r.seconds)}{r.best ? ', your best time' : ''}. In your pocket: Rs {money}.</p>
         <div className="steps" role="img" aria-label={`${r.done} of ${r.need} story jobs for the first star`}>{Array.from({ length: r.need }, (_, i) => <i key={i} className={i < r.done ? 'on' : ''} style={{ '--i': i } as React.CSSProperties} />)}<span>{r.done} of {r.need} jobs to the first star</span></div>
       </>}
       <nav className="menu-like"><button ref={first} onClick={() => go('play')}>Back to the street</button></nav>
@@ -220,7 +220,7 @@ function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
         <MiniMap pack={game.pack} onOpen={() => open('map')} label="Map" />
         <p className="where"><b>Sector 1</b>{street && <span key={street} dir="auto">{street}</span>}</p>
         <p className="money">Rs {money.toLocaleString('en')}</p>
-        {g && <p className={`goal${g.left >= 0 && g.left < 30 ? ' hurry' : ''}`}><b key={g.text}>{g.text}</b><span>{g.far} m{g.left >= 0 && <em>{clock(g.left)}</em>}</span></p>}
+        {g && <p className={`goal${g.left >= 0 && g.left < 30 ? ' hurry' : ''}`}><b key={g.text}>{g.text}</b><span>{g.far >= 0 && `${g.far} m`}{g.left >= 0 && <em>{clock(g.left)}</em>}</span>{g.meter && <span className="meter"><i><u style={{ transform: `scaleX(${g.meter.v})` }} /></i>{g.meter.word}: {g.meter.note}</span>}</p>}
         {said && <p className="line" key={said.says} role="status"><b>{said.who}</b>{said.says}</p>}
         <button className="stop" onClick={() => go('pause')} aria-label="Pause"><i /><i /></button>
         {say && <p className={`say${!NO.includes(say) ? ' key' : ''}`}>{!coarse() && !NO.includes(say) && <kbd>E</kbd>}{HINTS[say]}</p>}

@@ -1,107 +1,105 @@
+import { ChaseAct, FareAct, RoundsAct, SeekAct, type Act, type End, type Me, type Plan, type Standing, type Use, type Voice } from './acts.ts';
 import { JOBS, type Job, type Person } from './jobs.ts';
-import { Places, type Door } from './places.ts';
+import { Places, type Door, type Wish } from './places.ts';
 import { Router, type Route, type Spot } from './route.ts';
 import type { House } from '../world/house.ts';
 import type { SectorPack } from '../world/pack.ts';
 import type { Streets } from '../world/streets.ts';
 
-export interface Standing { who: Person; at: Door; /** 0 the giver, then the stops */ no: number }
+export type { Me, Plan, Standing } from './acts.ts';
 export interface Result { job: Job; ok: boolean; pay: number; tip: number; seconds: number; best: boolean }
 /** What happened, for sound, camera and the interface */
-export type News = { is: 'given'; who: Person; says: string } | { is: 'end'; result: Result };
+export type News = { is: 'says'; who: Person; says: string } | { is: 'sound'; what: 'given' | 'lose' } | { is: 'bell'; x: number; z: number } | { is: 'end'; result: Result };
+/** A job under way, as it is saved */
+export interface Kept { id: string; used: number; v: number[] }
 
 const REACH = 2.3;
-
-/** Plans where a job takes place in this sector; null if the town has no such places */
-export interface Plan { job: Job; giver: Door; stops: Door[]; /** seconds to do it in */ time: number; length: number }
 
 /** The jobs of a sector and the one under way. Knows nothing of drawing or menus. */
 export class Missions {
   readonly router: Router;
   readonly plans: Plan[] = [];
-  now: { plan: Plan; stop: number; left: number; used: number } | null = null;
+  now: { plan: Plan; act: Act; used: number } | null = null;
   route: Route | null = null;
   private clock = 0;
+  private voice: Voice;
 
-  constructor(pack: SectorPack, houses: House[], streets: Streets, private news: (n: News) => void, private best: (id: string) => number | undefined) {
+  constructor(pack: SectorPack, houses: House[], private streets: Streets, private news: (n: News) => void, private best: (id: string) => number | undefined, vehicle?: Voice['vehicle']) {
     this.router = new Router(pack);
-    const places = new Places(houses, streets, this.router), start = { x: pack.start[0], z: pack.start[1] };
+    this.voice = { says: (who, says) => news({ is: 'says', who, says }), sound: (what) => news({ is: 'sound', what }), vehicle: vehicle ?? ((kind, near) => this.standing(kind, near)) };
+    const places = new Places(houses, streets, this.router), start = { x: pack.start[0], z: pack.start[1] }, givers: Spot[] = [];
     for (const job of JOBS) {
-      const giver = places.find(start, job.where);
+      const giver = places.find(start, job.where, givers);
       if (!giver) continue;
-      const stops: Door[] = [];
+      const wishes: Wish[] = job.kind === 'rounds' ? job.stops.map((s) => s.where) : job.kind === 'seek' ? job.hides : [job.to], spots: Door[] = [];
+      for (const w of wishes) { const f = places.find(giver.door, w, spots); if (f) spots.push(f.door); }
+      if (spots.length < wishes.length) continue;
       let at: Spot = giver.door, length = 0;
-      for (const s of job.stops) {
-        const f = places.find(giver.door, s.where, stops);
-        if (!f) break;
-        length += this.router.find(at, f.door)?.length ?? 0;
-        stops.push(f.door); at = f.door;
-      }
-      if (stops.length < job.stops.length) continue;
-      length += this.router.find(at, giver.door)?.length ?? 0;
-      this.plans.push({ job, giver: giver.door, stops, length, time: Math.round((length / job.pace + job.spare) / 5) * 5 });
+      for (const s of job.kind === 'rounds' ? [...spots, giver.door] : [spots[0]]) { length += this.router.find(at, s)?.length ?? 0; at = s; }
+      givers.push(giver.door);
+      this.plans.push({ job, giver: giver.door, spots, length, time: job.kind === 'rounds' ? Math.round((length / job.pace + job.spare) / 5) * 5 : job.kind === 'seek' ? job.time : -1 });
     }
   }
 
-  /** Who stands about because of the jobs: givers always, customers while it is their job */
-  get people(): Standing[] {
-    const out: Standing[] = this.plans.map((p) => ({ who: p.job.giver, at: p.giver, no: 0 }));
-    if (this.now) this.now.plan.stops.forEach((at, i) => out.push({ who: this.now!.plan.job.stops[i].who, at, no: i + 1 }));
-    return out;
+  private standing(kind: string, near: Spot): Spot | null {
+    let best: Spot | null = null, d = Infinity;
+    for (const p of this.streets.parked) if (p.kind === kind && Math.hypot(p.x - near.x, p.z - near.z) < d) { d = Math.hypot(p.x - near.x, p.z - near.z); best = p; }
+    return best;
   }
 
-  /** Where one has to go now, or null */
-  get target(): (Door & { goal: string }) | null {
-    const n = this.now;
-    if (!n) return null;
-    const { job, stops, giver } = n.plan;
-    return n.stop < stops.length ? { ...stops[n.stop], goal: job.stops[n.stop].goal } : { ...giver, goal: job.back.goal };
+  /** Who stands about because of the jobs: givers always, others while it is their job */
+  get people(): Standing[] {
+    const guest = this.now?.act.guest;
+    return [...this.plans.filter((p) => p.job.giver !== guest).map((p) => ({ who: p.job.giver, at: p.giver })), ...(this.now?.act.people ?? []).filter((s) => !this.plans.some((p) => p.job.giver === s.who))];
   }
 
   private near = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z) < REACH;
 
   /** What the use button would do for a job at this place */
-  offer(at: Spot): 'talk' | 'give' | null {
-    const t = this.target;
-    if (t) return this.near(at, t) ? 'give' : null;
-    return this.asks(at) ? 'talk' : null;
-  }
+  offer(me: Me): 'talk' | Use | null { return this.now ? this.now.act.offer(me) : this.asks(me) ? 'talk' : null; }
   /** The job somebody here has to give */
   asks(at: Spot): Plan | null { return this.now ? null : this.plans.find((p) => this.near(at, p.giver)) ?? null; }
 
-  begin(plan: Plan): void {
-    this.now = { plan, stop: 0, left: plan.time, used: 0 };
+  begin(plan: Plan, kept?: Kept): void {
+    const { job } = plan, v = kept?.v;
+    const act = job.kind === 'rounds' ? new RoundsAct(plan, job, this.voice, v) : job.kind === 'fare' ? new FareAct(plan, job, this.voice, v)
+      : job.kind === 'seek' ? new SeekAct(plan, job, this.voice, this.router, (x, z) => this.news({ is: 'bell', x, z }), v) : new ChaseAct(plan, job, this.router);
+    this.now = { plan, act, used: kept?.used ?? 0 };
     this.route = null; this.clock = 0;
   }
   drop(): void { this.now = null; this.route = null; }
 
-  /** The use button at the target */
-  give(at: Spot): void {
-    const n = this.now, t = this.target;
-    if (!n || !t || !this.near(at, t)) return;
-    const { job, stops } = n.plan;
-    if (n.stop < stops.length) {
-      this.news({ is: 'given', who: job.stops[n.stop].who, says: job.stops[n.stop].says });
-      n.stop++; this.route = null; this.clock = 0;
-      return;
-    }
-    const old = this.best(job.id), seconds = Math.round(n.used);
-    // The whole tip for half of the time, none in the last tenth
-    const tip = Math.round((job.tip * Math.max(0, Math.min(1, (n.left / n.plan.time - 0.1) / 0.4))) / 10) * 10;
-    this.drop();
-    this.news({ is: 'end', result: { job, ok: true, pay: job.pay, tip, seconds, best: old === undefined || seconds < old } });
+  /** For the save; null when nothing is under way that could go on */
+  keep(): Kept | null {
+    const n = this.now;
+    if (!n || n.plan.job.kind === 'chase') return null;
+    return { id: n.plan.job.id, used: Math.round(n.used), v: n.act.keep().map((q) => Math.round(q * 10) / 10) };
+  }
+  resume(k: Kept): boolean {
+    const plan = this.plans.find((p) => p.job.id === k.id);
+    if (!plan || plan.job.kind === 'chase') return false;
+    this.begin(plan, k);
+    return true;
   }
 
-  step(dt: number, at: Spot): void {
+  use(me: Me): void {
+    const e = this.now?.act.use(me);
+    this.clock = 0;
+    if (e) this.end(e);
+  }
+
+  private end(e: End): void {
+    const n = this.now!, { job } = n.plan, old = this.best(job.id), seconds = Math.round(n.used);
+    this.drop();
+    this.news({ is: 'end', result: e.ok ? { job, ok: true, pay: job.pay, tip: Math.round((job.tip * e.share) / 10) * 10, seconds, best: old === undefined || seconds < old } : { job, ok: false, pay: 0, tip: 0, seconds, best: false } });
+  }
+
+  step(dt: number, me: Me): void {
     const n = this.now;
     if (!n) return;
-    n.left -= dt; n.used += dt;
-    if (n.left <= 0) {
-      const { job } = n.plan;
-      this.drop();
-      this.news({ is: 'end', result: { job, ok: false, pay: 0, tip: 0, seconds: Math.round(n.used), best: false } });
-      return;
-    }
-    if ((this.clock -= dt) <= 0) { this.clock = 1; const t = this.target; if (t) this.route = this.router.find(at, t); }
+    n.used += dt;
+    const e = n.act.step(dt, me);
+    if (e) { this.end(e); return; }
+    if ((this.clock -= dt) <= 0) { this.clock = 1; const t = n.act.target; this.route = t ? this.router.find(me, t) : null; }
   }
 }

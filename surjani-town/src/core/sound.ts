@@ -44,6 +44,22 @@ export class Sound {
     }
   }
 
+  /** A small brass bell, `away` metres off; pan -1 left to 1 right */
+  bell(away: number, pan: number, dull: boolean): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const v = 0.2 * Math.max(0, 1 - away / 200) ** 2.2;
+    if (v < 0.0008) return;
+    const p = c.createStereoPanner(), f = c.createBiquadFilter(), t = c.currentTime;
+    p.pan.value = pan * 0.9; f.type = 'lowpass'; f.frequency.value = Math.max(1500, 9000 - away * 45) * (dull ? 0.55 : 1); // what is behind sounds duller
+    f.connect(p).connect(this.out);
+    for (const [h, a, long] of [[1, 1, 0.7], [2.76, 0.5, 0.35], [5.4, 0.25, 0.16]]) for (const at of [0, 0.13]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = 1180 * h * (at ? 1.012 : 1); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v * a, t + at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + at + long);
+      o.connect(g).connect(f); o.start(t + at); o.stop(t + at + long + 0.02);
+    }
+  }
+
   private tap(): void {
     const c = this.ctx!, n = 900, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;

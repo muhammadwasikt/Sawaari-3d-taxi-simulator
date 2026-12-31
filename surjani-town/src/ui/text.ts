@@ -1,7 +1,7 @@
 import type { Button } from '../player/input.ts';
 
 /** All words of the game stand here. English only; the signs in the streets are scenery. */
-export const HINTS = { getIn: 'Get in', getOut: 'Get out', slower: 'Stop first', noRoom: 'No room to get out here', talk: 'Talk', give: 'Hand it over' };
+export const HINTS = { getIn: 'Get in', getOut: 'Get out', slower: 'Stop first', noRoom: 'No room to get out here', talk: 'Talk', give: 'Hand it over', take: 'Take the rope' };
 export const PADS: Record<Button, string> = { run: 'Run', jump: 'Jump', use: 'Use', horn: 'Horn', brake: 'Brake' };
 export const TIPS = [
   'Any vehicle parked in front of a house can be borrowed. Moving ones have owners.',

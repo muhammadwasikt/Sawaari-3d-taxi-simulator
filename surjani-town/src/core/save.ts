@@ -3,9 +3,9 @@ import { Cell } from './store.ts';
 export interface Save {
   version: 1; money: number;
   /** job: how often done, best time in seconds */ jobs: Record<string, { n: number; best: number }>;
-  at: { x: number; z: number; yaw: number } | null; hour: number; saved: number;
+  at: { x: number; z: number; yaw: number } | null; /** a job under way */ job: { id: string; used: number; v: number[] } | null; hour: number; saved: number;
 }
-export const fresh = (): Save => ({ version: 1, money: 0, jobs: {}, at: null, hour: 9, saved: 0 });
+export const fresh = (): Save => ({ version: 1, money: 0, jobs: {}, at: null, job: null, hour: 9, saved: 0 });
 
 /** The state of the player. `kept` tells whether there is something to go on with. */
 export const game = new Cell<Save>(fresh());
@@ -25,7 +25,9 @@ export function read(raw: unknown): Save | null {
     jobs[k] = { n: Math.floor(n), best };
   }
   const a = r.at as Record<string, unknown> | null, x = num(a?.x, -5000, 5000), z = num(a?.z, -5000, 5000), yaw = num(a?.yaw, -1e4, 1e4);
-  return { version: 1, money: Math.floor(money), jobs, at: x === null || z === null || yaw === null ? null : { x, z, yaw }, hour, saved: num(r.saved, 0, 1e15) ?? 0 };
+  const j = r.job as { id?: unknown; used?: unknown; v?: unknown } | null, used = num(j?.used, 0, 1e6);
+  const job = j && typeof j.id === 'string' && /^[a-z0-9-]{1,40}$/.test(j.id) && used !== null && Array.isArray(j.v) && j.v.length < 9 && j.v.every((q) => num(q, 0, 1e6) !== null) ? { id: j.id, used, v: j.v as number[] } : null;
+  return { version: 1, money: Math.floor(money), jobs, job, at: x === null || z === null || yaw === null ? null : { x, z, yaw }, hour, saved: num(r.saved, 0, 1e15) ?? 0 };
 }
 
 let store: Promise<IDBDatabase> | null = null;

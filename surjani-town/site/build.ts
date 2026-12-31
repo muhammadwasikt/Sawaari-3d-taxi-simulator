@@ -105,7 +105,7 @@ export function buildSite(out: string): void {
   // Robots may read the pages in any case: a noindex can only be obeyed by those who are let in
   put('robots.txt', `User-agent: *\nAllow: /\nDisallow: /packs/\n${OPEN ? `\nSitemap: ${BASE}/sitemap.xml\n` : ''}`);
   if (OPEN) put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...PAGES.map((p) => `${p.path}/`)].map((u) => `<url><loc>${BASE}/${u}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-  put('llms.txt', `# Surjani Town\n\n> A free browser game on the real street plan of Surjani Town, Karachi, made by ${AUTHOR}. Sector 1 is playable; one job to do so far, progress is saved on the device.\n\n${PAGES.map((p) => `- [${p.name}](${BASE}/${p.path}/): ${p.about}`).join('\n')}\n\nThe text of the main pages:\n${PAGES.filter((p) => !['privacy', 'terms', 'contact'].includes(p.path)).map((p) => `\n## ${p.h1}\n\n${plain(p.answer)}\n\n${plain(p.body)}`).join('\n')}\n`);
+  put('llms.txt', `# Surjani Town\n\n> A free browser game on the real street plan of Surjani Town, Karachi, made by ${AUTHOR}. Sector 1 is playable; four jobs to do so far, progress is saved on the device.\n\n${PAGES.map((p) => `- [${p.name}](${BASE}/${p.path}/): ${p.about}`).join('\n')}\n\nThe text of the main pages:\n${PAGES.filter((p) => !['privacy', 'terms', 'contact'].includes(p.path)).map((p) => `\n## ${p.h1}\n\n${plain(p.answer)}\n\n${plain(p.body)}`).join('\n')}\n`);
   if (/^pub-\d+$/.test(env.SITE_ADS ?? '')) put('ads.txt', `google.com, ${env.SITE_ADS}, DIRECT, f08c47fec0942fa0\n`);
   if (OPEN) { const h = path.join(out, '_headers'); fs.writeFileSync(h, fs.readFileSync(h, 'utf8').replace(/^\s*X-Robots-Tag:.*\n/m, '')); }
 }
