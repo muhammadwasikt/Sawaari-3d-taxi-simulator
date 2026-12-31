@@ -110,6 +110,23 @@ const seat = (x, y, z, w = 0.5) => join(
 );
 const headrest = (x, y, z) => box(0.25, 0.17, 0.1, 0.045, { at: [x, y + 0.7, z - 0.35], turn: [-0.2, 0, 0] });
 
+/**
+ * The seats of the player's own cars, made to measure for the people who sit in them: the cushion as low as heads need
+ * it under a low roof, and the upright behind the line of a back that leans a little.
+ */
+/** `behind`: how far the cushion goes back; in front it is short there, for the toes of the one behind. */
+const bodySeat = (x, top, z, w = 0.5, behind = 0.2) => join(
+  box(w, 0.09, 0.26 + behind, 0.042, { at: [x, top - 0.045, z + 0.13 - behind / 2] }),
+  box(w, 0.58, 0.09, 0.04, { at: [x, top + 0.33, z - 0.306], turn: [-0.17, 0, 0] })
+);
+const bodyRest = (x, top, z) => box(0.25, 0.17, 0.09, 0.04, { at: [x, top + 0.685, z - 0.375], turn: [-0.14, 0, 0] });
+/** Upper side of the cushions. */
+export const cushionOf = (c) => {
+  if (c.rickshaw || c.kind === 'auto') return c.seatY + 0.075;
+  const roof = Math.max(...c.cabin.roof.map((p) => p[1]));
+  return Math.max(floorOf(c) + 0.02, Math.min(c.seatY + 0.015, roof - 1.07));
+};
+
 /** Height of the cabin floor: low enough for legs, above the pan under the car. */
 export const floorOf = (c) => {
   if (c.rickshaw || c.kind === 'auto') return 0.35;
@@ -129,19 +146,40 @@ export function interior(c) {
   const stand = (x0, z0, w) => box(w * 0.86, Math.max(0.03, y - 0.05 - floor), 0.4, 0.02, { at: [x0, (y - 0.05 + floor) / 2, z0 + 0.03] });
   out.push(['cabin', solid(new THREE.BoxGeometry(c.cabin.baseHalf * 1.8, 0.04, length * (c.bus ? 0.95 : 0.78)), { at: [0, floor, (c.cabin.cowl + c.cabin.rearBase) / 2] })]);
   const dashZ = Math.min(c.cabin.cowl - 0.22, front + 0.86);
+  const top = cushionOf(c);
   const dashY = c.wheelY - 0.07;
   out.push(['cabin', join(
-    box(c.cabin.baseHalf * 1.8, 0.24, 0.42, 0.09, { at: [0, dashY - 0.05, dashZ] }),
+    box(c.cabin.baseHalf * 1.8, c.hd ? 0.19 : 0.24, 0.42, c.hd ? 0.08 : 0.09, { at: [0, dashY - (c.hd ? 0.025 : 0.05), dashZ] }),
     box(0.34, 0.09, 0.2, 0.04, { at: [x, dashY + 0.08, dashZ - 0.08] }),
-    box(0.22, 0.26, 0.9, 0.05, { at: [0, y - 0.02, front + 0.3] })
+    // Between seats made to measure it is level with them: the driver slides over it to the other window
+    c.hd ? box(0.22, Math.max(0.03, top - 0.06 - floor), 0.9, 0.02, { at: [0, (Math.max(floor + 0.03, top - 0.06) + floor) / 2, front + 0.3] }) : box(0.22, 0.26, 0.9, 0.05, { at: [0, y - 0.02, front + 0.3] })
   )]);
   out.push(['blackGloss', box(0.26, 0.15, 0.02, 0.008, { at: [0, dashY + 0.12, dashZ - 0.2], turn: [-0.15, 0, 0] })]);
-  out.push(['cabin', join(stand(x, front, 0.5), stand(-x, front, 0.5))]);
-  out.push(['seat', join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
+  // Under a seat made to measure there is room for the toes of whoever sits behind
+  const foot = (x0, z0, w, at = 0.12) => box(w * 0.86, Math.max(0.03, top - 0.08 - floor), 0.24, 0.02, { at: [x0, (top - 0.08 + floor) / 2, z0 + at] });
+  if (c.hd) {
+    out.push(['cabin', join(foot(x, front, 0.5), foot(-x, front, 0.5))]);
+    out.push(['seat', join(bodySeat(x, top, front, 0.5, 0.11), bodySeat(-x, top, front, 0.5, 0.11), bodyRest(x, top, front), bodyRest(-x, top, front))]);
+  } else {
+    out.push(['cabin', join(stand(x, front, 0.5), stand(-x, front, 0.5))]);
+    out.push(['seat', join(seat(x, y, front), seat(-x, y, front), headrest(x, y, front), headrest(-x, y, front))]);
+  }
   for (const z of rest) {
     // A bench: two places with a narrower one between them, parted by seams, belts and their buckles
     const w = c.cabin.baseHalf * 1.55;
     const side = w * 0.385;
+    if (c.hd) {
+      out.push(['cabin', foot(0, z, w, 0)]);
+      out.push(['seat', join(
+        bodySeat(-(w - side) / 2, top, z, side), bodySeat((w - side) / 2, top, z, side), bodySeat(0, top - 0.012, z, w - side * 2 + 0.012),
+        bodyRest(x, top, z), bodyRest(-x, top, z)
+      )]);
+      out.push(['blackMatte', join(...[-1, 1].flatMap((s) => [
+        box(0.05, 0.045, 0.035, 0.008, { at: [s * (w * 0.115 + 0.03), top + 0.01, z - 0.2] }),
+        rod([s * (w / 2 - 0.1), top + 0.54, z - 0.292], [s * (w / 2 - 0.05), top + 0.03, z - 0.2], 0.012, 0.012, 4),
+      ]))]);
+      continue;
+    }
     if (!c.bus) out.push(['cabin', stand(0, z, w)]);
     out.push(['seat', join(
       seat(-(w - side) / 2, y, z, side), seat((w - side) / 2, y, z, side), seat(0, y - 0.012, z, w - side * 2 + 0.012),

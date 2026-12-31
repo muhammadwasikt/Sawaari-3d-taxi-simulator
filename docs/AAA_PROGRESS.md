@@ -253,6 +253,46 @@ Upright 1080 x 1920, 33 s, and wide 1920 x 1080, 45 s: `scripts/shots/social.mjs
 
 The painted pool of light round each lamp lies 17 cm above the road, because the pavement is 16 cm high, and shone on the lowest hand's breadth of every tyre and shoe in it. Now the ground is drawn first, then the light on it, then everything that stands there (`GROUND_ORDER` in `src/3d/nightLights.ts`). Before on the left, Tokyo on high, night in rain, dry night, day: `docs/aaa/tyres_at_night.webp`. Brightness of the road before the camera: the same on low and lowest and by day, 118.7 to 118.6 on high, 124.6 to 123.0 on medium.
 
+## The CrazyGames SDK
+
+Only in the build for CrazyGames (`src/portal/crazyGames.ts`); `scripts/build-portal.mjs` fails when another portal's build names it, and when this one has lost it. The script comes from `sdk.crazygames.com` beside the game and nothing waits for it. The portal hears when the game loads, and when somebody can really drive: not in menus, pause, garage, on the bill, or while the police or the ambulance are on the stage. Its switch for the sound works without touching the player's own.
+
+Between two rides (`AdBreak`): after the bill of the second ride of a session and later, the portal is asked for its advertisement; how often one runs it decides itself. The bill stays, with its button blocked, and the game is silent from the beginning of the advertisement to its end. After 10 s without a beginning, or 2 minutes without an end, the game goes on by itself; one that begins too late pauses the drive.
+
+The career also goes into `SDK.data` (`src/portal/cloudSave.ts`), beside the local save, which is always written first. One of the two replaces the other only when it is known to follow from it; otherwise they are joined: the most money, experience and rides, all cars. An empty save never goes over a career. Every career has a mark of its own, so that those of several accounts on one device stay apart. Where the store is switched off (`dataModuleDisabled`, as long as the submission form does not say "Yes, using the Data Module from the CrazyGames SDK") only the local save counts. Only a player without a career on the device waits for the SDK at the start, for at most 2 s. Settings stay on the device.
+
+Tried with the real SDK (3.8.4, on localhost with `?useLocalSdk=true`): its test advertisement over the bill, silence and sound again, a career that comes back after everything of the game on the device was wiped, `?muteAudio=true`. The cases of failure against a stand-in (`ONLY=sdk node scripts/check-crazygames.mjs`): blocked, never arriving, `init` refusing or never answering, the advertisement never answering or refused, the store switched off. Not tried: a real advertisement and real accounts, which only the portal has.
+
+## Passengers under the roof
+
+Measured on every point of head, hair and back: in the modern taxi all six figures sat with their hair through the roof (up to 19 cm), in four other cars the tallest did, and when getting in everybody's head went through the edge of the roof. It was so before this work as well; `check-limbs` only looked at bones from the side.
+
+- `src/sim/scenes/posture.ts` works out once for each person and car how to sit: hips forward, back against the seat, neck bent, knees up, until there is air between hair and lining (`src/3d/vehicles/roofs.json`, written by `scripts/measure-roofs.mjs`). Nobody is made smaller. Before above, now below: `docs/aaa/getting_in.webp`. In the modern taxi, whose glass roof falls away behind, three men sit forward instead of leaning back.
+- Getting in: straight to the handle, clear of the wheel; sit, bow, legs in, and lean back only under the roof. One hand is on the door, the other on the thigh; hands with nothing to do lie on the lap. The rickshaw: one hand on the bench, the shoulder clear of the post.
+- Paying: the hand with the notes swings up from the hip and meets the driver's in the middle of the window; both take the straight way back.
+- `check-limbs` now measures head, hair and back against roof, posts and doors, and feet against wheels, in all states, nine cars, six figures; it fails under 2 cm of air. On the build before it fails for every car, now it passes for all. Least air over the hair while riding: 6.1 cm under the outer sheet (coupe).
+
+Second round, after looking at pictures (`check-limbs` on the build before: driver 7 to 9 cm in the seat, passengers up to 15 cm):
+
+- The player's cars have seats made to measure: low cushion, thin upright, a flat console between the front seats over which the driver slides to take the fare. Driver and passengers rest on them, no longer in them.
+- The hand beside the door holds it, the other lies on the thigh; knees bend instead of a deep bow; hands hang relaxed on the way to the seat; feet are lifted over the sill one after the other. The rickshaw is entered in steps: a foot on the floor, a hand on the post, the other foot, turn, sit.
+- `check-limbs` also measures trunk and legs against seats and panels, arms against the own chest, and that a foot stands until the hips sit. A fault counts when it lasts four pictures (0.13 s) or is deeper than 8 cm; shorter and smaller ones are printed as notes. All nine cars pass with six figures. Left as notes: 2 to 4 cm for one or two pictures in hatchback, SUV, pickup, van and jeep.
+
+## Riders and traffic near by
+
+- Riders: hair stays under the helmet, the hands lie on the grips with the fingers round them, mirrors stand on visible stalks, the lamp of the bicycle sits on the stem (`src/3d/riders.ts`, `scripts/cars/bikes.mjs`).
+- Plain dolls, black discs for wheels, jagged arches and cabs without a driver are the distant models of the traffic. They were shown whenever the player's car was more than 36 m away, even right before the camera. Now the distance to the camera counts as well; in the game itself, where the camera follows the car, nothing is drawn more.
+- Cairo's crates on the pavement belonged to the walls of the kit and were in no list of obstacles: people talked and walked in them (40% of the walkers' places were within 1.15 m of a shop wall). They are left out now (`doorway` in `src/3d/kitRules.ts`); the goods behind the glass and the awnings stay, and nobody stops to talk within 2 m of a shop, where the poles stand. The shops of the other three cities have nothing on the pavement.
+- The canopy of the motorcycle rickshaw is 15 cm higher, clear of the heads on the benches; the passengers have their hands on the thighs.
+
+## The owner's page for feedback
+
+`/inbox.html` (`src/inbox/`): sign in with Google, newest first, 50 at a time, filters, search, CSV, delete after a question. Who may read is decided by `firestore.rules` alone; the page holds no address and no secret. It is in the ordinary build only, is named in no other file, has no Tag Manager and no advertisements, and `vercel.json` adds noindex and no-store. `scripts/check-inbox.mjs <folder of the build>` tests it with a store of its own; the sign-in with a real Google account can only be tried on the live address.
+
+## Pictures and films of this version
+
+All taken anew on the 31st of December 2026: start page and guides (`render-home.mjs`), cards, menus and shared picture (`render-screens.mjs`), garage strip (`render-car-pictures.mjs`), posts (`render-devlog.mjs`), the five screenshots and the cover in `docs/launch`, the film of the start page, the gameplay video, the two CrazyGames films. Two sets are from the build just before the last mends: the film of the start page, and all pictures that do not show Cairo; nothing in them changed since. `render-home.mjs` now takes another ride when the first leads over the pavement, and waits for the cabin.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

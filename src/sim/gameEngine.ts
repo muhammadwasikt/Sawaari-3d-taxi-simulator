@@ -1085,6 +1085,7 @@ export class SawariGameEngine {
     };
     const { ground } = this.streets;
     this.pedestrians.ground = cityWorld.furniture ? ground : null;
+    this.pedestrians.goodsM = this.saveData.selectedCityId === 'cairo_nile' ? 2 : 0;
     this.pedestrians.seats = cityWorld.seats ?? [];
     this.traffic.ground = ground;
     this.traffic.parked = cityWorld.parked ?? [];
@@ -1320,6 +1321,11 @@ export class SawariGameEngine {
     if (prevTime !== next.timeOfDay || prevWeather !== next.weather || prevQuality !== next.graphicsQuality) {
       this.applyAtmosphere();
     }
+  }
+
+  /** The car has been taken out of the player's hands. */
+  inPoliceOrRescueScene(): boolean {
+    return this.emergency.isStopSequenceActive();
   }
 
   setGameState(nextState: GameState): void {
@@ -2085,6 +2091,7 @@ export class SawariGameEngine {
     // Nobody drives or walks through the lens of a scene
     const lens = this.shot ? { x: this.camera.position.x, z: this.camera.position.z } : null;
     this.traffic.quiet = this.emergency.place;
+    this.traffic.eye = this.camera.position;
     this.traffic.view = this.pedestrians.view = { x: phys.position.x, z: phys.position.z, headingRad: playerHeading, seen: this.seenByPlayer };
     const playerBox = this.taxiBox(phys.position.x, phys.position.z, playerHeading);
     this.traffic.update(
@@ -2658,7 +2665,7 @@ export class SawariGameEngine {
       const a = (side === 'l' ? 0.35 : Math.PI - 0.35) + follow;
       // The grips of the rickshaw's bar
       if (bar) this._v2.set(side === 'l' ? 0.3 : -0.3, -0.055, -0.14);
-      else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0);
+      else this._v2.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0.008);
       driver.reach(side, pivot.localToWorld(this._v2));
     }
   };
@@ -2673,14 +2680,14 @@ export class SawariGameEngine {
     // Seen from behind through a pane: on a weak device every third step is enough for hands on a wheel, and none behind dark panes
     this.driverDt += dt;
     if (this.smallTextures && !this.shot && !this.sceneBusy && (!driver.rig.root.visible || this.driverDt < (this.tier === 'lowest' ? 0.3 : 0.09))) {
-      carFrame.seat(driver, carFrame.driverSeat);
+      carFrame.sit(driver, 'driver');
       driver.follow();
       return;
     }
     // Also while a passenger gets in or out: until a scene moves the driver, the hands belong on the wheel
     this.holdWheel(driver);
     driver.lookAt(null);
-    carFrame.seat(driver, carFrame.driverSeat);
+    carFrame.sit(driver, 'driver');
     driver.play({ sit: 1 }).bend(0.1);
     driver.update(this.driverDt);
     this.driverDt = 0;
@@ -2709,7 +2716,7 @@ export class SawariGameEngine {
     const [tx, tz] = leaves ? [job.dropoffX, job.dropoffZ] : [job.pickupX, job.pickupZ];
     if (Math.hypot(tx - this.lastPlayerX, tz - this.lastPlayerZ) > 8) return false;
     const rear = car.rearDoor ? (car.rearDoor.rear + car.rearDoor.front) / 2 : car.rearSeat.z;
-    const spots = [[0.52, rear - 0.35], [0.4, rear + 0.1], ...(leaves ? [[0.45, car.driverSeat.z + 0.32]] : [])];
+    const spots = [[0.52, rear - 0.35], [0.4, rear + 0.1], ...(leaves ? [[0.45, car.besideDriver + 0.32]] : [])];
     return spots.some(([out, along]) => {
       const p = car.model.root.localToWorld(this._v1.set(car.kerb * (car.halfW + out), 0, along));
       return !streets.ground.clear(p.x, p.z, 0.27);

@@ -721,6 +721,8 @@ export class PedestrianManager {
 
   /** Benches and chairs of the city. */
   seats: readonly Seat[] = [];
+  /** So far from the walls stand the goods of the shops and the poles of their awnings: nobody stops to talk there. */
+  goodsM = 0;
   /** False on the plainest step, where benches are not drawn. */
   seatsShown = true;
 
@@ -741,6 +743,7 @@ export class PedestrianManager {
       [w.knockOffsetX, w.knockOffsetZ, w.aside] = [x - p.x, z - p.z, 0];
       [w.worldX, w.worldZ, w.headingRad] = [x, z, yaw];
     };
+    const clearOfGoods = (x: number, z: number) => !this.goodsM || ![0.35, 0.7, 1].some((k) => Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6).some((a) => this.ground?.isSolid(x + Math.sin(a) * k * this.goodsM, z + Math.cos(a) * k * this.goodsM)));
     const lonely = (x: number, z: number) => !this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - x, o.worldZ - z) < 0.75);
     const seat = !this.seatsShown || this.raining ? undefined : this.seats
       .filter((s) => !s.gone && Math.hypot(s.x - w.worldX, s.z - w.worldZ) < 34 && unseen(s.x, s.z) && lonely(s.x, s.z) && w.path.project(s.x, s.z, 5) !== null && !staying.some((o) => o.stay!.seat === s))
@@ -751,17 +754,17 @@ export class PedestrianManager {
     if (alone) {
       const { x, z, yaw } = alone.stay!;
       const [nx, nz] = [x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95];
-      if (!this.isFree(nx, nz) || !lonely(nx, nz) || !unseen(nx, nz)) return;
+      if (!this.isFree(nx, nz, 0.4) || !clearOfGoods(nx, nz) || !lonely(nx, nz) || !unseen(nx, nz)) return;
       stand(nx, nz, yaw + Math.PI + 0.2, null, alone);
       alone.stay!.with = w;
       return;
     }
     // Towards the houses, out of the way of those who walk
     const p = w.path.poseAt(w.along);
-    for (const out of [1.5, 1.1]) {
+    for (const out of [1.5, 1.1, 0.7]) {
       const [x, z] = [w.worldX - p.dirZ * out * w.sideSign, w.worldZ + p.dirX * out * w.sideSign];
       const yaw = Math.atan2(p.dirX, p.dirZ) + (this.dice.next() - 0.5) * 0.6;
-      if (unseen(x, z) && lonely(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
+      if (unseen(x, z) && lonely(x, z) && clearOfGoods(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
     }
   }
 
@@ -971,7 +974,7 @@ export class PedestrianManager {
       if (this.skipPending && !this.boarding) {
         this.skipPending = false;
         this.rollsS = 0;
-        car.seat(actor, car.rearSeat);
+        car.sit(actor, 'guest');
         result.boardingDone = true;
         return result;
       }
@@ -1029,14 +1032,16 @@ export class PedestrianManager {
   /** Sits, gives way to braking and turning, looks about, and holds on when it gets rough. */
   private ridePassenger(actor: Actor, car: CarFrame, dt: number, stage: PassengerStage): void {
     this.rideTime += dt;
-    const push = THREE.MathUtils.clamp(-stage.accel * 0.035, -0.12, 0.3);
+    const push = THREE.MathUtils.clamp(-stage.accel * 0.035, -0.04, 0.3);
     const rough = Math.max(Math.abs(stage.accel) / 5.5, Math.abs(stage.sideAccel) / 4.5, stage.bumped ? 2 : 0);
     if (rough > 1) this.holdOn = 1.6;
     this.holdOn = Math.max(0, this.holdOn - dt);
-    actor.play({ sit: 1 }).bend(push);
-    car.seat(actor, car.rearSeat);
-    // Lean against the turn
-    actor.tilt.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.clamp(stage.sideAccel * 0.018, -0.1, 0.1)));
+    // Whoever leans far back under a low roof has little room to come forward
+    actor.play({ sit: 1 }).bend(push * Math.max(0.2, 1 - car.postureOf(actor, 'guest').back * 1.7));
+    car.sit(actor, 'guest');
+    actor.handsOnLap(true);
+    // Lean against the turn, from the hips: those stay in the seat
+    actor.lean(THREE.MathUtils.clamp(-stage.sideAccel * 0.018, -0.1, 0.1));
     const c = car.cabin;
     const outer = car.kerb < 0 ? 'r' : 'l';
     actor.reach(outer, this.holdOn > 0 ? car.world(car.kerb * c.roofHalf * 0.86, c.roof - 0.15, car.rearSeat.z + 0.32, this._look) : null);

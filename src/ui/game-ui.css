@@ -57,6 +57,7 @@
 .gar > * { pointer-events: auto; }
 .gar.waiting::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(ellipse at 34% 58%, #262b33, #0b0d11 62%); }
 .gar.waiting::after { content: attr(data-wait); grid-area: 2 / 1; align-self: center; justify-self: center; color: var(--ink-2); font-size: 18px; animation: g-wait 1.6s ease-in-out infinite alternate; }
+.g-btn[aria-busy=true] { cursor: progress; animation: g-wait 0.7s ease-in-out infinite alternate; }
 @keyframes g-wait { from { opacity: 0.45; } }
 .gar-top { grid-area: 1 / 1 / 2 / 3; display: flex; align-items: center; gap: 14px; padding: var(--st) var(--sr) 10px var(--sl); }
 .gar-top h2 { font: italic 800 34px/1 var(--display); margin-inline-end: auto; }

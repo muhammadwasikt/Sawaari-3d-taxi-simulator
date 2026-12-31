@@ -478,7 +478,7 @@ export const TRAFFIC_VEHICLE_SPECS: VehicleSpec[] = [
     trackWidth: 1.2,
     chassisLength: 2.95,
     chassisWidth: 1.32,
-    chassisHeight: 1.76,
+    chassisHeight: 1.91,
     wheelRadius: 0.27,
     wheelWidth: 0.09,
     suspensionRest: 0.2,

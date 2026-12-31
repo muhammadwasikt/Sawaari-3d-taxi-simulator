@@ -16,7 +16,7 @@ export interface KitRules {
   pavement: (string | null)[];
   /** Metres of pavement a part needs in front of the wall, and what stands there when there is less. */
   room: Record<string, [metres: number, instead: string]>;
-  /** Goods outside before a shop, in metres of its 4 m: what stands between these two is left out, for the way to the door. */
+  /** Metres of the 4 m of a shop between which the kit's goods on the pavement are left out: people walk close to the walls there. The poles of the awning stand outside of it. */
   doorway?: [from: number, to: number];
 }
 
@@ -64,6 +64,6 @@ export const KIT_RULES: Record<string, KitRules> = {
     roof: { tank: 'tank', tankOfFive: 4, hut: 'hut', small: ['dish', 'tank', 'dish'] },
     pavement: ['cafe', null, 'crates', 'planter', null, 'bin', null, 'cafe', 'sign', null, 'crates', 'boxes', 'bench', 'kiosk', null, 'utility', null],
     room: { shop0: [2.6, 'shop1'], shop1: [1.8, 'shop3'], shop2: [2.6, 'shop3'] },
-    doorway: [0.95, 2.55],
+    doorway: [0.17, 3.83],
   },
 };

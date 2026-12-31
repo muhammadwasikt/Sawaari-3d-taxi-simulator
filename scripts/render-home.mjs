@@ -70,11 +70,22 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     window.__run(0.3, 0);
     const [x, z] = [e.lastPlayerX, e.lastPlayerZ];
     // Another offer is another passenger
-    const job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? offer ?? (name === 'pays' ? 2 : 0))];
+    let job = e.jobs.generateOffers(e.roadGraph, x, z, 3)[Number(new URLSearchParams(location.search).get('offer') ?? offer ?? (name === 'pays' ? 2 : 0))];
     if (street || guide || name === 'drive') {
       e.jobs.availableJobs = [job];
       e.acceptJob(job.id);
-      if (!front) window.__run(guide || (name === 'drive' ? 13 : 6), 11);
+      // A ride that begins with a turn on the spot leads over the pavement: then the next one is taken
+      for (let k = 0; !front && k < 8; k++) {
+        window.__run(guide || (name === 'drive' ? 13 : 6), 11);
+        if (e.cityWorld.isRoad(e.lastPlayerX, e.lastPlayerZ)) break;
+        e.cancelJob();
+        await e.spawnPlayerAtStart();
+        window.__run(0.3, 0);
+        const offers = e.jobs.generateOffers(e.roadGraph, x, z, 3);
+        job = offers[k % 3];
+        e.jobs.availableJobs = [job];
+        e.acceptJob(job.id);
+      }
     } else if (name === 'offer') {
       for (let k = 0; k < 3000 && !e.jobs.pendingDispatchOffer; k++) window.__step(false, 0, 1 / 30, still);
       wait(20);
@@ -115,6 +126,8 @@ for (const name of only?.split(',') ?? Object.keys(PICTURES)) {
     return [state(), document.body.dataset.state, e.emergency.scenePlace].join(' ');
   }, [as ?? name, time, Boolean(street), guide, settings.cameraMode ?? 'chase', offer, Boolean(front)]);
   if (street || name === 'accident' || as === 'police') await page.addStyleTag({ content: '#ui-fit{visibility:hidden!important}' });
+  // The cabin of a car that has just been chosen is still being loaded
+  if (settings.cameraMode === 'inside') await page.waitForFunction(() => { window.__step(true, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); return document.body.dataset.view === 'inside'; }, null, { timeout: 60000, polling: 500 });
   await page.waitForTimeout(1500);
   await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__step(true, 0, 1 / 60, (k) => Object.assign(k, { throttle: 0, brake: 0, steer: 0, handbrake: true })); });
   if (front) await page.evaluate(() => {

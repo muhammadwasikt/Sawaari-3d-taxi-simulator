@@ -55,7 +55,9 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
     },
     transformIndexHtml: {
       order: 'post',
-      handler(html, { bundle }) {
+      handler(html, { bundle, path: page }) {
+        // The owner's page: nothing that counts, advertises or loads the game
+        if (page.endsWith('/inbox.html')) return html;
         const game = Object.values(bundle ?? {}).find((f) => f.type === 'chunk' && f.name === 'gameEngine');
         const physics = Object.values(bundle ?? {}).find((f) => f.fileName.endsWith('.wasm'));
         // Both start to arrive while the menu is being drawn
@@ -159,6 +161,8 @@ export default defineConfig(({ mode }) => {
       physicsFilePlugin(),
       // The form is not in the menu there, and its code is not in the folder either
       closed && { name: 'sawari-no-feedback', enforce: 'pre' as const, load: (id: string) => (/firebase\/feedbackService\.ts$/.test(id) ? 'export {};' : null) },
+      // Shared by two pages, Vite's few lines for old browsers would be one more file for the game to wait for
+      { name: 'sawari-inbox-alone', enforce: 'post' as const, transform: (code: string, id: string) => (id.endsWith('/inbox.html') ? { code: code.replace(/import ['"]vite\/modulepreload-polyfill['"];?/, ''), map: null } : null) },
       sitePagesPlugin({ base: siteUrl, email: supportEmail, adsense: setting('VITE_ADSENSE_CLIENT'), adSlot: setting('VITE_ADSENSE_ARTICLE_SLOT') }, portal),
       tailwindcss(),
       !portal && VitePWA({
@@ -246,7 +250,7 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(?:js|css|woff2?|wasm)$/,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm,json,glb,gltf}'],
           // Feedback code loads on demand; most players never need it.
-          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/{man,woman}_*.glb', 'assets/people/{medic,medic_b,officer}.glb', ...[...HD_MODELS].map((body) => `assets/models/${body}.glb`), 'assets/models/*_light.glb', 'assets/cities/{london,tokyo,cairo}*.json', 'assets/cities/seen/{london,tokyo,cairo}*.json'],
+          globIgnores: ['*.{ico,png,svg}', 'assets/feedback/**', 'inbox.html', 'assets/inbox-*', 'assets/{draco,basis}_*', 'assets/site/**', 'assets/people/{man,woman}_*.glb', 'assets/people/{medic,medic_b,officer}.glb', ...[...HD_MODELS].map((body) => `assets/models/${body}.glb`), 'assets/models/*_light.glb', 'assets/cities/{london,tokyo,cairo}*.json', 'assets/cities/seen/{london,tokyo,cairo}*.json'],
         },
         devOptions: {
           enabled: true,
@@ -258,6 +262,8 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'esnext',
       rollupOptions: {
+        // Portals get the game alone
+        input: portal ? 'index.html' : { index: 'index.html', inbox: 'inbox.html' },
         output: {
           chunkFileNames: (chunk) => {
             const from = (pattern: RegExp) => chunk.moduleIds.some((id) => pattern.test(id));

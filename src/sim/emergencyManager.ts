@@ -758,7 +758,7 @@ export class EmergencyManager {
     const unit = this.police ?? this.makeUnit('police');
     const others = [stage.taxi, ...stage.cars.filter((c) => gapBetween(c, stage.taxi) < 30), ...(this.ambulance ? [this.ambulance.way.box, this.ambulance.way.claim] : [])];
     // Nor does anybody stand where the officer will stand
-    const [ox, oz] = [car.driverSide * (car.halfW + 0.5), car.driverSeat.z + 0.62];
+    const [ox, oz] = [car.driverSide * (car.halfW + 0.5), car.besideDriver + 0.62];
     const [os, oc] = [Math.sin(stage.taxi.headingRad), Math.cos(stage.taxi.headingRad)];
     const spot = { x: stage.taxi.x + oc * ox + os * oz, z: stage.taxi.z - os * ox + oc * oz, headingRad: 0, halfW: 0.25, halfL: 0.25 };
     // Nor on the way from the police car behind to the window

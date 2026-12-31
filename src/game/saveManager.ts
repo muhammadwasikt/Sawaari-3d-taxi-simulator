@@ -134,6 +134,16 @@ function usable(raw: unknown): raw is object {
   return typeof raw === 'object' && raw !== null && Number.isFinite((raw as Partial<PlayerSaveData>).wallet);
 }
 
+/** A save that was kept as text, or null when it is none. */
+export function readSave(text: string): PlayerSaveData | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    return usable(raw) ? migrateAndValidateSaveData(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function validDay(raw: unknown): DayBook | null {
   const d = raw as Partial<DayBook> | null | undefined;
   if (!d || typeof d !== 'object' || typeof d.date !== 'string') return null;
@@ -322,6 +332,9 @@ export class IndexedDBPersistence {
   /** Another tab has written since. The change is to be made to the save that this tab holds, at once. */
   onOther: ((change: (held: PlayerSaveData) => PlayerSaveData) => void) | null = null;
 
+  /** A save has gone into the store. */
+  onWritten: ((save: PlayerSaveData) => void) | null = null;
+
   async loadSave(): Promise<PlayerSaveData> {
     const save = await this.readSave();
     this.seen = copyOf(save);
@@ -384,6 +397,7 @@ export class IndexedDBPersistence {
       written = joined(this.readMirror());
     }
     this.writeMirror(written);
+    this.onWritten?.(written);
     this.waiting.splice(this.waiting.indexOf(job), 1);
     this.agree(job.mine, written);
   }
