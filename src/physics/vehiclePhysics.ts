@@ -199,15 +199,15 @@ export class PhysicsSimulation {
         }
         desc.setFriction(s.friction ?? 0.2).setRestitution(s.restitution ?? 0.14);
         if (s.kind === 'trimesh') {
-          const collider = this.world.createCollider(desc);
-          this.staticColliders.push(collider);
-          const wall = { collider, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+          const wall = { collider: null as RAPIER.Collider | null, desc, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
           for (let i = 0; i < s.vertices!.length; i += 3) {
             wall.x0 = Math.min(wall.x0, s.vertices![i]);
             wall.x1 = Math.max(wall.x1, s.vertices![i]);
             wall.z0 = Math.min(wall.z0, s.vertices![i + 2]);
             wall.z1 = Math.max(wall.z1, s.vertices![i + 2]);
           }
+          // Made one after the other where the taxi comes: all of them at once take a weak phone two seconds
+          if (this.stepS === STEP_S) this.staticColliders.push((wall.collider = this.world.createCollider(desc)));
           this.walls.push(wall);
         }
         // Thousands of things stand in a city. They exist for the physics only while the taxi is near
@@ -407,15 +407,23 @@ export class PhysicsSimulation {
   }
 
   /** A city has over a thousand posts and trees; only those around the taxi are worth checking. */
-  private walls: { collider: RAPIER.Collider; x0: number; x1: number; z0: number; z1: number }[] = [];
+  private walls: { collider: RAPIER.Collider | null; desc: RAPIER.ColliderDesc; x0: number; x1: number; z0: number; z1: number }[] = [];
 
   private refreshPosts(): void {
     if (this._pos.distanceToSquared(this.postsAt) < 15 * 15) return;
     this.postsAt.copy(this._pos);
     // Even one that is far off costs something in every step
     const { x, z } = this._pos;
+    let made = 0;
     for (const w of this.walls) {
-      const near = Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1)) < WALL_RANGE_M;
+      const far = Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1));
+      if (!w.collider) {
+        // One ahead of time every fifteen metres, and any that is needed now
+        if (far >= WALL_RANGE_M && (far >= WALL_RANGE_M * 2 || made > 0)) continue;
+        made++;
+        this.staticColliders.push((w.collider = this.world.createCollider(w.desc)));
+      }
+      const near = far < WALL_RANGE_M;
       if (w.collider.isEnabled() !== near) w.collider.setEnabled(near);
     }
     for (const p of this.posts) {

@@ -58,6 +58,17 @@ export async function slice(): Promise<void> {
   sliceFrom = performance.now();
 }
 
+/** Milliseconds of the longer parts of the start, some of them side by side, for `?fps=1`. */
+export const spans: [string, number][] = [];
+export async function span<T>(name: string, work: Promise<T>): Promise<T> {
+  const from = performance.now();
+  try {
+    return await work;
+  } finally {
+    if (loading) spans.push([name, performance.now() - from]);
+  }
+}
+
 /** What was built since the last picture, for `?fps=1`. */
 const built: string[] = [];
 /** Does a piece of work and remembers its name when it took long enough to be felt. */

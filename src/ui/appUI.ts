@@ -59,6 +59,9 @@ function focusSelector(el: HTMLElement): string | null {
   return el.id ? `#${el.id}` : parts.length ? parts.join('') : null;
 }
 
+/** Made once: a new one for every amount takes a weak phone several milliseconds. */
+const THOUSANDS = new Intl.NumberFormat('en-US');
+
 export class SawariUI {
   private root: HTMLElement;
   private engine: SawariGameEngine;
@@ -219,7 +222,7 @@ export class SawariUI {
   private fmtMoney(baseCredits: number, cityId = this.saveData.selectedCityId): string {
     const city = getCityDefinition(cityId);
     const val = Math.round(baseCredits * city.currencyRate);
-    return `${city.currencySymbol}${val.toLocaleString('en-US')}`;
+    return `${city.currencySymbol}${THOUSANDS.format(val)}`;
   }
 
   setGameState(state: GameState): void {

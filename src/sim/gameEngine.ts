@@ -33,7 +33,7 @@ import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { Between, breathe, rest, takeBuilt, beforeDriving, isBeforeDriving, slice } from '../3d/pace';
+import { Between, breathe, rest, span, takeBuilt, beforeDriving, isBeforeDriving, slice } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
@@ -439,7 +439,7 @@ export class SawariGameEngine {
     await physics;
     await models;
 
-    void first.then(() => assetLoader.askAhead(this.tier === 'lowest' ? 3 : PEOPLE.length, firstBodies(cityId), KIT_RULES[cityId] ? [`assets/kits/${KIT_RULES[cityId].file}.glb`] : []));
+    void first.then(() => assetLoader.askAhead(this.tier === 'lowest' ? 3 : PEOPLE.length, firstBodies(cityId), KIT_RULES[cityId] && this.tier !== 'lowest' ? [`assets/kits/${KIT_RULES[cityId].file}.glb`] : []));
 
     await nextPaint();
     this.callbacks.onLoadStep('streets');
@@ -454,14 +454,14 @@ export class SawariGameEngine {
       const { style } = this.renderer.domElement;
       style.display = 'none';
       try {
-        const seen = this.firstLook().catch((err) => console.warn('The city was not drawn ahead:', err));
-        await this.compilePeople();
+        const seen = span('first look', this.firstLook()).catch((err) => console.warn('The city was not drawn ahead:', err));
+        await span('people shaders', this.compilePeople());
         await this.waitForStreets();
         await seen;
       } finally {
         style.display = '';
       }
-      await this.renderer.compileAsync(this.scene, this.camera);
+      await span('last shaders', this.renderer.compileAsync(this.scene, this.camera));
     }
     beforeDriving(false);
     // Four pictures of the sky, a quarter of a second each on a weak phone, for a change that may never come
@@ -677,11 +677,12 @@ export class SawariGameEngine {
 
   /** Whoever is near, and those who come to an accident, are built while the bar still runs; on a slow line no longer than this. */
   private async waitForStreets(): Promise<void> {
-    await this.closedCar?.ready();
-    if (this.streets) await this.emergency.rehearse(this.streets, this.taxiBox(this.lastPlayerX, this.lastPlayerZ, this.getPlayerHeadingRad()), this.currentCity.id).catch(() => {});
+    await span('own car', this.closedCar?.ready() ?? Promise.resolve());
+    // A search for places as after an accident, so that the browser has fast code for it; on a weak phone that takes seconds
+    if (this.streets && !look.plainest) await span('rehearsal', this.emergency.rehearse(this.streets, this.taxiBox(this.lastPlayerX, this.lastPlayerZ, this.getPlayerHeadingRad()), this.currentCity.id)).catch(() => {});
     const wait = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => {}), new Promise((go) => window.setTimeout(go, ms))]);
     // On the plainest step there is little to build, and nothing may be left for later
-    await wait(Promise.all([this.emergencyReady, this.pedestrians.ready, ...(this.traffic.onlyFar ? [] : [this.traffic.ready])]), this.tier === 'lowest' ? 45000 : 6000);
+    await wait(Promise.all([span('ambulance', this.emergencyReady), span('people', this.pedestrians.ready), ...(this.traffic.onlyFar ? [] : [this.traffic.ready])]), this.tier === 'lowest' ? 45000 : 6000);
   }
 
   private prepareModel = async (root: THREE.Object3D): Promise<void> => {
@@ -1124,6 +1125,7 @@ export class SawariGameEngine {
         }
       );
     };
+    cityWorld.onDetailWanted = dress;
     dress();
 
     this.callbacks.onLoadStep('traffic');

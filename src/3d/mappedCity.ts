@@ -87,8 +87,9 @@ class Mask {
     }
     const rows = 128;
     for (let y = 0; y < size; y += rows) {
-      const rgba = ctx.getImageData(0, y, size, Math.min(rows, size - y)).data;
-      for (let i = 0, to = y * size; i < rgba.length; i += 4) data[to++] = rgba[i + 3];
+      // Whole points at once: how solid each is stands in its last byte
+      const points = new Uint32Array(ctx.getImageData(0, y, size, Math.min(rows, size - y)).data.buffer);
+      for (let i = 0, to = y * size; i < points.length; i++) data[to++] = points[i] >>> 24;
       await rest();
     }
     return mask;
@@ -1359,21 +1360,28 @@ export async function buildMappedCity(
   let allRound = false;
   freeze(world);
   let kit: CityKit | null = null;
+  let onDetailWanted: (() => void) | null = null;
   let streetDetail: 0 | 1 | 2 | 3 = 0;
   let disposed = false;
   return {
     async loadDetail() {
       const { brickMap, plasterMap } = textures;
       if (!rules || !brickMap || !plasterMap || kit) return;
+      // The plainest step shows none of it; it comes when the quality rises
+      if (look.plainest && streetDetail === 0) return;
       const gltf = await assetLoader.loadGLTF(asset(`assets/kits/${rules.file}.glb`));
       if (disposed || kit) return;
       kit = new CityKit(gltf, { brick: brickMap, plaster: plasterMap, signs: detail.street.map, goods: detail.goods }, rules, kitWalls, kitSpots);
       kit.setDetail(streetDetail);
       world.add(kit.root);
     },
+    set onDetailWanted(ask: () => void) {
+      onDetailWanted = ask;
+    },
     setStreetDetail(level) {
       streetDetail = level;
       kit?.setDetail(level);
+      if (look.plainest && level > 0 && !kit) onDetailWanted?.();
     },
     setAllRound(on) {
       if (kit) kit.allRound = on;

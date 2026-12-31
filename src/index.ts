@@ -13,7 +13,7 @@ import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
 import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
 import { settleStartCity } from './game/startCity';
-import { breathe } from './3d/pace';
+import { breathe, spans } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
 import { asset } from './config/paths';
 import { VEHICLE_CATALOG } from './constants';
@@ -353,7 +353,7 @@ function showPace(engine: SawariGameEngine, loader: Loader): void {
     if (upTo < 0) return 'start: -';
     const marks = loader.marks.slice(0, upTo + 1).filter(([name]) => name !== 'menu');
     const parts = marks.slice(1).map(([, at], i) => [marks[i][0], at - marks[i][1]] as const).sort((a, b) => b[1] - a[1]);
-    return `start: Drive to picture ${startTimes.drive > 0 ? s(startTimes.drive) : '-'}, page to city ${s(marks[marks.length - 1][1])}\n ${parts.slice(0, 5).map(([name, ms]) => `${name} ${s(ms)}`).join('  ')}`;
+    return `start: Drive to picture ${startTimes.drive > 0 ? s(startTimes.drive) : '-'}, page to city ${s(marks[marks.length - 1][1])}\n ${parts.slice(0, 5).map(([name, ms]) => `${name} ${s(ms)}`).join('  ')}\n ${[...spans].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, ms]) => `${name} ${s(ms)}`).join('  ')}`;
   };
   window.setInterval(() => (box.textContent = [start(), ...engine.paceLines()].join('\n')), 400);
 }

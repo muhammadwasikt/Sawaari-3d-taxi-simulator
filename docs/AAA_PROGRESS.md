@@ -212,10 +212,40 @@ Checks: layout, landscape, tabs, city-pick, english, home, CrazyGames, pops (Cai
 
 Parked cars ahead of the taxi get their whole model earlier. In half a kilometre through Cairo a car within 13 m still had its simple shape in 1.2 % of the looks before and in none now (one round each); in a shorter round before that there was no gain.
 
+## A very weak phone (PowerVR GE8100, 31 December)
+
+First numbers from a real phone, Tokyo, standing, plainest step: 149 ms a picture (game 79, drawing 36, the rest 34), single pictures of 463 to 629 ms, 35.9 s from Drive to the first picture.
+
+`scripts/check-weak.mjs` imitates it: the browser may not make fast code (after some hundred pictures it has not done so on such a phone either), pictures are 150 ms apart. Middle values, before and now, one round each:
+
+| | game | drawing | worst picture of the game |
+|---|---|---|---|
+| Tokyo, standing | 2.6 to 1.3 ms | 3.8 to 2.2 ms | 11.9 to 3.9 ms |
+| Tokyo, driving | 4.3 to 3.2 ms | 3.5 to 2.2 ms | the check itself sets the taxi back here, not comparable |
+| Cairo, standing | 2.7 to 1.3 ms | 3.9 to 2.2 ms | 10.5 to 2.8 ms |
+| Cairo, driving | 3.7 to 3.1 ms | 4.1 to 2.4 ms | as above |
+
+Carried over to the phone that would be about 95 ms standing and 110 to 115 ms driving. That is reckoned, not measured, and it misses the aim of 50 to 60 ms.
+
+- A standing taxi sleeps in the physics (weak devices only) until a pedal, the wheel or a moving car wakes it. Below ten pictures a second its steps are 50 ms; a unit test holds pull, turn and braking of every vehicle against the finest steps.
+- Pieces of the city are picked with spheres reckoned once, and not again while nobody turns. Hidden things (365 of 496) are no longer put in their places.
+- Ways round corners and the next ride are looked for a little in every picture; one such search in one picture explains the 411 ms in "game".
+- Start with the processor 20 times slower and 9 Mbit/s: 68.7 and 64.4 s before, 49.6 s now (one round). Left out on the plainest step: shop details that it never shows, half-float skies, the rehearsal of an accident. Walls get their colliders where the taxi comes.
+- `?fps=1` now names the parts of the game, the longest parts of the start, and what filled a slow picture (other scripts, layout, memory given back).
+
+Checks: states, hang, handling, crashes, drop-off, traffic, smooth, corners, start, start-hard, pops on lowest, step (fails on the build before at 232 ms) pass. `check-accidents`: Tokyo 1 of 20 with a fault in the round (a scene of 31.4 s), 0 of 20 when run again. `check-people` fails in the same way on the build before (passenger "in the taxi" while getting in).
+
+## Cloudflare
+
+`wrangler.jsonc`, and `_headers` and `_redirects` written from `vercel.json` at build time (`site/cloudflare.ts`). `scripts/check-hosting.mjs` against `wrangler dev`: all 94 addresses answer as promised. Not deployed from here. The build there needs the same variables as on Vercel (`VITE_ADSENSE_CLIENT` and the others in `.env.example`); without `VITE_SITE_URL` it takes www.playsawari.online.
+
+## Films for social media
+
+Upright 1080 x 1920, 33 s, and wide 1920 x 1080, 45 s: `scripts/shots/social.mjs`, `promo-video/src/SawariSocial.tsx`, music by `generate-audio.mjs wide|upright`. The finished files are not in the repository. The gameplay video of the site is the wide one in 720p.
+
 ## Open
 
-- Real frame rate on a phone and a desktop: nobody has measured it. On the desk the paint of the cars is the first thing to look at.
-- `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are of 30 December, before the deeper rear lamps.
+- The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: a body with fewer triangles for the own taxi (27,000 now), and other cars and people in every second picture.
 - Lighthouse on a deployed build.
 - Body shapes are generated. Models made by hand would go further: `docs/VEHICLE_ASSETS.md`.
 - Traffic behaviour, KTX2 textures: not begun.

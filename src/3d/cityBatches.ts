@@ -17,13 +17,30 @@ interface BatchInside {
   _indirectTexture: THREE.DataTexture;
 }
 
+/** A sphere round a shape: middle and half diagonal of its box. */
+function roundOf(geometry: THREE.BufferGeometry): [number, number, number, number] {
+  const { array } = geometry.getAttribute('position');
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < array.length; i += 3) {
+    const [x, y, z] = [array[i], array[i + 1], array[i + 2]];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  return [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2];
+}
+
 /**
  * Picks the pieces in the picture like three.js, but knows that all of them stand where they were made: their
  * spheres are reckoned once, and as long as nobody turns or drives nothing is picked anew. On a weak phone this was a
  * quarter of the drawing.
  */
 class StandingBatch extends THREE.BatchedMesh {
-  private spheres: Float32Array | null = null;
+  /** Middle and radius of every piece. */
+  spheres = new Float32Array(0);
   private readonly picked = new Float64Array(16).fill(NaN);
 
   override onBeforeRender = (_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera, geometry: THREE.BufferGeometry): void => {
@@ -33,13 +50,6 @@ class StandingBatch extends THREE.BatchedMesh {
     if (!inside._visibilityChanged && elements.every((v, i) => v === picked[i])) return;
     picked.set(elements);
     _frustum.setFromProjectionMatrix(_matrix, camera.coordinateSystem, camera.reversedDepth);
-    if (!this.spheres) {
-      this.spheres = new Float32Array(instances.length * 4);
-      instances.forEach((o, i) => {
-        this.getBoundingSphereAt(o.geometryIndex, _sphere);
-        this.spheres!.set([_sphere.center.x, _sphere.center.y, _sphere.center.z, _sphere.radius], i * 4);
-      });
-    }
     const { spheres } = this;
     const { planes } = _frustum;
     const bytes = geometry.index!.array.BYTES_PER_ELEMENT;
@@ -74,7 +84,12 @@ export class CityBatch {
 
   constructor(material: THREE.Material, pieces: { geometry: THREE.BufferGeometry; x: number; z: number; piece?: number }[], shadow: boolean, /** Beyond this it is not drawn, in metres. */ private reach = Infinity) {
     const sum = (f: (g: THREE.BufferGeometry) => number) => pieces.reduce((s, p) => s + f(p.geometry), 0);
-    this.mesh = (new StandingBatch(pieces.length, sum((g) => g.getAttribute('position').count), sum((g) => g.index!.count), material) as THREE.Object3D) as THREE.BatchedMesh;
+    const mesh = new StandingBatch(pieces.length, sum((g) => g.getAttribute('position').count), sum((g) => g.index!.count), material);
+    mesh.spheres = new Float32Array(pieces.length * 4);
+    pieces.forEach(({ geometry }, i) => mesh.spheres.set(roundOf(geometry), i * 4));
+    // Only sorting would need it, and working it out means looking at every corner of the city
+    mesh.boundingSphere = new THREE.Sphere(undefined, Infinity);
+    this.mesh = (mesh as THREE.Object3D) as THREE.BatchedMesh;
     this.mesh.name = `city ${material.name}`;
     this.mesh.sortObjects = false;
     this.mesh.frustumCulled = false;
