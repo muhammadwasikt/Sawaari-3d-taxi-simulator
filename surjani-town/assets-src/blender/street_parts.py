@@ -382,6 +382,21 @@ def tarp():
     return p
 
 
+@part("kettle")
+def kettle():
+    """Enamel tea kettle as it hangs from the hand: the grip lies at nought"""
+    p = Part()
+    blue, rim, tin = Look("2f6f9e"), Look("e9e6da"), Look("c4c8c8", METAL)
+    p.path([(math.cos(t) * 0.085, math.sin(t) * 0.075 - 0.075, 0) for t in [k / 8 * math.pi for k in range(9)]], 0.006, tin, 5, keep=True)
+    prof = [(0.03, -0.29), (0.078, -0.285), (0.098, -0.24), (0.1, -0.19), (0.088, -0.13), (0.06, -0.1)]
+    LITE_was, LITE[0] = LITE[0], False
+    p.lathe(0, 0, prof, blue, 14)
+    p.lathe(0, 0, [(0.062, -0.102), (0.064, -0.094), (0.045, -0.08), (0.012, -0.074), (0.014, -0.062), (0, -0.058)], rim, 14)
+    p.path([(0.09, -0.22, 0), (0.13, -0.19, 0), (0.15, -0.14, 0)], 0.014, blue, 7, keep=True)
+    LITE[0] = LITE_was
+    return p
+
+
 @part("crates", True)
 def crates():
     """Bottle crates and sacks before a shop"""

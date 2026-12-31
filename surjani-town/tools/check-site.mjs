@@ -23,16 +23,18 @@ for (const p of pages) {
 }
 for (const p of pages) if (!linked.has(p)) bad.push(`${p}: nobody links to it`);
 fs.mkdirSync(OUT, { recursive: true });
-await Promise.all([[320, 568], [390, 844], [844, 390], [1366, 768], [2560, 1300]].map(async ([width, height]) => {
+await Promise.all([[320, 568], [390, 844], [844, 390], [1366, 768], [2560, 1300], [391, 844], [360, 640]].map(async ([width, height]) => {
   const c = await browser.newContext({ viewport: { width, height }, javaScriptEnabled: width !== 390 }), page = await c.newPage();
   page.on('console', (m) => { if (m.type() === 'error') bad.push(`${width} console: ${m.text()}`); });
   for (const p of pages) {
     await page.goto(s.url + p);
     if (width === 390) { await page.screenshot({ path: `${OUT}/web-390-${p.replace('/', '') || 'home'}.jpg`, type: 'jpeg', quality: 70, fullPage: p !== '' }); continue; }
+    if (!p && (await page.evaluate(() => document.querySelector('.hero .go').getBoundingClientRect().bottom > innerHeight)) && height > 500) bad.push(`${width} home: Play now below the edge`);
     const f = await page.evaluate(() => {
       const out = [], w = document.documentElement.clientWidth;
+      for (const h of document.querySelectorAll('h1, h2, .hero p')) { const g = document.createRange(); g.selectNodeContents(h); if (g.getBoundingClientRect().right > w) out.push(`cut off ${h.textContent}`); }
       if (document.documentElement.scrollWidth > w + 1) out.push(`wider than the screen by ${document.documentElement.scrollWidth - w}`);
-      for (const a of document.querySelectorAll('header a, footer li a, .go, button')) { const r = a.getBoundingClientRect(); if (r.width && r.height < 43.5) out.push(`small ${a.textContent} ${r.height}`); }
+      for (const a of document.querySelectorAll('header a, summary, footer li a, .go, button')) { const r = a.getBoundingClientRect(); if (r.width && r.height < 43.5) out.push(`small ${a.textContent} ${r.height}`); }
       return out;
     });
     for (const x of f) bad.push(`${width} ${p || 'home'}: ${x}`);

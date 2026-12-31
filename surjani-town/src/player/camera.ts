@@ -40,6 +40,13 @@ export class Follow {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
+  /** Metres of room from a point along a level way, up to `far` */
+  room(x: number, y: number, z: number, dx: number, dz: number, far: number): number { return this.cast(x, y, z, dx, 0, dz, far); }
+  free(x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+    const d = Math.hypot(tx - x, ty - y, tz - z);
+    return this.cast(x, y, z, (tx - x) / d, (ty - y) / d, (tz - z) / d, d) >= d - 0.05;
+  }
+
   private cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number, skip?: RAPIER.RigidBody): number {
     if (far <= 0) return 0;
     const hit = this.physics.world.castShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, { x: dx, y: dy, z: dz }, this.ball, 0, far, true,

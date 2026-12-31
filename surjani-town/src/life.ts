@@ -13,7 +13,9 @@ import { Ways } from './world/ways.ts';
 
 /** What the hands want in this step */
 export interface Will { x: number; y: number; run: boolean; jump: boolean; use: boolean; brake: boolean; /** where the eye looks */ yaw: number }
-export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | '';
+export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | 'talk' | 'give' | '';
+/** Work to be done here: asked before vehicles are */
+export interface Desk { offer(at: { x: number; z: number }): 'talk' | 'give' | null; use(at: { x: number; z: number }): void }
 
 const SEAT_TIME = 0.45;
 
@@ -31,6 +33,7 @@ export class Life {
   private seat = 0;
   private stand = { x: 0, y: 0, z: 0, h: 0 };
   private wait: Parked[];
+  desk: Desk | null = null;
   say: Say = '';
   private sayTime = 0;
   private slowClock = 0;
@@ -112,9 +115,10 @@ export class Life {
         if (will.jump) walker.jump();
         walker.step(dt, dx, dz);
         if (pace) { const want = Math.atan2(dx, dz); this.heading += Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading)) * 0.2; }
-        const near = this.reach();
-        if (will.use && near) this.enter(near);
-        else if (this.sayTime <= 0) this.say = near ? 'getIn' : '';
+        const work = this.desk?.offer(walker.now) ?? null, near = work ? null : this.reach();
+        if (work && will.use) this.desk!.use(walker.now);
+        else if (will.use && near) this.enter(near);
+        else if (this.sayTime <= 0) this.say = work ?? (near ? 'getIn' : '');
       }
     }
     if (this.car && this.seat < 1) this.seat = Math.min(1, this.seat + dt / SEAT_TIME);
@@ -163,6 +167,13 @@ export class Life {
     this.stand = { x: this.walker.now.x, y: this.walker.now.y, z: this.walker.now.z, h: this.heading };
     this.walker.enable(false);
     c.setMoving(true);
+  }
+
+  /** Out of the vehicle without looking for room: before one is set down somewhere else */
+  setDown(): void {
+    const c = this.car;
+    if (!c) return;
+    c.setMoving(false); this.parked.push(c); this.car = null; this.seat = 0; this.walker.enable(true);
   }
 
   private leave(): void {

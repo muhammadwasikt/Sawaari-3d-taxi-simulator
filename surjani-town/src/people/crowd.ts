@@ -12,16 +12,21 @@ import { peopleSurface } from '../world/surface.ts';
 
 const ROOM = 32;
 
+function half(h: number): number {
+  const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1;
+  return s * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024));
+}
+
 export class Crowd {
   readonly kinds: string[];
   private sets = new Map<string, { kind: Kind; lods: { mesh: Mesh; m: Float32Array; move: Float32Array; dye: Float32Array; n: number }[] }>();
 
   constructor(scene: Scene, readonly table: PeopleTable, blob: ArrayBuffer) {
     this.kinds = Object.keys(table.people);
-    const wide = table.bones * 3, half = Math.ceil(table.rows / 2);
-    const moves = new Uint16Array(wide * 2 * half * 4), src = new Uint16Array(blob, table.moves, table.rows * wide * 4);
+    const wide = table.bones * 3, lines = Math.ceil(table.rows / 2);
+    const moves = new Uint16Array(wide * 2 * lines * 4), src = this.film = new Uint16Array(blob, table.moves, table.rows * wide * 4);
     for (let r = 0; r < table.rows; r++) moves.set(src.subarray(r * wide * 4, (r + 1) * wide * 4), ((r >> 1) * 2 + (r & 1)) * wide * 4);
-    const film = new RawTexture(moves, wide * 2, half, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
+    const film = new RawTexture(moves, wide * 2, lines, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
     const skin = new Texture('/textures/people.webp', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
     skin.anisotropicFilteringLevel = 4;
     const material = peopleSurface(scene, skin, film, wide);
@@ -63,6 +68,16 @@ export class Crowd {
   /** At most so many people in full detail; where more stand round one, the circle of detail gets smaller */
   full = 6;
   private circle = 9;
+  private film!: Uint16Array;
+  /** Where a bone's own point (metres, in the pose of binding) is for somebody now. For things in the hand; fading is not counted. */
+  hold(a: Actor, bone: number, p: [number, number, number], out: { x: number; y: number; z: number }): void {
+    const { kind } = this.sets.get(a.kind)!, [from, count, pace, rate] = kind.clips[a.clip];
+    const f = Math.floor(a.clip === 'jump' ? Math.min(count - 1, a.t * rate) : ((((pace ? a.t / pace : a.t) * rate) % count) + count) % count);
+    const o = ((kind.row + from + f) * this.table.bones + bone) * 12, m = (i: number) => half(this.film[o + i]);
+    const [x, y, z] = [0, 4, 8].map((r) => (m(r) * p[0] + m(r + 1) * p[1] + m(r + 2) * p[2] + m(r + 3)) * a.size), c = Math.cos(a.heading), s = Math.sin(a.heading);
+    out.x = a.x + x * c + z * s; out.y = a.y + y; out.z = a.z - x * s + z * c;
+  }
+
   begin(): void {
     let n = 0;
     for (const s of this.sets.values()) n += s.lods[0].n;

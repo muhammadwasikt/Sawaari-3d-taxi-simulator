@@ -157,3 +157,13 @@ Still weak: the points on people of the third round; people inside a shop do not
 - Beards thin out towards the edge into the skin beneath and have strands. The elder has another body and face; still a changed Rocketbox head.
 - Website: type is loaded so that nothing moves (layout shift 0.000 in three runs; one version pushed before had 0.251 on a phone).
 - Checks on this state: 16 tests, play on Low without fault (at most 185 k), offline, screens, website, Sawari 247 files the same. Worst of 16 places: Low 168 k, Medium 424 k, High 853 k.
+
+## G5, first part: the first job, money, saving
+
+- **Job "While it is hot":** Rafiq's hotel near the start, three doors in the lanes, back for the pay. `src/missions/`: `jobs.ts` holds what is said and wanted, `places.ts` finds shops and doors for it in the sector as it is (never chosen by hand), `route.ts` the way through the streets, `run.ts` the course of a job. New jobs of this kind are only text.
+- **Feel:** talk over the shoulder with the living street behind, kettle in the hand (it follows the bone), amber lozenge and ring, way as a line on both maps, distance and clock, voices as lines while one runs, reward with a slow camera, counted money, sound and vibration. Too late costs nothing.
+- **Time:** 544 m of way, 4:40 minutes. A test body runs it in 1:49 through the real lanes with collisions; walking takes 4:19 without the talking.
+- **Saving:** IndexedDB `surjani-save`, two places written in turn, every 20 s, at pause, when the page is hidden and after a job. Continue and New Game (asks before it throws away). Into a file and back in Settings; a file is taken only when every value makes sense. A job under way is not kept over a reload.
+- `node tools/check-job.mjs [phone]` plays it in the browser: talk, three doors, reward, reload, Continue with the money still there, too late. The player is set down before each door there; the running is what the test above does.
+- Website: menu button on small screens, Play now in view from 320 px, more substance in How to play, Sectors, Vehicles, Controls.
+- Not there yet: five more story jobs, side jobs, places to find, stars, table map, Sector 2, garage, stamina, children, street profiles. Customers stand at the door from the start of the job. While driving the kettle is not shown.

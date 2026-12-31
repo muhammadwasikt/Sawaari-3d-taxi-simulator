@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { fromFile, game as saved, kept as going, toFile } from '../core/save.ts';
 import { change, settings, type Level, type Settings } from '../core/settings.ts';
-import { debugText, hint, place, problem, progress, rate, screen, speed, useCell, type Screen } from '../core/store.ts';
+import { dark, debugText, goal, hint, line, place, problem, progress, rate, reward, screen, speed, talk, useCell, type Screen } from '../core/store.ts';
 import type { Game } from '../game.ts';
 import { input } from '../player/input.ts';
 import { apple, canPrompt, install, installed, kept } from '../pwa/keep.ts';
@@ -16,7 +17,7 @@ export function App({ game }: { game?: Game }) {
   const [from, setFrom] = useState<Screen>('menu');
   const open = (s: Screen) => { setFrom(screen.get()); go(s); };
   // What B, Esc and Back do on this screen
-  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from), install: () => go(from) }[now as string] ?? (() => {});
+  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from), install: () => go(from), anew: () => go('menu'), talk: () => { game?.answer(false); go('play'); }, reward: () => go('play') }[now as string] ?? (() => {});
   useEffect(() => {
     if (!game) return;
     hear((k) => { game.sound.wake(); game.sound.tick(k); });
@@ -35,18 +36,22 @@ export function App({ game }: { game?: Game }) {
     document.addEventListener('pointerlockchange', free);
     return () => { document.removeEventListener('visibilitychange', hide); document.removeEventListener('pointerlockchange', free); };
   }, [game]);
-  switch (now) {
+  return <>{view()}<Dark /></>;
+  function view() { switch (now) {
     case 'loading': return <Loading />;
     case 'title': return <button className="title" onClick={() => { game?.sound.wake(); go('menu'); }}><Logo /><span className="press">{coarse() ? 'Tap to start' : 'Press any key'}</span></button>;
-    case 'menu': return <MainMenu open={open} />;
+    case 'menu': return <MainMenu game={game} open={open} />;
+    case 'anew': return <Menu name="Start again?" note="Your money and your finished jobs will be gone." items={[['Keep playing', () => void game?.enter(false).then(() => go('play'))], ['Start again', () => void game?.enter(true).then(() => go('play'))]]} />;
+    case 'talk': return game ? <Talk game={game} /> : null;
+    case 'reward': return <Reward />;
     case 'install': return <Panel name="Install"><div className="roll"><p>{apple ? INSTALL.apple : INSTALL.other}</p><p>{INSTALL.why}</p></div></Panel>;
-    case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ['Settings', () => open('settings')]]} />;
+    case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ...(game?.missions.now ? [['Give up the job', () => { game.giveUp(); go('play'); }] as [string, () => void]] : []), ['Settings', () => open('settings')]]} />;
     case 'play': return game ? <Hud game={game} open={open} /> : null;
     case 'map': return <Panel name="Map" wide>{game && <BigMap pack={game.pack} />}</Panel>;
     case 'settings': return <SettingsPanel />;
     case 'credits': return <Panel name="Credits"><Credits licence={game?.pack.licence ?? ''} /></Panel>;
     case 'error': return <Failure />;
-  }
+  } }
 }
 
 export function go(s: Screen): void {
@@ -70,9 +75,11 @@ function Loading() {
   return <main className="load"><Logo /><p className="hint">{tip}</p><div className="bar" role="progressbar" aria-label="Loading" aria-valuenow={Math.round(p * 100)}><i style={{ transform: `scaleX(${p})` }} /></div></main>;
 }
 
-function MainMenu({ open }: { open: (s: Screen) => void }) {
+function MainMenu({ game, open }: { game?: Game; open: (s: Screen) => void }) {
+  const has2 = useCell(going), begin = (anew: boolean) => void game?.enter(anew).then(() => go('play'));
   const k = useCell(kept), has = useCell(installed), can = useCell(canPrompt);
-  const items: [string, () => void][] = [['Play', () => go('play')], ['Settings', () => open('settings')]];
+  const items: [string, () => void][] = has2 ? [['Continue', () => begin(false)], ['New Game', () => open('anew')]] : [['New Game', () => begin(true)]];
+  items.push(['Settings', () => open('settings')]);
   if (!has) items.push(['Install', () => (can ? void install() : open('install'))]);
   items.push(['Credits', () => open('credits')]);
   const state = k < 0 ? '' : k < 1 ? `\nSaving for offline play: ${Math.round(k * 100)}%` : '\nPlays without internet';
@@ -115,6 +122,7 @@ function Row({ word, value, onSide }: { word: string; value: string; onSide: (by
 
 const LEVEL_NAMES: Record<Level | 'auto', string> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 function SettingsPanel() {
+  const [file, setFile] = useState('File');
   const s = useCell(settings), levels = Object.keys(LEVEL_NAMES) as (Level | 'auto')[];
   const slide = (k: 'sound' | 'look' | 'buttons', lo: number, hi: number, step: number) => (by: number) => {
     const v = s[k] + by * step;
@@ -129,6 +137,8 @@ function SettingsPanel() {
       <Row word="Touch button size" value={`${Math.round(s.buttons * 100)}%`} onSide={slide('buttons', 0.8, 1.4, 0.1)} />
       <Row word="Touch buttons" value={s.lefty ? 'Left' : 'Right'} onSide={() => change({ lefty: !s.lefty })} />
       <Row word="Frame rate" value={s.fps ? 'Shown' : 'Hidden'} onSide={() => change({ fps: !s.fps })} />
+      <Row word="Saved game" value={file} onSide={(by) => setFile(by > 0 ? (toFile(), 'Written') : (void fromFile().then((ok) => setFile(ok ? 'Brought in' : 'Not a saved game')), '...'))} />
+      <p className="hint">Saved game: right writes it into a file, left brings one in.</p>
     </Panel>
   );
 }
@@ -145,16 +155,75 @@ function Credits({ licence }: { licence: string }) {
   );
 }
 
+/** The talk before a job: one line after the other, then yes or no */
+function Talk({ game }: { game: Game }) {
+  const t = useCell(talk), [n, setN] = useState(0), last = !t || n >= t.lines.length - 1;
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus({ preventScroll: true }), [n]);
+  if (!t) return null;
+  const say = (yes: boolean) => { game.answer(yes); go('play'); };
+  return (
+    <main className="menu talk">
+      <p className="who">{t.who}</p>
+      <p className="says" key={n} aria-live="polite">{t.lines[n]}</p>
+      {last && <p className="deal"><b>Rs {t.pay}</b> and up to Rs {t.tip} more if you are quick. {clock(t.time)} minutes.</p>}
+      <nav>{last ? <><button ref={first} style={{ '--i': 0 } as React.CSSProperties} onClick={() => say(true)}>I'll do it</button><button data-back style={{ '--i': 1 } as React.CSSProperties} onClick={() => say(false)}>Not now</button></>
+        : <button ref={first} onClick={() => setN(n + 1)}>Go on</button>}</nav>
+    </main>
+  );
+}
+
+const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+
+/** Counts up to a number, a coin at a time */
+function useCount(to: number, after: number): number {
+  const [v, set] = useState(0);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(to); return; }
+    let id = 0; const t0 = performance.now() + after;
+    const f = (t: number) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); set(Math.round(to * (1 - (1 - k) ** 3))); if (k < 1) id = requestAnimationFrame(f); };
+    id = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(id);
+  }, [to, after]);
+  return v;
+}
+
+function Reward() {
+  const r = useCell(reward), pay = useCount(r ? r.pay + r.tip : 0, 700), first = useRef<HTMLButtonElement>(null), { money } = useCell(saved);
+  // Not at once, or the key that handed over the last glass would press it too
+  useEffect(() => { const t = setTimeout(() => first.current?.focus({ preventScroll: true }), 900); return () => clearTimeout(t); }, []);
+  if (!r) return null;
+  return (
+    <main className={`won${r.ok ? '' : ' lost'}`}>
+      <h1><span>{r.ok ? 'Job done' : 'Too late'}</span></h1>
+      <p className="says">{r.late}</p>
+      {r.ok && <>
+        <p className="sum">Rs {pay}</p>
+        <p className="deal">{r.tip ? `Rs ${r.tip} of it for being quick. ` : ''}{clock(r.seconds)}{r.best ? ', your best time' : ''}. In your pocket: Rs {money}.</p>
+        <div className="steps" role="img" aria-label={`${r.done} of ${r.need} story jobs for the first star`}>{Array.from({ length: r.need }, (_, i) => <i key={i} className={i < r.done ? 'on' : ''} style={{ '--i': i } as React.CSSProperties} />)}<span>{r.done} of {r.need} jobs to the first star</span></div>
+      </>}
+      <nav className="menu-like"><button ref={first} onClick={() => go('play')}>Back to the street</button></nav>
+    </main>
+  );
+}
+
+export function Dark() { return <div className={`dark${useCell(dark) ? ' on' : ''}`} aria-hidden="true" />; }
+
+/** Hints that are no offer to press something */
+const NO = ['slower', 'noRoom'];
 function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
-  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), fps = useCell(rate), v = useCell(speed);
+  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), fps = useCell(rate), v = useCell(speed), g = useCell(goal), said = useCell(line), { money } = useCell(saved);
   return (
     <>
       <Touch />
       <div className="hud">
         <MiniMap pack={game.pack} onOpen={() => open('map')} label="Map" />
         <p className="where"><b>Sector 1</b>{street && <span key={street} dir="auto">{street}</span>}</p>
+        <p className="money">Rs {money.toLocaleString('en')}</p>
+        {g && <p className={`goal${g.left >= 0 && g.left < 30 ? ' hurry' : ''}`}><b key={g.text}>{g.text}</b><span>{g.far} m{g.left >= 0 && <em>{clock(g.left)}</em>}</span></p>}
+        {said && <p className="line" key={said.says} role="status"><b>{said.who}</b>{said.says}</p>}
         <button className="stop" onClick={() => go('pause')} aria-label="Pause"><i /><i /></button>
-        {say && <p className={`say${say.startsWith('get') ? ' key' : ''}`}>{!coarse() && say.startsWith('get') && <kbd>E</kbd>}{HINTS[say]}</p>}
+        {say && <p className={`say${!NO.includes(say) ? ' key' : ''}`}>{!coarse() && !NO.includes(say) && <kbd>E</kbd>}{HINTS[say]}</p>}
         {v >= 0 && <p className="speed"><b>{v}</b>km/h</p>}
         {fps && !debug && <output className="debug">{fps}</output>}
         {debug && <output className="debug">{debug}</output>}

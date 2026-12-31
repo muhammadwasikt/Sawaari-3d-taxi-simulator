@@ -9,6 +9,7 @@ const results = await Promise.all([1, 2, 3, 4].map(async (seed) => {
   await freeze(page);
   const out = await page.evaluate(async (seed) => {
     const g = globalThis.surjani; g.engine.setHardwareScalingLevel(4); g.resize = () => {};
+    g.life.desk = null; // the jobs have a check of their own
     const l = g.life, stands = [], bad = [], kinds = {};
     let a = seed * 7919;
     const r = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };

@@ -30,11 +30,12 @@ export class Sound {
   sleep(): void { void this.ctx?.suspend(); }
 
   /** Menus answer: a wooden tick for moving, two notes for yes, one falling for back */
-  tick(kind: 'move' | 'ok' | 'back'): void {
+  tick(kind: 'move' | 'ok' | 'back' | 'given' | 'win' | 'lose' | 'coin'): void {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     this.out.gain.value = settings.get().sound;
-    const notes = { move: [[1250, 0, 0.03]], ok: [[587, 0, 0.09], [880, 0.07, 0.16]], back: [[660, 0, 0.07], [440, 0.05, 0.12]] }[kind];
+    const notes = { move: [[1250, 0, 0.03]], ok: [[587, 0, 0.09], [880, 0.07, 0.16]], back: [[660, 0, 0.07], [440, 0.05, 0.12]], given: [[784, 0, 0.12], [1175, 0.09, 0.3]], coin: [[1568, 0, 0.05], [2093, 0.03, 0.09]], lose: [[392, 0, 0.25], [330, 0.2, 0.25], [262, 0.4, 0.6]],
+      win: [[587, 0, 0.16], [740, 0.13, 0.16], [880, 0.26, 0.16], [1175, 0.39, 0.7], [880, 0.39, 0.7], [587, 0.39, 0.9]] }[kind];
     for (const [f, at, long] of notes) {
       const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
       o.type = 'triangle'; o.frequency.value = f;

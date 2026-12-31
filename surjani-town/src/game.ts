@@ -5,18 +5,24 @@ import { Scene } from '@babylonjs/core/scene';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import { Physics } from './core/physics.ts';
 import { LEVELS, level, settings, share, tune, tuneDown } from './core/settings.ts';
-import { debugText, hint, place, position, problem, progress, rate, screen, speed } from './core/store.ts';
+import { dark, debugText, goal, hint, line, place, position, problem, progress, rate, reward, screen, speed, talk, trail } from './core/store.ts';
 import { Follow } from './player/camera.ts';
 import { input } from './player/input.ts';
 import { Sound } from './core/sound.ts';
 import { Life, type Will } from './life.ts';
-import type { Actor } from './people/actor.ts';
+import { game as saved, fresh, load as loadSave, write as writeSave } from './core/save.ts';
+import { FOR_A_STAR, JOBS } from './missions/jobs.ts';
+import { Missions, type News, type Plan, type Standing } from './missions/run.ts';
+import { turnTo, type Actor } from './people/actor.ts';
+import { dress } from './people/walkers.ts';
 import { Crowd } from './people/crowd.ts';
 import { Walker } from './player/walker.ts';
 import { Fleet, type CarPose } from './vehicles/fleet.ts';
 import { Blobs } from './world/blobs.ts';
 import { makeGround } from './world/ground.ts';
-import { fetchWithProgress, type SectorPack } from './world/pack.ts';
+import { readKit } from './world/kit.ts';
+import { Marks, Prop } from './world/props.ts';
+import { fetchWithProgress, insidePolygon, type SectorPack } from './world/pack.ts';
 import { Sky } from './world/sky.ts';
 import { air, loadSurfaces } from './world/surface.ts';
 import { Town } from './world/town.ts';
@@ -40,6 +46,14 @@ export class Game {
   crowd!: Crowd;
   fleet!: Fleet;
   blobs!: Blobs;
+  missions!: Missions;
+  private marks!: Marks;
+  private props = new Map<string, Prop>();
+  /** Givers and customers of the jobs, always there while they are wanted */
+  private cast: { s: Standing; a: Actor; speaks: number }[] = [];
+  private asked: Plan | null = null;
+  private lineTime = 0;
+  private saveTime = 20;
   stageCars: CarPose[] = [];
   /** For the picture of a stage: these are drawn instead of the town's people */
   stage: Actor[] | null = null;
@@ -60,12 +74,12 @@ export class Game {
     if (new URLSearchParams(location.search).has('debug')) {
       this.counters = new SceneInstrumentation(this.scene);
     }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.sound.sleep(); else this.sound.wake(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.sound.sleep(); this.save(); } else this.sound.wake(); });
     this.engine.onContextLostObservable.add(() => { input.release(); if (screen.get() === 'play') screen.set('pause'); });
     this.resize();
     settings.on(() => this.resize());
     tune.on(() => this.resize());
-    screen.on(() => { if (screen.get() !== 'play') this.sound.hush(); else if (!this.started) this.glide = 1; });
+    screen.on(() => { if (screen.get() === 'pause') this.save(); if (screen.get() !== 'play') this.sound.hush(); else if (!this.started) this.glide = 1; });
     addEventListener('resize', () => this.resize());
   }
 
@@ -96,6 +110,7 @@ export class Game {
       fetchWithProgress('/packs/cars.bin', add),
       loadSurfaces(this.scene, q.texture, q.shadows > 0, add),
       Physics.load(),
+      loadSave(),
     ]);
     const read = (b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b));
     this.pack = read(json);
@@ -114,8 +129,16 @@ export class Game {
     this.crowd = new Crowd(this.scene, read(folk), folkBlob);
     this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars, surfaces.glass);
     this.blobs = new Blobs(this.scene);
-    this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker, this.town.plan.streets.posts);
+    this.missions = new Missions(this.pack, this.town.plan.houses, this.town.plan.streets, (n) => this.news(n), (id) => saved.get().jobs[id]?.best);
+    // Where somebody gives or takes work, nobody else stands in the way
+    const doors = this.missions.plans.flatMap((p) => [p.giver, ...p.stops]), posts = this.town.plan.streets.posts.filter((p) => doors.every((d) => Math.hypot(d.x - p.x, d.z - p.z) > 3));
+    this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker, posts);
     this.life.heading = this.follow.yaw;
+    this.life.desk = { offer: (at) => this.missions.offer(at), use: (at) => this.deal(at) };
+    const kit = readKit(read(table), blob);
+    for (const { carry } of JOBS) if (carry) this.props.set(carry, new Prop(this.scene, kit, carry, surfaces.town));
+    this.marks = new Marks(this.scene);
+    this.people();
     this.crowd.full = q.full;
     this.life.counts = { traffic: q.traffic, people: q.people, posts: q.posts };
     this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
@@ -173,6 +196,12 @@ export class Game {
       this.rest = Math.min(this.rest + dt, STEP * 5);
       while (this.rest >= STEP) { this.rest -= STEP; this.step(); }
     }
+    if (this.staged) { // talk and reward: the street lives on, the player waits
+      this.rest = Math.min(this.rest + dt, STEP * 5);
+      this.will.x = this.will.y = 0; this.will.jump = this.will.use = this.will.brake = false;
+      while (this.rest >= STEP) { this.rest -= STEP; this.life.step(STEP, this.will); }
+    }
+    this.jobs(dt);
     input.look.x = input.look.y = 0;
     air.time += dt;
     this.draw(dt);
@@ -194,8 +223,133 @@ export class Game {
     w.jump = input.take('jump'); w.use = input.take('use'); w.yaw = this.follow.yaw;
     w.brake = input.isDown('brake') || (!!this.life.car && input.isDown('jump'));
     this.life.step(STEP, w);
+    this.missions.step(STEP, this.life.at);
   }
 
+  // ---------------------------------------------------------------- jobs
+
+  private get staged(): boolean { const s = screen.get(); return s === 'talk' || s === 'reward'; }
+
+  /** Brings the people of the jobs up to date */
+  private people(): void {
+    const want = this.missions.people;
+    this.cast = want.map((s) => this.cast.find((c) => c.s.who === s.who) ?? {
+      s, speaks: 0, a: { ...dress(s.who.kind, s.who.look), x: s.at.x, y: this.physics.heights.at(s.at.x, s.at.z), z: s.at.z, heading: s.at.heading, clip: 'idle', t: 0, from: 'idle', fade: 0, fromT: 0 },
+    });
+  }
+
+  private tell(who: string, says: string): void { line.set({ who, says }); this.lineTime = 2.2 + says.length * 0.055; }
+
+  /** The use button at somebody of the jobs */
+  private deal(at: { x: number; z: number }): void {
+    const plan = this.missions.asks(at);
+    if (!plan) { this.missions.give(at); return; }
+    this.asked = plan;
+    const { job } = plan;
+    talk.set({ who: job.giver.name, lines: job.asks, name: job.name, pay: job.pay, tip: job.tip, time: plan.time });
+    line.set(null);
+    screen.set('talk');
+  }
+
+  /** The answer to the giver */
+  answer(yes: boolean): void {
+    const plan = this.asked;
+    this.asked = null; talk.set(null);
+    if (yes && plan) {
+      this.missions.begin(plan);
+      this.people();
+      const c = this.cast.find((q) => q.s.who === plan.job.giver);
+      if (c) c.speaks = 3;
+      this.tell(plan.job.giver.name, plan.job.yes);
+    }
+  }
+
+  giveUp(): void { this.missions.drop(); this.people(); line.set(null); }
+
+  private news(n: News): void {
+    if (n.is === 'given') {
+      const c = this.cast.find((q) => q.s.who === n.who);
+      if (c) c.speaks = 3.5;
+      this.tell(n.who.name, n.says);
+      this.sound.tick('given');
+      navigator.vibrate?.(40);
+      return;
+    }
+    const { job, ok, pay, tip, seconds, best } = n.result, s = saved.get();
+    if (ok) {
+      const old = s.jobs[job.id];
+      saved.set({ ...s, money: s.money + pay + tip, jobs: { ...s.jobs, [job.id]: { n: (old?.n ?? 0) + 1, best: Math.min(old?.best ?? Infinity, seconds) } } });
+    }
+    this.people();
+    line.set(null);
+    reward.set({ ok, name: job.name, pay, tip, seconds, best, late: ok ? job.back.says : job.late, done: JOBS.filter((j) => saved.get().jobs[j.id]).length, need: FOR_A_STAR });
+    this.sound.tick(ok ? 'win' : 'lose');
+    navigator.vibrate?.(ok ? [30, 60, 30, 60, 120] : 180);
+    this.turnAround = 0;
+    screen.set('reward');
+    this.save();
+  }
+  private turnAround = 0;
+
+  save(): void {
+    if (!this.started || !this.life) return;
+    const { x, z } = this.life.at;
+    saved.set({ ...saved.get(), at: { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, yaw: Math.round(this.follow.yaw * 100) / 100 }, hour: this.sky.hour });
+    void writeSave();
+  }
+
+  /** New Game or Continue: to the right place, dark in between if it is not in view */
+  async enter(anew: boolean): Promise<void> {
+    if (anew) saved.set(fresh());
+    const { at, hour } = saved.get(), [sx, sz, syaw] = this.pack.start;
+    const ok = at && insidePolygon(this.pack.play, at.x, at.z) && !this.town.plan.houses.some(({ plot: p }) => { const dx = at.x - p.x, dz = at.z - p.z, c = Math.cos(p.face), s = Math.sin(p.face); return Math.abs(dx * c + dz * s) < p.d / 2 + 0.3 && Math.abs(dz * c - dx * s) < p.w / 2 + 0.3; });
+    const [x, z, yaw] = ok ? [at.x, at.z, at.yaw] : [sx, sz, syaw], { now } = this.walker, far = Math.hypot(x - now.x, z - now.z);
+    this.missions.drop(); this.people(); line.set(null);
+    this.sky.hour = hour;
+    if (this.life.car) this.life.setDown();
+    if (far > 1) {
+      if (far > 45) { dark.set(true); await new Promise((r) => setTimeout(r, 380)); }
+      this.walker.place(x, this.physics.heights.at(x, z) + 0.1, z);
+      if (far > 45) { this.started = true; await this.settle(); this.life.eye = { x, z, yaw }; this.life.arrive(); }
+    }
+    this.follow.yaw = this.life.heading = yaw;
+    dark.set(false);
+  }
+
+  /** What goes on besides steps: lines run out, heads turn, the state is kept */
+  private jobs(dt: number): void {
+    if (line.get() && (this.lineTime -= dt) <= 0) line.set(null);
+    const { x, z } = this.life.at;
+    for (const c of this.cast) {
+      const { a } = c, d = Math.hypot(x - a.x, z - a.z), talks = screen.get() === 'talk' && c.s.who === this.asked?.job.giver;
+      c.speaks = Math.max(0, c.speaks - dt);
+      turnTo(a, c.speaks > 0 || talks ? 'talk' : 'idle');
+      a.t += dt; a.fade = Math.max(0, a.fade - dt / 0.25);
+      const want = d < 5 ? Math.atan2(x - a.x, z - a.z) : c.s.at.heading;
+      a.heading += Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading)) * (1 - Math.exp(-dt * 5));
+    }
+    if (screen.get() === 'play' && (this.saveTime -= dt) <= 0) { this.saveTime = 20; this.save(); }
+  }
+
+  /** The camera of a talk stands behind the player's shoulder, that of a reward goes slowly round the player */
+  private shot(dt: number): void {
+    const { me } = this.life, cam = this.camera, c = this.asked && this.cast.find((q) => q.s.who === this.asked!.job.giver);
+    let x: number, y: number, z: number, tx: number, ty: number, tz: number;
+    if (screen.get() === 'talk' && c) {
+      const { a } = c, d = Math.hypot(me.x - a.x, me.z - a.z) || 1, ux = (me.x - a.x) / d, uz = (me.z - a.z) / d, back = d + 0.75;
+      this.life.heading = Math.atan2(-ux, -uz);
+      const side = [0.62, -0.62].find((q) => this.follow.free(a.x, 1.6, a.z, a.x + ux * back + uz * q, 1.62, a.z + uz * back - ux * q)) ?? 0.4;
+      x = a.x + ux * back + uz * side; z = a.z + uz * back - ux * side; y = me.y + 1.68; tx = a.x - uz * side * 0.35; tz = a.z + ux * side * 0.35; ty = a.y + 1.42;
+    } else {
+      this.turnAround += dt;
+      const t = this.life.heading + 0.5 + this.turnAround * 0.22, far = Math.max(1.3, this.follow.room(me.x, me.y + 1.45, me.z, Math.sin(t), Math.cos(t), 3));
+      x = me.x + Math.sin(t) * far; z = me.z + Math.cos(t) * far; y = me.y + 1.55; tx = me.x; ty = me.y + 1.3; tz = me.z;
+    }
+    cam.position.set(x, y, z);
+    cam.rotation.set(Math.atan2(y - ty, Math.hypot(tx - x, tz - z)), Math.atan2(tx - x, tz - z), 0);
+  }
+
+  private hand = { x: 0, y: 0, z: 0 };
   private riding(p: CarPose): boolean { const c = this.life.car; return !!c && c.kind === p.kind && Math.hypot(c.x - p.x, c.z - p.z) < 1; }
 
   private draw(dt: number): void {
@@ -220,7 +374,23 @@ export class Game {
       if (d < 90) this.blobs.add(c.x, c.y, c.z, c.yaw, s[0] * 1.25, s[2] * 1.1, 0.78);
     };
     if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }
-    else life.draw(play || this.showing ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
+    else life.draw(play || this.showing || this.staged ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
+    const time = air.time, m = this.missions;
+    this.marks.begin();
+    if (!this.stage) for (const c of this.cast) {
+      person(c.a, true);
+      const target = m.target, on = target ? target.x === c.s.at.x && target.z === c.s.at.z : c.s.no === 0 && !m.now;
+      if (on && play) { const d = Math.hypot(c.a.x - eye.x, c.a.z - eye.z); this.marks.add(c.a.x, c.a.y, c.a.z, time, d, d > sight ? 0 : 1); }
+    }
+    this.marks.end(time);
+    for (const p of this.props.values()) p.mesh.setEnabled(false);
+    const thing = m.now?.plan.job.carry && this.props.get(m.now.plan.job.carry);
+    if (thing && !life.car && !this.stage && !this.showing) {
+      this.crowd.hold(life.me, 16, [0.585, 0.98, 0.09], this.hand);
+      thing.mesh.position.set(this.hand.x, this.hand.y, this.hand.z);
+      thing.mesh.rotation.y = life.me.heading + Math.PI / 2;
+      thing.mesh.setEnabled(true);
+    }
     this.crowd.end(); this.fleet.end(); this.blobs.end();
 
     const { me } = life, c = life.car;
@@ -239,6 +409,7 @@ export class Game {
       cam.rotation.set(cam.rotation.x + (0.03 - cam.rotation.x) * k, cam.rotation.y + swing * k, 0);
       if (!show) this.glide = Math.max(0, this.glide - dt / 1.5);
     }
+    if (this.staged && !this.free) this.shot(dt);
     if (this.free) { this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
     life.eye.x = eye.x; life.eye.z = eye.z; life.eye.yaw = this.camera.rotation.y;
     if (play) this.sound.update(c?.kind ?? null, c?.speed ?? 0, c?.nature.top ?? 1, input.move.y, input.isDown('horn'), this.walker.grounded ? this.walker.speed * dt : 0);
@@ -254,6 +425,10 @@ export class Game {
     this.town.update(x, z, level());
     position.set({ x, z, heading: this.follow.yaw });
     place.set(this.streetAt(x, z));
+    const m = this.missions, t = m.target, open = m.now ? [] : m.plans, first = open.find((p) => !saved.get().jobs[p.job.id]);
+    if (t) goal.set({ text: t.goal, far: Math.round((m.route?.length ?? Math.hypot(t.x - x, t.z - z)) / 5) * 5, left: Math.ceil(m.now!.left) });
+    else goal.set(first ? { text: `${first.job.giver.name} has work for you`, far: Math.round(Math.hypot(first.giver.x - x, first.giver.z - z) / 5) * 5, left: -1 } : null);
+    trail.set({ way: m.route?.p ?? null, marks: t ? [{ x: t.x, z: t.z, now: true }] : open.map((p) => ({ x: p.giver.x, z: p.giver.z, now: false })) });
     if (this.counters) {
       const tris = this.scene.getActiveIndices() / 3;
       debugText.set(`${this.engine.getFps().toFixed(0)} fps · ${this.counters.drawCallsCounter.current} draws · ${(tris / 1000).toFixed(0)}k tris · ${level()} · ${this.engine.getRenderWidth()}x${this.engine.getRenderHeight()} · ${x.toFixed(0)}, ${z.toFixed(0)}`);

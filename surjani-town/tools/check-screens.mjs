@@ -9,7 +9,7 @@ const bad = [];
 
 const faults = (page) => page.evaluate(() => {
   const out = [], w = innerWidth, h = innerHeight;
-  const list = [...document.querySelectorAll('#ui button, #ui input, #ui h1, #ui h2, .where b, .where span, .hint')].filter((e) => { // what is rolled out of a list is not on the screen
+  const list = [...document.querySelectorAll('#ui button, #ui input, #ui h1, #ui h2, .where b, .where span, .hint, .money, .goal b, .goal span, .line, .says, .deal, .sum')].filter((e) => { // what is rolled out of a list is not on the screen
     if (!e.checkVisibility() || !e.getClientRects().length) return false;
     const box = e.closest('.scroll')?.getBoundingClientRect(), r = e.getBoundingClientRect();
     return !box || (r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
@@ -48,7 +48,11 @@ async function size([width, height]) {
     await press('Settings'); await page.waitForSelector('.panel'); await see('settings'); await press('Back');
     await press('Install'); await page.waitForSelector('.panel'); await see('install'); await press('Back');
     await press('Credits'); await page.waitForSelector('.panel'); await see('credits'); await press('Back');
-    await press('Play'); await page.waitForSelector('.hud'); await see('play');
+    await press('New Game'); await page.waitForSelector('.hud'); await page.waitForTimeout(400);
+    await page.evaluate(() => { const g = globalThis.surjani, { giver } = g.missions.plans[0]; g.walker.place(giver.x + Math.sin(giver.heading) * 1.5, 0.1, giver.z + Math.cos(giver.heading) * 1.5); g.deal(giver); });
+    await page.waitForSelector('.talk'); await page.waitForTimeout(450); await see('talk'); await press('Go on'); await press('Go on'); await page.waitForTimeout(450); await see('deal'); await press("I'll do it"); await page.waitForSelector('.hud'); await page.waitForTimeout(600); await see('play');
+    await page.evaluate(() => { const g = globalThis.surjani, { job } = g.missions.plans[0]; g.missions.drop(); g.news({ is: 'end', result: { job, ok: true, pay: 300, tip: 150, seconds: 125, best: true } }); });
+    await page.waitForSelector('.won'); await page.waitForTimeout(2300); await see('reward'); await page.evaluate(() => document.querySelector('.won button').click()); await page.waitForSelector('.hud');
     await page.evaluate(() => document.querySelector('.stop').click()); await page.waitForSelector('.menu'); await see('pause');
     await press('Map'); await page.waitForSelector('.big'); await see('map');
     if (errors.length) bad.push(`${width}x${height} console: ${errors.join(' | ')}`);

@@ -67,3 +67,28 @@ h2 { font-size: clamp(2rem, 8.5vmin, 4.2rem); }
   .where span { animation: in .5s both; }
   @keyframes in { from { opacity: 0; transform: translateX(-28px); } } @keyframes beat { to { opacity: .45; } }
 }
+
+/* ---- jobs */
+.money { position: absolute; right: calc(var(--r) + 62px); top: calc(var(--t) + 6px); font: 400 clamp(1.3rem, 4.6vmin, 2rem)/1.3 var(--show); text-shadow: 0 1px 3px #000, 0 0 10px rgb(0 0 0 / .7); font-variant-numeric: tabular-nums; }
+.where { right: calc(var(--r) + 170px); }
+.goal { position: absolute; left: var(--l); top: calc(var(--t) + clamp(92px, 25vmin, 170px) + 16px); max-width: min(60vw, 20em); text-shadow: 0 1px 3px #000, 0 0 10px rgb(0 0 0 / .8); font-weight: 600; }
+.goal b { display: block; width: fit-content; font: 400 clamp(1.05rem, 3.6vmin, 1.5rem)/1.15 var(--show); background: var(--amber); color: var(--soot); text-shadow: none; padding: .3em 1.3em .3em .6em; margin-bottom: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - .55em) 50%, 100% 100%, 0 100%); }
+.goal span { display: flex; gap: 16px; font-size: clamp(1rem, 3.2vmin, 1.3rem); } .goal em { font-style: normal; font-variant-numeric: tabular-nums; } .hurry em { color: #ff8b6e; }
+.line { position: absolute; left: 50%; bottom: calc(var(--b0) + 27vh); transform: translateX(-50%); width: max-content; max-width: min(88vw, 34em); text-align: center; text-wrap: balance; font-weight: 600; font-size: clamp(1rem, 3.2vmin, 1.35rem); text-shadow: 0 1px 3px #000, 0 0 12px #000, 0 0 3px #000; }
+.line b, .who { color: var(--amber); font-weight: 400; font-family: var(--show); } .line b { display: block; font-size: .95em; }
+.menu.talk { width: min(100%, 780px); gap: clamp(6px, 1.8vmin, 16px); } .menu.talk::before { background: linear-gradient(0deg, rgb(23 16 15 / .94) 6%, rgb(23 16 15 / .6) 34%, transparent 66%); }
+.who { font-size: clamp(1.3rem, 5vmin, 2.2rem); line-height: 1.1; } .says { font-size: clamp(1.15rem, 4vmin, 1.8rem); line-height: 1.35; font-weight: 500; max-width: 34ch; text-wrap: pretty; } .deal { font-size: clamp(1rem, 3vmin, 1.25rem); color: rgb(255 241 214 / .85); } .deal b { color: var(--amber); }
+.won { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: clamp(6px, 1.9vmin, 18px); padding: calc(var(--t) + 2vmin) calc(var(--r) + 4vmin) calc(var(--b0) + 4vmin) calc(var(--l) + 3vmin); background: linear-gradient(78deg, rgb(23 16 15 / .9) 10%, rgb(23 16 15 / .45) 46%, transparent 72%); }
+.won h1 { font-size: clamp(3rem, 17vmin, 9rem); line-height: .95; } .won h1 span { display: inline-block; background: var(--amber); color: var(--soot); padding: .08em .62em .1em .24em; margin-left: calc(-1 * var(--l) - 3vmin); padding-left: calc(var(--l) + 3vmin); clip-path: polygon(0 0, 100% 0, calc(100% - .3em) 50%, 100% 100%, 0 100%); }
+.won.lost h1 span { background: var(--red); color: var(--cream); } .sum { font: 400 clamp(2.6rem, 13vmin, 7rem)/1 var(--show); color: var(--amber); font-variant-numeric: tabular-nums; text-shadow: 0 .05em 0 #6d1512; }
+.steps { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; } .steps i { width: 20px; height: 28px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: rgb(255 241 214 / .25); } .steps i.on { background: var(--teal); } .steps span { margin-left: 8px; font-weight: 600; }
+.menu-like button { position: relative; font: 400 clamp(1.6rem, 6.4vmin, 3rem)/1.05 var(--show); text-transform: uppercase; padding: 6px 1.1em 6px .4em; background: rgb(255 241 214 / .12); } .menu-like button:focus { background: var(--amber); color: var(--soot); }
+.dark { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .34s; } .dark.on { opacity: 1; }
+@media (max-height: 460px) { .goal { left: calc(var(--l) + clamp(92px, 25vmin, 170px) + 20px); top: calc(var(--t) + 62px); } .line { bottom: calc(var(--b0) + 16vh); } }
+@media (prefers-reduced-motion: no-preference) {
+  .won h1 span { animation: slam .5s both cubic-bezier(.16, 1.2, .3, 1); } .won .says, .won .sum, .won .deal, .won .steps, .won nav { animation: rise .4s both cubic-bezier(.2, .9, .3, 1); }
+  .won .says { animation-delay: .35s; } .won .sum { animation-delay: .6s; } .won .deal { animation-delay: .8s; } .won .steps { animation-delay: 1s; } .won nav { animation-delay: .7s; } .steps i.on { animation: pop .45s calc(1.1s + var(--i) * 90ms) both cubic-bezier(.2, 1.8, .4, 1); }
+  .goal b { animation: in .4s both cubic-bezier(.2, .9, .3, 1); } .line, .menu.talk .says { animation: rise .25s both; } .hurry em { animation: beat .5s infinite alternate; }
+  @keyframes slam { from { transform: translateX(-105%); } } @keyframes rise { from { opacity: 0; transform: translateY(14px); } } @keyframes pop { from { transform: scale(0) rotate(-60deg); } }
+  .line { animation-name: rise2; } @keyframes rise2 { from { opacity: 0; } }
+}

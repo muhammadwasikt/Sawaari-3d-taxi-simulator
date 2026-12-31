@@ -3,7 +3,7 @@ type Sounds = (kind: 'move' | 'ok' | 'back') => void;
 let sound: Sounds = () => {};
 export const hear = (s: Sounds): void => { sound = s; };
 
-const buttons = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.menu button, .panel button')].filter((b) => !b.disabled);
+const buttons = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.menu button, .panel button, .won button')].filter((b) => !b.disabled);
 export const back = { do: (): void => {} };
 
 function move(by: number): void {
@@ -27,7 +27,7 @@ export function startNav(playing: () => boolean, pause: () => void): void {
   });
   // Every button of the interface answers the finger and the mouse
   document.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('button'); if (b && !b.closest('.touch')) sound(b.dataset.back === undefined ? 'ok' : 'back'); }, true);
-  document.addEventListener('pointerover', (e) => { const b = (e.target as HTMLElement).closest?.<HTMLButtonElement>('.menu button, .panel button'); if (e.pointerType === 'mouse' && b && b !== document.activeElement) { b.focus({ preventScroll: true }); sound('move'); } });
+  document.addEventListener('pointerover', (e) => { const b = (e.target as HTMLElement).closest?.<HTMLButtonElement>('.menu button, .panel button, .won button'); if (e.pointerType === 'mouse' && b && b !== document.activeElement) { b.focus({ preventScroll: true }); sound('move'); } });
   let held = new Set<number>(), again = 0;
   const look = (now: number) => {
     requestAnimationFrame(look);
