@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { PAGES, VIDEO_DAY } from '../site/pages';
 import { adsTxt, renderSite, SEATS, words } from '../site/render';
 import { VEHICLE_CATALOG } from './constants';
+import { headersFile, redirectsFile, type HostSettings } from '../site/cloudflare';
 import { iconFiles } from '../site/icons';
 import { GAME_DESCRIPTION, GAME_TITLE, HOME_DESCRIPTION, HOME_TITLE, renderClosed, renderHome } from '../site/home';
 import { GAME_PARAMS, renderLanding } from '../site/landing';
@@ -11,10 +12,7 @@ import { DETAILS, HEADING, HOME_LINKS, SUMMARY } from './config/about';
 import { GTM_ID } from '../site/tagManager';
 import { homeCanonicalUrl } from './seo';
 
-const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as {
-  redirects: { source: string; destination: string; permanent: boolean }[];
-  rewrites?: { source: string; destination: string }[];
-};
+const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8')) as HostSettings;
 
 test('home canonical is always the site root', () => {
   assert.equal(homeCanonicalUrl('https://example.org/', 'http://localhost:3000'), 'https://example.org/');
@@ -43,6 +41,26 @@ test('every page has a redirect from its address without .html, and merged pages
   assert.equal(lists.length, 2);
   for (const list of lists) assert.deepEqual(list!.split('|').sort(), [...pages].sort());
   for (const [from, to] of [['/features.html', '/about.html'], ['/promo.html', '/gameplay.html']]) assert.equal(vercel.redirects.find((r) => r.source === from)?.destination, to);
+});
+
+test('the files for Cloudflare say the same as vercel.json', () => {
+  const lines = redirectsFile(vercel).trim().split('\n').map((l) => l.split(' '));
+  const wanted = vercel.redirects.flatMap(({ source, destination, permanent }) =>
+    (/\(([^)]*)\)/.exec(source)?.[1].split('|') ?? ['']).map((name) => [source.replace(/:page\([^)]*\)/, name), destination.replace(':page', name), permanent ? '308' : '307'])
+  );
+  assert.deepEqual(lines, [...wanted, ['/', '/index.html', '200'], ...vercel.rewrites.map((r) => [r.source, r.destination, '200'])]);
+  assert.equal(new Set(lines.map((l) => l[0])).size, lines.length);
+
+  const rules = headersFile(vercel, ['/assets/index-abcd1234.js', '/assets/models/sedan.glb', '/icons/taxi-small-df907510.png']).trim().split('\n\n').map((r) => r.split('\n'));
+  const paths = rules.map((r) => r[0]);
+  assert.ok(rules.length <= 100, 'Cloudflare reads a hundred rules');
+  for (const own of ['/sw.js', '/ads.txt', '/llms.txt', '/llms-full.txt', '/assets/index-abcd1234.js', '/assets/people/*', '/icons/taxi-small-df907510.png', '/*']) assert.ok(paths.includes(own), own);
+  // "Not found" would be kept for a year with them
+  for (const r of rules) assert.ok(!r[0].endsWith('*') || !r.join().includes('immutable'), r[0]);
+  assert.ok(!paths.some((p) => /[():|]/.test(p)));
+
+  const wrangler = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  assert.deepEqual(wrangler.assets, { directory: './dist', html_handling: 'none', not_found_handling: '404-page' });
 });
 
 test('no link inside the site leads nowhere, and no page is left without one', () => {

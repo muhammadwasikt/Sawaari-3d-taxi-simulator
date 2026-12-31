@@ -7,6 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { adsTxt, renderSite, type SiteSettings } from './site/render';
 import { renderClosed, renderHome } from './site/home';
 import { renderLanding } from './site/landing';
+import { headersFile, redirectsFile } from './site/cloudflare';
 import { icon, iconFiles } from './site/icons';
 import { HD_MODELS } from './src/config/hdModels';
 
@@ -95,6 +96,9 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
         const target = path.join(outDir, name);
         fs.writeFileSync(target, applySitePlaceholders(fs.readFileSync(target, 'utf8'), base, email));
       }
+      const host = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+      fs.writeFileSync(path.join(outDir, '_redirects'), redirectsFile(host));
+      fs.writeFileSync(path.join(outDir, '_headers'), headersFile(host, Object.keys(bundle).map((f) => `/${f}`)));
       const ads = path.join(outDir, 'ads.txt');
       fs.writeFileSync(ads, adsTxt(settings.adsense, fs.readFileSync(ads, 'utf8')));
     },
@@ -125,7 +129,9 @@ export default defineConfig(({ mode }) => {
     env.VITE_SITE_URL ||
       process.env.VITE_SITE_URL ||
       process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-      process.env.VERCEL_URL
+      process.env.VERCEL_URL ||
+      // Cloudflare's builds know no address of the site
+      (process.env.WORKERS_CI && 'https://www.playsawari.online')
   );
   const setting = (name: string) => (env[name] || process.env[name] || '').trim();
   const supportEmail = (env.VITE_SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || 'wasikhatri4@gmail.com').trim();
