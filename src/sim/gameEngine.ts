@@ -632,6 +632,7 @@ export class SawariGameEngine {
       `game ${simMs.toFixed(0)}  picture ${drawMs.toFixed(0)} ms (processor)  ${this.physics.lastSteps} car steps`,
       ` ${laps.slice(0, 5).join('  ')}`,
       ` ${laps.slice(5, 10).join('  ')}`,
+      `${this.settings.cameraMode}  build ${document.querySelector<HTMLMetaElement>('meta[name=build]')?.content ?? '-'}`,
       `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}  ${width}x${height}  ${calls} calls  ${Math.round(triangles / 1000)}k tri  ${this.renderer.info.programs?.length ?? 0} prog  ${this.renderer.info.memory.textures} tex`,
       `${this.traffic.getTrafficPositions().length} cars  ${this.pedestrians.getWalkers().filter((w) => !w.resting).length} people  ${this.adaptive.history.at(-1) ?? ''}`,
       ...slow.map((w) => {
@@ -889,8 +890,6 @@ export class SawariGameEngine {
     ];
   }
 
-  private mirroredAt = 0;
-
   private drawScene(): void {
     if (this.garagePreviewActive && this.showroom) {
       const exposure = this.renderer.toneMappingExposure;
@@ -912,10 +911,10 @@ export class SawariGameEngine {
     }
     // The mirrors borrow the shadows of the last picture; without any yet they would come out white
     const { sun } = this.atmosphere;
-    // The first step of all: one mirror a second, everything else for the road
-    const still = this.tier === 'lowest' && this.quality.scale <= 0.5 && performance.now() - this.mirroredAt < 1000;
-    if (this.cockpit?.shown && !this.isBare && !still) this.mirroredAt = performance.now();
-    if (this.cockpit?.shown && !this.isBare && !still && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror);
+    // The first step of all: no mirrors. One look into them takes a weak chip as long as two pictures of the road. Only the camera behind is there
+    const none = this.tier === 'lowest' && this.quality.scale <= 0.5;
+    if (none && this.cockpit) this.cockpit.darkMirrors();
+    if (this.cockpit?.shown && !this.isBare && (!sun.castShadow || sun.shadow.map)) this.cockpit.renderMirrors(this.renderer, this.scene, this.camera, this.mirrorLevel, this.aroundMirror, none);
     this.mendCamera();
     bendOn();
     // In a scene one looks at those inside, through real panes

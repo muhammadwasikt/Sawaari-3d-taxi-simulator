@@ -4,19 +4,19 @@
  * first minutes that the browser has not yet made fast code of anything: so the browser is told not to (COLD=0 leaves it alone),
  * and pictures are 150 ms apart by the game's clock. Standing beside the road and driving, drawing apart.
  *
- * Usage: [COLD=0] [PARTS=0] node scripts/check-weak.mjs <url> [city] [pictures] [quality]
+ * Usage: [COLD=0] [PARTS=0] [CAMERA=inside] node scripts/check-weak.mjs <url> [city] [pictures] [quality]
  */
 import { createRequire } from 'node:module';
 import { pretendGpu } from './lib/autodrive.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, city = 'tokyo_shibuya', pictures = '120', quality = 'auto'] = process.argv;
-const { COLD, PARTS } = process.env;
+const { COLD, PARTS, CAMERA = 'chase' } = process.env;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(COLD === '0' ? [] : ['--js-flags=--no-opt --no-maglev --liftoff-only'])] });
 const page = await browser.newPage({ viewport: { width: 160, height: 74 }, serviceWorkers: 'block', hasTouch: true });
 page.on('pageerror', (e) => console.log('FAIL', e.message));
 await page.route(/googletagmanager|google-analytics|firestore\.googleapis/, (r) => r.abort());
-await page.addInitScript(pretendGpu, { graphicsQuality: quality });
+await page.addInitScript(pretendGpu, { graphicsQuality: quality, cameraMode: CAMERA });
 // A phone with little memory begins on the first step of all
 await page.addInitScript(() => {
   Object.defineProperty(navigator, 'deviceMemory', { get: () => 2 });
@@ -57,7 +57,7 @@ const r = await page.evaluate(async ([pictures, parts]) => {
     }
   }
   const out = [];
-  for (const how of ['stands', 'drives']) {
+  for (const how of ['stands', 'beside', 'drives']) {
     const setOff = () => {
       const edge = [...e.roadGraph.adjacency.values()].flat().sort((a, b) => b.path.length - a.path.length)[0];
       const q = edge.path.poseAt(10);
@@ -68,6 +68,17 @@ const r = await page.evaluate(async ([pictures, parts]) => {
     const [sim, draw, each] = [[], [], []];
     for (let i = 0; i < pictures; i++) {
       now += 150;
+      // On the pavement, as somebody does who takes a photograph of the numbers
+      if (how === 'beside' && i === 0) {
+        const [x, z, h] = [e.lastPlayerX, e.lastPlayerZ, e.getPlayerHeadingRad()];
+        const s = e.currentCity.drivingSide === 'left' ? 1 : -1;
+        for (let d = 2; d < 14; d += 0.5) {
+          const [px, pz] = [x + Math.cos(h) * d * s, z - Math.sin(h) * d * s];
+          if (e.cityWorld.isRoad(px, pz) || !e.streets.ground.fits({ x: px, z: pz, headingRad: h, halfW: 1, halfL: 2.3 })) continue;
+          e.physics.resetVehicleUpright(px, pz, h);
+          break;
+        }
+      }
       // Down the same long street again and again, before anything is run over
       if (how === 'drives' && i % 40 === 0) setOff();
       sums = {};

@@ -233,6 +233,10 @@ Carried over to the phone that would be about 95 ms standing and 110 to 115 ms d
 - Start with the processor 20 times slower and 9 Mbit/s: 68.7 and 64.4 s before, 49.6 s now (one round). Left out on the plainest step: shop details that it never shows, half-float skies, the rehearsal of an accident. Walls get their colliders where the taxi comes.
 - `?fps=1` now names the parts of the game, the longest parts of the start, and what filled a slow picture (other scripts, layout, memory given back).
 
+A second photograph, of `main` from the driver's seat: 165 ms (game 32.6, drawing 39.3, the rest 93). "Game" was 79.0 on the branch, in the chase view. Here, with the same place and view, `main` and the branch of that photograph take 2.25 and 2.41 ms, beside the road 2.34 and 2.47: the code does not explain a factor of 2.4. How long the game had run, heat or a slower moment of the phone may; that is a guess.
+
+The view from the seat on the first step of all: mirrors are plain glass (a look into them was a second drawing of the street once a second), and what moves together in the cabin is one mesh. 88 to 67 draw calls, 86 to 64 shader programs, drawing 3.4 to 3.0 ms standing. The box of `?fps=1` names the view and the build.
+
 Checks: states, hang, handling, crashes, drop-off, traffic, smooth, corners, start, start-hard, pops on lowest, step (fails on the build before at 232 ms) pass. `check-accidents`: Tokyo 1 of 20 with a fault in the round (a scene of 31.4 s), 0 of 20 when run again. `check-people` fails in the same way on the build before (passenger "in the taxi" while getting in).
 
 ## Cloudflare

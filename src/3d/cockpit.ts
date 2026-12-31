@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DamageState, VehicleClass } from '../types';
 import { mergeStaticMeshes } from './mergeStatic';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { look } from './look';
 import { RearCamera } from './rearCamera';
 import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
 import cabins from './vehicles/cabins.json';
@@ -369,6 +371,10 @@ export class Cockpit {
     this.group.add(this.things.group);
 
     for (const geometry of mergeStaticMeshes(still)) this.keep(geometry);
+    if (look.plainest) {
+      const planes = new Set<THREE.Object3D>([this.hub, ...this.mirrors.map((m) => m.plane)]);
+      for (const part of [still, this.mirrorGroup, this.overMirror, this.wheel]) this.joinSolid(part, planes);
+    }
     this.group.add(still, this.mirrorGroup, this.overMirror);
     this.group.traverse((o) => {
       o.castShadow = false;
@@ -556,6 +562,49 @@ export class Cockpit {
       for (const s of [-1, 1]) rest0(s * c.seatX, z, c.roof < 1.425 ? this.overMirror : undefined);
     }
   }
+
+  /** For the plainest step: everything of one plain colour that moves together is one mesh, with its colours in the points. */
+  private joinSolid(root: THREE.Object3D, except: ReadonlySet<THREE.Object3D>): void {
+    const found: THREE.Mesh[] = [];
+    const visit = (o: THREE.Object3D): void => {
+      if (except.has(o)) return;
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if ((o as THREE.Mesh).isMesh && m?.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && m.side === THREE.FrontSide) found.push(o as THREE.Mesh);
+      o.children.forEach(visit);
+    };
+    root.children.forEach(visit);
+    if (found.length < 2) return;
+    root.updateWorldMatrix(true, true);
+    const back = root.matrixWorld.clone().invert();
+    const shapes = found.map((mesh) => {
+      const m = mesh.material as THREE.MeshStandardMaterial;
+      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      g.applyMatrix4(_m.copy(back).multiply(mesh.matrixWorld));
+      const n = g.getAttribute('position').count;
+      const glows = this.night.includes(m) ? 1 : 0;
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => m.color.toArray()[i % 3]), 3));
+      g.setAttribute('glows', new THREE.BufferAttribute(new Float32Array(n).fill(glows), 1));
+      return g;
+    });
+    const joined = this.keep(mergeGeometries(shapes)!);
+    shapes.forEach((g) => g.dispose());
+    if (!this.solid) {
+      this.solid = this.keep(new THREE.MeshStandardMaterial({ name: 'cabin', vertexColors: true, roughness: 0.8 }));
+      this.solid.onBeforeCompile = (shader) => {
+        shader.uniforms.night = this.nightGlow;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float glows;\nvarying float vGlows;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlows = glows;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float night;\nvarying float vGlows;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(vColor.rgb, vec3(0.275, 0.366, 0.479), 0.12) * night * vGlows;');
+      };
+      this.solid.customProgramCacheKey = () => 'cabin';
+    }
+    for (const mesh of found) mesh.removeFromParent();
+    root.add(new THREE.Mesh(joined, this.solid));
+  }
+  private solid: THREE.MeshStandardMaterial | null = null;
+  private readonly nightGlow = { value: 0 };
 
   private buildWheel(M: Materials, box: BoxMaker, wheelAt: THREE.Vector3): void {
     const holder = new THREE.Group();
@@ -1150,7 +1199,8 @@ export class Cockpit {
     // One screen, not two: the map is gone while the tablet shows the way back
     if (this.screenFace) this.screenFace.visible = !this.rear?.shown;
     const glow = s.lamps ? 0.95 : 1;
-    for (const m of this.night) m.emissiveIntensity = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0.45;
+    this.nightGlow.value = s.lamps && !s.raining ? 0.16 : s.lamps ? 0.05 : 0.45;
+    for (const m of this.night) m.emissiveIntensity = this.nightGlow.value;
     for (const m of this.lit) if (m.map) m.color.setScalar(glow);
 
     // Rain and wipers
@@ -1396,7 +1446,12 @@ export class Cockpit {
    * Draws the mirrors, one at a time and only those in sight, and the picture of the rear
    * camera instead while the car reverses.
    */
-  renderMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera, level: MirrorLevel, around: (draw: () => void) => void): void {
+  /** The glass alone: for phones on which every look into a mirror is a jolt. */
+  darkMirrors(): void {
+    for (const m of this.mirrors) m.plane.material = m.plane.userData.dark as THREE.Material;
+  }
+
+  renderMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera, level: MirrorLevel, around: (draw: () => void) => void, rearOnly = false): void {
     const quality = MIRRORS[level];
     const now = performance.now();
     this.model.chassisGroup.updateWorldMatrix(true, false);
@@ -1404,10 +1459,11 @@ export class Cockpit {
       // The tail belongs to the camera's own car and would fill the picture
       const { root } = this.model;
       root.visible = false;
-      around(() => this.rear!.render(renderer, scene, this.model.chassisGroup, level === 'lean' ? 256 : level === 'slow' ? 352 : 480, quality.everyMs * 0.7));
+      around(() => this.rear!.render(renderer, scene, this.model.chassisGroup, level === 'lean' ? 256 : level === 'slow' ? 352 : 480, rearOnly ? 700 : quality.everyMs * 0.7));
       root.visible = true;
       if (this.frame % 3) return;
     }
+    if (rearOnly) return;
     const inSight = this.mirrors.filter((m) => {
       _v.copy(m.at).applyMatrix4(this.model.chassisGroup.matrixWorld).project(eye);
       return _v.z < 1 && Math.abs(_v.x) < 1.12 && Math.abs(_v.y) < 1.12;

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -30,6 +31,16 @@ function applySitePlaceholders(content: string, siteUrl: string, supportEmail: s
 const STATIC_TOKEN_FILES = ['robots.txt'];
 
 /** The address of the site in all texts, the information pages from `site`, and ads.txt. */
+/** Which build this is, for photographs of `?fps=1`; in the page, so that no other file changes with it. */
+function commit(): string {
+  const { VERCEL_GIT_COMMIT_SHA, WORKERS_CI_COMMIT_SHA } = process.env;
+  try {
+    return (VERCEL_GIT_COMMIT_SHA || WORKERS_CI_COMMIT_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim().slice(0, 7);
+  } catch {
+    return '-';
+  }
+}
+
 /** Where the build goes, known once Vite has read its settings. */
 let outDir = path.resolve(process.cwd(), 'dist');
 
@@ -52,7 +63,7 @@ function sitePagesPlugin(settings: SiteSettings, portal: string): Plugin {
           game && `  <link rel="modulepreload" crossorigin href="/${game.fileName}" fetchpriority="low" />\n`,
           physics && `  <link rel="preload" as="fetch" crossorigin href="/${physics.fileName}" fetchpriority="low" />\n`,
         ].filter(Boolean).join('');
-        const whole = html.replace('</head>', () => `${early}</head>`);
+        const whole = html.replace('</head>', () => `${early}${portal ? '' : `  <meta name="build" content="${commit()}" />\n`}</head>`);
         return portal === 'crazygames' ? renderClosed(whole) : renderHome(whole, settings, portal);
       },
     },
