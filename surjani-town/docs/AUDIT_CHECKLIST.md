@@ -30,6 +30,15 @@ For the auditing session. Check by running the build, not by reading the report.
 - [ ] Traffic neither blocks for good nor drives through people
 - [ ] Two stars open the next sector; closed sectors cannot be entered; progress survives reload, update and airplane mode
 
+## Feels like a game
+- [ ] Every player-facing text is English and proofread; street signs excepted
+- [ ] Ten screenshots of menus and HUD shown without context: none could be taken for a website
+- [ ] The live world is behind start screen, main menu and pause
+- [ ] Whole game can be used with keyboard alone, with touch alone, and with a gamepad
+- [ ] No text selection, long-press menu, pull to refresh, zoom or default control anywhere
+- [ ] Buttons answer with sound and motion; HUD hides what is not needed
+- [ ] Rewards and opening of a sector are staged, not a plain message box
+
 ## Weak devices
 - [ ] Draw calls, triangles, texture memory and downloads within the budget of each level, at the worst place of each sector
 - [ ] Memory level after crossing between sectors twenty times
@@ -38,7 +47,7 @@ For the auditing session. Check by running the build, not by reading the report.
 
 ## Screens
 - [ ] 320x568, 360x800, 390x844, 844x390, 768x1024, 1366x768, 1920x1080, 3840x2160: nothing cut off or overlapping
-- [ ] Rotation while playing; notch; text at 200%; Urdu from right to left
+- [ ] Rotation while playing; notch; text at 200%
 - [ ] Two thumbs at once: move and look, move and jump
 
 ## Offline and hosting

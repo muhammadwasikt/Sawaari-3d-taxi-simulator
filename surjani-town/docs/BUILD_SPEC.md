@@ -165,8 +165,24 @@ Also: thin instances, freezing of still meshes, block-level culling, fog that hi
 
 - From 320 px wide to 4K, portrait and landscape, notches respected, text readable at arm's length, touch targets at least 44 px. Landscape is suggested on phones, not forced.
 - Touch: floating stick, look area, run, jump, enter, brake, horn; size and side can be set. Desktop: WASD, mouse, Shift, Space, E, M, Esc. Gamepad if time allows.
-- Languages: Roman Urdu, Urdu (right to left) and English.
+- Language: English only, for every menu, HUD text, job, subtitle, error and install text (owner's decision). Shop signs and wall paintings in the streets stay Urdu and English mixed, as in the real place: they are scenery.
 - Loading picture with true progress, start screen, pause, map, minimap, settings, credits, error screen with retry, and recovery when the graphics context is lost.
+
+## It must feel like a game, not a website
+
+Owner's decision: the interface and graphics are those of a real console or mobile open-world game.
+
+- **The 3D world is always behind the interface.** The start screen is a live view of a Surjani street with a slow camera, moving traffic and changing light. Menus lie over the running, dimmed world. No white pages, page headers, footers, link lists, cards in a grid, form look or scrolling page.
+- **Flow:** short studio card, logo over the live street, "Press any key" or "Tap to start", then the main menu: Continue, New Game, Sectors, Garage, Settings, Credits. Pressing Continue glides the camera down to the player without a cut.
+- **HUD:** round turning minimap with route and job marks, stamina, money, job goal with distance, speed and gear while driving, button hints that change with keyboard, touch or gamepad, sector name fading in on arrival. Hidden when not needed. Nothing covers the middle.
+- **Sector choice** is a 3D table map of the town: open sectors lit, closed ones dark with a lock, stars above, camera flying from one to the next.
+- **Moments:** job passed, stars earned and sector opened are staged with camera, sound and motion. Loading shows a scene of the game with a tip and true progress.
+- **One visual language**, taken from Karachi truck and rickshaw art: deep dark base, one strong warm accent, a condensed display typeface (OFL), own icon set. Ornament only in frames and moments. No emoji, no default browser controls, no system font.
+- **Feel:** every button answers within 100 ms with sound and motion; vibration on phones; menus work fully with keyboard and gamepad focus. Movement at 60 per second by transform and opacity only.
+- **Sound:** wind, traffic, horns, birds, distant market, footsteps by ground, engines by vehicle. All licensed or made by us. No recording of the call to prayer as an effect or in a menu.
+- **Browser traces removed:** full screen offered at start, orientation lock where allowed, no text selection, no long-press menu, no pull to refresh, no double-tap zoom, no address bar jumps.
+- **Picture:** filmic tone mapping, a colour grade with warm dust for Karachi, haze with depth, soft bloom at night, camera with weight: slight lag, sway while running, wider view at speed. The cheap parts of this also run on Low.
+- The HUD has a size setting and stays readable in sunlight: pretty never beats legible.
 
 ## Order of work and gates
 
@@ -174,7 +190,7 @@ Commit and push after each step. At each gate write numbers and pictures into `d
 
 | Gate | Content | Passed when |
 | --- | --- | --- |
-| G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch | One can walk every street of Sector 1 on a phone-sized screen |
+| G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch; first game-like HUD and start screen over the live world | One can walk every street of Sector 1 on a phone-sized screen |
 | G2 | Blender kit: 4 house fronts, 3 shops, poles, cables, road and dust materials; light and sky | Side by side with the reference, one street of Sector 1 is recognised as Surjani |
 | G3 | People, motorcycle, rickshaw, hatchback, van; driving, traffic, walkers; doors | Vertical slice: ten minutes of play without a fault |
 | G4 | Quality levels, streaming, PWA offline, deployment | All budgets kept; plays with the network off; public address opened and played |
