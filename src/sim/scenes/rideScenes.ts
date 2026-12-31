@@ -211,7 +211,7 @@ export class AlightingScene {
         if (t.is('thanks')) {
           // The empty hand comes back; then a small wave to whoever looks
           this.waveS += dt;
-          if (this.happy && t.k < 0.8) smallWave(actor, free, this.waveS, 1.2);
+          if (this.happy && t.k < 0.8) smallWave(actor, free, this.waveS);
           else actor.reach(free, null);
         }
       }

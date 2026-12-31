@@ -64,7 +64,7 @@ export function fitPosture(actor: Actor, model: string, who: 'driver' | 'guest',
   if (!line || !b) return plain;
   let best = { cost: Infinity, p: plain };
   const { seat } = place;
-  for (const slide of who === 'driver' ? [0, 0.03, 0.06, 0.09] : [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32]) {
+  for (const slide of who === 'driver' ? [0, 0.03, 0.06] : [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32]) {
     if (slide > place.slide) break;
     for (const lower of [0, 0.015, 0.03, 0.045]) for (const feet of [place.feet - slide * 0.3, place.feet - slide * 0.65, place.feet - slide]) {
       const hipY = seat.y - lower + b.sitsAt;
@@ -74,8 +74,9 @@ export function fitPosture(actor: Actor, model: string, who: 'driver' | 'guest',
       const tight = Math.max(0, knees - place.before);
       for (let back = who === 'driver' ? 0 : -20; back <= 34; back += 4) for (let neck = Math.max(0, back - 8); neck <= Math.min(44, back + 24); neck += 4) {
         const { room, shoulders } = b.sitting(back * RAD, neck * RAD, (y, z) => heightAt(line, hipZ + z) - LINING_M - (hipY + y));
-        const into = Math.max(0, place.rest - (hipZ + shoulders - BACK_M));
-        const gap = Math.max(0, hipZ + shoulders - BACK_M - place.rest);
+        // The back of a driver is right as it is: there it is only about the roof
+        const into = who === 'driver' ? 0 : Math.max(0, place.rest - (hipZ + shoulders - BACK_M));
+        const gap = who === 'driver' ? 0 : Math.max(0, hipZ + shoulders - BACK_M - place.rest);
         const cost =
           (Math.max(0, AIR_M - room) * 100) ** 2 * 40 + (into * 100) ** 2 * 6 + (tight * 100) ** 2 * 8 +
           (slide * 100) ** 2 * 0.02 + (lower * 100) ** 2 * 1.5 + back ** 2 * (back < 0 ? 0.15 : 0.02) + neck ** 2 * 0.01 + Math.max(0, neck - back) ** 2 * 0.06 + Math.min(gap * 100, 14) ** 2 * 0.15 + (place.feet - feet) * 8;

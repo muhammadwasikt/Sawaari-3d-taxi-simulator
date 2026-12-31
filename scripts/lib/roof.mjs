@@ -99,4 +99,32 @@ export function roofs() {
     });
     return { gap, at, deep, where, top, front };
   };
+  /** The four wheels as cylinders, in the car's own axes. */
+  window.__wheels = () => {
+    const { root } = e.playerModel;
+    root.updateWorldMatrix(true, true);
+    const back = root.matrixWorld.clone().invert();
+    return ['fl', 'fr', 'rl', 'rr'].map((n) => root.getObjectByName(`wheel_${n}`)).filter(Boolean).map((wheel) => {
+      const [low, high] = [new V(Infinity, Infinity, Infinity), new V(-Infinity, -Infinity, -Infinity)];
+      wheel.traverse((o) => {
+        if (!o.isMesh) return;
+        const pos = o.geometry.attributes.position;
+        const t = back.clone().multiply(o.matrixWorld);
+        for (let i = 0; i < pos.count; i += 3) { p.fromBufferAttribute(pos, i).applyMatrix4(t); low.min(p); high.max(p); }
+      });
+      return { x: (low.x + high.x) / 2, y: (low.y + high.y) / 2, z: (low.z + high.z) / 2, half: (high.x - low.x) / 2, r: (high.y - low.y) / 2 };
+    });
+  };
+  /** Centimetres by which a foot or a shin is in one of them. */
+  window.__inWheel = (actor, wheels) => {
+    const { root } = e.playerModel;
+    let deep = 0;
+    for (const side of ['l', 'r']) for (const [name, thick] of [['foot', 0.05], ['toe', 0.04], ['shin', 0.055]]) {
+      const bone = actor.bone(`${name}_${side}`);
+      if (!bone) continue;
+      root.worldToLocal(bone.getWorldPosition(p));
+      for (const w of wheels) deep = Math.max(deep, Math.min(w.r + thick - Math.hypot(p.y - w.y, p.z - w.z), w.half + thick - Math.abs(p.x - w.x)) * 100);
+    }
+    return deep;
+  };
 }

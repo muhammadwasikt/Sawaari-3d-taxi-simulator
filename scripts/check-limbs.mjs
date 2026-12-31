@@ -2,7 +2,9 @@
 /**
  * Does any part of a person go through the car? For all nine cars, the driver sitting, over kerbs and
  * with the body leaning, a passenger who gets in, rides and gets out: arms, hands, legs, trunk and head
- * against doors, walls, roof and floor, in every picture, with two centimetres allowed. And a door may
+ * against doors, walls, roof and floor, in every picture, with two centimetres allowed. Of head, hair and back
+ * every point is measured: two centimetres of air under the outer sheet of the roof, and no more than two in a
+ * post or a wall. No foot goes into a wheel. And a door may
  * only move while a hand is on it. And while somebody gets in or out, both hands of the driver stay on
  * the wheel until the driver takes the fare; and half a second to get there. The middle
  * of a palm lies four to five centimetres beside the rim it holds, so six are allowed.
@@ -14,6 +16,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { autodrive, pretendGpu } from './lib/autodrive.mjs';
 import { limbs } from './lib/limbs.mjs';
+import { roofs } from './lib/roof.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , url, cars = 'compact_hatch,classic_sedan,modern_taxi,urban_suv,city_van,utility_pickup,rubicon_4x4,gt_sport_coupe,city_tuk_tuk', shots, city = 'metro_central'] = process.argv;
@@ -31,6 +34,7 @@ await page.waitForFunction(() => window.__sawariEngine && document.body.dataset.
 await page.waitForTimeout(3000);
 await page.evaluate(autodrive);
 await page.evaluate(limbs);
+await page.evaluate(roofs);
 for (const car of cars.split(',')) {
   await page.evaluate((id) => {
     const e = window.__sawariEngine;
@@ -49,6 +53,19 @@ for (const car of cars.split(',')) {
     const e = window.__sawariEngine;
     const V = e.camera.position.constructor;
     const shells = window.__shells();
+    const roof = window.__roof();
+    const wheels = window.__wheels();
+    /** Head, hair and back of somebody, and the least air under the roof. */
+    const least = {};
+    const whole = (who, actor) => {
+      const h = window.__head(actor, roof, shells);
+      const cm = h.gap * 100;
+      if (cm < (least[who]?.cm ?? Infinity)) least[who] = { cm: +cm.toFixed(1), seed: window.__seed };
+      if (cm < 2) { (window.__where ??= {})['too little air under the roof'] = h.at; add(who, { 'too little air under the roof': +(2 - cm).toFixed(1) }); }
+      if (h.deep > 2) { (window.__where ??= {})['head, hair or back in a wall'] = h.where; add(who, { 'head, hair or back in a wall': +h.deep.toFixed(1) }); }
+      const foot = window.__inWheel(actor, wheels);
+      if (foot > 2) add(who, { 'foot in a wheel': +foot.toFixed(1) });
+    };
     const found = {};
     const add = (who, o) => { for (const [k, v] of Object.entries(o)) { const n = `${who}: ${k}`; found[n] ??= { cm: 0, pictures: 0 }; if (v > found[n].cm) Object.assign(found[n], { cm: v, seed: window.__seed, at: window.__where?.[k]?.join(' ') }); found[n].pictures++; } };
     const pics = [];
@@ -67,7 +84,7 @@ for (const car of cars.split(',')) {
     for (let i = 0; i < 270; i++) {
       // Nothing is drawn: the bones move with the step, and only they are measured
       window.__step(false, i % 140 < 90 ? 12 : 0);
-      if (i % 3 === 0) add('driver', window.__through(e.driver, shells));
+      if (i % 3 === 0) { add('driver', window.__through(e.driver, shells)); if (i > 30) whole('driver', e.driver); }
     }
     // A ride from the next kerb to the one after
     const states = [];
@@ -98,7 +115,7 @@ for (const car of cars.split(',')) {
       if (/EN_ROUTE/.test(st) && !e.sceneBusy) {
         // Straight to the kerb: the way there is not what is looked at. First the arms come to rest, or a hand would
         // reach back for where the taxi has been
-        if (st === 'EN_ROUTE_DROPOFF' && rides++ < 20) { window.__step(false, 0); add('riding', window.__through(e.pedestrians.passenger, shells)); continue; }
+        if (st === 'EN_ROUTE_DROPOFF' && rides++ < 45) { window.__step(false, 0); add('riding', window.__through(e.pedestrians.passenger, shells)); if (rides > 5) whole('riding', e.pedestrians.passenger); continue; }
         const [x, z] = st === 'EN_ROUTE_PICKUP' ? [job.pickupX, job.pickupZ] : [job.dropoffX, job.dropoffZ];
         if (Math.hypot(e.lastPlayerX - x, e.lastPlayerZ - z) > 3) {
           const edges = [...e.roadGraph.adjacency.values()].flat();
@@ -113,8 +130,10 @@ for (const car of cars.split(',')) {
       const who = P.passenger;
       if (scene && who) {
         const name = P.boarding ? 'getting in' : 'getting out';
-        const at = [...['walk', 'reach', 'open', 'enter', 'sit', 'swing', 'close', 'stand', 'aside', 'window', 'offer', 'pay', 'thanks', 'leave']].find((n) => scene.timeline.is(n));
+        const at = [...['walk', 'reach', 'open', 'enter', 'sit', 'swing', 'grasp', 'close', 'rest', 'stand', 'aside', 'window', 'offer', 'pay', 'away', 'thanks', 'leave']].find((n) => scene.timeline.is(n));
         add(`${name}, ${at}`, window.__through(who, shells));
+        if (step % 2 === 0) whole(`${name}, ${at}`, who);
+        step++;
         // The driver's hands: the targets are asked from the game itself, so that the bar of the rickshaw is meant too
         if (P.window?.actsDriver) alone = 0;
         else if (++alone > 15) {
@@ -143,21 +162,22 @@ const D = f.rearDoor;
           }
           was = y;
         }
-        if (pictures && step++ % 4 === 0) shoot(`${name.replace(' ', '_')}_${String(step).padStart(3, '0')}_${at}`);
+        if (pictures && step % 4 === 0) shoot(`${name.replace(' ', '_')}_${String(step).padStart(3, '0')}_${at}`);
       } else if (st === 'EN_ROUTE_DROPOFF' && who) add('riding', window.__through(who, shells));
       if (i % 90 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     // Four movements of the door: opened, shut, opened, shut
     slow.push(+doorS.toFixed(1));
     }
-    return { states, found, unheld, pics, slow, wheel: +wheel.toFixed(1), wheelAt };
+    const air = ['driver', 'riding'].map((w) => `${w} ${least[w]?.cm ?? '-'}`).join(', ');
+    return { states, air, found, unheld, pics, slow, wheel: +wheel.toFixed(1), wheelAt };
   }, { pictures: Boolean(shots), seeds });
   r.pics.forEach(([n, d]) => fs.writeFileSync(`${shots}/${car}_${n}.jpg`, Buffer.from(d.split(',')[1], 'base64')));
   const faults = Object.entries(r.found);
   const done = r.states.includes('EXITING') || r.states.includes('BOARDING');
   if (r.wheel > 6) faults.push(['driver: hand off the wheel while a passenger gets in or out', { cm: r.wheel, pictures: '-', at: r.wheelAt }]);
   if (faults.length || !done) bad++;
-  console.log(faults.length || !done ? 'FAIL' : 'ok  ', car, done ? `doors move for ${r.slow.join(', ')} s, driver's hands within ${r.wheel} cm of the wheel` : `ride did not happen: ${r.states}`);
+  console.log(faults.length || !done ? 'FAIL' : 'ok  ', car, done ? `doors move for ${r.slow.join(', ')} s, driver's hands within ${r.wheel} cm of the wheel, air over the hair in cm: ${r.air}` : `ride did not happen: ${r.states}`);
   for (const [k, v] of faults) console.log(`       ${k}: ${v.cm} cm, ${v.pictures} pictures, figure ${v.seed ?? '-'}, ${v.at ?? ''}`);
 }
 await browser.close();

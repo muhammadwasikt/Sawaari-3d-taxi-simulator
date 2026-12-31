@@ -263,6 +263,15 @@ The career also goes into `SDK.data` (`src/portal/cloudSave.ts`), beside the loc
 
 Tried with the real SDK (3.8.4, on localhost with `?useLocalSdk=true`): its test advertisement over the bill, silence and sound again, a career that comes back after everything of the game on the device was wiped, `?muteAudio=true`. The cases of failure against a stand-in (`ONLY=sdk node scripts/check-crazygames.mjs`): blocked, never arriving, `init` refusing or never answering, the advertisement never answering or refused, the store switched off. Not tried: a real advertisement and real accounts, which only the portal has.
 
+## Passengers under the roof
+
+Measured on every point of head, hair and back: in the modern taxi all six figures sat with their hair through the roof (up to 19 cm), in four other cars the tallest did, and when getting in everybody's head went through the edge of the roof. It was so before this work as well; `check-limbs` only looked at bones from the side.
+
+- `src/sim/scenes/posture.ts` works out once for each person and car how to sit: hips forward, back against the seat, neck bent, knees up, until there is air between hair and lining (`src/3d/vehicles/roofs.json`, written by `scripts/measure-roofs.mjs`). Nobody is made smaller. Before above, now below: `docs/aaa/getting_in.webp`. In the modern taxi, whose glass roof falls away behind, three men sit forward instead of leaning back.
+- Getting in: straight to the handle, clear of the wheel; sit, bow, legs in, and lean back only under the roof. One hand is on the door, the other on the thigh; hands with nothing to do lie on the lap. The rickshaw: one hand on the bench, the shoulder clear of the post.
+- Paying: the hand with the notes swings up from the hip and meets the driver's in the middle of the window; both take the straight way back.
+- `check-limbs` now measures head, hair and back against roof, posts and doors, and feet against wheels, in all states, nine cars, six figures; it fails under 2 cm of air. On the build before it fails for every car, now it passes for all. Least air over the hair while riding: 6.1 cm under the outer sheet (coupe).
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.

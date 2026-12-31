@@ -160,7 +160,8 @@ export class Actor {
   place(x: number, y: number, z: number, yaw: number): this {
     this.position.set(x, y, z);
     this.yaw = yaw;
-    return this;
+    // Wherever that is, it is not the seat of a car
+    return this.slouch(0, 0).handsOnLap(false);
   }
 
   turnTo(yaw: number, dt: number, rate = 9): this {
@@ -539,7 +540,7 @@ export class Actor {
     line.normalize();
     // Elbows hang, a little out and back
     const s = side === 'l' ? 1 : -1;
-    const pole = new THREE.Vector3(s * 0.5, -1, -0.35).applyQuaternion(this.rig.root.quaternion);
+    const pole = new THREE.Vector3(s * 0.28, -1, -0.62).applyQuaternion(this.rig.root.quaternion);
     pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1);
     const elbow = pole.multiplyScalar(l1 * Math.sqrt(1 - cos * cos)).addScaledVector(line, l1 * cos);
