@@ -47,6 +47,11 @@ input[type='range'] { width: 100%; height: 44px; accent-color: var(--mint); } in
 .stop i { width: 6px; height: 20px; background: var(--lime); border-radius: 1px; }
 .debug { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font: 600 12px/1.3 ui-monospace, monospace; background: rgb(0 0 0 / .65); padding: 3px 8px; border-radius: 4px; text-align: center; max-width: 96vw; }
 
+.say { position: absolute; left: 50%; bottom: calc(var(--b0) + 20vh); transform: translateX(-50%); background: rgb(42 26 23 / .78); padding: 6px 16px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+.say kbd { font: 700 .9em/1 var(--face); background: var(--lime); color: var(--dark); border-radius: 4px; padding: 3px 8px; margin-inline-end: 8px; }
+.speed { position: absolute; left: 50%; bottom: calc(var(--b0) + 14px); transform: translateX(-50%); direction: ltr; text-shadow: 0 1px 4px #000; font-weight: 600; } .speed b { font-size: 2.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .say.key { display: none; } }
+
 .touch { display: none; }
 @media (pointer: coarse) { .touch { display: block; } }
 .glass { position: fixed; inset: 0; touch-action: none; }
@@ -54,7 +59,9 @@ input[type='range'] { width: 100%; height: 44px; accent-color: var(--mint); } in
 .knob { width: 52px; height: 52px; border-radius: 50%; background: rgb(255 246 226 / .8); }
 .pads { position: fixed; right: calc(var(--r) + 6px); bottom: calc(var(--b0) + 10px); display: flex; gap: 14px; align-items: flex-end; } .lefty .pads { right: auto; left: calc(var(--l) + 6px); flex-direction: row-reverse; }
 .pad { width: var(--b, 64px); height: var(--b, 64px); border-radius: 50%; background: rgb(42 26 23 / .55); box-shadow: inset 0 0 0 2px rgb(255 246 226 / .7); touch-action: none; font-size: .85rem; padding: 0; } .pad:active, .pad.on { background: var(--gate); }
-.pad-jump { width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); }
+.pads { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: calc(var(--b) * 3.9); }
+.pad-use { background: #1f6b4f; width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); }
+.pad-jump, .pad-brake { width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .cover { flex-direction: row; align-items: flex-end; } .cover .name { align-self: flex-start; flex: 1; } .cover .menu { flex: 0 1 360px; gap: 8px; } .cover .menu .main { min-height: 50px; }

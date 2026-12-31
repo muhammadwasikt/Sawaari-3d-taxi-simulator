@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { change, settings, type Language, type Level } from '../core/settings.ts';
-import { debugText, place, problem, progress, screen, useCell, type Screen } from '../core/store.ts';
+import { debugText, hint, place, problem, progress, screen, speed, useCell, type Screen } from '../core/store.ts';
 import type { Game } from '../game.ts';
 import { input } from '../player/input.ts';
 import { BigMap, MiniMap } from './Maps.tsx';
@@ -97,7 +97,7 @@ function Languages() {
 }
 
 function Hud({ game }: { game: Game }) {
-  const t = useText(), street = useCell(place), debug = useCell(debugText);
+  const t = useText(), street = useCell(place), debug = useCell(debugText), say = useCell(hint), v = useCell(speed);
   return (
     <>
       <Touch />
@@ -105,6 +105,8 @@ function Hud({ game }: { game: Game }) {
         <MiniMap pack={game.pack} onOpen={() => go('map')} label={t('map')} />
         <p className="where"><b>{t('sector')} 1</b>{street && <span dir="auto">{street}</span>}</p>
         <button className="stop" onClick={() => go('pause')} aria-label={t('pause')}><i /><i /></button>
+        {say && <p className={`say${say.startsWith('get') ? ' key' : ''}`}>{!coarse() && say.startsWith('get') && <kbd>E</kbd>}{t(say)}</p>}
+        {v >= 0 && <p className="speed"><b>{v}</b> km/h</p>}
         {debug && <output className="debug">{debug}</output>}
       </div>
     </>
@@ -136,6 +138,7 @@ function SettingsSheet({ back }: { back: () => void }) {
       <div className="field"><h3>{t('language')}</h3><Languages /></div>
       <div className="field"><h3>{t('graphics')}</h3>
         <div className="pick">{(['auto', 'low', 'medium', 'high', 'ultra'] as (Level | 'auto')[]).map((l) => <button key={l} aria-pressed={s.level === l} onClick={() => change({ level: l })}>{t(l)}</button>)}</div></div>
+      <label className="field"><h3>{t('sound')}</h3><input type="range" min="0" max="1" step="0.05" value={s.sound} onChange={(e) => change({ sound: +e.target.value })} /></label>
       <label className="field"><h3>{t('look')}</h3><input type="range" min="0.3" max="2.5" step="0.1" value={s.look} onChange={(e) => change({ look: +e.target.value })} /></label>
       <label className="field"><h3>{t('buttons')}</h3><input type="range" min="0.75" max="1.5" step="0.05" value={s.buttons} onChange={(e) => change({ buttons: +e.target.value })} /></label>
       <label className="field line"><h3>{t('invert')}</h3><input type="checkbox" checked={s.invert} onChange={(e) => change({ invert: e.target.checked })} /></label>
@@ -146,7 +149,8 @@ function SettingsSheet({ back }: { back: () => void }) {
 
 function Credits({ back, licence }: { back: () => void; licence: string }) {
   const t = useText();
-  return <Sheet title="credits" back={back}><h3>{t('mapData')}</h3><p dir="ltr">{licence}</p><p>{t('fronts')}</p></Sheet>;
+  return <Sheet title="credits" back={back}><h3>{t('mapData')}</h3><p dir="ltr">{licence}</p><p>{t('fronts')}</p>
+    <h3>{t('art')}</h3><p dir="ltr">Textures: Poly Haven (CC0). People: based on Microsoft Rocketbox (MIT, © 2020 Microsoft), clothes our own. Fonts: Rubik, Noto Nastaliq Urdu (OFL). Engine: Babylon.js, Rapier (Apache-2.0). <a href="/LICENSES.txt">Licences</a></p></Sheet>;
 }
 
 function Failure() {

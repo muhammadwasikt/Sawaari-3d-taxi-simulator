@@ -23,42 +23,59 @@ export const FILM = `
 vec3 film(vec3 c) { c *= uAir.x; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.14) * vec3(1.015, 0.998, 0.985); }
 vec3 through(vec3 c, float d) { float h = 1.0 - exp(-pow(d / uHaze.w, 2.2) * 3.0 - d * 0.0006); return mix(c, uHaze.rgb, h); }`;
 
-type Role = 'town' | 'leaves' | 'ground';
+/** Dots in a row of bones: 21 bones of three */
+const WIDE = 63;
+
+type Role = 'town' | 'leaves' | 'ground' | 'people' | 'cars';
 const SAMPLES = `
+#ifndef S_PEOPLE
 uniform highp sampler2DArray sColour;
-vec3 pic(vec2 uv, float l) { vec3 c = texture(sColour, vec3(uv, l)).rgb; return c * c; }`;
+vec3 pic(vec2 uv, float l) { vec3 c = texture(sColour, vec3(uv, l)).rgb; return c * c; }
+#endif`;
 
 class Surface extends MaterialPluginBase {
-  constructor(material: StandardMaterial, private role: Role, private bumps: boolean, private maps: { colour: BaseTexture; slope: BaseTexture | null; leaves?: BaseTexture; ground?: BaseTexture }, private pack?: SectorPack) {
-    super(material, 'Surface', 200, { SURFACE: true, S_BUMP: false, S_LEAVES: false, S_GROUND: false }, true, false);
+  constructor(material: StandardMaterial, private role: Role, private bumps: boolean, private maps: { colour: BaseTexture; slope: BaseTexture | null; leaves?: BaseTexture; ground?: BaseTexture; moves?: BaseTexture }, private pack?: SectorPack) {
+    super(material, 'Surface', 200, { SURFACE: true, S_BUMP: false, S_LEAVES: false, S_GROUND: false, S_PEOPLE: false, S_CARS: false }, true, false);
     this._enable(true);
   }
   override getClassName(): string { return 'Surface'; }
   override prepareDefinesBeforeAttributes(d: MaterialDefines): void {
     const defines = d as MaterialDefines & Record<string, boolean>;
     d._needUVs = true;
-    defines.S_BUMP = this.bumps; defines.S_LEAVES = this.role === 'leaves'; defines.S_GROUND = this.role === 'ground';
+    defines.S_BUMP = this.bumps; defines.S_LEAVES = this.role === 'leaves'; defines.S_GROUND = this.role === 'ground'; defines.S_PEOPLE = this.role === 'people'; defines.S_CARS = this.role === 'cars';
   }
-  override getSamplers(s: string[]): void { s.push('sColour', 'sSlope', 'sLeaves', 'sGround'); }
+  override getSamplers(s: string[]): void { s.push(...(this.role === 'people' ? ['sLeaves', 'sMoves'] : ['sColour', 'sSlope', 'sLeaves', 'sGround'])); }
+  override getAttributes(a: string[]): void { if (this.role === 'people') a.push('pBone', 'pWeight', 'pMove', 'pDye'); if (this.role === 'cars') a.push('cDye'); }
   override getUniforms(): { ubo: { name: string; size: number; type: string }[]; vertex: string; fragment: string } {
     const v = 'uniform vec4 uAir; uniform vec4 uHaze; uniform vec4 uSky; uniform vec4 uBox;';
     return { ubo: ['uAir', 'uHaze', 'uSky', 'uBox'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: v, fragment: v };
   }
-  override isReadyForSubMesh(): boolean { return this.maps.colour.isReady() && (!this.maps.leaves || this.maps.leaves.isReady()) && (!this.maps.ground || this.maps.ground.isReady()); }
+  override isReadyForSubMesh(): boolean { return this.maps.colour.isReady() && (!this.maps.moves || this.maps.moves.isReady()) && (!this.maps.leaves || this.maps.leaves.isReady()) && (!this.maps.ground || this.maps.ground.isReady()); }
   override bindForSubMesh(u: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh): void {
     u.updateFloat4('uAir', air.exposure, air.night, air.time, air.wet);
     u.updateFloat4('uHaze', air.haze[0], air.haze[1], air.haze[2], air.far);
     u.updateFloat4('uSky', air.sky[0], air.sky[1], air.sky[2], 0);
     if (this.pack) { const [x0, z0, x1, z1] = this.pack.bounds; u.updateFloat4('uBox', x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)); }
-    u.setTexture('sColour', this.maps.colour);
+    if (this.role !== 'people') u.setTexture('sColour', this.maps.colour);
     if (this.maps.slope) u.setTexture('sSlope', this.maps.slope);
     if (this.maps.leaves) u.setTexture('sLeaves', this.maps.leaves);
+    if (this.maps.moves) u.setTexture('sMoves', this.maps.moves);
     if (this.maps.ground) u.setTexture('sGround', this.maps.ground);
   }
 
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: 'varying vec2 sUV; varying vec4 sTint;',
+      CUSTOM_VERTEX_DEFINITIONS: `varying vec2 sUV; varying vec4 sTint;
+#ifdef S_CARS
+attribute vec4 cDye;
+#endif
+#ifdef S_PEOPLE
+attribute vec4 pBone; attribute vec4 pWeight; attribute vec4 pMove; attribute vec4 pDye; uniform highp sampler2D sMoves;
+mat4 boneAt(float row, float b) { ivec2 q = ivec2(int(mod(row, 2.0)) * WIDE + int(b) * 3, int(row) / 2);
+  return transpose(mat4(texelFetch(sMoves, q, 0), texelFetch(sMoves, q + ivec2(1, 0), 0), texelFetch(sMoves, q + ivec2(2, 0), 0), vec4(0.0, 0.0, 0.0, 1.0))); }
+mat4 poseAt(float row) { mat4 m = boneAt(row, pBone.x) * pWeight.x; if (pWeight.y > 0.0) m += boneAt(row, pBone.y) * pWeight.y;
+  if (pWeight.z > 0.0) m += boneAt(row, pBone.z) * pWeight.z; if (pWeight.w > 0.0) m += boneAt(row, pBone.w) * pWeight.w; return m; }
+#endif`.replaceAll('WIDE', String(WIDE)),
       CUSTOM_VERTEX_MAIN_BEGIN: `
 #ifdef UV1
 sUV = uv;
@@ -67,11 +84,28 @@ sUV = uv;
 sTint = color;
 #else
 sTint = vec4(1.0);
+#endif
+#ifdef S_CARS
+if (sTint.a * 255.0 > 22.5) sTint.rgb *= cDye.rgb;
+#endif
+#ifdef S_PEOPLE
+{ float slot = floor(color.a * 255.0 + 0.5); vec3 dye = pDye.rgb;
+  if (slot > 1.5) dye = pDye.a >= 0.0 ? mix(dye, vec3(0.94, 0.92, 0.88), pDye.a) : dye * (1.0 + pDye.a);
+  if (slot < 0.5) dye = vec3(pMove.w);
+  sTint = vec4(color.rgb * 1.265 * dye, 1.0); }
 #endif`,
       CUSTOM_VERTEX_UPDATE_POSITION: `
+#ifdef S_PEOPLE
+mat4 pose = poseAt(pMove.x); if (pMove.z > 0.0) pose = pose * (1.0 - pMove.z) + poseAt(pMove.y) * pMove.z;
+positionUpdated = (pose * vec4(position * 0.001, 1.0)).xyz;
+#endif
 #ifdef S_LEAVES
 { float w = uAir.z * 1.3 + position.x * 0.35 + position.z * 0.21;
   positionUpdated.xz += vec2(sin(w), cos(w * 0.8)) * 0.035 * clamp(position.y * 0.35, 0.0, 1.6); }
+#endif`,
+      CUSTOM_VERTEX_UPDATE_NORMAL: `
+#ifdef S_PEOPLE
+normalUpdated = mat3(pose) * normal;
 #endif`,
     };
     return {
@@ -81,7 +115,7 @@ ${SAMPLES}${FILM}
 #ifdef S_BUMP
 uniform highp sampler2DArray sSlope;
 #endif
-#ifdef S_LEAVES
+#if defined(S_LEAVES) || defined(S_PEOPLE)
 uniform sampler2D sLeaves;
 #endif
 #ifdef S_GROUND
@@ -91,9 +125,11 @@ float shine; float glow; vec3 dustC;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #ifdef S_LEAVES
-{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.5) discard;
+{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.5 || distance(vEyePosition.xyz, vPositionW) < 2.2) discard; // no leaves in the eye
   baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb;
   baseColor.rgb = mix(baseColor.rgb, dustC, 0.16); normalW = normalize(normalW + vec3(0.0, 0.35, 0.0)); }
+#elif defined(S_PEOPLE)
+{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.45) discard; baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb; }
 #elif defined(S_GROUND)
 { vec2 p = vPositionW.xz; vec3 d = (texture2D(sGround, (p - uBox.xy) * uBox.zw).rgb * 255.0 - 128.0) / 20.0;
   vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
@@ -119,6 +155,9 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 { float l = floor(sTint.a * 255.0 + 0.5), pl = l > ${PICTURES - 1}.5 ? 0.0 : l;
   vec3 c = pic(sUV, pl) * sTint.rgb * sTint.rgb;
   vec3 a = abs(normalW); vec2 q = a.y > 0.6 ? vPositionW.xz : vec2(a.x > a.z ? vPositionW.z : vPositionW.x, vPositionW.y);
+  #ifdef S_CARS
+  q = sUV * 2.0; // dust travels with the car
+#endif
   vec3 cl = texture(sColour, vec3(q / vec2(7.0, 9.0), ${L.CLOUDS}.0)).rgb;
   float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || l > ${PICTURES - 1}.5) ? 0.25 : 1.0;
   float foot = smoothstep(1.5, 0.0, vPositionW.y + cl.r * 1.1) * (1.0 - up);
@@ -134,9 +173,9 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #endif
   if (l == ${L.GLASS}.0) { shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
     glow = uAir.y * step(0.52, k) * (0.35 + 0.5 * fract(k * 9.7)); }
-  if (l == ${L.PAINT}.0) shine = 0.5;
+  if (l == ${L.PAINT}.0 || l > 22.5) shine = 0.5;
   if (l == ${L.GLOW}.0) glow = uAir.y * 5.0;
-  if (l == ${L.GOODS}.0) glow = max(glow, uAir.y * 0.5);
+  if (l == ${L.GOODS}.0) c *= 1.0 + uAir.y * 14.0;
   baseColor.rgb = c; }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
@@ -147,6 +186,16 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
   color.rgb = film(through(color.rgb, d)); }`,
     };
   }
+}
+
+/** People share the air and the film of the town, but have their own picture and their own table of movements. */
+export function peopleSurface(scene: Scene, skin: BaseTexture, moves: BaseTexture, wide: number): StandardMaterial {
+  if (wide !== WIDE) throw new Error('people.json does not fit surface.ts');
+  const m = new StandardMaterial('people', scene);
+  m.specularColor = Color3.Black();
+  m.maxSimultaneousLights = 3;
+  new Surface(m, 'people', false, { colour: skin, slope: null, leaves: skin, moves });
+  return m;
 }
 
 async function pictures(suffix: string, size: number, onBytes: (n: number) => void): Promise<Uint8Array> {
@@ -168,7 +217,7 @@ async function pictures(suffix: string, size: number, onBytes: (n: number) => vo
   return all;
 }
 
-export interface Surfaces { town: StandardMaterial; leaves: StandardMaterial; ground: (pack: SectorPack, picture: BaseTexture) => StandardMaterial; bytes: number; noise: BaseTexture }
+export interface Surfaces { town: StandardMaterial; leaves: StandardMaterial; cars: StandardMaterial; ground: (pack: SectorPack, picture: BaseTexture) => StandardMaterial; bytes: number; noise: BaseTexture }
 
 export async function loadSurfaces(scene: Scene, size: number, bumps: boolean, onBytes: (n: number) => void): Promise<Surfaces> {
   const engine = scene.getEngine();
@@ -184,12 +233,12 @@ export async function loadSurfaces(scene: Scene, size: number, bumps: boolean, o
     const m = new StandardMaterial(role, scene);
     m.specularColor = Color3.Black();
     m.maxSimultaneousLights = 3;
-    new Surface(m, role, bumps && role !== 'leaves', { ...maps, ...more }, pack);
+    new Surface(m, role, bumps && role !== 'leaves' && role !== 'cars', { ...maps, ...more }, pack);
     return m;
   };
   const leafPicture = new Texture('/textures/leaves.webp', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
   leafPicture.anisotropicFilteringLevel = 2;
   const leaves = make('leaves', { leaves: leafPicture });
   leaves.backFaceCulling = false;
-  return { noise: maps.colour, town: make('town'), leaves, ground: (pack, ground) => make('ground', { ground }, pack), bytes: size * size * 4 * PICTURES * 1.33 + (slope ? 512 * 512 * 4 * PICTURES * 1.33 : 0) };
+  return { noise: maps.colour, town: make('town'), cars: make('cars'), leaves, ground: (pack, ground) => make('ground', { ground }, pack), bytes: size * size * 4 * PICTURES * 1.33 + (slope ? 512 * 512 * 4 * PICTURES * 1.33 : 0) };
 }

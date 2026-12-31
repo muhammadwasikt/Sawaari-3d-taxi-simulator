@@ -20,7 +20,7 @@ interface Light { sun: V; sunPower: number; dome: V; domePower: number; earth: V
 const NOON: Light = { sun: [1, 0.93, 0.8], sunPower: 0.62, dome: [0.8, 0.9, 1], domePower: 0.36, earth: [0.5, 0.42, 0.32], top: [0.2, 0.38, 0.68], low: [0.74, 0.76, 0.76], cloud: 0.35, exposure: 1.75, night: 0 };
 const GREY: Light = { sun: [1, 0.97, 0.93], sunPower: 0.22, dome: [1, 0.985, 0.96], domePower: 0.6, earth: [0.4, 0.33, 0.25], top: [0.62, 0.63, 0.67], low: [0.84, 0.81, 0.79], cloud: 1, exposure: 1.4, night: 0 };
 const DUSK: Light = { sun: [1, 0.6, 0.32], sunPower: 0.55, dome: [0.75, 0.72, 0.9], domePower: 0.24, earth: [0.4, 0.3, 0.24], top: [0.2, 0.26, 0.46], low: [0.95, 0.6, 0.36], cloud: 0.5, exposure: 1.65, night: 0.35 };
-const NIGHT: Light = { sun: [0.55, 0.66, 1], sunPower: 0.05, dome: [0.5, 0.6, 0.95], domePower: 0.055, earth: [0.3, 0.26, 0.24], top: [0.008, 0.012, 0.03], low: [0.05, 0.045, 0.05], cloud: 0.3, exposure: 1.9, night: 1 };
+const NIGHT: Light = { sun: [0.55, 0.66, 1], sunPower: 0.07, dome: [0.55, 0.62, 0.9], domePower: 0.1, earth: [0.3, 0.26, 0.24], top: [0.008, 0.012, 0.03], low: [0.05, 0.045, 0.05], cloud: 0.3, exposure: 1.9, night: 1 };
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 function blend(a: Light, b: Light, t: number): Light {
@@ -59,6 +59,15 @@ void main() {
 export class Sky {
   hour = 11;
   grey = 0.85;
+
+  /** An hour of the town takes two minutes; clouds come and go over some hours */
+  pass(dt: number): void {
+    this.hour = (this.hour + dt / 120) % 24;
+    const want = 0.5 + 0.5 * Math.sin(this.hour * 0.55 - 4.2);
+    this.grey += (want - this.grey) * Math.min(1, dt / 90);
+    this.apply();
+  }
+
   private dome: HemisphericLight;
   private sun: DirectionalLight;
   private ball: Mesh;

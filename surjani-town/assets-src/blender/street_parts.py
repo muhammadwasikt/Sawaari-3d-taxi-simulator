@@ -63,8 +63,8 @@ def shop_tyres():
     rub = Look("1c1c1d")
 
     def tyre(x, y, z, r=0.29, flat=True):
-        n = 14 if not LITE[0] else 7
-        prof = [(r - 0.09, -0.05), (r - 0.02, -0.06), (r, -0.03), (r, 0.03), (r - 0.02, 0.06), (r - 0.09, 0.05)]
+        n = 11 if not LITE[0] else 6
+        prof = [(r - 0.09, -0.05), (r - 0.01, -0.055), (r, 0.0), (r - 0.01, 0.055), (r - 0.09, 0.05)] if not LITE[0] else [(r - 0.08, -0.05), (r, -0.05), (r, 0.05), (r - 0.08, 0.05)]
         for (r0, h0), (r1, h1) in zip(prof, prof[1:]):
             for k in range(n):
                 a, b = k / n * math.tau, (k + 1) / n * math.tau
@@ -244,7 +244,7 @@ def pole_foot(p, r):
 
 
 def insulator(p, x, y, z):
-    p.lathe(x, z, [(0.02, y), (0.02, y + 0.08), (0.055, y + 0.09), (0.03, y + 0.13), (0.055, y + 0.14), (0.03, y + 0.18), (0.02, y + 0.22), (0, y + 0.22)], Look("5a3a28"), 7)
+    p.lathe(x, z, [(0.02, y), (0.055, y + 0.09), (0.03, y + 0.13), (0.055, y + 0.15), (0, y + 0.22)], Look("5a3a28"), 6)
 
 
 @part("pole", True)
@@ -261,9 +261,9 @@ def pole():
             p.rod((0, y - 0.45, 0), (s * 0.55, y, 0), 0.02, g, 4)
             insulator(p, s * 0.62, y + 0.09, 0)
     insulator(p, 0.0, 8.66, 0)
-    for k in range(7):                                     # a coil of left-over wire
+    for k in range(4):                                     # a coil of left-over wire
         a = k * 0.35
-        p.ring(0.13, 6.2 + 0.02 * math.sin(k * 2.0), 0.02 * math.cos(k * 1.7), 0.2 + 0.012 * k, 0.007, black, 12)
+        p.ring(0.13, 6.2 + 0.02 * math.sin(k * 2.0), 0.02 * math.cos(k * 1.7), 0.2 + 0.02 * k, 0.012, black, 10, sides=3)
     p.box(-0.16, 0.16, 5.1, 5.5, 0.09, 0.26, Look("b8b9b2"), "", 0.01)
     return p
 

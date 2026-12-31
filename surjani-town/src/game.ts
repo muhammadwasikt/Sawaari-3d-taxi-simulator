@@ -1,18 +1,20 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import { Physics } from './core/physics.ts';
 import { LEVELS, level, settings } from './core/settings.ts';
-import { debugText, place, position, problem, progress, screen } from './core/store.ts';
+import { debugText, hint, place, position, problem, progress, screen, speed } from './core/store.ts';
 import { Follow } from './player/camera.ts';
 import { input } from './player/input.ts';
-import { RUN, WALK, Walker } from './player/walker.ts';
+import { Sound } from './core/sound.ts';
+import { Life, type Will } from './life.ts';
+import type { Actor } from './people/actor.ts';
+import { Crowd } from './people/crowd.ts';
+import { Walker } from './player/walker.ts';
+import { Fleet, type CarPose } from './vehicles/fleet.ts';
+import { Blobs } from './world/blobs.ts';
 import { makeGround } from './world/ground.ts';
 import { fetchWithProgress, type SectorPack } from './world/pack.ts';
 import { Sky } from './world/sky.ts';
@@ -21,7 +23,7 @@ import { Town } from './world/town.ts';
 
 const STEP = 1 / 60;
 /** Bytes of the start pack, for a true bar; a wrong guess only makes the bar uneven */
-const EXPECT = 5_900_000;
+const EXPECT = 11_300_000;
 
 export class Game {
   readonly engine: Engine;
@@ -33,11 +35,17 @@ export class Game {
   follow!: Follow;
   town!: Town;
   sky!: Sky;
-  private body!: Mesh;
+  life!: Life;
+  readonly sound = new Sound();
+  crowd!: Crowd;
+  fleet!: Fleet;
+  blobs!: Blobs;
+  stageCars: CarPose[] = [];
+  /** For the picture of a stage: these are drawn instead of the town's people */
+  stage: Actor[] | null = null;
   /** Only for pictures: an eye without a body */
   free: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
   hidden = false;
-  private heading = 0;
   private rest = 0;
   private clock = 0;
   private counters?: SceneInstrumentation;
@@ -55,6 +63,7 @@ export class Game {
     this.engine.onContextLostObservable.add(() => { input.release(); if (screen.get() === 'play') screen.set('pause'); });
     this.resize();
     settings.on(() => this.resize());
+    screen.on(() => { if (screen.get() === 'play') this.sound.wake(); else this.sound.sleep(); });
     addEventListener('resize', () => this.resize());
   }
 
@@ -74,11 +83,15 @@ export class Game {
     let bytes = 0;
     const add = (n: number) => progress.set(Math.min(0.9, (bytes += n) / EXPECT));
     const q = LEVELS[level()];
-    const [json, picture, table, blob, surfaces] = await Promise.all([
+    const [json, picture, table, blob, folk, folkBlob, cars, carBlob, surfaces] = await Promise.all([
       fetchWithProgress('/packs/s01.json', add),
       fetchWithProgress('/packs/s01-ground.png', add),
       fetchWithProgress('/packs/kit.json', add),
       fetchWithProgress('/packs/kit.bin', add),
+      fetchWithProgress('/packs/people.json', add),
+      fetchWithProgress('/packs/people.bin', add),
+      fetchWithProgress('/packs/cars.json', add),
+      fetchWithProgress('/packs/cars.bin', add),
       loadSurfaces(this.scene, q.texture, q.shadows > 0, add),
       Physics.load(),
     ]);
@@ -89,19 +102,21 @@ export class Game {
     this.town = new Town(this.scene, this.pack, read(table), blob, surfaces, this.sky);
     this.physics = new Physics(this.pack, this.town.plan.houses, this.town.plan.streets.items);
     this.walker = new Walker(this.physics, this.pack.start[0], this.pack.start[1]);
-    this.heading = this.pack.start[2];
     this.follow = new Follow(this.camera, this.physics);
-    this.follow.yaw = this.heading;
+    this.follow.yaw = this.pack.start[2];
     const url = URL.createObjectURL(new Blob([picture], { type: 'image/png' }));
     await makeGround(this.scene, this.pack, url, surfaces);
     URL.revokeObjectURL(url);
     this.town.update(this.walker.now.x, this.walker.now.z, level());
     await this.town.settle();
-    this.body = CreateCapsule('player', { height: 1.72, radius: 0.26, tessellation: 12 }, this.scene);
-    const cloth = new StandardMaterial('cloth', this.scene);
-    cloth.diffuseColor = new Color3(0.2, 0.33, 0.55);
-    cloth.specularColor = Color3.Black();
-    this.body.material = cloth;
+    this.crowd = new Crowd(this.scene, read(folk), folkBlob);
+    this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars);
+    this.blobs = new Blobs(this.scene);
+    this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker);
+    this.life.heading = this.follow.yaw;
+    this.life.counts = { traffic: q.traffic, people: q.people };
+    this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
+    this.life.arrive();
     progress.set(0.95);
     await this.scene.whenReadyAsync();
     progress.set(1);
@@ -139,35 +154,56 @@ export class Game {
     await this.scene.whenReadyAsync();
   }
 
+  private will: Will = { x: 0, y: 0, run: false, jump: false, use: false, brake: false, yaw: 0 };
   private step(): void {
-    const { move } = input;
-    const strong = Math.hypot(move.x, move.y);
-    const pace = strong < 0.05 ? 0 : input.isDown('run') ? RUN * strong : WALK * Math.max(0.35, strong);
-    const s = Math.sin(this.follow.yaw), c = Math.cos(this.follow.yaw);
-    const dx = move.x * c + move.y * s, dz = move.y * c - move.x * s;
-    const n = pace / (strong || 1);
-    if (input.take('jump')) this.walker.jump();
-    this.walker.step(STEP, dx * n, dz * n);
-    this.physics.step();
-    if (pace) {
-      const want = Math.atan2(dx, dz);
-      this.heading += Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading)) * 0.2;
-    }
+    const w = this.will;
+    w.x = input.move.x; w.y = input.move.y; w.run = input.isDown('run');
+    w.jump = input.take('jump'); w.use = input.take('use'); w.yaw = this.follow.yaw;
+    w.brake = input.isDown('brake') || (!!this.life.car && input.isDown('jump'));
+    this.life.step(STEP, w);
   }
 
   private draw(dt: number): void {
-    const { now, before } = this.walker, t = this.rest / STEP;
-    const x = before.x + (now.x - before.x) * t, y = before.y + (now.y - before.y) * t, z = before.z + (now.z - before.z) * t;
-    this.body.position.set(x, y + 0.86, z);
-    this.body.rotation.y = this.heading;
-    this.follow.place(x, y + 1.5, z, 3.3, 0.42, dt);
-    this.body.setEnabled(!this.hidden);
+    const { life } = this, t = this.rest / STEP, play = screen.get() === 'play';
+    this.crowd.begin(); this.fleet.begin(); this.blobs.begin();
+    const eye = this.camera.position, sight = air.far * 0.9, near = LEVELS[level()].near;
+    const fx = Math.sin(this.camera.rotation.y), fz = Math.cos(this.camera.rotation.y);
+    /** Near enough and not behind the eye */
+    const seen = (x: number, z: number, d: number) => d < sight && (d < 6 || ((x - eye.x) * fx + (z - eye.z) * fz) / d > 0.1);
+    const person = (a: Actor, stands: boolean) => {
+      const d = Math.hypot(a.x - eye.x, a.z - eye.z);
+      if (!seen(a.x, a.z, d)) return;
+      this.crowd.add(a, d / near);
+      if (stands && d < 60) this.blobs.add(a.x, a.y, a.z, a.heading, 0.42, 0.36, 0.5);
+    };
+    const car = (c: CarPose) => {
+      const d = Math.hypot(c.x - eye.x, c.z - eye.z);
+      if (!seen(c.x, c.z, d)) return;
+      const s = this.fleet.table[c.kind].size;
+      this.fleet.add(c, d / near);
+      if (d < 90) this.blobs.add(c.x, c.y, c.z, c.yaw, s[0] * 1.25, s[2] * 1.1, 0.78);
+    };
+    if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }
+    else life.draw(play ? dt : 0, t, (a, s) => { if (a !== life.me || !this.hidden) person(a, s); }, car);
+    this.crowd.end(); this.fleet.end(); this.blobs.end();
+
+    const { me } = life, c = life.car;
+    if (c) {
+      const p = c.pose(t);
+      if (play) this.follow.settle(p.yaw, 1.2 + Math.abs(c.speed) * 0.16, dt);
+      this.follow.place(p.x, p.y + 1.45, p.z, { motorcycle: 3.9, rickshaw: 4.9, hatchback: 5.1, van: 5.7 }[c.kind] ?? 5, 0, dt, c.body);
+    } else this.follow.place(me.x, me.y + 1.5, me.z, 3.1, 0.42, dt);
     if (this.free) { this.camera.position.set(this.free.x, this.free.y, this.free.z); this.camera.rotation.set(this.free.pitch, this.free.yaw, 0); }
+    life.eye.x = eye.x; life.eye.z = eye.z; life.eye.yaw = this.camera.rotation.y;
+    if (play) this.sound.update(c?.kind ?? null, c?.speed ?? 0, c?.nature.top ?? 1, input.move.y, input.isDown('horn'), this.walker.grounded ? this.walker.speed * dt : 0);
   }
 
   /** Five times a second: what may wait */
   private slow(): void {
-    const { x, z } = this.walker.now;
+    const { x, z } = this.life.at;
+    if (screen.get() === 'play') this.sky.pass(0.2);
+    hint.set(this.life.say);
+    speed.set(this.life.car ? Math.round(Math.abs(this.life.car.speed) * 3.6) : -1);
     this.town.update(x, z, level());
     position.set({ x, z, heading: this.follow.yaw });
     place.set(this.streetAt(x, z));

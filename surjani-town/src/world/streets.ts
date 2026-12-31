@@ -5,7 +5,8 @@ import { insidePolygon, type SectorPack } from './pack.ts';
 /** A thing beside the road. `face` is the way its front looks, as for houses. r, h: round collider, if any */
 export interface Item { part: string; x: number; y: number; z: number; face: number; s: number; r: number; h: number; tint: number }
 export interface Wire { a: [number, number, number]; b: [number, number, number]; sag: number; thick: number }
-export interface Streets { items: Item[]; wires: Wire[] }
+export interface Parked { kind: string; x: number; z: number; yaw: number; look: number }
+export interface Streets { items: Item[]; wires: Wire[]; parked: Parked[] }
 
 /** Is this spot free of houses, by a margin? */
 class Plots {
@@ -69,7 +70,7 @@ function* along(p: number[], step: number, first: number): Generator<[number, nu
 }
 
 export function planStreets(pack: SectorPack, houses: House[]): Streets {
-  const plots = new Plots(houses), roads = new Roads(pack), items: Item[] = [], wires: Wire[] = [];
+  const plots = new Plots(houses), roads = new Roads(pack), items: Item[] = [], wires: Wire[] = [], parked: Parked[] = [];
   const taken = new Map<number, [number, number, number][]>();
   const cell = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8);
   /** Puts a thing down if nothing else stands there */
@@ -134,6 +135,23 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
     put('lamp', x, z, face, { r: 0.15, h: 7, room: 0.6 });
   }
   for (const [x, z] of pack.pylons) put('pylon', x, z, 0.1, { r: 2.4, h: 6, room: 4 });
+
+  // ---- what stands before the houses, for anybody to take
+  for (const h of houses) {
+    const { plot: p } = h, r = random(h.seed ^ 0x3c6ef372);
+    if (!p.inside || p.apron < 1.1 || r() > (h.kind === 'shops' ? 0.5 : 0.2)) continue;
+    const t = r(), kind = p.apron < 2.6 || t < 0.62 ? 'motorcycle' : t < 0.75 ? 'rickshaw' : t < 0.9 ? 'hatchback' : 'van';
+    const half = { motorcycle: 0.35, rickshaw: 0.7, hatchback: 0.75, van: 0.75 }[kind], long = kind === 'motorcycle' ? 0.95 : 1.7;
+    const deep = Math.max(0, ...h.steps.map((q) => q.deep)), out = p.d / 2 + deep + half + 0.3, along = (r() - 0.5) * Math.max(0, p.w - 1.5);
+    const c = Math.cos(p.face), s = Math.sin(p.face), x = p.x + c * out - s * along, z = p.z + s * out + c * along;
+    if (deep + half * 2 + 0.3 > p.apron + (kind === 'motorcycle' ? 0.5 : 0.2)) continue;
+    const yaw = Math.atan2(-s, c) + (r() < 0.5 ? 0 : Math.PI);
+    if ([-long, long].some((q) => plots.room(x - s * q, z + c * q) < half + 0.1 || roads.room(x - s * q, z + c * q) < (kind === 'motorcycle' ? -0.4 : 0))) continue;
+    const before = items.length;
+    if (!put('', x, z, 0, { room: long + 0.2 })) continue;
+    items.length = before;
+    parked.push({ kind, x, z, yaw, look: h.seed });
+  }
 
   // ---- strips between carriageways: railing by the bus road, bushes and grass in the sunken ones
   pack.strips.forEach((s, n) => {
@@ -207,7 +225,7 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
       items.push({ part: i % 3 === 1 ? 'jersey' : 'roadblock', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, face, s: 1, r: 0, h: 1, tint: 0 });
     }
   }
-  return { items, wires };
+  return { items, wires, parked };
 }
 
 function inStrip(pack: SectorPack, x: number, z: number): boolean {

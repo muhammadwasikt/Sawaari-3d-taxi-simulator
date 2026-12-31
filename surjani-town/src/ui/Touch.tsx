@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { settings } from '../core/settings.ts';
-import { useCell } from '../core/store.ts';
+import { hint, speed, useCell } from '../core/store.ts';
 import { input, type Button } from '../player/input.ts';
-import { useText } from './text.ts';
+import { useText, type Word } from './text.ts';
 
 const REACH = 52;
 
@@ -49,17 +49,29 @@ export function Touch() {
     <div className={`touch${lefty ? ' lefty' : ''}`} style={{ '--b': `${Math.round(64 * buttons)}px` } as React.CSSProperties}>
       <div className="glass" ref={area} />
       <div className="ring" ref={ring}><div className="knob" ref={knob} /></div>
-      <div className="pads"><RunButton /><Pad button="jump" /></div>
+      <Pads />
     </div>
   );
 }
 
-export function Pad({ button, icon }: { button: Button & ('jump' | 'run'); icon?: string }) {
+/** On foot: run and jump. At the wheel: brake and horn */
+function Pads() {
+  const driving = useCell(speed) >= 0, can = useCell(hint);
+  return (
+    <div className="pads">
+      {(can === 'getIn' || can === 'getOut') && <Pad button="use" word={can} />}
+      {driving ? <><Pad button="horn" /><Pad button="brake" /></> : <><RunButton /><Pad button="jump" /></>}
+    </div>
+  );
+}
+
+export function Pad({ button, word }: { button: Exclude<Button, 'use'> | 'use'; word?: Word }) {
   const t = useText();
+  useEffect(() => () => input.press(button, false), [button]);
   return (
     <button className={`pad pad-${button}`} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => { input.press(button, true); e.currentTarget.setPointerCapture?.(e.pointerId); }}
-      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{icon ?? t(button)}</button>
+      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{t(word ?? (button as Word))}</button>
   );
 }
 

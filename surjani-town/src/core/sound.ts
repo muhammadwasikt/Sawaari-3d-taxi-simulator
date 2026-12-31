@@ -1,0 +1,65 @@
+import { settings } from './settings.ts';
+
+const PITCH: Record<string, [low: number, high: number, wave: OscillatorType]> = { motorcycle: [34, 118, 'sawtooth'], rickshaw: [30, 92, 'sawtooth'], hatchback: [26, 84, 'triangle'], van: [24, 74, 'triangle'] };
+const HORN: Record<string, number[]> = { motorcycle: [520, 655], rickshaw: [410, 415], hatchback: [440, 554], van: [370, 466] };
+
+/** Engine, horn and the air of the street, made on the spot: no files to load */
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private out!: GainNode;
+  private engine: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode } | null = null;
+  private horn: { o: OscillatorNode[]; g: GainNode } | null = null;
+  private step = 0;
+
+  /** Browsers allow sound only after a touch or a key */
+  wake(): void {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    try { this.ctx = new AudioContext(); } catch { return; }
+    this.out = this.ctx.createGain();
+    this.out.connect(this.ctx.destination);
+    // Far traffic and wind: soft brown noise
+    const n = this.ctx.sampleRate * 3, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0);
+    let v = 0;
+    for (let i = 0; i < n; i++) { v = v * 0.992 + (Math.random() * 2 - 1) * 0.03; d[i] = v * Math.min(1, i / 9000, (n - i) / 9000); }
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = b; s.loop = true; g.gain.value = 0.35;
+    s.connect(g).connect(this.out); s.start();
+  }
+  sleep(): void { void this.ctx?.suspend(); }
+
+  private tap(): void {
+    const c = this.ctx!, n = 900, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = 'lowpass'; f.frequency.value = 900 + Math.random() * 500; g.gain.value = 0.16;
+    s.connect(f).connect(g).connect(this.out); s.start();
+  }
+
+  update(kind: string | null, speed: number, top: number, gas: number, horn: boolean, walked: number): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const t = c.currentTime;
+    this.out.gain.setTargetAtTime(settings.get().sound, t, 0.1);
+    if (!kind) { this.step += walked; if (this.step > 0.78) { this.step = 0; this.tap(); } }
+    if (kind && !this.engine) {
+      const a = c.createOscillator(), b = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+      a.type = PITCH[kind][2]; b.type = 'square'; g.gain.value = 0; f.type = 'lowpass';
+      a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start();
+      this.engine = { a, b, g, f };
+    } else if (!kind && this.engine) {
+      const e = this.engine; this.engine = null;
+      e.g.gain.setTargetAtTime(0, t, 0.08); e.a.stop(t + 0.5); e.b.stop(t + 0.5);
+    }
+    if (kind && this.engine) {
+      const [lo, hi] = PITCH[kind], v = Math.abs(speed) / top, gears = kind === 'motorcycle' ? 4 : 3, k = v * gears, turn = v > 0.98 ? 1 : 0.25 + 0.75 * (k - Math.floor(k)) + 0.1 * Math.floor(k) / gears;
+      const f = lo + (hi - lo) * (v < 0.02 ? 0.05 + Math.abs(gas) * 0.2 : turn);
+      this.engine.a.frequency.setTargetAtTime(f, t, 0.06); this.engine.b.frequency.setTargetAtTime(f * 0.501, t, 0.06);
+      this.engine.f.frequency.setTargetAtTime(260 + 900 * Math.abs(gas) + 500 * v, t, 0.08);
+      this.engine.g.gain.setTargetAtTime(0.045 + 0.05 * Math.abs(gas) + 0.03 * v, t, 0.08);
+    }
+    if (horn && kind && !this.horn) {
+      const g = c.createGain(); g.gain.value = 0.09; g.connect(this.out);
+      this.horn = { g, o: HORN[kind].map((q) => { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = q; o.connect(g); o.start(); return o; }) };
+    } else if (!(horn && kind) && this.horn) { const h = this.horn; this.horn = null; h.g.gain.setTargetAtTime(0, t, 0.02); for (const o of h.o) o.stop(t + 0.2); }
+  }
+}

@@ -46,6 +46,11 @@ export async function still(page, file, at, { hour, grey, body = false } = {}) {
     g.walker.place(x, 0.1, z);
     if (hour !== undefined) { g.sky.hour = hour; g.sky.grey = grey; g.sky.apply(); }
     await g.settle();
+    g.life.eye = { x, z, yaw };
+    for (const d of g.life.traffic.list) d.car.free();
+    g.life.traffic.list.length = g.life.walkers.list.length = 0;
+    g.life.arrive();
+    for (let i = 0; i < 240; i++) g.life.step(1 / 60, { x: 0, y: 0, run: false, jump: false, use: false, brake: false, yaw });
     g.free = { x, y: high, z, yaw, pitch }; g.hidden = !body;
     g.frame(0.016); g.frame(0.016);
     const url = document.getElementById('view').toDataURL('image/jpeg', 0.92);

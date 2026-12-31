@@ -23,3 +23,6 @@ export const place = new Cell('');
 export const debugText = new Cell('');
 /** Where the player stands, for the maps; written a few times a second */
 export const position = new Cell({ x: 0, z: 0, heading: 0 });
+/** What the use button would do now, and the speed in km/h, or -1 on foot */
+export const hint = new Cell<'getIn' | 'getOut' | 'slower' | 'noRoom' | ''>('');
+export const speed = new Cell(-1);
