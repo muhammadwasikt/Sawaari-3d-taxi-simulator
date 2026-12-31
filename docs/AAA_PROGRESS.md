@@ -282,7 +282,8 @@ Second round, after looking at pictures (`check-limbs` on the build before: driv
 
 - Riders: hair stays under the helmet, the hands lie on the grips with the fingers round them, mirrors stand on visible stalks, the lamp of the bicycle sits on the stem (`src/3d/riders.ts`, `scripts/cars/bikes.mjs`).
 - Plain dolls, black discs for wheels, jagged arches and cabs without a driver are the distant models of the traffic. They were shown whenever the player's car was more than 36 m away, even right before the camera. Now the distance to the camera counts as well; in the game itself, where the camera follows the car, nothing is drawn more.
-- People who talk: in all four cities none of about 12,000 observed places touches shop goods, benches, bins or posts. The one seen in crates could not be repeated; the second person now keeps 0.4 m instead of 0.2 m.
+- People who talk in Cairo: the crates and awning poles before the shops belong to the walls of the kit and were in no list of obstacles. Nobody stops to talk within 2 m of a shop there now.
+- The canopy of the motorcycle rickshaw is 15 cm higher, clear of the heads on the benches; the passengers have their hands on the thighs.
 
 ## Open
 

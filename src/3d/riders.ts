@@ -119,6 +119,20 @@ function pose(rig: HumanRig, figure: Figure, crankAngle: number | null): THREE.M
       hand.quaternion.copy(_s.multiply(_q.setFromRotationMatrix(_m.copy(PALM[side]).invert().premultiply(LEVEL))));
       hand.updateWorldMatrix(false, true);
     }
+    if (!figure.hands) {
+      // Whoever only sits along has the hands on the thighs
+      const hand = bone(`hand_${side}`);
+      const hip = bone(`thigh_${side}`).getWorldPosition(new THREE.Vector3());
+      const along = bone(`shin_${side}`).getWorldPosition(new THREE.Vector3()).sub(hip);
+      const out = s * (figure.face === -1 ? -1 : 1);
+      reachWith(bone(`arm_${side}`), bone(`forearm_${side}`), hand, hip.addScaledVector(along, 0.45).add(_a.set(out * 0.015, 0.095, 0)), new THREE.Vector3(out * 0.6, -1, 0));
+      const y = along.clone().negate().normalize();
+      const z = new THREE.Vector3(0, -1, 0);
+      z.addScaledVector(y, -z.dot(y)).normalize();
+      hand.parent!.getWorldQuaternion(_s).invert();
+      hand.quaternion.copy(_s.multiply(_q.setFromRotationMatrix(_m.copy(PALM[side]).invert().premultiply(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)))));
+      hand.updateWorldMatrix(false, true);
+    }
     let foot = figure.feet && new THREE.Vector3(s * figure.feet[0], figure.feet[1] + 0.1, figure.feet[2] - 0.03);
     if (figure.crank && crankAngle !== null) {
       const a = crankAngle + (s > 0 ? 0 : Math.PI);

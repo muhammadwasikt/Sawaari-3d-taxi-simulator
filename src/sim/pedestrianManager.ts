@@ -721,6 +721,8 @@ export class PedestrianManager {
 
   /** Benches and chairs of the city. */
   seats: readonly Seat[] = [];
+  /** So far from the walls stand the goods of the shops and the poles of their awnings: nobody stops to talk there. */
+  goodsM = 0;
   /** False on the plainest step, where benches are not drawn. */
   seatsShown = true;
 
@@ -741,6 +743,7 @@ export class PedestrianManager {
       [w.knockOffsetX, w.knockOffsetZ, w.aside] = [x - p.x, z - p.z, 0];
       [w.worldX, w.worldZ, w.headingRad] = [x, z, yaw];
     };
+    const clearOfGoods = (x: number, z: number) => !this.goodsM || ![0.35, 0.7, 1].some((k) => Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6).some((a) => this.ground?.isSolid(x + Math.sin(a) * k * this.goodsM, z + Math.cos(a) * k * this.goodsM)));
     const lonely = (x: number, z: number) => !this.walkers.some((o) => o !== w && !o.resting && Math.hypot(o.worldX - x, o.worldZ - z) < 0.75);
     const seat = !this.seatsShown || this.raining ? undefined : this.seats
       .filter((s) => !s.gone && Math.hypot(s.x - w.worldX, s.z - w.worldZ) < 34 && unseen(s.x, s.z) && lonely(s.x, s.z) && w.path.project(s.x, s.z, 5) !== null && !staying.some((o) => o.stay!.seat === s))
@@ -751,17 +754,17 @@ export class PedestrianManager {
     if (alone) {
       const { x, z, yaw } = alone.stay!;
       const [nx, nz] = [x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95];
-      if (!this.isFree(nx, nz, 0.4) || !lonely(nx, nz) || !unseen(nx, nz)) return;
+      if (!this.isFree(nx, nz, 0.4) || !clearOfGoods(nx, nz) || !lonely(nx, nz) || !unseen(nx, nz)) return;
       stand(nx, nz, yaw + Math.PI + 0.2, null, alone);
       alone.stay!.with = w;
       return;
     }
     // Towards the houses, out of the way of those who walk
     const p = w.path.poseAt(w.along);
-    for (const out of [1.5, 1.1]) {
+    for (const out of [1.5, 1.1, 0.7]) {
       const [x, z] = [w.worldX - p.dirZ * out * w.sideSign, w.worldZ + p.dirX * out * w.sideSign];
       const yaw = Math.atan2(p.dirX, p.dirZ) + (this.dice.next() - 0.5) * 0.6;
-      if (unseen(x, z) && lonely(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
+      if (unseen(x, z) && lonely(x, z) && clearOfGoods(x, z) && this.isFree(x, z, 0.45) && this.isFree(x + Math.sin(yaw) * 0.95, z + Math.cos(yaw) * 0.95, 0.4)) return stand(x, z, yaw, null, null);
     }
   }
 

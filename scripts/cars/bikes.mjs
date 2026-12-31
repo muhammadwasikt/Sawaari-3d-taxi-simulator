@@ -254,8 +254,8 @@ function cart(c, tools) {
   trim('chassis', 'chrome', join(...rail));
   trim('chassis', 'blackMatte', join(box(w * 1.9, 0.012, len - 0.9, 0.004, { at: [0, 0.511, mid] }), ...Array.from({ length: 9 }, (_, i) => box(0.03, 0.01, len - 0.94, 0.003, { at: [(i - 4) * 0.12, 0.52, mid] }))));
   // Canopy on six posts, with a scalloped edge
-  const top = 1.72;
-  trim('chassis', 'chrome', join(...[1, -1].flatMap((s) => [z0 + 0.02, mid, z1 - 0.02].map((z) => rod([s * w, z === mid ? 1.4 : 0.85, z], [s * w, top, z], 0.013))), ...[1, -1].map((s) => rod([s * w, 1.4, z0], [s * w, 1.4, z1], 0.01))));
+  const top = 1.87;
+  trim('chassis', 'chrome', join(...[1, -1].flatMap((s) => [z0 + 0.02, mid, z1 - 0.02].map((z) => rod([s * w, z === mid ? 1.55 : 0.85, z], [s * w, top, z], 0.013))), ...[1, -1].map((s) => rod([s * w, 1.55, z0], [s * w, 1.55, z1], 0.01))));
   // Bent over bows, highest in the middle, so that the rain runs off
   const bow = (x) => 0.085 * (1 - (x / (w * 1.07)) ** 2);
   const roof = solid(new THREE.PlaneGeometry(w * 2.14, len + 0.5, 10, 1).rotateX(-Math.PI / 2), { at: [0, top + 0.045, mid + 0.18] });
@@ -420,7 +420,7 @@ export const BIKES = {
     lamp: [0.78, 0.8], tailAt: [0.96, -0.98], suit: 'blackMatte', trousers: 'blackMatte', helmet: 'blackGloss',
   },
   moto_rickshaw: {
-    kind: 'cart', cart: 0.6, length: 2.95, width: 1.32, height: 1.76, wheelbase: 2.0, wheelRadius: 0.27, wheelWidth: 0.09,
+    kind: 'cart', cart: 0.6, length: 2.95, width: 1.32, height: 1.91, wheelbase: 2.0, wheelRadius: 0.27, wheelWidth: 0.09,
     seat: [0, 0.82, 0.24], grip: [0.3, 0.98, 0.68], peg: [0.17, 0.35, 0.5], lean: 0.08, kneeUp: 0.13, kneeOut: 0.12,
     lamp: [0.84, 0.92], tailAt: [0.77, -1], suit: 'shirt', trousers: 'cabin', helmet: 'hair',
   },

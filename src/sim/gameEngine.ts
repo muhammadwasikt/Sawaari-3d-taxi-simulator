@@ -1085,6 +1085,7 @@ export class SawariGameEngine {
     };
     const { ground } = this.streets;
     this.pedestrians.ground = cityWorld.furniture ? ground : null;
+    this.pedestrians.goodsM = this.saveData.selectedCityId === 'cairo_nile' ? 2 : 0;
     this.pedestrians.seats = cityWorld.seats ?? [];
     this.traffic.ground = ground;
     this.traffic.parked = cityWorld.parked ?? [];
