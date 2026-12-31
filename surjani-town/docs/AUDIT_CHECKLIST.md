@@ -4,7 +4,7 @@ For the auditing session. Check by running the build, not by reading the report.
 
 ## Every gate
 - [ ] Clean clone: `npm ci`, type check, tests and build all pass
-- [ ] Nothing outside `surjani-town/` changed; no secrets; no raw data over 10 MB in git
+- [ ] Nothing outside `surjani-town/` changed; Sawari's `dist/` is byte for byte the same with and without the folder; no secrets; no raw data over 10 MB in git
 - [ ] No console errors in ten minutes of automatic play
 - [ ] Every claim in the devlog of this gate can be repeated
 - [ ] New assets are in the inventory with licence and link; Blender scripts rebuild them
@@ -15,7 +15,7 @@ For the auditing session. Check by running the build, not by reading the report.
 - [ ] No building stands on a road; no floating or sunken house in 200 random samples
 
 ## Looks
-- [ ] Eight fixed camera points in 7B, at noon, evening, night and overcast, compared with the reference
+- [ ] Eight fixed camera points in the gate's sector (from Sector 7 on also in 7B, against the video), at noon, evening, night and overcast, compared with the reference
 - [ ] In any view at most two houses with the same front, never side by side
 - [ ] Contact sheet of every model from four sides: proportions, holes, flipped faces, stretched textures
 - [ ] People: feet do not slide, clothes do not cut through legs, no unnatural joints

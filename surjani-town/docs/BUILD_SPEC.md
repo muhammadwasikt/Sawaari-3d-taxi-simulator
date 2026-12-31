@@ -1,6 +1,13 @@
 # Surjani Town: build specification
 
-A new open-world browser game of Surjani Town, Karachi. It is separate from the Sawari taxi game: everything lives in `surjani-town/`, with its own `package.json`. Do not change files outside that folder, except to copy from them.
+A new open-world browser game of Surjani Town, Karachi. It is separate from the Sawari taxi game: everything lives in `surjani-town/`, with its own `package.json`. Do not change files outside that folder; copy from them where useful.
+
+**Sawari must not break.** Checked on 2026-12-31: with test code in `surjani-town/`, Sawari's `dist/` came out byte for byte the same as without it. Keep it so:
+
+- No change to Sawari's `package.json`, lock file, `vite.config.ts`, `src/`, `public/`, `vercel.json`, `wrangler.jsonc` or workflows. No npm workspaces, no imports across the folder's edge in either direction.
+- Own Cloudflare project, own address, own PWA name, cache and database names (`surjani-*`).
+- Work on the builder's own branch. Nothing goes to `main` until the owner says so, because `main` is Sawari's live site.
+- Before every gate: build Sawari with and without the folder and compare the two `dist/` folders.
 
 One session builds, another audits against `AUDIT_CHECKLIST.md`. The owner has no computer: everything runs in the cloud and is looked at in a phone or desktop browser. Write to the owner in simple Roman Urdu.
 
@@ -8,7 +15,7 @@ One session builds, another audits against `AUDIT_CHECKLIST.md`. The owner has n
 
 1. Babylon.js game in the browser: third person, on foot and driving.
 2. Buildings, roads, vehicles and people modelled in Blender, each from real references looked at first.
-3. All sectors. They open one after another like levels: finish one, the next opens.
+3. All sectors, opening one after another like levels in the order of their numbers, 1 to 16: finish one, the next opens.
 4. Good graphics, and still playable on weak phones.
 5. Responsive on every screen; keyboard, mouse and touch.
 6. Installable PWA that plays offline.
@@ -123,7 +130,7 @@ For each family: look at references, note real sizes in `docs/REFERENCES.md`, mo
 
 ## Sectors as levels
 
-Order: **7, 4, 5, 6, 8, 2, 1, 3, 10, 9, 11, 13, 12, 16, 14, 15.** It starts in 7B, the owner's reference, and moves outward. Sectors 12 to 16 are mostly open land: smaller levels, true to their emptiness, not filled with invented blocks.
+Order, decided by the owner: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16.** The game starts in Sector 1, near Surjani Chowrangi. The video shows 7B; it sets the look of the whole town, and Sector 7 is compared with it street by street when its turn comes. Look for references of each other sector before building it. Sectors 12 to 16 are mostly open land: smaller levels, true to their emptiness, not filled with invented blocks.
 
 - A sector is complete at three stars: its story jobs, enough side jobs, and enough places found. Two stars open the next one, so nobody gets stuck.
 - Jobs use what the sector really has: school run, water tank delivery, puncture help, tea delivery, bazaar shopping, wedding hall trips, kite chase, rickshaw fares, repairing a transformer in load-shedding. At least 6 story jobs and 4 side job kinds in big sectors, 3 and 2 in small ones.
@@ -149,7 +156,7 @@ Also: thin instances, freezing of still meshes, block-level culling, fog that hi
 
 ## Download and offline
 
-- Start pack (engine, player, first streets of 7B) at most 15 MB; a sector pack at most 10 MB; the whole game at most 150 MB.
+- Start pack (engine, player, first streets of Sector 1) at most 15 MB; a sector pack at most 10 MB; the whole game at most 150 MB.
 - Service worker: app shell and start pack are stored at the first visit. Every opened sector is stored, and the next one is fetched ahead on Wi-Fi or by agreement. A screen shows the size of each pack, with download and delete.
 - Ask for persistent storage. A full disk, a broken download and a new version while playing must all be handled without losing progress.
 - Manifest with maskable icons and screenshots; install button where the browser allows it, and instructions for iPhone.
@@ -167,12 +174,12 @@ Commit and push after each step. At each gate write numbers and pictures into `d
 
 | Gate | Content | Passed when |
 | --- | --- | --- |
-| G1 | Map packed; empty 7B with roads and grey blocks; walking, camera, collisions; touch | One can walk every street of 7B on a phone-sized screen |
-| G2 | Blender kit: 4 house fronts, 3 shops, poles, cables, road and dust materials; light and sky | Side by side with the reference, one street of 7B is recognised as Surjani |
+| G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch | One can walk every street of Sector 1 on a phone-sized screen |
+| G2 | Blender kit: 4 house fronts, 3 shops, poles, cables, road and dust materials; light and sky | Side by side with the reference, one street of Sector 1 is recognised as Surjani |
 | G3 | People, motorcycle, rickshaw, hatchback, van; driving, traffic, walkers; doors | Vertical slice: ten minutes of play without a fault |
 | G4 | Quality levels, streaming, PWA offline, deployment | All budgets kept; plays with the network off; public address opened and played |
-| G5 | Sector 7 complete with jobs, stars and saving; Sector 4 opens | The level loop works from start to the next sector |
-| G6 onward | One sector per gate, in the order above, with new models each needs | Same checks for each sector |
+| G5 | Sector 1 complete with jobs, stars and saving; Sector 2 opens | The level loop works from start to the next sector |
+| G6 onward | One sector per gate, 2 to 16 in order, with the new models each needs | Same checks for each sector |
 | Last | Full check of all sectors, credits, benchmarks | Whole checklist passed |
 
 The quality of G2 and G3 decides the game: do not start other sectors before the audit has passed them.
