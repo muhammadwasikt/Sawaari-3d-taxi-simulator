@@ -221,7 +221,7 @@ Nothing carried over; only `/play/?sample`.
 | --- | --- | --- | --- |
 | High | 1,000,000 | 901,000 to 1,095,000 | three fine figures, two cascades of 3072, contact shade within 9 m |
 | Medium | 450,000 | 349,000 to 406,000 | same light and surfaces, two fine figures, no contact shade, two cascades of 2048 |
-| Low | 180,000 | 106,000 to 136,000 | the light picture as in the game, with the colours and things of the lane |
+| Low | 200,000 | 106,000 to 136,000 | the light picture as in the game, with the colours and things of the lane |
 
 - **The look can be carried to Medium** as far as triangles go. Frame rates are **not** known: no real graphics chip here. High is up to 10 % over. Fronts beyond 5 m are flat on Medium (gates without ribs); finer ones cost 600,000 to 750,000, so the middle form of gates and windows needs a better model.
 - **A fault of the whole game mended:** the light forms of all people had holes in their clothes (`lighter()` in `build_people.py` cut bodies open along the seams of the picture and threw away triangles across them). Seen most on Low, on the weakest phones. Now closed, 2,400 and 615 triangles instead of 2,050 and 477.
