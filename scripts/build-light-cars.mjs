@@ -22,7 +22,7 @@ const FOLDER = new URL('../public/assets/models/', import.meta.url);
 const all = [...fs.readFileSync(new URL('../src/config/hdModels.ts', import.meta.url), 'utf8').matchAll(/'(\w+)'/g)].map((m) => m[1]);
 const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
-function lighten(doc, prim, wheel) {
+function lighten(doc, prim, wheel, edge) {
   const name = prim.getMaterial()?.getName() ?? '';
   // Lacquer shows every wrong slope as a stain; plastic and lamps do not
   const paint = /^paint|canopy/.test(name);
@@ -47,7 +47,7 @@ function lighten(doc, prim, wheel) {
   const corners = [...index.getArray()].map((i) => place[i]);
   const attributes = new Float32Array(from.length * 5);
   for (let i = 0; i < from.length; i++) attributes.set([...n.slice(i * 3, i * 3 + 3), ...u.slice(i * 2, i * 2 + 2)], i * 5);
-  const [small] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(corners), new Float32Array(p), 3, attributes, 5, [bend, bend, bend, 0.5, 0.5], null, 0, wheel ? 0.016 : ERRORS[name] ?? 0.008, ['ErrorAbsolute']);
+  const [small] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(corners), new Float32Array(p), 3, attributes, 5, [bend, bend, bend, 0.5, 0.5], null, 0, wheel ? 0.016 : edge ? edge : ERRORS[name] ?? 0.008, ['ErrorAbsolute']);
   if (small.length === 0) return;
   const used = [...new Set(small)];
   const at = new Map(used.map((i, k) => [i, k]));
@@ -68,7 +68,10 @@ for (const body of process.argv.length > 2 ? process.argv.slice(2) : all) {
   const before = count();
   for (const mesh of doc.getRoot().listMeshes()) {
     const wheel = mesh.listParents().some((o) => /^wheel_/.test(o.getName()));
-    for (const prim of mesh.listPrimitives()) lighten(doc, prim, wheel);
+    // The black strips lie in the paint: moved a finger's breadth they sink into it here and there, and look torn
+    const names = mesh.listParents().map((o) => o.getName());
+    const strip = names.includes('bumper_rear_trim') ? 0.003 : names.includes('bumper_front_trim') || names.includes('chassis_trim') ? 0.005 : 0;
+    for (const prim of mesh.listPrimitives()) lighten(doc, prim, wheel, strip);
   }
   await doc.transform(prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }), reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }));
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });

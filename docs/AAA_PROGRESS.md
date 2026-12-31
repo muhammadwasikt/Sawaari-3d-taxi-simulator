@@ -237,7 +237,7 @@ A second photograph, of `main` from the driver's seat: 165 ms (game 32.6, drawin
 
 The view from the seat on the first step of all: mirrors are plain glass (a look into them was a second drawing of the street once a second), and what moves together in the cabin is one mesh. 88 to 67 draw calls, 86 to 64 shader programs, drawing 3.4 to 3.0 ms standing. The box of `?fps=1` names the view and the build.
 
-Light copies of the nine cars for the first quality (`<body>_light.glb`, made by `scripts/build-light-cars.mjs` from the `_hd` ones, which stay untouched): the own taxi has 14,100 triangles in place of 31,300, the SUV 18,000 in place of 44,500; the files are 111 to 246 kB smaller. Three times enlarged, before on the left: `docs/aaa/light_cars.webp`. They are not among the files that every player keeps for offline play: without a connection the full ones serve.
+Light copies of the nine cars for the first quality (`<body>_light.glb`, made by `scripts/build-light-cars.mjs` from the `_hd` ones, which stay untouched): the own taxi has 14,800 triangles in place of 31,300, the SUV 18,900 in place of 44,500; the files are 108 to 232 kB smaller. Three times enlarged, before on the left: `docs/aaa/light_cars.webp`. They are not among the files that every player keeps for offline play: without a connection the full ones serve.
 
 Checks: states, hang, handling, crashes, drop-off, traffic, smooth, corners, start, start-hard, pops on lowest, step (fails on the build before at 232 ms) pass. `check-accidents`: Tokyo 1 of 20 with a fault in the round (a scene of 31.4 s), 0 of 20 when run again. `check-people` fails in the same way on the build before (passenger "in the taxi" while getting in).
 
