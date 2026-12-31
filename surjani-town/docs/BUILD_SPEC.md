@@ -29,6 +29,7 @@ Realism target: the light, materials, street layout and details of the real plac
 | Blender | `pip install bpy` gives Blender 5.3.1 for Python 3.13 (428 MB). A Cycles render and a GLB export were run and work. There is no graphics chip: render with Cycles on the CPU, small and with few samples |
 | Engine | `@babylonjs/core` 9.40.0 on npm, Apache-2.0 |
 | Buildings | Overture release 2026-12-16.0: 86,255 footprints in a 9.2 km square around 25.036, 67.066 (Google Open Buildings 62,479; Microsoft 23,746; the rest OSM). None has a height and 4 have floors, so heights must be generated |
+| Better buildings, found later | Google Open Buildings v3 directly: 176,035 footprints in the same square, 160,394 with a height. Use these; see `STREET_VIEWS.md` |
 | Footprint area | 10% under 18 m2, median 65, 90% under 216, 99% under 975 |
 | Roads | Overture 21,410 segments in the same square; OSM has main roads, streets and lanes |
 | Sectors | OSM has 34 name points for sectors 1 to 16, in `data/sectors.json`. It has no boundaries |
@@ -102,6 +103,8 @@ surjani-town/
 
 ### From footprints to streets
 
+Every street gets its own profile, and the houses come from Google Open Buildings with their heights, not from Overture: see `STREET_VIEWS.md`, which goes before the general rules below.
+
 1. Assign buildings to sectors, clip to roads, drop those under 12 m2 or overlapping a road.
 2. A long footprint in the data is usually a row of houses: cut it into plots 5.5 to 9 m wide, across the street side.
 3. Find the side that faces the street. Choose floors, front style, gate, plinth and wear from a seed made of the building's id, so that the same house always looks the same.
@@ -165,8 +168,42 @@ Also: thin instances, freezing of still meshes, block-level culling, fog that hi
 
 - From 320 px wide to 4K, portrait and landscape, notches respected, text readable at arm's length, touch targets at least 44 px. Landscape is suggested on phones, not forced.
 - Touch: floating stick, look area, run, jump, enter, brake, horn; size and side can be set. Desktop: WASD, mouse, Shift, Space, E, M, Esc. Gamepad if time allows.
-- Languages: Roman Urdu, Urdu (right to left) and English.
+- Language: English only, for every menu, HUD text, job, subtitle, error and install text (owner's decision). Shop signs and wall paintings in the streets stay Urdu and English mixed, as in the real place: they are scenery.
 - Loading picture with true progress, start screen, pause, map, minimap, settings, credits, error screen with retry, and recovery when the graphics context is lost.
+
+## Two parts: a website, and the game on its own screen
+
+Owner's decision. `/` is a full website that presents the game; `/play` is the game alone, full window, nothing around it. A large **Play now** button on every page of the site leads to `/play`. The rules of the next section hold for `/play` only.
+
+**Home page**, in this order: hero with real gameplay film and Play now; what one does in the game; the sectors with their state; pictures; vehicles and people; works on phones and offline, how to install; how it was made from real map data; the maker with photo and bio; questions; footer with all pages.
+
+**Pages:** About and maker's bio, How to play, Controls, Sectors (one overview, and a page for a sector only once it is playable and has something of its own to say), Vehicles, Phones and offline, Making of, FAQ, Changelog, Credits and licences, Contact, Privacy (with cookies and ads), Terms, 404.
+
+- **Content:** English, written for this game, with facts and pictures taken from the game itself. No copied text from Sawari, no thin or doorway pages, no invented numbers, reviews, awards or player counts. Nothing is announced as ready before it is.
+- **Film and pictures** are recorded from the real game, not before G3 has passed. Until then the site stays unpublished. Film: MP4 and WebM, silent, with a still picture first, loaded late.
+- **Bio:** Muhammad Wasi Imran Khatri. Take facts, links and photo from Sawari's `site/` (copy the files, do not link across). Anything more must come from the owner.
+- **SEO:** real HTML rendered at build time, readable without JavaScript; own title, description, canonical and share picture per page; `sitemap.xml`, `robots.txt`; internal links; JSON-LD for VideoGame, Person, VideoObject, FAQPage and BreadcrumbList that says only what the page shows.
+- **AEO and GEO:** each page begins with a direct answer in two or three sentences; questions as headings; tables for facts; sources named; `llms.txt`; answer engines allowed in `robots.txt`. No ranking is promised.
+- **AdSense:** the owner's one existing publisher account, with this site added to it; `ads.txt` and the id from an environment variable. Ads only in long articles, marked, never on `/play`, Contact, Privacy or Terms, and never near Play now, where they could be clicked by mistake. Auto ads off. A certified consent tool for EEA, UK and Switzerland. No approval is promised.
+- **Weight:** the site never loads the game's code or packs. Largest content under 2.5 s on a slow 4G phone, layout shift under 0.1, home page under 1 MB before the film.
+- **PWA:** installs the game: `start_url` and scope serve `/play`; the service worker must not hold back new versions of the site's pages.
+- Look at Sawari's `site/`, `docs/SEO.md` and `docs/ADSENSE.md` for what worked. Copy the method, not the words.
+
+## It must feel like a game, not a website
+
+Owner's decision: the interface and graphics are those of a real console or mobile open-world game.
+
+- **The 3D world is always behind the interface.** The start screen is a live view of a Surjani street with a slow camera, moving traffic and changing light. Menus lie over the running, dimmed world. No white pages, page headers, footers, link lists, cards in a grid, form look or scrolling page.
+- **Flow:** short studio card, logo over the live street, "Press any key" or "Tap to start", then the main menu: Continue, New Game, Sectors, Garage, Settings, Credits. Pressing Continue glides the camera down to the player without a cut.
+- **HUD:** round turning minimap with route and job marks, stamina, money, job goal with distance, speed and gear while driving, button hints that change with keyboard, touch or gamepad, sector name fading in on arrival. Hidden when not needed. Nothing covers the middle.
+- **Sector choice** is a 3D table map of the town: open sectors lit, closed ones dark with a lock, stars above, camera flying from one to the next.
+- **Moments:** job passed, stars earned and sector opened are staged with camera, sound and motion. Loading shows a scene of the game with a tip and true progress.
+- **One visual language**, taken from Karachi truck and rickshaw art: deep dark base, one strong warm accent, a condensed display typeface (OFL), own icon set. Ornament only in frames and moments. No emoji, no default browser controls, no system font.
+- **Feel:** every button answers within 100 ms with sound and motion; vibration on phones; menus work fully with keyboard and gamepad focus. Movement at 60 per second by transform and opacity only.
+- **Sound:** wind, traffic, horns, birds, distant market, footsteps by ground, engines by vehicle. All licensed or made by us. No recording of the call to prayer as an effect or in a menu.
+- **Browser traces removed:** full screen offered at start, orientation lock where allowed, no text selection, no long-press menu, no pull to refresh, no double-tap zoom, no address bar jumps.
+- **Picture:** filmic tone mapping, a colour grade with warm dust for Karachi, haze with depth, soft bloom at night, camera with weight: slight lag, sway while running, wider view at speed. The cheap parts of this also run on Low.
+- The HUD has a size setting and stays readable in sunlight: pretty never beats legible.
 
 ## Order of work and gates
 
@@ -174,10 +211,10 @@ Commit and push after each step. At each gate write numbers and pictures into `d
 
 | Gate | Content | Passed when |
 | --- | --- | --- |
-| G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch | One can walk every street of Sector 1 on a phone-sized screen |
+| G1 | Map packed; Sector 1 with roads and grey blocks; walking, camera, collisions; touch; first game-like HUD and start screen over the live world | One can walk every street of Sector 1 on a phone-sized screen |
 | G2 | Blender kit: 4 house fronts, 3 shops, poles, cables, road and dust materials; light and sky | Side by side with the reference, one street of Sector 1 is recognised as Surjani |
 | G3 | People, motorcycle, rickshaw, hatchback, van; driving, traffic, walkers; doors | Vertical slice: ten minutes of play without a fault |
-| G4 | Quality levels, streaming, PWA offline, deployment | All budgets kept; plays with the network off; public address opened and played |
+| G4 | Quality levels, streaming, PWA offline; the website with all its pages; deployment | All budgets kept; plays with the network off; public address opened and played; website section of the checklist passed |
 | G5 | Sector 1 complete with jobs, stars and saving; Sector 2 opens | The level loop works from start to the next sector |
 | G6 onward | One sector per gate, 2 to 16 in order, with the new models each needs | Same checks for each sector |
 | Last | Full check of all sectors, credits, benchmarks | Whole checklist passed |
