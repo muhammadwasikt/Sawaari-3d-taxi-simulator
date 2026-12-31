@@ -223,7 +223,7 @@ async function pictures(suffix: string, size: number, onBytes: (n: number) => vo
   return all;
 }
 
-export interface Surfaces { town: StandardMaterial; leaves: StandardMaterial; cars: StandardMaterial; ground: (pack: SectorPack, picture: BaseTexture) => StandardMaterial; bytes: number; noise: BaseTexture }
+export interface Surfaces { town: StandardMaterial; leaves: StandardMaterial; cars: StandardMaterial; glass: StandardMaterial; ground: (pack: SectorPack, picture: BaseTexture) => StandardMaterial; bytes: number; noise: BaseTexture }
 
 export async function loadSurfaces(scene: Scene, size: number, bumps: boolean, onBytes: (n: number) => void): Promise<Surfaces> {
   const engine = scene.getEngine();
@@ -244,7 +244,9 @@ export async function loadSurfaces(scene: Scene, size: number, bumps: boolean, o
   };
   const leafPicture = new Texture('/textures/leaves.webp', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
   leafPicture.anisotropicFilteringLevel = 2;
+  const glass = make('cars');
+  glass.alpha = 0.42; glass.backFaceCulling = false; glass.disableDepthWrite = true;
   const leaves = make('leaves', { leaves: leafPicture });
   leaves.backFaceCulling = false;
-  return { noise: maps.colour, town: make('town'), cars: make('cars'), leaves, ground: (pack, ground) => make('ground', { ground }, pack), bytes: size * size * 4 * PICTURES * 1.33 + (slope ? 512 * 512 * 4 * PICTURES * 1.33 : 0) };
+  return { noise: maps.colour, town: make('town'), cars: make('cars'), glass, leaves, ground: (pack, ground) => make('ground', { ground }, pack), bytes: size * size * 4 * PICTURES * 1.33 + (slope ? 512 * 512 * 4 * PICTURES * 1.33 : 0) };
 }

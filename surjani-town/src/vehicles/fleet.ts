@@ -9,9 +9,9 @@ import type { Clip } from '../people/actor.ts';
 import type { Colour } from '../world/layers.ts';
 
 interface Lod { v: number; at: number; idx: number; i: number }
-type Part = 'body' | 'steer' | 'wheel';
+type Part = 'body' | 'steer' | 'wheel' | 'glass';
 export interface CarKind {
-  /** x, y, z, steers */ wheels: [number, number, number, number][]; r: number; /** the steering axis: height, z */ axis?: [number, number];
+  /** x, y, z, steers */ wheels: [number, number, number, number][]; r: number; /** the steering axis: height, z */ axis?: [number, number]; /** z of the upright line the front wheel turns about, if another */ fork?: number;
   /** half width, half height, half length */ size: [number, number, number];
   /** how one sits, and where the hips are: x, y, z. The first drives */ seats: [Clip, number, number, number][];
   /** where one stands to get in: x beside, z */ door: [number, number];
@@ -29,7 +29,7 @@ export class Fleet {
   private sets = new Map<string, Partial<Record<Part, Set[]>>>();
   private a = new Matrix(); private b = new Matrix(); private c = new Matrix();
 
-  constructor(scene: Scene, readonly table: CarTable, blob: ArrayBuffer, material: StandardMaterial) {
+  constructor(scene: Scene, readonly table: CarTable, blob: ArrayBuffer, paint: StandardMaterial, glass: StandardMaterial) {
     const engine = scene.getEngine();
     for (const [name, kind] of Object.entries(table)) {
       const parts: Partial<Record<Part, Set[]>> = {};
@@ -43,7 +43,7 @@ export class Fleet {
           mesh.setVerticesBuffer(new VertexBuffer(engine, new Uint8Array(blob, l.at + l.v * 24, l.v * 4), VertexBuffer.ColorKind, false, false, 4, false, 0, 4, VertexBuffer.UNSIGNED_BYTE, true, true));
           mesh.setIndices(new Uint16Array(blob, l.idx, l.i), l.v);
           mesh.setBoundingInfo(new BoundingInfo(new Vector3(-1, 0, -2), new Vector3(1, 2, 2)));
-          mesh.material = material;
+          mesh.material = part === 'glass' ? glass : paint;
           mesh.hasVertexAlpha = false;
           mesh.alwaysSelectAsActiveMesh = mesh.doNotSyncBoundingInfo = mesh.receiveShadows = true;
           mesh.isPickable = false;
@@ -66,6 +66,7 @@ export class Fleet {
     Matrix.RotationYawPitchRollToRef(v.yaw, v.pitch, v.roll, a);
     a.setTranslationFromFloats(v.x, v.y, v.z);
     this.put(parts.body![lod], a, v.dye);
+    if (parts.glass) this.put(parts.glass[lod], a, v.dye);
     if (parts.steer) {
       Matrix.RotationYToRef(v.steer, b);
       const z = kind.axis![1];
@@ -80,7 +81,7 @@ export class Fleet {
       Matrix.RotationXToRef(flip ? -v.spin : v.spin, b);
       Matrix.RotationYToRef((turns ? v.steer : 0) + flip, c);
       b.multiplyToRef(c, b);
-      if (kind.axis && turns) { const d = z - kind.axis[1]; b.setTranslationFromFloats(Math.sin(v.steer) * d, y, kind.axis[1] + Math.cos(v.steer) * d); } else b.setTranslationFromFloats(x, y, z);
+      if (kind.axis && turns) { const o = kind.fork ?? kind.axis[1], d = z - o; b.setTranslationFromFloats(Math.sin(v.steer) * d, y, o + Math.cos(v.steer) * d); } else b.setTranslationFromFloats(x, y, z);
       b.multiplyToRef(a, c);
       this.put(parts.wheel![lod], c, v.dye);
     }

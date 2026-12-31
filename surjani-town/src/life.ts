@@ -207,9 +207,8 @@ export class Life {
       vehicle(p);
       let r = this.riders.get(d.look);
       if (!r) {
-        const closed = d.car.kind === 'hatchback' || d.car.kind === 'van';
-        r = closed ? [] : Array.from({ length: d.riders }, (_, i) => {
-          const list = i === 0 || (d.look >> i) % 3 === 0 ? MEN : i === 2 && d.car.kind === 'motorcycle' ? ['boy_kameez', 'girl_frock'] : WOMEN;
+        r = Array.from({ length: d.riders }, (_, i) => {
+          const list = i === 0 || (d.look >> i) % 3 === 0 ? MEN : WOMEN;
           return { ...dress(list[(d.look >> (i * 3)) % list.length], d.look + i), x: 0, y: 0, z: 0, heading: 0, clip: 'sit', t: 0, from: 'sit', fade: 0, fromT: 0 };
         });
         if (this.riders.size > 120) this.riders.clear();
@@ -230,7 +229,7 @@ export class Life {
         me.heading = g.h + Math.atan2(Math.sin(p.yaw - g.h), Math.cos(p.yaw - g.h)) * k;
         me.from = 'idle'; me.fromT = 0; me.fade = 1 - k; me.lean = 0;
       }
-      if (!(this.seat >= 1 && (car.kind === 'hatchback' || car.kind === 'van'))) person(me, false);
+      person(me, false);
       return;
     }
     const { now, before } = walker, v = walker.speed;

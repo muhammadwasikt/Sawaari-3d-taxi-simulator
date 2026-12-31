@@ -13,6 +13,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from PIL import Image, ImageEnhance
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import ConvexHull
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,7 +22,8 @@ SRC = sys.argv[1]
 BONES = ["hips", "spine", "chest", "neck", "head"] + [f"{b}_{s}" for s in "lr" for b in ("clavicle", "arm", "forearm", "hand", "thigh", "shin", "foot", "toe")]
 BID = {b: i for i, b in enumerate(BONES)}
 FPS = 30
-CELL = 512
+CELL = 384
+ROWS = 7      # height of the picture in cells: four rows of two bodies, then their cloth without colour
 SHIRT, SECOND, FIXED = 1, 2, 0
 rng = np.random.default_rng(3)
 
@@ -38,6 +40,7 @@ def coarse(n):
 
 class Body:
     def __init__(self, name):
+        self.name = name
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, name + ".glb"))
         new = set(bpy.data.objects) - before
@@ -71,6 +74,18 @@ class Body:
         for o in new:
             if o.type == "MESH":
                 bpy.data.objects.remove(o)
+
+    def mean_colour(self):
+        px = np.asarray(self.image.convert("RGB"), float) / 255
+        h, w = px.shape[:2]
+        uv = self.uv.mean(1)
+        return px[np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)]
+
+    def to_cloth(self, uv):
+        """From the body's own picture to the same place in its picture without colour; both in shares of the whole sheet"""
+        x, y = self.cloth_at
+        u, v = uv[:, 0] * 2, (1 - uv[:, 1]) * 1.25          # in cells: the body's part is the first one
+        return np.column_stack([-(x + np.clip(u, 0, 1)) - 1, y + np.clip(v, 0, 1)])   # below nought: already placed
 
     def of(self, *names):
         return np.isin(self.main, [BID[n] for n in names])
@@ -274,7 +289,7 @@ def sleeves(d, slot, wrist=0.045, end=0.96, colour=(1, 1, 1)):
 
 def shalwar(d, slot, colour=(1, 1, 1), cuff=0.058, wide=1.0):
     for s in "lr":
-        limb(d, (f"thigh_{s}", f"shin_{s}", f"foot_{s}"), (0.098 * wide, 0.092 * wide, cuff), slot, colour, K=12, n=14, t0=0.12, t1=1.0, folds=0.009, root="hips", bunch=0.13)
+        limb(d, (f"thigh_{s}", f"shin_{s}", f"foot_{s}"), (0.098 * wide, 0.092 * wide, cuff), slot, colour, K=12, n=14, t0=0.12, t1=1.05, folds=0.009, root="hips", bunch=0.13)
 
 
 def collar(d, slot, colour=(1, 1, 1)):
@@ -359,11 +374,10 @@ def beard(d, colour, long=0.0):
     b = d.b
     h = b.v[b.of("head")]
     top, front = h[:, 2].max(), h[:, 1].min()
-    chin = top - 0.232
+    chin = h[h[:, 1] < front + 0.05][:, 2].min() + 0.006
     c = b.v[b.tri].mean(1)
     n = b.nor.mean(1)
-    on = (b.main[b.tri] == BID["head"]).all(1) & (c[:, 2] < chin + 0.055 - 0.35 * np.maximum(0, 0.045 - (np.abs(c[:, 0])))) & (c[:, 2] > chin - 0.02) & (c[:, 1] < front + 0.115)
-    on &= ~((np.abs(c[:, 0]) < 0.03) & (c[:, 2] > chin + 0.034))
+    on = (b.main[b.tri] == BID["head"]).all(1) & (c[:, 2] < chin + 0.03 + 0.95 * np.maximum(0, np.abs(c[:, 0]) - 0.03)) & (c[:, 2] > chin - 0.02) & (c[:, 1] < front + 0.115)
     t = b.tri[on].reshape(-1)
     nor = b.nor[on].reshape(-1, 3)
     p = b.v[t] + nor * 0.006
@@ -371,82 +385,254 @@ def beard(d, colour, long=0.0):
     d.add(p, nor, np.tile([CLOTH[0] + 0.1, CLOTH[1] + 0.05], (len(p), 1)), colour, FIXED, b.w[t])
 
 
+SLEEVE = {"man_a": 1.45, "man_b": 1.92, "man_c": 1.95, "officer": 0.72, "woman_a": 1.9, "woman_b": 1.9, "woman_c": 0.75}
+
+
+def cut(b, faces, planes=(), offset=0.0, calm=0):
+    """A piece of the body's own surface as cloth: cut clean by planes (point, way that falls off), calmed, and held off the
+    skin by an offset. It keeps the weights of the body, so it moves as the body moves. Gives corners like Dress.add."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    t = b.tri[faces]
+    key, inv = np.unique(np.round(b.v[t.reshape(-1)], 4), axis=0, return_inverse=True)
+    first = np.zeros(len(key), int)
+    first[inv.reshape(-1)] = t.reshape(-1)
+    bm = bmesh.new()
+    layers = [bm.verts.layers.float.new(n) for n in BONES]
+    uv = bm.loops.layers.uv.new("uv")
+    vs = []
+    for k, p in enumerate(key):
+        v = bm.verts.new(p)
+        for l, w in zip(layers, b.w[first[k]]):
+            v[l] = w
+        vs.append(v)
+    for ids, u in zip(inv.reshape(-1, 3), b.uv[faces]):
+        if len(set(ids)) < 3:
+            continue
+        try:
+            f = bm.faces.new([vs[q] for q in ids])
+        except ValueError:
+            continue
+        for l, c in zip(f.loops, u):
+            l[uv].uv = c
+    for co, no in planes:
+        bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=co, plane_no=no, clear_outer=True)
+    bm.normal_update()
+    if calm:
+        skin = BVHTree.FromPolygons([tuple(p) for p in b.v], [tuple(q) for q in b.tri.tolist()])
+        rim = {v for e in bm.edges if len(e.link_faces) < 2 for v in e.verts}
+        for _ in range(calm):
+            bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v not in rim], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        for v in bm.verts:
+            co, no, _, _ = skin.find_nearest(v.co)
+            if co is not None and (v.co - co).dot(no) < offset:
+                v.co = co + no * offset
+        bm.normal_update()
+    elif offset:
+        move = [(v, v.normal * offset) for v in bm.verts]
+        for v, m in move:
+            v.co += m
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.normal_update()
+    P, N, U, Wt = [], [], [], []
+    for f in bm.faces:
+        for l in f.loops:
+            P.append(l.vert.co[:]); N.append(l.vert.normal[:]); U.append(l[uv].uv[:]); Wt.append([l.vert[q] for q in layers])
+    bm.free()
+    w = np.array(Wt)
+    return np.array(P), np.array(N), np.array(U), w / np.maximum(w.sum(1, keepdims=True), 1e-9)
+
+
+def hood(d, slot, colour=(1, 1, 1), face="open", ease=0.014):
+    """The part of a dupatta or hijab that lies on the head and closes round the neck"""
+    b = d.b
+    head = b.v[b.of("head", "neck")]
+    top, neck, K = head[:, 2].max(), b.head["neck"][2], 28
+    G, Q, last, dark = [], [], None, []
+    zs = [top + 0.012, top - 0.004, top - 0.022, top - 0.05, top - 0.085, top - 0.115, top - 0.145, top - 0.175, top - 0.205, top - 0.235]
+    zs += list(np.linspace(top - 0.262, neck - 0.012, 4))
+    for i, z in enumerate(zs):
+        r = ring_of(head, z - 0.012, z + 0.012, ease, K) if 1 < i < 10 else None
+        if i >= 10:
+            r = ring_of(b.v[b.of("neck", "head", "chest")][np.abs(b.v[b.of("neck", "head", "chest")][:, 0]) < 0.12], z - 0.02, z + 0.02, 0.022 + 0.012 * (i - 9), K)
+            r = r * 0.6 + last * 0.4
+        if r is None:
+            r = ring_of(head, top - 0.034, top - 0.012, 0, K)
+            c = r.mean(0)
+            r = c + (r - c) * (0.02 if i == 0 else 0.72)
+        if 7 < i < 10:
+            r = last * 0.5 + r * 0.5
+        last = r
+        ang = np.arange(K) / K * math.tau
+        f = 0.05 * smooth(8, 12, i) * np.sin(ang * 5 + i * 0.7)
+        r = r.mean(0) + (r - r.mean(0)) * (1 + f)[:, None]
+        dark.append(np.clip(0.95 + f * 4, 0.7, 1.05))
+        G.append(np.column_stack([r, np.full(K, z)]))
+        t = smooth(top - 0.2, neck + 0.02, z)
+        low = smooth(neck + 0.05, neck - 0.02, z) * 0.6
+        Q.append([W(head=1 - t, neck=t * (1 - low), chest=t * low)] * K)
+    G = np.array(G)
+    eyes = top - 0.115
+
+    def hole(i, k):
+        z = (G[i, 0, 2] + G[i + 1, 0, 2]) / 2
+        a = min(k + 0.5, K - k - 0.5) / K * 360
+        return a < 58 and eyes + 0.047 > z > top - 0.232 if face == "open" else a < 50 and eyes + 0.022 > z > eyes - 0.02
+    d.sheet(G, np.array(Q), slot, colour, both=True, hole=hole, shade=np.array(dark))
+
+
 # ---------------------------------------------------------------- the people
-def dressed(b, kind, tone, grey=False):
+def dressed(b, kind, tone):
+    """Upper cloth is cut from the figure's own shirt or jacket and dyed; only what hangs free is a loft."""
     d = Dress(b)
     m = b.main[b.tri]
-    is_ = lambda *names: np.isin(m, [BID[n] for n in names]).all(1)
-    neck = b.head["neck"][2]
-    hem = b.head["shin_l"][2]
-    top = neck - 0.035
     c = b.v[b.tri].mean(1)
-    head = np.isin(m, [BID["head"], BID["neck"]]).any(1) & (c[:, 2] > neck - 0.045)
-    ankle = b.head['foot_l'][2]
-    hands, feet = is_("hand_l", "hand_r"), np.isin(m, [BID[n] for n in ("foot_l", "foot_r", "toe_l", "toe_r")]).any(1) & (c[:, 2] < ankle + 0.035)
-    wrist = np.zeros(len(m), bool)
-    for s in "lr":
-        a, e = b.head[f"forearm_{s}"], b.head[f"hand_{s}"]
-        q = ((c - a) @ (e - a)) / ((e - a) @ (e - a))
-        wrist |= np.isin(m, [BID[f"forearm_{s}"], BID[f"hand_{s}"]]).all(1) & (q > 0.86)
-    white = (0.86, 0.84, 0.8)
+    names = lambda *n: np.isin(m, [BID[q] for q in n])
+    hip, neck, knee, ankle = b.head["hips"][2], b.head["neck"][2], b.head["shin_l"][2], b.head["foot_l"][2]
+    colour = b.mean_colour()                                     # of every face, from the picture
+    is_skin = (colour[:, 0] > colour[:, 1] * 1.14) & (colour[:, 1] > colour[:, 2] * 1.04) & (colour[:, 0] - colour[:, 2] > 0.13)
+    head = names("head", "neck").any(1) & (c[:, 2] > neck - 0.03)
+    hands = names("hand_l", "hand_r").all(1)
+    # Where the sleeve ends, counted from the shoulder: 1 is the elbow, 2 the wrist. Near that line the picture decides
+    along = np.zeros(len(m))
+    for q in "lr":
+        a, e, h = b.head[f"arm_{q}"], b.head[f"forearm_{q}"], b.head[f"hand_{q}"]
+        side = c[:, 0] * (1 if q == "l" else -1) > 0
+        up, lo = ((c - a) @ (e - a)) / ((e - a) @ (e - a)), ((c - e) @ (h - e)) / ((h - e) @ (h - e))
+        along = np.where(side, np.where(lo > 0, 1 + lo, np.minimum(up, 1)), along)
+    end = SLEEVE[b.name]
+    limb_ = names("arm_l", "arm_r", "forearm_l", "forearm_r", "hand_l", "hand_r").any(1)
+    fore = limb_ & ((along > end + 0.1) | ((along > end - 0.1) & is_skin))
+    chest_skin = is_skin & names("chest", "neck", "clavicle_l", "clavicle_r").any(1) & (np.abs(c[:, 0]) < 0.1) & (c[:, 1] < 0.02) & (c[:, 2] > neck - 0.16) & (b.name != "woman_c")
+    skin = head | hands | fore | chest_skin
+    feet = names("foot_l", "foot_r", "toe_l", "toe_r").any(1) | (c[:, 2] < ankle + 0.03)
     if kind == "shirt":
-        d.skin(np.isin(m, [BID["head"], BID["neck"], BID["hand_l"], BID["hand_r"]]).any(1) & (head | hands | wrist), tone)
-        d.skin(~(np.isin(m, [BID["head"], BID["neck"], BID["hand_l"], BID["hand_r"]]).any(1) & (head | hands | wrist)), (0.92, 0.92, 0.92))
+        d.skin(skin, tone)
+        d.skin(~skin, (0.92, 0.92, 0.92))
         return d
-    d.skin(head | hands | wrist, tone)
-    d.skin(feet, (0.55, 0.42, 0.33))
-    if kind in ("kameez", "waistcoat", "elder", "boy"):
-        torso(d, top, hem - 0.07, 0.016, SHIRT)
-        sleeves(d, SHIRT)
+    if kind in ("dupatta", "abaya", "niqab"):     # hair under the cloth is not needed and would come through
+        top, front = b.v[b.of("head")][:, 2].max(), b.v[b.of("head")][:, 1].min()
+        skin &= ~(names("head", "neck").any(1) & ((c[:, 1] > front + 0.1) | (c[:, 2] > top - 0.035)))
+    d.skin(skin, tone)
+    P, N, U, Q = cut(b, feet & (c[:, 2] < ankle + 0.1), [((0, 0, ankle - 0.004), (0, 0, 1))])
+    d.add(P, N, U, (0.5, 0.4, 0.32), FIXED, Q)
+    veiled = kind in ("dupatta", "shawl", "abaya", "niqab")
+    front = 0.31 if kind == "shawl" else 0.38
+    upper = ~skin & ~feet & ~head & (c[:, 2] > hip - 0.12) & ~names("thigh_l", "thigh_r").all(1)
+
+    if veiled:      # nothing is worn where the shawl lies: two sheets so close would show through each other
+        upper &= ~((c[:, 2] > neck - front + 0.17) & (np.abs(c[:, 0]) < b.head["arm_l"][0] + 0.06))
+
+    def cloth(mask, planes, slot, dye=(1, 1, 1), offset=0.0, calm=0, plain=False):
+        if not mask.any():
+            return
+        P, N, U, Q = cut(b, mask, planes, offset, calm)
+        shade = np.ones(len(P))
+        if plain:                                       # weave without the seams of what is worn beneath, with folds of its own
+            f = np.sin(P[:, 0] * 46 + P[:, 2] * 17 + np.sin(P[:, 1] * 21) * 1.3) * 0.6 + np.sin(P[:, 0] * 23 - P[:, 2] * 41 + P[:, 1] * 15) * 0.4
+            shade = 0.87 + 0.12 * f
+            U = np.column_stack([CLOTH[0] + (P[:, 0] * 1.4 % 1) * CLOTH[2] * 0.98, np.full(len(P), CLOTH[1]) + (P[:, 2] * 1.4 % 1) * CLOTH[3] * 0.9])
+            U = np.column_stack([np.clip(CLOTH[0] + (P[:, 0] + 0.6) / 1.2 * CLOTH[2], CLOTH[0], CLOTH[0] + CLOTH[2]), np.clip(CLOTH[1] + (P[:, 2] + 1) / 2 * CLOTH[3], CLOTH[1], CLOTH[1] + CLOTH[3])])
+        else:
+            U = b.to_cloth(U)
+        d.add(P, N, U, np.asarray(dye) * shade[:, None], slot, Q)
+    waist = [((0, 0, hip + 0.04), (0, 0, -1))]
+    long = kind in ("abaya", "niqab")
+    black = (0.03, 0.03, 0.034)
+    if long:
+        cloth(upper, waist, FIXED, black, 0.007, 10, True)
+        skirt(d, hip + 0.115, ankle - 0.035, FIXED, black, long=True)
+    elif kind == "jacket":
+        pale = colour.mean(1) > 0.62
+        cloth(upper & pale, waist, SHIRT)
+        cloth(upper & ~pale, [((0, 0, hip + 0.02), (0, 0, -1))], SECOND, offset=0.004)
+        skirt(d, hip + 0.09, knee - 0.05, SHIRT)
         shalwar(d, SHIRT)
-        collar(d, SHIRT)
-        if kind == "waistcoat":
-            torso(d, top - 0.03, b.head["hips"][2] - 0.02, 0.052, SECOND, open_front=True, folds=0)
+    else:
+        if kind in ("dupatta", "shawl"):
+            cloth(upper, waist, SHIRT, (1, 1, 1), 0.006, 8, True)
+        else:
+            cloth(upper, waist, SHIRT)
+        skirt(d, hip + 0.115, knee - (0.07 if kind != "kurta" else -0.02), SHIRT)
+        shalwar(d, SECOND if kind in ("kurta", "dupatta", "shawl") else SHIRT)
+    if kind in ("elder", "kurta"):
         if kind == "elder":
             cap(d)
-            beard(d, (0.62, 0.6, 0.57), 0.05)
-        if kind == "waistcoat":
-            beard(d, (0.035, 0.028, 0.024), 0.015)
-    elif kind == "kurta":
-        torso(d, top, hem + 0.03, 0.018, SHIRT)
-        sleeves(d, SHIRT)
-        shalwar(d, SECOND, cuff=0.075, wide=0.85)
-        collar(d, SHIRT)
-        cap(d, (0.1, 0.1, 0.11))
-        beard(d, (0.035, 0.028, 0.024), 0.03)
-    elif kind in ("abaya", "niqab"):
-        black = (0.028, 0.028, 0.032)
-        torso(d, top, b.head["foot_l"][2] - 0.03, 0.03, FIXED, black, long=True, flare=0.032, folds=0.009, K=30, step=0.055)
-        sleeves(d, FIXED, 0.075, 1.0, black)
-        veil(d, FIXED if kind == "niqab" else SHIRT, black if kind == "niqab" else (0.8, 0.8, 0.8), "open" if kind == "abaya" else "slit", 0.3, over=0.062)
-    elif kind in ("dupatta", "girl", "dupatta_low"):
-        torso(d, top, hem + (-0.05 if kind != "girl" else 0.08), 0.018, SHIRT, flare=0.075)
-        sleeves(d, SHIRT)
-        shalwar(d, SECOND)
-        if kind == "dupatta_low":
-            torso(d, neck + 0.02, b.head["chest"][2] + 0.03, 0.05, SECOND, folds=0.016)
-        elif kind == "dupatta":
-            veil(d, SECOND, cape=0.36, ease=0.02)
-        else:
-            collar(d, SHIRT)
+        beard(d, (0.6, 0.58, 0.55) if kind == "elder" else (0.035, 0.028, 0.024), 0.04 if kind == "elder" else 0.02)
+    if kind in ("dupatta", "shawl", "abaya", "niqab"):
+        # Lies on shoulders and upper arms and falls lower in front; the cloth beneath it is the body itself
+        slot, dye = (FIXED, black) if kind == "niqab" else (SHIRT if kind == "abaya" else SECOND, (0.95, 0.95, 0.95))
+        arm = np.zeros(len(m), bool)
+        for q in "lr":
+            a, e = b.head[f"arm_{q}"], b.head[f"forearm_{q}"]
+            t = ((c - a) @ (e - a)) / ((e - a) @ (e - a))
+            arm |= names(f"arm_{q}").any(1) & (t < 0.95)
+        near = (names("chest", "spine", "clavicle_l", "clavicle_r", "neck").any(1) | arm) & (c[:, 2] < neck + 0.035) & ~names("head").any(1)
+        reach = b.head["arm_l"][0] + 0.1
+        # A dupatta bridges what lies below it: a sheet over collar and lapels, inside the shawl's own edge
+        trunk = b.v[b.of("chest", "spine", "neck", "clavicle_l", "clavicle_r")]
+        trunk = trunk[np.abs(trunk[:, 0]) < 0.15]
+        G, Q = [], []
+        for z in np.linspace(neck - 0.005, neck - front + 0.07, 8):
+            r = ring_of(trunk, z - 0.025, z + 0.025, 0.017, 26)
+            G.append(np.column_stack([r, np.full(26, z)]))
+            k = smooth(b.head["chest"][2] + 0.06, b.head["spine"][2] + 0.1, z)
+            Q.append([W(chest=1 - k, spine=k)] * 26)
+        f = np.sin(np.arange(26) / 26 * math.tau * 5)[None, :] * np.linspace(0.2, 1, 8)[:, None]
+        d.sheet(np.array(G), np.array(Q), slot, dye, shade=0.9 + 0.08 * f)
+        cloth(near, [((0, -0.1, neck - front), (0, 0.5, -1)), *[((x * 0.0, 0, neck - front - 0.02), (x * 0.62, 0, -1)) for x in (-1, 1)], *[((x * reach, 0, 0), (x, 0, 0)) for x in (-1, 1)]], slot, dye, 0.017, 16, True)
+        if kind != "shawl":
+            hood(d, slot, dye, "slit" if kind == "niqab" else "open", 0.014)
     return d
 
 
-CAST = {  # name: body, clothes, tone of the skin (linear, on the picture), size, head size
-    "man_kameez": ("man_a", "kameez", (0.66, 0.55, 0.47), 1.0, 1.0),
-    "man_waistcoat": ("medic_b", "waistcoat", (1.3, 1.2, 1.12), 1.0, 1.0),
-    "man_kurta": ("officer", "kurta", (0.6, 0.49, 0.41), 0.97, 1.0),
-    "man_shirt": ("man_c", "shirt", (0.72, 0.6, 0.51), 0.98, 1.0),
-    "man_shirt2": ("man_a", "shirt", (0.64, 0.53, 0.45), 1.0, 1.0),
-    "man_elder": ("officer", "elder", (0.66, 0.55, 0.47), 0.95, 1.0),
-    "woman_abaya": ("woman_a", "abaya", (0.84, 0.74, 0.66), 1.0, 1.0),
-    "woman_niqab": ("woman_b", "niqab", (0.8, 0.7, 0.62), 0.98, 1.0),
-    "woman_dupatta": ("woman_b", "dupatta", (0.86, 0.76, 0.68), 0.97, 1.0),
-    "woman_dupatta2": ("woman_a", "dupatta", (0.72, 0.62, 0.55), 0.95, 1.0),
-    "woman_low": ("woman_a", "dupatta_low", (0.86, 0.76, 0.68), 0.98, 1.0),
-    "boy_kameez": ("man_a", "boy", (0.7, 0.6, 0.52), 0.7, 1.22),
-    "boy_shirt": ("man_c", "shirt", (0.72, 0.6, 0.51), 0.64, 1.26),
-    "girl_frock": ("woman_a", "girl", (0.84, 0.74, 0.66), 0.66, 1.24),
+def skirt(d, top, hem, slot, colour=(1, 1, 1), long=False, K=30):
+    """What hangs from the waist: starts tight on the body, falls straight at the sides, a little fuller before and behind"""
+    b = d.b
+    hip, knee = b.head["hips"][2], b.head["shin_l"][2]
+    trunk = b.v[b.of("hips", "spine", "chest", "thigh_l", "thigh_r")]
+    n = 13 if not long else 18
+    G, Q, dark, last = [], [], [], None
+    ang = np.arange(K) / K * math.tau
+    seat = ring_of(trunk, hip - 0.13, hip - 0.05, 0.012, K)
+    for i, z in enumerate(np.linspace(top, hem, n)):
+        r = ring_of(trunk, z - 0.02, z + 0.02, 0.003 + 0.011 * smooth(top, top - 0.07, z), K) if z > hip - 0.09 else None
+        if r is not None and last is not None:
+            r = np.where(np.abs(r) > np.abs(last) - 0.004, r, last)      # cloth does not follow the waist back in
+        if r is None:
+            t = (hip - 0.09 - z) / (hip - 0.09 - hem)
+            base = np.maximum(np.abs(seat), np.abs(G[-1][:, :2]) * 0.985) * np.sign(seat)
+            r = base * np.array([1 + (0.13 if long else 0.06) * t * 0.35, 1]) + np.column_stack([np.zeros(K), -np.cos(ang) * (0.05 if long else 0.04) * t])
+            r = r if last is None else last * 0.45 + r * 0.55
+        last = r
+        f = 0.055 * smooth(hip + 0.02, hem, z) * (np.sin(ang * 8 + 0.6) * 0.55 + np.sin(ang * 13 + z * 3) * 0.45)
+        c = r.mean(0)
+        G.append(np.column_stack([c + (r - c) * (1 + f)[:, None], np.full(K, z)]))
+        dark.append(np.clip(0.8 + f * 3.2, 0.6, 0.98))
+        w = np.zeros((K, len(BONES)))
+        t = smooth(hip + 0.05, hip - 0.27, z) * (0.78 if long else 0.96)
+        left = smooth(-0.1, 0.1, G[-1][:, 0])
+        down = smooth(knee + 0.04, knee - 0.32, z) * 0.55 if long else 0
+        up = smooth(hip + 0.02, b.head["spine"][2] + 0.1, z)
+        w[:, BID["thigh_l"]], w[:, BID["thigh_r"]] = t * left * (1 - down), t * (1 - left) * (1 - down)
+        w[:, BID["shin_l"]], w[:, BID["shin_r"]] = t * left * down, t * (1 - left) * down
+        w[:, BID["hips"]], w[:, BID["spine"]] = (1 - t) * (1 - up), (1 - t) * up
+        Q.append(w)
+    d.sheet(np.array(G), np.array(Q), slot, colour, both=True, shade=np.array(dark))
+
+
+CAST = {  # name: body, clothes, tone of the skin (linear, on the picture)
+    "man_kameez": ("man_a", "kameez", (0.7, 0.58, 0.49)),
+    "man_kurta": ("man_c", "kurta", (0.76, 0.64, 0.54)),
+    "man_jacket": ("man_b", "jacket", (1.45, 1.3, 1.18)),
+    "man_elder": ("officer", "elder", (0.66, 0.54, 0.45)),
+    "man_shirt": ("man_c", "shirt", (0.72, 0.6, 0.51)),
+    "man_shirt2": ("man_a", "shirt", (0.64, 0.53, 0.45)),
+    "woman_abaya": ("woman_b", "abaya", (0.8, 0.7, 0.62)),
+    "woman_niqab": ("woman_a", "niqab", (0.84, 0.74, 0.66)),
+    "woman_dupatta": ("woman_c", "dupatta", (0.74, 0.61, 0.52)),
+    "woman_dupatta2": ("woman_a", "dupatta", (0.76, 0.65, 0.57)),
+    "woman_shawl": ("woman_b", "shawl", (0.84, 0.74, 0.65)),
 }
 
 
@@ -586,7 +772,7 @@ def bake(b, size, head_size, mesh):
     still("jump", jump, 8)
     still("ride", seat(0.16, ((0.3, -0.9, -0.42), (0.02, 0.42, -0.95)), (0.33, -0.56, 0.3), (0.8, 0.4, -0.5)))
     still("pillion", seat(0.03, ((0.34, -0.85, -0.4), (0.06, 0.35, -0.95)), (0.2, -0.34, 0.06), (0.8, 0.5, -0.3)))
-    still("drive", seat(-0.18, ((0.16, -0.95, 0.05), (0.03, -0.55, -0.85)), (0.17, -0.42, 0.33), (0.7, 0.2, -0.8)))
+    still("drive", seat(-0.18, ((0.15, -0.93, 0.3), (0.03, -0.72, -0.7)), (0.17, -0.42, 0.33), (0.7, 0.2, -0.8)))
     still("rickshaw", seat(0.05, ((0.24, -0.95, -0.1), (0.05, -0.12, -1)), (0.3, -0.45, 0.3), (0.8, 0.3, -0.6)))
     # Every clip is set down so that its lowest sole touches the ground; the height of the hips is kept for seats
     pos, bi, bw = mesh[0], mesh[5], mesh[6] / 255
@@ -629,7 +815,13 @@ def lighter(d, count):
         key = np.round(np.column_stack([pos, uv * 0.5]), 4)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         me = bpy.data.meshes.new("lod")
-        me.from_pydata(pos[first].tolist(), [], inv.reshape(-1, 3).tolist())
+        faces = inv.reshape(-1, 3)
+        q = pos[first][faces]
+        whole = (np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 2e-7) & (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])
+        faces = faces[whole]                             # slivers can keep the decimation busy for ever
+        faces = faces[np.unique(np.sort(faces, 1), axis=0, return_index=True)[1]]
+        me.from_pydata(pos[first].tolist(), [], faces.tolist())
+        me.validate()
         o = bpy.data.objects.new("lod", me)
         bpy.context.scene.collection.objects.link(o)
         m = o.modifiers.new("d", "DECIMATE")
@@ -660,8 +852,8 @@ def put(a, kind):
     return at
 
 
-bodies, picture, all_rows, preview = {}, Image.new("RGBA", (4 * CELL, 5 * CELL)), [], []
-order = ["man_a", "medic_b", "officer", "man_c", "woman_a", "woman_b"]
+bodies, picture, all_rows, preview = {}, Image.new("RGBA", (4 * CELL, ROWS * CELL)), [], []
+order = ["man_a", "man_b", "man_c", "officer", "woman_a", "woman_b", "woman_c"]
 weave = 235 + (rng.random((CELL // 4, CELL)) * 20)
 for i, n in enumerate(order):
     b = bodies[n] = Body(n)
@@ -673,9 +865,16 @@ for i, n in enumerate(order):
     im.paste(Image.fromarray(np.dstack([weave[:, : CELL // 2]] * 3 + [np.full((CELL // 4, CELL // 2), 255)]).astype(np.uint8)), (x + CELL, y))
     picture.paste(im, ((i % 2) * 2 * CELL, (i // 2) * CELL * 5 // 4))
     b.cell = i
+    # Its clothes without their colour: only folds and seams are left, for dyeing
+    L = np.asarray(b.image.convert("RGB").crop((0, 0, CELL, CELL)), float) @ np.array([0.3, 0.59, 0.11])
+    wide = gaussian_filter(L, CELL / 22, mode="nearest") + 6
+    L = np.clip(218 * (L + 6) / wide, 120, 255)
+    b.cloth_at = (i % 4, 5 + i // 4)
+    picture.paste(Image.fromarray(np.dstack([L, L, L, np.full_like(L, 255)]).astype(np.uint8)), (b.cloth_at[0] * CELL, b.cloth_at[1] * CELL))
 picture.save(os.path.join(OUT, "textures/people.webp"), quality=82, method=6, exact=True)
 
-for name, (base, kind, tone, size, head) in CAST.items():
+for name, (base, kind, tone) in CAST.items():
+    size = head = 1.0
     b = bodies[base]
     person = dressed(b, kind, tone)
     mesh = weld(person, size)
@@ -685,7 +884,8 @@ for name, (base, kind, tone, size, head) in CAST.items():
         pos, nor, uv, col, slot, bi, bw, tri = weld(lighter(person, count), size) if count else mesh
         g = np.column_stack([-pos[:, 0], pos[:, 2] - b.low, -pos[:, 1]])
         n = np.column_stack([-nor[:, 0], nor[:, 2], -nor[:, 1]])
-        u = np.column_stack([(b.cell % 2 + uv[:, 0]) / 2, 1 - (b.cell // 2 * 1.25 + (1 - uv[:, 1]) * 1.25) / 5])
+        own = uv[:, 0] >= -0.5
+        u = np.column_stack([np.where(own, (b.cell % 2 + uv[:, 0]) / 2, (-uv[:, 0] - 1) / 4), 1 - np.where(own, b.cell // 2 * 1.25 + (1 - uv[:, 1]) * 1.25, uv[:, 1]) / ROWS])
         c = np.column_stack([np.sqrt(np.clip(col, 0, 1.6) / 1.6) * 255, slot])
         lods.append({"v": len(g), "pos": put(np.column_stack([np.round(g * 1000), np.zeros(len(g))]), "<i2"), "nor": put(np.column_stack([np.round(n * 127), np.zeros(len(n))]), "<i1"), "uv": put(np.round(u.clip(0, 1) * 65535), "<u2"), "col": put(c.clip(0, 255), "<u1"),
                      "bone": put(bi, "<u1"), "weight": put(bw, "<u1"), "idx": put(tri.reshape(-1), "<u2"), "i": tri.size})

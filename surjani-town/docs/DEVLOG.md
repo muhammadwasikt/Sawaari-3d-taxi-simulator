@@ -83,3 +83,19 @@ This goes before the numbers above where they differ.
 `check-play.mjs low`: no fault. It now also follows the camera of the title screen; longest standstill of a vehicle 16.2 s.
 
 Pictures: `g2-lane.jpg`, `g2-lane2.jpg`, `g2-market.jpg`, `g3-menu.jpg`, `g3-people.jpg`.
+
+## Third round: people and vehicles, after the audit of 1abb7c3
+
+- **People:** kameez, abaya and shawl are now cut from the figure's own shirt or jacket (clean cuts by planes, calmed and held off the skin in Blender, weights of the body kept, own colour taken out so that they can be dyed). Only what hangs free is a loft: skirt of the kameez, abaya, shalwar, hood. 11 figures on 7 bodies: 6 men, 5 women with three faces. **The children were taken out**: they were shrunk adults, and no licensed child body has been found yet; the specified minimum of 3 is open.
+- **Vehicles:** the rickshaw's front wheel turns under its own mudguard. Hatchback and van have rounded edges, wheel lips, seams and gutters, windows cut through a shell with thickness, seats, dashboard, steering wheel, see-through glass and a driver one can see. The roof corner of the van is closed.
+- `build_people.py` once hung inside Blender's decimation on slivers; they are now removed first (12 s for all figures).
+
+| Worst of 14 places | Draw calls (budget) | Triangles (budget) |
+| --- | --- | --- |
+| Low | 64 (120) | 170 k (200 k); 221 k at one moment of the ten-minute test, 21 k over |
+| Medium | 126 (200) | 434 k (450 k) |
+| High | 204 (350) | 904 k (1 M) |
+
+16 tests, `check-screens.mjs` and `check-play.mjs low` pass. In one of the four plays a vehicle stood for 28.5 s; the rule that removes stuck ones works only when they are unseen or over 60 m off.
+
+Still weak: when somebody sits or runs, a knee can show through the kameez in small spots; the back of the shawl has a small gap on one figure (woman_abaya); beards have a hard edge; men's faces are still those of the source, with darker skin.

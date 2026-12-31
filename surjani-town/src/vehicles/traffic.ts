@@ -58,7 +58,7 @@ export class Traffic {
       const list = DYES[kind];
       const car = new Car(this.physics, kind, this.table[kind], this.p.x, this.p.z, Math.atan2(this.p.dx, this.p.dz), list[Math.floor(this.r() * list.length)], false);
       const cruise = NATURE[kind].top * (0.34 + this.r() * 0.16);
-      this.list.push({ car, way, s, ahead: null, v: cruise * 0.6, cruise, stuck: 0, bold: 0, riders: kind === 'motorcycle' ? (this.r() < 0.45 ? 1 : this.r() < 0.7 ? 2 : 3) : kind === 'rickshaw' ? 1 + Math.floor(this.r() * 3) : 0, look: Math.floor(this.r() * 1e6), swerve: 0, round: 0 });
+      this.list.push({ car, way, s, ahead: null, v: cruise * 0.6, cruise, stuck: 0, bold: 0, riders: kind === 'motorcycle' ? (this.r() < 0.45 ? 1 : this.r() < 0.7 ? 2 : 3) : 1 + Math.floor(this.r() * 3), look: Math.floor(this.r() * 1e6), swerve: 0, round: 0 });
     }
   }
 

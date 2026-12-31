@@ -18,14 +18,14 @@ const shots = await page.evaluate(async ([what, one]) => {
     out.push(document.getElementById('view').toDataURL('image/jpeg', 0.92));
   };
   if (what === 'people') {
-    for (const turn of [Math.PI, Math.PI * 1.5, 0]) for (const half of [kinds.slice(0, 7), kinds.slice(7)]) shoot(half.map((k, i) => man(k, i, half.length, turn, 'idle', 0.3)), 4.4);
+    for (const turn of [Math.PI, Math.PI * 1.5, 0]) for (const half of [kinds.slice(0, 6), kinds.slice(6)]) shoot(half.map((k, i) => man(k, i, half.length, turn, 'idle', 0.3)), 4.4);
   } else if (what === 'cars') {
     const all = ['motorcycle', 'rickshaw', 'hatchback', 'van'], xs = [-3.3, -1.5, 0.7, 3.2], dyes = [[0.75, 0.08, 0.06], [1, 0.72, 0.1], [0.9, 0.9, 0.88], [0.25, 0.6, 0.2]];
     for (const [turn, up, down] of [[Math.PI * 0.8, 1.2, 0.04], [Math.PI / 2, 0.9, 0.02], [Math.PI * -0.2, 1.4, 0.06], [Math.PI, 0.9, 0.02]]) {
       g.stageCars = all.map((kind, i) => ({ kind, x: X + xs[i] * (turn === Math.PI / 2 ? 1.05 : 0.8), y: 0, z: Z, yaw: turn, pitch: 0, roll: 0, steer: 0.3, spin: 0.4, dye: dyes[i] }));
       g.stage = [];
       for (const c of g.stageCars) for (const [clip, sx, sy, sz] of g.fleet.table[c.kind].seats.slice(0, 2)) {
-        const kind = clip === 'sit' || clip === 'pillion' ? 'woman_dupatta' : 'man_kameez', h = g.crowd.table.people[kind].clips[clip][4], cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), z = sz - h[1];
+        const kind = clip === 'sit' || clip === 'pillion' ? 'woman_dupatta2' : 'man_kameez', h = g.crowd.table.people[kind].clips[clip][4], cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), z = sz - h[1];
         g.stage.push({ ...man(kind, 0, 1, c.yaw, clip, 0), x: c.x + cs * sx + sn * z, y: sy - h[0], z: c.z - sn * sx + cs * z });
       }
       shoot(g.stage, 6.2, 1.15); 

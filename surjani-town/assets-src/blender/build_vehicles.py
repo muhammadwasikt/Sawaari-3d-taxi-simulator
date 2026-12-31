@@ -193,11 +193,59 @@ def arches(body, wheels, r, x, look=dark):
     body.data.set_sharp_from_angle(angle=math.radians(34))
 
 
+def open_up(body, holes):
+    """Gives the shell a thickness and a dark inside, then cuts the windows through it"""
+    bpy.context.view_layer.objects.active = body
+    body.data.materials.append(material(Look("2a2624")))
+    m = body.modifiers.new("t", "SOLIDIFY")
+    m.thickness, m.offset, m.material_offset, m.material_offset_rim = 0.022, -1, 9, 0
+    bpy.ops.object.modifier_apply(modifier="t")
+    for q in holes:
+        p = [Vector(v) for v in q]
+        n = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+        k = len(p)
+        v = [tuple(a + n * 0.12) for a in p] + [tuple(a - n * 0.12) for a in p]
+        f = [tuple(range(k)), tuple(reversed(range(k, 2 * k)))] + [(i, k + i, k + (i + 1) % k, (i + 1) % k) for i in range(k)]
+        c = mesh("cutter", v, f, black)
+        outward(c)
+        b = body.modifiers.new("w", "BOOLEAN")
+        b.object, b.operation, b.solver, b.material_mode = c, "DIFFERENCE", "EXACT", "TRANSFER"
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.modifier_apply(modifier="w")
+        bpy.data.objects.remove(c)
+    body.data.set_sharp_from_angle(angle=math.radians(34))
+
+
+def cabin(floor_y, z0, z1, rows, dash_z, wheel_at):
+    """Seats, dashboard and steering wheel"""
+    grey = Look("4a4542", PLASTER)
+    o = [box(-0.6, 0.6, floor_y - 0.03, floor_y, z0, z1, dark, 0), box(-0.6, 0.6, dash_z[1] - 0.2, dash_z[1], dash_z[0] - 0.16, dash_z[0] + 0.16, Look("26262a"), 0.03)]
+    for z, y in rows:
+        for x in (-0.32, 0.32):
+            o += seats(z, y - 0.09, 0.46, x, 0.58, grey)
+    x, y, z = wheel_at
+    ring = [(x + math.cos(t) * 0.17, y + math.sin(t) * 0.155, z + math.sin(t) * -0.07) for t in [k / 18 * math.tau for k in range(18)]]
+    o += [tube(ring, 0.012, black, 6, closed=True), tube([(x, y, z), (x, y - 0.08, z + 0.2)], 0.02, black, 6), box(x - 0.15, x + 0.15, y - 0.012, y + 0.012, z - 0.012, z + 0.012, black, 0)]
+    return o
+
+
 def pane(pts, look, lift=0.004):
     """A flat piece laid just over a surface"""
     p = [Vector(q) for q in pts]
     n = (p[1] - p[0]).cross(p[2] - p[0]).normalized() * lift
     return mesh("pane", [tuple(q + n) for q in p], [tuple(reversed(range(len(p))))], look)
+
+
+def seal(q, wide=0.02):
+    """Black rubber round a window"""
+    p = [Vector(a) for a in q]
+    n = (p[1] - p[0]).cross(p[2] - p[0]).normalized() * 0.012
+    m = sum(p, Vector()) / len(p)
+    out = [a + (a - m).normalized() * wide * 1.4 + n for a in p]
+    inn = [a - (a - m).normalized() * 0.004 + n for a in p]
+    k = len(p)
+    v = [tuple(a) for a in out + inn]
+    return [mesh("seal", v, [((i + 1) % k, i, k + i, k + (i + 1) % k) for i in range(k)], black)]
 
 
 def both(f):
@@ -246,15 +294,17 @@ def hatchback():
     def looks(i, j):
         return paint
     v, f, ls = shell(S, looks)
-    body = mesh("body", v, f, ls, bevel=0.012, smooth=30)
-    arches(body, (1.05, -1.1), 0.315, w)
-    o = [body]
-    # glass: windscreen, back, sides; a black seal lies under it
+    body = mesh("body", v, f, ls, bevel=0.03, smooth=42)
+    outward(body, 0.3)
+    screens = []
+    # glass: windscreen, back, sides, each with a black seal round it
     ws = [(-0.585, 0.925, 0.635), (0.585, 0.925, 0.635), (0.50, 1.345, 0.185), (-0.50, 1.345, 0.185)]
     grow = lambda q, k: [tuple(Vector(p) + (Vector(p) - sum((Vector(a) for a in q), Vector()) / len(q)) * k) for p in q]
     def window(q):
-        return [pane(grow(q, 0.045), black, 0.012), pane(q, glass, 0.018)]
-    o += window(ws[::-1] if False else ws)
+        screens.append(q)
+        return seal(q)
+    o = []
+    o += window(ws)
     o += window([(0.52, 0.89, -1.505), (-0.52, 0.89, -1.505), (-0.44, 1.27, -1.262), (0.44, 1.27, -1.262)])
 
     def sides(s):
@@ -284,30 +334,44 @@ def hatchback():
     o.append(box(-0.24, 0.24, 0.46, 0.56, -1.586, -1.56, white, 0))
     for x in (-0.2, 0.25):
         o.append(tube([(x, 0.90, 0.66), (x - 0.38, 0.945, 0.60)], 0.007, black, 4))
-    return {"body": o, "wheel": wheel_car(0.265, 0.145)}, {
+    for s in (-1, 1):      # lips over the wheels, gutter, fog lamps
+        for z in (1.05, -1.1):
+            o.append(tube([(s * 0.70, 0.27 + math.sin(t) * 0.325, z + math.cos(t) * 0.325) for t in [math.pi * k / 10 for k in range(11)]], 0.014, paint, 6))
+        o.append(tube([(s * 0.60, 1.355, 0.02), (s * 0.60, 1.368, -0.45), (s * 0.59, 1.345, -1.05)], 0.009, black, 5))
+        o.append(turned([(0.0001, 0.02), (0.045, 0.018), (0.05, 0)], lamp, "z", (s * 0.42, 0.36, 1.75), 12))
+    o.append(tube([(-0.62, 0.76, 1.55), (-0.66, 0.80, 0.70)], 0.004, dark, 4))
+    o.append(tube([(0.62, 0.76, 1.55), (0.66, 0.80, 0.70)], 0.004, dark, 4))
+    o += cabin(0.24, -1.2, 0.55, ((-0.12, 0.42), (-0.85, 0.42)), (0.52, 0.86), (0.32, 0.77, 0.30))
+    arches(body, (1.05, -1.1), 0.315, w)
+    open_up(body, screens)
+    return {"body": [body, *o], "wheel": wheel_car(0.265, 0.145), "glass": [pane(q, glass, 0.002) for q in screens]}, {
         "wheels": [[0.6, 0.265, 1.05, 1], [-0.6, 0.265, 1.05, 1], [0.6, 0.265, -1.1, 0], [-0.6, 0.265, -1.1, 0]], "r": 0.265,
-        "size": [0.71, 0.7, 1.68], "seats": [["drive", 0.32, 0.5, -0.12], ["sit", -0.32, 0.5, -0.12], ["sit", 0.3, 0.5, -0.85], ["sit", -0.3, 0.5, -0.85]], "door": [1.25, -0.05]}
+        "size": [0.71, 0.7, 1.68], "seats": [["drive", 0.32, 0.43, -0.12], ["sit", -0.32, 0.43, -0.12], ["sit", 0.3, 0.43, -0.85], ["sit", -0.3, 0.43, -0.85]], "door": [1.25, -0.05]}
 
 
 # ================================================================ high-roof van (the little one everybody has), 3.25 x 1.4 x 1.85
 def van():
     w = 0.7
     S = [
-        ([1.60, 1.62, 1.60, 1.54, 1.33, 1.24, 1.24], [(0.60, 0.32), (0.64, 0.52), (0.64, 0.80), (0.615, 0.98), (0.55, 1.55), (0.45, 1.66), (0.0, 1.69)]),
-        ([1.50, 1.50, 1.48, 1.42, 1.22, 1.14, 1.14], [(0.66, 0.24), (0.69, 0.52), (0.69, 0.82), (0.675, 1.0), (0.60, 1.60), (0.50, 1.73), (0.0, 1.765)]),
-        ([0.98, 0.98, 0.98, 0.98, 0.98, 0.98, 0.98], [(0.67, 0.21), (w, 0.52), (w, 0.86), (0.69, 1.02), (0.625, 1.62), (0.52, 1.775), (0.0, 1.815)]),
+        ([1.60, 1.62, 1.60, 1.54, 1.33, 1.27, 1.25], [(0.60, 0.32), (0.64, 0.52), (0.64, 0.80), (0.615, 0.98), (0.55, 1.55), (0.45, 1.66), (0.0, 1.69)]),
+        ([1.44, 1.44, 1.42, 1.36, 1.12, 1.04, 1.02], [(0.66, 0.24), (0.69, 0.52), (0.69, 0.82), (0.675, 1.0), (0.605, 1.60), (0.505, 1.735), (0.0, 1.775)]),
+        ([0.80, 0.80, 0.80, 0.80, 0.70, 0.66, 0.66], [(0.67, 0.21), (w, 0.52), (w, 0.86), (0.69, 1.02), (0.625, 1.62), (0.52, 1.775), (0.0, 1.815)]),
         (0.28, [(0.67, 0.21), (w, 0.52), (w, 0.86), (0.69, 1.02), (0.63, 1.63), (0.525, 1.795), (0.0, 1.835)]),
         (-0.62, [(0.67, 0.21), (w, 0.52), (w, 0.86), (0.69, 1.02), (0.63, 1.63), (0.525, 1.80), (0.0, 1.84)]),
         (-1.40, [(0.67, 0.21), (w, 0.52), (w, 0.86), (0.69, 1.02), (0.625, 1.62), (0.52, 1.79), (0.0, 1.83)]),
         ([-1.58, -1.60, -1.60, -1.59, -1.52, -1.48, -1.48], [(0.64, 0.28), (0.665, 0.52), (0.665, 0.86), (0.65, 1.02), (0.585, 1.59), (0.48, 1.73), (0.0, 1.765)]),
     ]
     v, f, ls = shell(S, lambda i, j: paint)
-    body = mesh("body", v, f, ls, bevel=0.018, smooth=30)
-    arches(body, (1.0, -0.88), 0.31, w)
-    o = [body]
+    body = mesh("body", v, f, ls, bevel=0.03, smooth=42)
+    outward(body, 0.3)
+    o = []
     mid = lambda q: sum((Vector(a) for a in q), Vector()) / len(q)
     grow = lambda q, k: [tuple(Vector(p) + (Vector(p) - mid(q)) * k) for p in q]
-    window = lambda q: [pane(grow(q, 0.04), black, 0.014), pane(q, glass, 0.021)]
+    screens = []
+
+    def window(q):
+        screens.append(q)
+        return seal(q)
     o += window([(-0.575, 1.0, 1.545), (0.575, 1.0, 1.545), (0.51, 1.52, 1.352), (-0.51, 1.52, 1.352)])
     o += window([(0.55, 1.06, -1.594), (-0.55, 1.06, -1.594), (-0.51, 1.55, -1.53), (0.51, 1.55, -1.53)])
 
@@ -340,9 +404,16 @@ def van():
         o.append(tube([(-0.55, 1.80, z), (-0.55, 1.90, z), (0.55, 1.90, z), (0.55, 1.80, z)], 0.013, steel, 5))
     for x in (-0.55, -0.18, 0.18, 0.55):
         o.append(tube([(x, 1.915, 0.7), (x, 1.915, -1.1)], 0.012, steel, 5))
-    return {"body": o, "wheel": wheel_car(0.26, 0.145, "d6d4cc")}, {
+    for s in (-1, 1):
+        for z in (1.0, -0.88):
+            o.append(tube([(s * 0.70, 0.265 + math.sin(t) * 0.32, z + math.cos(t) * 0.32) for t in [math.pi * k / 10 for k in range(11)]], 0.014, paint, 6))
+        o.append(tube([(s * 0.625, 1.655, 1.0), (s * 0.64, 1.665, 0.0), (s * 0.63, 1.65, -1.4)], 0.01, black, 5))
+    o += cabin(0.42, -1.3, 1.25, ((0.62, 0.66), (-0.4, 0.66), (-1.05, 0.66)), (1.28, 1.02), (0.32, 1.0, 1.02))
+    arches(body, (1.0, -0.88), 0.31, w)
+    open_up(body, screens)
+    return {"body": [body, *o], "wheel": wheel_car(0.26, 0.145, "d6d4cc"), "glass": [pane(q, glass, 0.002) for q in screens]}, {
         "wheels": [[0.6, 0.26, 1.0, 1], [-0.6, 0.26, 1.0, 1], [0.6, 0.26, -0.88, 0], [-0.6, 0.26, -0.88, 0]], "r": 0.26,
-        "size": [0.72, 0.9, 1.68], "seats": [["drive", 0.32, 0.72, 0.62], ["sit", -0.32, 0.72, 0.62], ["sit", 0.3, 0.72, -0.4], ["sit", -0.3, 0.72, -0.4]], "door": [1.25, 0.75]}
+        "size": [0.72, 0.9, 1.68], "seats": [["drive", 0.32, 0.67, 0.62], ["sit", -0.32, 0.67, 0.62], ["sit", 0.3, 0.67, -0.4], ["sit", -0.3, 0.67, -0.4]], "door": [1.25, 0.75]}
 
 
 # ================================================================ 70 cc motorcycle, 1.9 m
@@ -518,7 +589,7 @@ def rickshaw():
         x = -0.49 + k * 0.14
         parts["body"].append(mesh("lozenge", [(x + 0.055, 1.06, -1.395), (x, 1.10, -1.395), (x - 0.055, 1.06, -1.395), (x, 1.02, -1.395)], [(0, 1, 2, 3)], white))
     return parts, {
-        "wheels": [[0, 0.215, 1.05, 1], [0.555, 0.215, -1.05, 0], [-0.555, 0.215, -1.05, 0]], "r": 0.215, "axis": [0.74, 0.0], "size": [0.66, 0.85, 1.38],
+        "wheels": [[0, 0.215, 1.05, 1], [0.555, 0.215, -1.05, 0], [-0.555, 0.215, -1.05, 0]], "r": 0.215, "axis": [0.97, 0.74], "fork": 1.05, "size": [0.66, 0.85, 1.38],
         "seats": [["rickshaw", 0, 0.72, 0.10], ["sit", 0.27, 0.70, -0.62], ["sit", -0.27, 0.70, -0.62]], "door": [1.25, 0.1]}
 
 
@@ -598,7 +669,7 @@ def export(o):
     return e
 
 
-BUDGET = {"body": (18000, 3600, 560), "steer": (4200, 900, 150), "wheel": (1700, 260, 48)}
+BUDGET = {"body": (18000, 3400, 620), "steer": (4200, 900, 150), "wheel": (1700, 260, 48), "glass": (400, 40, 20)}
 for name, make in (("motorcycle", motorcycle), ("rickshaw", rickshaw), ("hatchback", hatchback), ("van", van)):
     parts, info = make()
     entry = {**info, "parts": {}}
@@ -609,7 +680,7 @@ for name, make in (("motorcycle", motorcycle), ("rickshaw", rickshaw), ("hatchba
         lods = []
         for count in BUDGET[k]:
             o = lighter(whole, count)
-            bake(o, k != "wheel")
+            bake(o, k in ("body", "steer"))
             lods.append(export(o))
         entry["parts"][k] = lods
     table[name] = entry

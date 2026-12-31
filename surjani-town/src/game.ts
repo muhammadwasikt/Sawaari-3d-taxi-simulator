@@ -23,7 +23,7 @@ import { Town } from './world/town.ts';
 
 const STEP = 1 / 60;
 /** Bytes of the start pack, for a true bar; a wrong guess only makes the bar uneven */
-const EXPECT = 11_300_000;
+const EXPECT = 11_600_000;
 
 export class Game {
   readonly engine: Engine;
@@ -111,7 +111,7 @@ export class Game {
     this.town.update(this.walker.now.x, this.walker.now.z, level());
     await this.town.settle();
     this.crowd = new Crowd(this.scene, read(folk), folkBlob);
-    this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars);
+    this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars, surfaces.glass);
     this.blobs = new Blobs(this.scene);
     this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker);
     this.life.heading = this.follow.yaw;

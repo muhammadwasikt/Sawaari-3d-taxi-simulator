@@ -12,4 +12,4 @@ Looked at: the owner's 9-minute video of Sector 7B (not in the repository), stil
 | Poles green and white at the foot, transformer on two poles, single-arm lamp, pylon | 4, 230, 290, 312, 409 s | 9 m, 8 m, 30 m |
 | Rickshaw yellow and black with lozenges | 81, 172, 347 s | 2.7 x 1.3 x 1.7 m |
 | Motorcycle 70 cc, hatchback of the eighties, high-roof van | 207, 221, 312, 361, 470 s | 1.9 m; 3.3 x 1.4 x 1.4; 3.25 x 1.4 x 1.85 m |
-| Shalwar kameez, waistcoat, abaya, dupatta | 4, 312, 347, 470 s | hem at the knee |
+| Shalwar kameez, jacket over it, abaya, dupatta | 4, 312, 347, 470 s | hem at the knee |

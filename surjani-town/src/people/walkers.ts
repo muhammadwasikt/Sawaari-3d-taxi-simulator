@@ -14,9 +14,8 @@ export function dress(kind: string, n: number): Pick<Actor, 'kind' | 'dye' | 'se
   return { kind, dye: list[Math.floor(r() * list.length)], second: [-0.35, 0, 0.55, 0.85][Math.floor(r() * 4)], skin: 0.9 + r() * 0.18, size: 0.95 + r() * 0.09 };
 }
 
-export const MEN = ['man_kameez', 'man_kameez', 'man_waistcoat', 'man_kurta', 'man_shirt', 'man_shirt2', 'man_elder'];
-export const WOMEN = ['woman_abaya', 'woman_niqab', 'woman_dupatta', 'woman_dupatta2', 'woman_low'];
-export const CHILDREN = ['boy_kameez', 'boy_shirt', 'girl_frock'];
+export const MEN = ['man_kameez', 'man_kameez', 'man_jacket', 'man_kurta', 'man_kurta', 'man_shirt', 'man_shirt2', 'man_elder'];
+export const WOMEN = ['woman_abaya', 'woman_niqab', 'woman_dupatta', 'woman_dupatta2', 'woman_shawl'];
 
 export interface Walker2 { a: Actor; way: Way; s: number; side: number; pace: number; v: number; pause: number; dodge: number; mate: Walker2 | null; off: number }
 export interface Danger { x: number; z: number; yaw: number; speed: number; wide: number; long: number; /** waits and sounds its horn */ horn?: boolean }
@@ -46,7 +45,7 @@ export class Walkers {
       Ways.at(way, s, side * off, this.p);
       const far = Math.hypot(this.p.x - x, this.p.z - z);
       if (far > 65 || far < (first ? 3 : 28) || (!first && !hidden(this.p.x, this.p.z))) continue;
-      const k = this.r(), kinds = k < 0.6 ? MEN : k < 0.84 ? WOMEN : CHILDREN;
+      const k = this.r(), kinds = k < 0.68 ? MEN : WOMEN;
       const one = this.make(kinds[Math.floor(this.r() * kinds.length)], way, s, side, off);
       this.list.push(one);
       if (this.r() < 0.3 && this.list.length < want) { // two together
