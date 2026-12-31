@@ -14,7 +14,7 @@ import type { Surfaces } from './surface.ts';
 
 type Near = 0 | 1;
 interface Square { n: number; c: Chunk; far: Block; mesh: Mesh | null; lod: Near | 2; want: Near | 2; asked: boolean; casts: boolean }
-/** 4 by 4 squares seen from far, in one mesh; squares that stand near in detail are left out of it */
+/** 6 by 6 squares seen from far, in one mesh; squares that stand near in detail are left out of it */
 interface Block { id: number; x: number; z: number; half: number; list: Square[]; mesh: Mesh | null; parts: number[]; want: boolean; asked: boolean; shown: string }
 
 /** Houses, trees and all that stands still, built in a worker and swapped by distance. */

@@ -23,8 +23,8 @@ export interface House {
 
 const WALLS = ['#e9dfc6', '#ece8dd', '#e6c9a8', '#dba9a0', '#a9c6d3', '#b4cfb9', '#d9c39a', '#efe9da', '#cdb7a0', '#c9d0cf', '#e2b8a8', '#d8d3c2'];
 const TRIMS = ['#7d2a28', '#e8e2d2', '#5b3a2c', '#35586e', '#7a6a58', '#9a3b34', '#3f6b58', '#c8bfae'];
-const GATES = ['#6e1f22', '#7c2622', '#4a2a1f', '#26282a', '#a8772c', '#2f5f86', '#8a3a24', '#39604c', '#5c5f61', '#c4beb0'];
-const TILES = ['#c79a8c', '#a9826a', '#b7a488', '#9f8f86', '#c4ab7f'];
+const GATES = ['#6e1f22', '#7c2622', '#4a2a1f', '#26282a', '#a8772c', '#2f5f86', '#8fb4c9', '#8a3a24', '#39604c', '#5c5f61', '#c4beb0'];
+const TILES = ['#c79a8c', '#a9826a', '#b7a488', '#7f8b96', '#c4ab7f', '#9a6a4e'];
 
 export const pick = <T,>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 
@@ -32,20 +32,21 @@ function plan(plot: Plot, seed: number): House {
   const r = random(seed);
   const area = plot.w * plot.d;
   const shops = plot.rank >= 3 ? 0.82 : plot.rank === 2 ? 0.55 : plot.rank === 1 ? 0.05 : 0;
-  const t = r(), s = r();
-  const kind: Kind = plot.big ? 'flats' : area < 26 || plot.w < 3.9 || plot.d < 4 ? 'shed' : s < shops ? 'shops' : 'house';
-  const raw = r() < (kind === 'flats' ? 0.05 : 0.2);
-  const floors = kind === 'flats' ? 4 + Math.floor(r() * 2) : kind === 'shed' ? 1 : t < 0.2 ? 1 : t < 0.76 ? 2 : 3;
+  const s = r();
+  r();
+  const kind: Kind = plot.big && plot.floors > 2 ? 'flats' : area < 26 || plot.w < 3.9 || plot.d < 4 ? 'shed' : s < shops ? 'shops' : 'house';
+  const raw = r() < (kind === 'flats' ? 0.04 : 0.13);
+  const floors = kind === 'shed' ? 1 : plot.floors;
   const plinth = kind === 'shed' ? 0.12 : kind === 'shops' || kind === 'flats' ? 0.3 : 0.3 + Math.floor(r() * 3) * 0.15;
   const ground = kind === 'shops' || kind === 'flats' ? SHOP_STOREY : STOREY;
   const over = kind === 'shed' || floors === 1 ? (r() < 0.4 && kind !== 'shed' ? 0.7 : 0) : plot.d > 8 && r() < 0.72 ? 0.9 : 0;
   const f = r();
-  const front = kind === 'shed' ? (r() < 0.6 ? L.BLOCK : L.CEMENT) : raw ? L.BLOCK : kind === 'flats' ? L.PLASTER : f < 0.3 ? L.GROOVE : f < 0.42 ? L.STONE : f < 0.56 ? L.TILE : f < 0.9 ? L.PLASTER : L.CEMENT;
-  const colour = front === L.BLOCK || front === L.CEMENT || front === L.STONE ? '#ffffff' : front === L.TILE ? pick(r, TILES) : kind === 'flats' ? pick(r, ['#e4cf97', '#e0b9a3', '#e5dcc4']) : pick(r, WALLS);
+  const front = kind === 'shed' ? (r() < 0.6 ? L.BLOCK : L.CEMENT) : raw ? L.BLOCK : kind === 'flats' ? L.PLASTER : f < 0.24 ? L.GROOVE : f < 0.34 ? L.STONE : f < 0.46 ? L.TILE : f < 0.58 ? L.STRIP : f < 0.94 ? L.PLASTER : L.CEMENT;
+  const colour = front === L.BLOCK || front === L.CEMENT || front === L.STONE ? '#ffffff' : front === L.TILE || front === L.STRIP ? pick(r, TILES) : kind === 'flats' ? pick(r, ['#e4cf97', '#e0b9a3', '#e5dcc4']) : pick(r, WALLS);
   const trim = raw ? '#b7b0a2' : pick(r, TRIMS);
-  const palette: Palette = [dye(front === L.STONE || front === L.TILE ? pick(r, WALLS) : colour), dye(trim), dye(pick(r, GATES)), dye(pick(r, ['#2a2b2d', '#e4ded0', '#5a2a26', '#3b3d3f']))];
+  const palette: Palette = [dye(front === L.STONE || front === L.TILE || front === L.STRIP ? pick(r, WALLS) : colour), dye(trim), dye(pick(r, GATES)), dye(pick(r, ['#2a2b2d', '#e4ded0', '#5a2a26', '#3b3d3f']))];
   const st = r();
-  const side = kind === 'shed' ? front : st < 0.62 ? L.BLOCK : st < 0.82 ? L.CEMENT : L.PLASTER;
+  const side = kind === 'shed' ? front : st < 0.5 ? L.BLOCK : st < 0.68 ? L.CEMENT : L.PLASTER;
   const upper: Upper = raw ? 'raw' : r() < 0.42 && plot.d > 7 && kind !== 'flats' ? 'gallery' : 'windows';
 
   // The street front: openings side by side, the rest shared out between them
@@ -85,7 +86,7 @@ function plan(plot: Plot, seed: number): House {
   const hut = kind !== 'shed' && room && r() < 0.55 ? (r() < 0.5 ? -1 : 1) : 0;
   return {
     plot, kind, floors, plinth, ground, height: plinth + ground + (floors - 1) * STOREY, over, front, colour, palette, side,
-    sideColour: side === L.PLASTER ? palette[0] : dye('#ffffff'), upper, window: raw ? 'window_hole' : pick(r, ['window_a', 'window_b', 'window_c', 'window_d']), rail: pick(r, ['rail_a', 'rail_b', 'rail_c']),
+    sideColour: side === L.PLASTER ? palette[0] : dye('#ffffff'), upper, window: raw ? 'window_hole' : pick(r, ['window_a', 'window_b', 'window_c', 'window_d']), rail: pick(r, ['rail_a', 'rail_b', 'rail_c', 'rail_d', 'rail_d']),
     openings, steps, bands: r() < 0.75, sign: Math.floor(r() * 12), seed,
     roof: { hut, tank: kind === 'shed' ? null : r() < 0.6 ? 'tank_blue' : r() < 0.5 ? 'tank_cement' : null, solar: room && r() < 0.24, washing: room && r() < 0.3, dish: r() < 0.16, rods: kind !== 'flats' && kind !== 'shed' && (raw || r() < 0.22) },
   };

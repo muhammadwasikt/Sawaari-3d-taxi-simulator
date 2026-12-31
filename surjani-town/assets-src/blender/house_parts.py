@@ -302,10 +302,16 @@ def window_d():
 
 @part("window_hole")
 def window_hole():
-    """No window yet: a black opening with a rough lintel"""
+    """Not finished yet: rough lintel, a dim room behind, a few bars and half a board"""
     p = Part()
-    p.pane(-WW / 2, WW / 2, 0, WH, -0.16, dark)
+    p.pane(-WW / 2, WW / 2, 0, WH, -0.16, Look("3a342c", PLASTER))
     p.box(-WW / 2 - 0.15, WW / 2 + 0.15, WH, WH + 0.16, -0.05, 0.015, raw, "f")
+    for k in range(6):
+        x = -WW / 2 + WW * (k + 0.5) / 6
+        p.rod((x, 0, -0.07), (x, WH, -0.07), 0.009, Look("5a4638"), 3)
+    for y in (0.4, 0.8):
+        p.box(-WW / 2, WW / 2, y - 0.012, y + 0.012, -0.076, -0.062, Look("5a4638"), "f")
+    p.box(-WW / 2, -WW / 2 + 0.5, 0, WH, -0.15, -0.13, Look("8a7356", PLAIN), "f")
     return p
 
 
@@ -352,6 +358,26 @@ def rail_c():
             p.rod((x - 0.09, y + 0.09, 0), (x + 0.09, y - 0.09, 0), 0.02, wall, 3)
     if LITE[0]:
         p.pane(-0.5, 0.5, 0.1, 0.85, 0, wall)
+    return p
+
+
+@part("rail_d")
+def rail_d():
+    """Bellied balcony: upright ribs that swing out, as on the houses with round corners"""
+    p = Part()
+    prof = [(0.0, 0.0), (0.1, 0.16), (0.14, 0.38), (0.12, 0.6), (0.02, 0.86)]
+    for (z0, y0), (z1, y1) in zip(prof, prof[1:]):
+        p.quad([(-0.5, y0, z0 - 0.03), (0.5, y0, z0 - 0.03), (0.5, y1, z1 - 0.03), (-0.5, y1, z1 - 0.03)], wall)
+    p.box(-0.5, 0.5, 0.86, 0.95, -0.12, 0.07, trim, "")
+    if not LITE[0]:
+        for k in range(6):
+            x = -0.4167 + k * 0.1667
+            for (z0, y0), (z1, y1) in zip(prof, prof[1:]):
+                p.quad([(x - 0.035, y0, z0 + 0.02), (x + 0.035, y0, z0 + 0.02), (x + 0.035, y1, z1 + 0.02), (x - 0.035, y1, z1 + 0.02)], trim)
+                for s, q in ((-1, -0.035), (1, 0.035)):
+                    f = [(x + q, y0, z0 - 0.03), (x + q, y0, z0 + 0.02), (x + q, y1, z1 + 0.02), (x + q, y1, z1 - 0.03)]
+                    p.quad(f if s < 0 else f[::-1], trim)
+    p.pane(-0.5, 0.5, 0.0, 0.86, -0.08, wall)
     return p
 
 

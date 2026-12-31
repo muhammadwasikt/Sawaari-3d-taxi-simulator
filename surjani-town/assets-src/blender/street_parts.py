@@ -335,6 +335,37 @@ def pylon():
     return p
 
 
+@part("car_cover", True)
+def car_cover():
+    """A car asleep under a grey cloth"""
+    p = Part()
+    cloth = Look("a9a9a4", PLASTER)
+    K, S = (20, 9) if not LITE[0] else (10, 5)
+    top = lambda t: float(__import__("numpy").interp(t, [0, 0.08, 0.3, 0.42, 0.72, 0.9, 1], [0.5, 0.74, 0.86, 1.36, 1.4, 0.92, 0.55]))
+    G = []
+    for i in range(K + 1):
+        t = i / K
+        z, h = -1.72 + 3.44 * t, top(t)
+        w = 0.74 * (1 - 0.18 * abs(2 * t - 1) ** 6)
+        row = []
+        for k in range(S * 2 + 1):
+            a = -1 + k / S
+            y = h * (1 - abs(a) ** 5) if abs(a) < 0.97 else 0.06 + 0.03 * math.sin(i * 2.1)
+            row.append((w * (0.99 * math.copysign(abs(a) ** 0.62, a)) + 0.015 * math.sin(i * 1.9 + k * 1.3), max(0.06, y + 0.012 * math.sin(i * 1.3 + k * 2.1)), z))
+        G.append(row)
+    for i in range(K):
+        for k in range(S * 2):
+            p.quad([G[i][k], G[i + 1][k], G[i + 1][k + 1], G[i][k + 1]], cloth)
+    for row, turn in ((G[0], False), (G[-1], True)):
+        base = [(x, 0.06, z) for x, y, z in row]
+        for k in range(S * 2):
+            q = [base[k], row[k], row[k + 1], base[k + 1]]
+            p.quad(q if not turn else q[::-1], cloth)
+    for z in (-1.05, 1.05):
+        p.box(-0.66, 0.66, 0, 0.3, z - 0.25, z + 0.25, Look("1d1d1e"), "bt")
+    return p
+
+
 # ---- edges and heaps
 @part("roadblock", True)
 def roadblock():

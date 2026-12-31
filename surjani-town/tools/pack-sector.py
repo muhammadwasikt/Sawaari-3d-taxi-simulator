@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Turn the raw Overture files into the pack of one sector.
 
-Usage: python3 tools/pack-sector.py <raw-dir> <sector-number> [--picture out.png]
+Usage: python3 tools/pack-sector.py <raw-dir> <sector-number> --buildings <buildings.json of fetch-open-buildings.py> [--picture out.png]
 Needs: pip install shapely numpy pillow scipy
 
 Writes public/packs/sNN.json (roads, plots, walls, barriers, ground) and
 public/packs/sNN-ground.png (R distance to road, G distance to green strip,
-B distance to the next wall, all in metres around 128).
+B distance to the next wall, all in metres around 128; alpha 128 where
+the lane is laid with pavers).
 """
 import json
 import math
@@ -18,6 +19,7 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt
+from scipy.spatial import cKDTree
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
@@ -126,15 +128,27 @@ def main():
     # ---- roads
     roads = lines_of(load("segment"), xy, area)
     prints = []
-    for b in load("building"):
-        g = b["geometry"]
-        for i, poly in enumerate([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]):
-            x, y = xy(poly[0][0])
-            if not (x0 - 60 < x < x1 + 60 and y0 - 60 < y < y1 + 60):
-                continue
-            p = Polygon([xy(c) for c in poly[0]]).buffer(0)
-            if p.area >= 12 and p.intersects(area):
-                prints.append((f"{b['id']}{i}", p, b))
+    rows = json.loads(Path(sys.argv[sys.argv.index("--buildings") + 1]).read_text())
+    weak = []
+    for ring, _, sure, high in rows:
+        x, y = xy(ring[0])
+        if not (x0 - 60 < x < x1 + 60 and y0 - 60 < y < y1 + 60):
+            continue
+        p = Polygon([xy(c) for c in ring]).buffer(0)
+        if p.area < 12 or not p.intersects(area) or p.geom_type != "Polygon":
+            continue
+        # The number of a house is its place, so that it stays the same house in every packing
+        one = (f"{ring[0][0]:.6f},{ring[0][1]:.6f}", p, high)
+        (prints if sure >= 0.7 else weak).append(one)
+    # Doubtful ones only where they touch a row
+    sure_ones = STRtree([p for _, p, _ in prints])
+    prints += [o for o in weak if len(sure_ones.query(o[1], predicate="dwithin", distance=1.0))]
+    # No height, or less than a room's: as high as the neighbours
+    at = np.array([[p.centroid.x, p.centroid.y] for _, p, _ in prints])
+    high = np.array([h for _, _, h in prints])
+    good = np.flatnonzero(high >= 2)
+    near = cKDTree(at[good])
+    prints = [(i, p, h if h >= 2 else float(np.median(high[good][near.query(at[k], 6)[1]]))) for k, (i, p, h) in enumerate(prints)]
     tree = STRtree([p for _, p, _ in prints])
     for r in roads:
         if r["class"] in CARRIAGE:
@@ -145,7 +159,7 @@ def main():
         for i in range(n):
             p = r["line"].interpolate((i + 0.5) / n, normalized=True)
             gaps.append(p.distance(prints[tree.nearest(p)][1]))
-        r["width"] = round(min(6.4, max(3.6, 2 * float(np.percentile(gaps, 25)) - 1.0)), 1)
+        r["width"] = round(min(6.4, max(3.2, 2 * float(np.percentile(gaps, 22)) - 0.8)), 1)
     surface = unary_union([r["line"].buffer(r["width"] / 2) for r in roads])
 
     # Strips between two one-way roads of the same kind
@@ -168,7 +182,7 @@ def main():
 
     # ---- plots
     road_tree = STRtree([r["line"] for r in roads])
-    road_list = [r["line"].buffer(r["width"] / 2 + 0.7) for r in roads]
+    road_list = [r["line"].buffer(r["width"] / 2 + 0.3) for r in roads]
     road_grid = Grid()
     for g in road_list:
         road_grid.add(g)
@@ -177,7 +191,7 @@ def main():
     taken, plots = Grid(), []
     dropped = {"road": 0, "overlap": 0}
     prints.sort(key=lambda t: -t[1].area)
-    for bid, p, b in prints:
+    for bid, p, high in prints:
         mr = p.minimum_rotated_rectangle
         c = list(mr.exterior.coords)
         e = max(((c[i], c[i + 1]) for i in range(4)), key=lambda e: math.dist(*e))
@@ -224,7 +238,7 @@ def main():
                     continue
                 g = rect(*r)
                 taken.add(g.buffer(-0.02))
-                plots.append({"r": r, "g": g, "id": f"{bid}.{i}.{j}", "big": big, "src": b["sources"][0]["dataset"], "cls": b.get("class")})
+                plots.append({"r": r, "g": g, "id": f"{bid}.{i}.{j}", "big": big, "floors": max(1, min(7, round(high / 3.2)))})
 
     # ---- which side looks at the street
     ptree = STRtree([q["g"] for q in plots])
@@ -327,7 +341,14 @@ def main():
         sd = distance_transform_edt(a) - distance_transform_edt(~a)
         sd = sd.reshape(hpx, up, wpx, up).mean((1, 3)) / up
         return np.clip(128 + sd * SDF_SCALE, 0, 255).astype(np.uint8)
-    pic = np.dstack([raster(surface), raster(strip_u), raster(unary_union([q["g"] for q in plots]))])
+    # Lanes that somebody has laid with pavers from wall to wall. No source says which: chosen by number, grade C
+    paved = []
+    for r in roads:
+        mid = r["line"].interpolate(0.5, normalized=True)
+        if r["class"] == "residential" and r["width"] < 6.3 and rnd(f"{round(mid.x / 60)},{round(mid.y / 60)}") < 0.42:
+            paved.append(r["line"].buffer(r["width"] / 2 + 0.8, cap_style="flat"))
+    laid = raster(unary_union(paved)) if paved else np.zeros((hpx, wpx), np.uint8)
+    pic = np.dstack([raster(surface), raster(strip_u), raster(unary_union([q["g"] for q in plots])), np.where(laid > 128, 128, 255).astype(np.uint8)])
     out = ROOT / "public/packs"
     out.mkdir(parents=True, exist_ok=True)
     Image.fromarray(pic).save(out / f"s{number:02d}-ground.png", optimize=True)
@@ -371,14 +392,14 @@ def main():
     inside = [play.contains(q["g"].centroid) for q in plots]
     pack = {
         "version": 1, "sector": number, "origin": [lat0, lon0], "bounds": [x0, y0, x1, y1],
-        "licence": "Map data © OpenStreetMap contributors, Google Open Buildings, Microsoft; ODbL 1.0, via Overture Maps 2026-12-16.0",
+        "licence": "Map data © OpenStreetMap contributors, ODbL 1.0, via Overture Maps 2026-12-16.0. Buildings and heights: Google Open Buildings v3 and 2.5D Temporal (2023), CC BY 4.0",
         "sdf": SDF_SCALE, "play": [round(v, 1) for c in play.exterior.simplify(0.2).coords[:-1] for v in c],
         "names": names, "nodes": [v for n in nodes for v in n], "roads": edges,
         "strips": [{"p": [round(v, 1) for c in s["poly"].exterior.coords[:-1] for v in c], "main": int(s["main"]), "w": round(s["width"], 1), "sunk": int(s["sunk"])} for s in strips],
         "ground": {"v": [v for p in verts for v in p], "f": [i for f in faces for i in f]},
-        # cx, cy, w, d, face, rank, apron, free sides as bits (left 1, right 2, back 4), big, inside, seed
+        # cx, cy, w, d, face, rank, apron, free sides as bits (left 1, right 2, back 4), big, inside, seed, floors
         "plots": [[round(q["r"][0], 2), round(q["r"][1], 2), round(q["w"], 2), round(q["d"], 2), round(q["face"], 4), q["rank"], round(q["apron"], 1),
-                   q["free"][0] + 2 * q["free"][1] + 4 * q["free"][2], int(q["big"]), int(i), zlib.crc32(q["id"].encode())] for q, i in zip(plots, inside)],
+                   q["free"][0] + 2 * q["free"][1] + 4 * q["free"][2], int(q["big"]), int(i), zlib.crc32(q["id"].encode()), q["floors"]] for q, i in zip(plots, inside)],
         "walls": [[round(v, 2) for v in w] for w in walls], "blocks": [[round(v, 2) for v in b] for b in blocks],
         "lamps": lamps, "pylons": pylons, "spots": spots, "start": list(cfg["start"]),
     }

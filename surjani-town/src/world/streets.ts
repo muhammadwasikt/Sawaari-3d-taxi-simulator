@@ -147,6 +147,7 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
     if (deep + half * 2 + 0.3 > p.apron + (kind === 'motorcycle' ? 0.5 : 0.2)) continue;
     const yaw = Math.atan2(-s, c) + (r() < 0.5 ? 0 : Math.PI);
     if ([-long, long].some((q) => plots.room(x - s * q, z + c * q) < half + 0.1 || roads.room(x - s * q, z + c * q) < (kind === 'motorcycle' ? -0.4 : 0))) continue;
+    if (kind === 'hatchback' && r() < 0.5) { put('car_cover', x, z, Math.PI / 2 - yaw, { r: 0.75, h: 1.3, room: long + 0.2 }); continue; }
     const before = items.length;
     if (!put('', x, z, 0, { room: long + 0.2 })) continue;
     items.length = before;
@@ -194,9 +195,9 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
         else if (t < 0.46) put('heap_trash', px, pz, turn, { s: 0.7 + r() * 0.5, room: 1.3 });
         else if (t < 0.5) put('neem_a', px, pz, turn, { s: 0.85 + r() * 0.3, r: 0.2, room: 3.5, tint: r() });
       } else if (free > 2.1) {
-        if (t < 0.13) put(r() < 0.5 ? 'neem_a' : 'almond_a', px, pz, turn, { s: 0.7 + r() * 0.3, r: 0.18, room: 3.2, tint: r() });
-        else if (t < 0.2) put('heap_sand', px, pz, turn, { s: 0.55 + r() * 0.35, r: 0.6, h: 0.5, room: 1.6 });
-        else if (t < 0.25) put('blocks', px, pz, face, { r: 0.8, h: 0.8, room: 1.4 });
+        if (t < 0.2) put(r() < 0.7 ? (free > 3 ? 'neem_b' : 'neem_a') : 'almond_a', px, pz, turn, { s: 0.7 + r() * 0.3, r: 0.18, room: 3.2, tint: r() });
+        else if (t < 0.25) put('heap_sand', px, pz, turn, { s: 0.55 + r() * 0.35, r: 0.6, h: 0.5, room: 1.6 });
+        else if (t < 0.28) put('blocks', px, pz, face, { r: 0.8, h: 0.8, room: 1.4 });
         else if (t < 0.31) put('heap_rubble', px, pz, turn, { s: 0.5 + r() * 0.35, r: 0.4, h: 0.4, room: 1.3 });
         else if (t < 0.36) put('heap_trash', px, pz, turn, { s: 0.5 + r() * 0.3, room: 1 });
         else if (t < 0.42 && rank >= 2) put('cart', px, pz, face, { r: 0.8, h: 1, room: 1.7 });

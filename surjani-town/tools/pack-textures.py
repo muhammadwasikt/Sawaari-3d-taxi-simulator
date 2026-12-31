@@ -77,7 +77,7 @@ def plain():
 
 def plaster():
     l = flat(luma(load("painted_plaster_wall")))
-    return pack(neutral(l, 0.88, 1.1), photo_normal("painted_plaster_wall", 1.0), 0.9)
+    return pack(neutral(l, 0.86, 1.5), photo_normal("painted_plaster_wall", 1.3), 0.9)
 
 
 def block():
@@ -245,9 +245,9 @@ def litter():
     h = Image.new("L", (N, N), 0)
     d, s, hd = ImageDraw.Draw(im), ImageDraw.Draw(shade), ImageDraw.Draw(h)
     rng = np.random.default_rng(71)
-    kinds = [((150, 140, 122), 6, 0.62), ((196, 184, 160), 5, 0.2), ((236, 234, 228), 11, 0.06), ((60, 120, 190), 9, 0.025), ((190, 50, 46), 8, 0.02),
-             ((60, 140, 80), 8, 0.02), ((230, 190, 60), 8, 0.02), ((40, 38, 36), 10, 0.035)]
-    pick = rng.choice(len(kinds), 1500, p=np.array([k[2] for k in kinds]) / sum(k[2] for k in kinds))
+    kinds = [((156, 143, 122), 6, 0.6), ((178, 164, 138), 5, 0.24), ((214, 208, 194), 13, 0.075), ((104, 128, 150), 11, 0.012), ((146, 84, 70), 9, 0.01),
+             ((104, 124, 96), 9, 0.008), ((188, 168, 116), 9, 0.01), ((74, 69, 62), 10, 0.045)]
+    pick = rng.choice(len(kinds), 1300, p=np.array([k[2] for k in kinds]) / sum(k[2] for k in kinds))
     for k in sorted(pick, key=lambda k: kinds[k][1]):
         c, size, _ = kinds[k]
         r = size * rng.lognormal(-0.25, 0.55)
@@ -343,8 +343,37 @@ def marble():
     return pack(np.array([0.72, 0.69, 0.63]) * (1 + (l - l.mean()) * 0.9)[..., None], photo_normal("marble_tiles", 0.5), 0.4)
 
 
+def paver():
+    """Grey zigzag interlocking pavers, 20 by 10 cm, sand in the joints, 1.2 m a repeat"""
+    y, x = np.mgrid[0:N, 0:N] / N
+    u, v = x * 12, y * 6
+    # every second half of a stone is pushed sideways: that makes the teeth
+    zig = 0.17 * (np.abs(((v * 2) % 2) - 1) * 2 - 1)
+    col = np.floor(u + zig)
+    vv = v + 0.5 * (col % 2)
+    fx, fy = (u + zig) % 1, vv % 1
+    e = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy) * 2)
+    body = np.clip((e - 0.045) / 0.06, 0, 1)
+    ident = (np.floor(vv).astype(int) % 6) * 12 + col.astype(int) % 12
+    tone = np.random.default_rng(31).uniform(-0.09, 0.09, 72)[ident] + (noise(32, 30, 300) - 0.5) * 0.18
+    c = np.array([0.56, 0.545, 0.52]) * (1 + tone)[..., None]
+    c = np.array([0.6, 0.52, 0.41]) * (0.85 + 0.2 * noise(33, 40, 300))[..., None] * (1 - body)[..., None] + c * body[..., None]
+    dust = np.clip(noise(34, 2, 24) - 0.5, 0, 1)[..., None] * 0.9
+    c = c * (1 - dust) + np.array([0.66, 0.58, 0.47]) * dust
+    return pack(c, slope(body * 1.2, 3), 0.9)
+
+
+def strip():
+    """Narrow split tiles in browns, 1.2 m a repeat; the house gives the tone"""
+    ident, edge, k = cells(30, 5, True, 3, 41)
+    rng = np.random.default_rng(42)
+    g = noise(43, 12, 220, stretch=(0.5, 1))
+    c = rng.uniform(0.62, 1.0, k)[ident] * (0.8 + 0.3 * g) * (0.3 + 0.7 * edge)
+    return pack(c[..., None] * np.ones(3), slope((rng.uniform(0, 1, k)[ident] * 0.7 + g * 0.5) * edge, 4), 0.7)
+
+
 # Order is the layer number; src/world/layers.ts names them
-LAYERS = [plain, plaster, block, groove, splitstone, tile, cement, shutter, metal, corrugated, sand, dust, asphalt, grass, litter, signs, goods, bark, clouds, marble]
+LAYERS = [plain, plaster, block, groove, splitstone, tile, cement, shutter, metal, corrugated, sand, dust, asphalt, grass, litter, signs, goods, bark, clouds, marble, paver, strip]
 
 
 def write(n):
@@ -361,7 +390,7 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(4) as pool:
         small = list(pool.map(write, range(len(LAYERS))))
     if "--sheet" in sys.argv:
-        s = Image.new("RGB", (1500, 1200))
+        s = Image.new("RGB", (1500, 1500))
         for i, im in enumerate(small):
             s.paste(im, (i % 5 * 300, i // 5 * 300))
         s.save(sys.argv[sys.argv.index("--sheet") + 1])

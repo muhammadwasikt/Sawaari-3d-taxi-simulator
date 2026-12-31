@@ -21,7 +21,7 @@ export const air = {
 /** Shared by every surface and the sky, so that all meet the same air and the same film */
 export const FILM = `
 vec3 film(vec3 c) { c *= uAir.x; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.14) * vec3(1.015, 0.998, 0.985); }
-vec3 through(vec3 c, float d) { float h = 1.0 - exp(-pow(d / uHaze.w, 2.2) * 3.0 - d * 0.0006); return mix(c, uHaze.rgb, h); }`;
+vec3 through(vec3 c, float d) { float h = 1.0 - exp(-pow(d / uHaze.w, 2.7) * 3.4); return mix(c, uHaze.rgb, h); }`;
 
 /** Dots in a row of bones: 21 bones of three */
 const WIDE = 63;
@@ -86,7 +86,7 @@ sTint = color;
 sTint = vec4(1.0);
 #endif
 #ifdef S_CARS
-if (sTint.a * 255.0 > 22.5) sTint.rgb *= cDye.rgb;
+if (sTint.a * 255.0 > 24.5) sTint.rgb *= cDye.rgb;
 #endif
 #ifdef S_PEOPLE
 { float slot = floor(color.a * 255.0 + 0.5); vec3 dye = pDye.rgb;
@@ -131,7 +131,7 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #elif defined(S_PEOPLE)
 { vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.45) discard; baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb; }
 #elif defined(S_GROUND)
-{ vec2 p = vPositionW.xz; vec3 d = (texture2D(sGround, (p - uBox.xy) * uBox.zw).rgb * 255.0 - 128.0) / 20.0;
+{ vec2 p = vPositionW.xz; vec4 g4 = texture2D(sGround, (p - uBox.xy) * uBox.zw); vec3 d = (g4.rgb * 255.0 - 128.0) / 20.0; float laid = smoothstep(0.35, 0.65, (1.0 - g4.a) * 2.0) * smoothstep(-0.15, 0.25, d.r + 0.35);
   vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
   // Asphalt shows where wheels keep it clean: in the middle of wide roads. Sand creeps in from the edges
   float road = d.r + (fine.b - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
@@ -140,13 +140,14 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
   float waste = smoothstep(0.66, 0.84, fine.r * 0.62 + big.b * 0.38 + 0.10 * smoothstep(-0.3, -2.5, d.r) + 0.12 * smoothstep(-2.5, -0.5, d.b));
   vec3 c = mix(mix(dirt, pic(p / 3.0, ${L.LITTER}.0), waste), dust, firm);
   c = mix(c, pic(p / 4.0, ${L.ASPHALT}.0) * 1.15, bare);
+  { float sandy = smoothstep(0.5, 0.78, fine.b * 0.5 + big.r * 0.5) * 0.75; c = mix(c, pic(p / 1.2, ${L.PAVER}.0) * 1.05, laid * (1.0 - sandy)); }
   c *= 0.84 + 0.3 * big.b;
   float green = smoothstep(0.05, 0.75, d.g + (fine.r - 0.5) * 0.9) * smoothstep(0.25, 0.5, big.r * 0.5 + fine.b * 0.5);
   c = mix(c, pic(p / 2.0, ${L.GRASS}.0) * 1.5, green);
   float pool = smoothstep(0.80, 0.86, big.r * 0.55 + fine.r * 0.45) * smoothstep(-1.5, 0.5, d.r) * uAir.w;
   c = mix(c, c * 0.42, smoothstep(0.70, 0.84, big.r * 0.55 + fine.r * 0.45) * uAir.w);
   shine = pool * 0.6;
-  c *= 1.0 - 0.45 * smoothstep(-0.9, 0.1, d.b); // shade where walls meet the ground
+  c *= 1.0 - 0.38 * smoothstep(-0.55, 0.1, d.b); // shade where walls meet the ground
 #ifdef S_BUMP
   { float l = firm > 0.5 ? ${L.DUST}.0 : ${L.SAND}.0; vec2 n = texture(sSlope, vec3(p / 2.5, l)).rg * 2.0 - 1.0; normalW = normalize(normalW + vec3(n.x, 0.0, n.y) * 0.7 * (1.0 - pool)); }
 #endif
@@ -159,21 +160,26 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
   q = sUV * 2.0; // dust travels with the car
 #endif
   vec3 cl = texture(sColour, vec3(q / vec2(7.0, 9.0), ${L.CLOUDS}.0)).rgb;
+#ifndef S_CARS
+  if (l == ${L.BLOCK}.0) { // old plaster still clings to some of the blocks
+    float patchy = smoothstep(0.56, 0.62, cl.r * 0.75 + cl.b * 0.25);
+    c = mix(c, pic(sUV * 0.8, ${L.PLASTER}.0) * vec3(0.50, 0.44, 0.36), patchy * 0.9); }
+#endif
   float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || l > ${PICTURES - 1}.5) ? 0.25 : 1.0;
   float foot = smoothstep(1.5, 0.0, vPositionW.y + cl.r * 1.1) * (1.0 - up);
-  float run = smoothstep(0.55, 0.95, cl.g) * smoothstep(0.25, 0.8, cl.r) * (1.0 - up);
+  float run = smoothstep(0.42, 0.85, cl.g) * smoothstep(0.2, 0.7, cl.r) * (1.0 - up);
   c *= mix(1.0, 0.8 + 0.34 * cl.b, plain);
-  c = mix(c, c * vec3(0.5, 0.46, 0.42), run * 0.62 * plain);
-  c = mix(c, dustC * (0.55 + 0.45 * cl.b), foot * 0.55 * plain + 0.05);
+  c = mix(c, c * vec3(0.5, 0.46, 0.42), run * 0.8 * plain);
+  c = mix(c, dustC * (0.55 + 0.45 * cl.b), foot * 0.72 * plain + 0.05);
   if (up > 0.5 && normalW.y > 0.0) c = mix(c, dustC, 0.32 * plain);
 #ifdef S_BUMP
   { vec3 s = texture(sSlope, vec3(sUV, pl)).rgb; vec2 n = (s.rg * 2.0 - 1.0) * 1.15;
     vec3 t = a.y > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-normalW.z, 0.0, normalW.x)), b = a.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-    if (l < 19.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
+    if (l < 21.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
 #endif
   if (l == ${L.GLASS}.0) { shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
     glow = uAir.y * step(0.52, k) * (0.35 + 0.5 * fract(k * 9.7)); }
-  if (l == ${L.PAINT}.0 || l > 22.5) shine = 0.5;
+  if (l == ${L.PAINT}.0 || l > 24.5) shine = 0.5;
   if (l == ${L.GLOW}.0) glow = uAir.y * 5.0;
   if (l == ${L.GOODS}.0) c *= 1.0 + uAir.y * 14.0;
   baseColor.rgb = c; }

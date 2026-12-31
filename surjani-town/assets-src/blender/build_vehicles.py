@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from shapes import GLASS, GLOW, METAL, PAINT, PLAIN, PLASTER, Look, srgb  # noqa: E402
 
-CARPAINT = 23   # takes the colour of the single vehicle
+CARPAINT = 25   # takes the colour of the single vehicle
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"

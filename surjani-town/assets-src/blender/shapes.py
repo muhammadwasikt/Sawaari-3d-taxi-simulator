@@ -2,10 +2,10 @@
 import math
 
 # Layers of the texture array and the metres one repeat covers; the same list as src/world/layers.ts
-PLAIN, PLASTER, BLOCK, GROOVE, STONE, TILE, CEMENT, SHUTTER, METAL, IRON, SAND, DUST, ASPHALT, GRASS, LITTER, SIGNS, GOODS, BARK, CLOUDS, MARBLE = range(20)
+PLAIN, PLASTER, BLOCK, GROOVE, STONE, TILE, CEMENT, SHUTTER, METAL, IRON, SAND, DUST, ASPHALT, GRASS, LITTER, SIGNS, GOODS, BARK, CLOUDS, MARBLE, PAVER, STRIP = range(22)
 # Not pictures but ways to shine: window glass, lamps that burn at night, car paint
-GLASS, GLOW, PAINT = 20, 21, 22
-REPEAT = [2, 2, 1.6, 1, 1.2, 1.2, 2.7, 2, 1, 0.76, 2.5, 2.5, 4, 2, 3, 1, 1, 1, 1, 2, 2, 2, 2]
+GLASS, GLOW, PAINT = 22, 23, 24
+REPEAT = [2, 2, 1.6, 1, 1.2, 1.2, 2.7, 2, 1, 0.76, 2.5, 2.5, 4, 2, 3, 1, 1, 1, 1, 2, 1.2, 1.2, 2, 2, 2]
 # Colour slots, filled by the house: wall, trim, gate, second metal
 FIXED, WALL, TRIM, GATE, BAR = range(5)
 

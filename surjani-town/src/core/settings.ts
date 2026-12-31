@@ -5,9 +5,9 @@ export type Language = 'roman' | 'urdu' | 'english';
 export interface Settings { level: Level | 'auto'; language: Language; look: number; invert: boolean; buttons: number; lefty: boolean; sound: number }
 
 export const LEVELS: Record<Level, { sight: number; detail: number; plain: number; scale: number; shadows: number; shade: number; traffic: number; people: number; texture: number; /** how soon people and vehicles get simpler */ near: number }> = {
-  low: { sight: 220, detail: 3, plain: 40, scale: 1, shadows: 0, shade: 0, traffic: 6, people: 10, texture: 512, near: 0.5 },
-  medium: { sight: 380, detail: 6, plain: 70, scale: 1.25, shadows: 1, shade: 22, traffic: 12, people: 20, texture: 512, near: 0.75 },
-  high: { sight: 620, detail: 45, plain: 150, scale: 1.75, shadows: 2, shade: 80, traffic: 20, people: 40, texture: 1024, near: 1 },
+  low: { sight: 220, detail: 1, plain: 34, scale: 1, shadows: 0, shade: 0, traffic: 6, people: 10, texture: 512, near: 0.5 },
+  medium: { sight: 380, detail: 7, plain: 60, scale: 1.25, shadows: 1, shade: 22, traffic: 12, people: 20, texture: 512, near: 0.75 },
+  high: { sight: 620, detail: 26, plain: 95, scale: 1.75, shadows: 2, shade: 50, traffic: 20, people: 40, texture: 1024, near: 1 },
   ultra: { sight: 1000, detail: 110, plain: 300, scale: 2, shadows: 4, shade: 150, traffic: 30, people: 70, texture: 1024, near: 1.5 },
 };
 

@@ -18,7 +18,7 @@ function pierced(s: Sink, f: Frame, x0: number, x1: number, y0: number, y1: numb
   const cut = (list: number[], a: number, b: number) => [...new Set(list.filter((v) => v >= a && v <= b).map((v) => Math.round(v * 1000) / 1000))].sort((p, q) => p - q);
   const xs = cut([x0, x1, ...holes.flatMap((h) => [h[0], h[1]])], x0, x1);
   const ys = cut([y0, y1, ...(foot ? [y0 + 0.5] : []), ...(under ? [y1 - 0.6] : []), ...holes.flatMap((h) => [h[2], h[3]])], y0, y1);
-  const shade = (y: number) => (foot ? 0.62 + 0.38 * Math.min(1, (y - y0) / 0.5) : 1) * (under ? 0.5 + 0.5 * Math.min(1, (y1 - y) / 0.6) : 1);
+  const shade = (y: number) => (foot ? 0.48 + 0.52 * Math.min(1, (y - y0) / 0.5) : 1) * (under ? 0.34 + 0.66 * Math.min(1, (y1 - y) / 0.6) : 1);
   for (let j = 0; j + 1 < ys.length; j++) {
     const my = (ys[j] + ys[j + 1]) / 2;
     for (let i = 0; i + 1 < xs.length; i++) {
@@ -44,7 +44,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
   const w = plot.w / 2 - 0.01, d = plot.d;
   const f = frame(plot.x + (Math.cos(plot.face) * d) / 2, plot.z + (Math.sin(plot.face) * d) / 2, plot.face); // origin at the front edge of the plot
   const r = random(h.seed ^ 0x5bd1e995);
-  const front: Paint = { layer: h.front, colour: h.front === L.TILE || h.front === L.PLASTER || h.front === L.GROOVE ? dye(h.colour) : dye('#ffffff') };
+  const front: Paint = { layer: h.front, colour: h.front === L.TILE || h.front === L.STRIP || h.front === L.PLASTER || h.front === L.GROOVE ? dye(h.colour) : dye('#ffffff') };
   const side: Paint = { layer: h.side, colour: h.sideColour };
   const trim: Paint = { layer: L.PLASTER, colour: palette[1] };
   const g0 = plinth, g1 = plinth + ground, top = h.height, crown = top + PARAPET;
@@ -100,6 +100,10 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
     else if (lod === 1 && window) s.wall(f, o.x - o.w / 2, o.x + o.w / 2, g0 + o.y, g0 + o.y + o.h, z0 + 0.03, GLASS);
     else s.part(o.part + suffix, f, o.x, g0 + o.y, z0 + (shop || window ? 0 : inset), palette);
   }
+  if (lod === 0 && h.kind === 'house' && (h.seed & 3) < 2) { // electricity meter beside the gate
+    const o = h.openings[0], x = o.x - o.w / 2 - 0.2;
+    if (x > -w + 0.12) s.part('meter', f, x, g0 + 1.35, z0, palette);
+  }
   for (const i of vents) {
     const o = h.openings[i];
     if (lod === 0) s.part(i % 2 ? 'vent_a' : 'vent_b', f, o.x, g0 + o.h + 0.05, z0 - 0.05, palette);
@@ -136,7 +140,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
       if (2 * w > 5) for (const sx of [-1, 1]) s.wall(f, sx * w * 0.6 - 0.55, sx * w * 0.6 + 0.55, y0 + 0.9, y0 + 2.1, back + 0.03, GLASS, 0.7, 0.6);
       continue;
     }
-    const name = bare ? 'window_hole' : h.window;
+    const name = bare && (h.seed >> k) & 1 ? 'window_hole' : h.window;
     const xs = Array.from({ length: n }, (_, i) => -w + ((i + 0.5) * 2 * w) / n);
     const tall = name === 'window_d' ? 0.9 : 1.2;
     if (lod === 0) {

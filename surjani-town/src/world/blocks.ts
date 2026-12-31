@@ -6,9 +6,9 @@ import type { SectorPack } from './pack.ts';
 import { frame, Sink, type MeshData } from './sink.ts';
 import { planStreets, type Item, type Streets, type Wire } from './streets.ts';
 
-export const CHUNK = 48;
-/** From far, squares of 4 by 4 chunks are one mesh */
-export const FAR = 4;
+export const CHUNK = 32;
+/** From far, squares of 6 by 6 chunks are one mesh */
+export const FAR = 6;
 export interface Chunk { x: number; z: number; houses: House[]; items: Item[]; wires: Wire[]; walls: number[][] }
 
 /** The whole sector planned and dealt out into squares. The same in the worker and beside it. */
