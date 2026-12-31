@@ -115,3 +115,10 @@ Still weak: when somebody sits or runs, a knee can show through the kameez in sm
 | High | 183 (350) | 788 k (1 M) |
 
 Still weak: the points on people of the third round; people inside a shop do not serve, they stand and move their hands; fruit is a coarse lump from near; no real shadow under people and vehicles; street profiles with grades not begun; no real phone tested, no frame rate known.
+
+## Fifth round: women's clothes (remark 1 of the third audit)
+
+- Gowns now fall straight from shoulder blades and chest: a ring is never narrower than the one above. The dupatta is laid over head, shoulders and upper arms and let fall by Blender's own cloth simulation on the standing figure, gown and sleeves; then it is taken back to the pose of binding (`Stand`, `gown`, `drape` in `build_people.py`). What nobody sees (shalwar under the kameez, sleeve under the dupatta) is not made, so it cannot come through. All figures 48 s.
+- Women have 13 to 15 k triangles from near (men 7 to 10 k), as before from afar. Worst of 14 places: Low 147 k, Medium 395 k, High 816 k; 206 k at one moment of the play test on Low (6 k over).
+- `node tools/stage.mjs near <name>` shows one figure large from all sides and in mid step.
+- Still weak: in a run a speck of the shalwar can show at the hem of the kameez; on a motorcycle and in the rickshaw the dupatta stands off stiffly; all five women cover the head in a similar way.

@@ -138,7 +138,10 @@ class Dress:
         uv = np.stack([CLOTH[0] + u[:, 0] * CLOTH[2], CLOTH[1] + u[:, 1] * CLOTH[3]], 1)
         self.add(pos, nor, uv, np.asarray(colour) * shade[I[:, 0], I[:, 1]][:, None], slot, w)
         if both:
-            f = np.arange(len(pos)).reshape(-1, 3)[:, ::-1].reshape(-1)
+            f = np.arange(len(pos)).reshape(-1, 3)[:, ::-1]
+            if callable(both):                          # only near the edges, elsewhere nobody sees it
+                f = f[[both(*I[t * 3]) for t in range(len(f))]]
+            f = f.reshape(-1)
             self.add(pos[f], -nor[f], uv[f], np.asarray(colour) * 0.55, slot, w[f], True)
 
 
@@ -280,81 +283,13 @@ def limb(d, joints, radii, slot, colour=(1, 1, 1), K=12, n=14, t0=0.0, t1=1.0, f
     if turn > 0:
         G, Q, dark = G[:, ::-1], np.array(Q)[:, ::-1], dark[:, ::-1]
     d.sheet(G, np.array(Q), slot, colour, both=both, shade=dark)
+    return G, np.array(Q)
 
 
-def sleeves(d, slot, wrist=0.045, end=0.96, colour=(1, 1, 1)):
+def shalwar(d, slot, colour=(1, 1, 1), cuff=0.058, wide=1.0, t0=0.4):
+    """Begins under the kameez: what nobody sees cannot come through it"""
     for s in "lr":
-        limb(d, (f"arm_{s}", f"forearm_{s}", f"hand_{s}"), (0.066, 0.056, wrist), slot, colour, K=12, n=15, t0=-0.1, t1=end, folds=0.006, bunch=0.05, top_r=0.056, both=False, root=f"clavicle_{s}")
-
-
-def shalwar(d, slot, colour=(1, 1, 1), cuff=0.058, wide=1.0):
-    for s in "lr":
-        limb(d, (f"thigh_{s}", f"shin_{s}", f"foot_{s}"), (0.098 * wide, 0.092 * wide, cuff), slot, colour, K=12, n=14, t0=0.12, t1=1.05, folds=0.009, root="hips", bunch=0.13)
-
-
-def collar(d, slot, colour=(1, 1, 1)):
-    b = d.b
-    neck = b.v[b.of("neck", "chest", "head")]
-    z = b.head["neck"][2]
-    G = []
-    for h, e in ((0.042, 0.007), (0.02, 0.009), (-0.004, 0.022), (-0.035, 0.05)):
-        r = ring_of(neck[np.abs(neck[:, 0]) < 0.085], z + h - 0.015, z + h + 0.015, e, 20)
-        G.append(np.column_stack([r, np.full(20, z + h) - 0.35 * (r[:, 1] < r[:, 1].mean()) * 0.06]))
-    Q = np.array([[W(neck=1 - i * 0.28, chest=i * 0.28)] * 20 for i in range(4)])
-    d.sheet(np.array(G), Q, slot, colour, both=True)
-
-
-def veil(d, slot, colour=(1, 1, 1), face="open", cape=0.3, ease=0.014, over=0.05):
-    """Dupatta or hijab: over the head, around the face, down on shoulders and chest"""
-    b = d.b
-    head = b.v[b.of("head", "neck")]
-    top = head[:, 2].max()
-    neck = b.head["neck"][2]
-    K = 28
-    G, Q = [], []
-    zs = [top + 0.012, top - 0.004, top - 0.022, top - 0.05, top - 0.085, top - 0.115, top - 0.145, top - 0.175, top - 0.205, top - 0.235, top - 0.265]
-    c0 = None
-    for i, z in enumerate(zs):
-        r = ring_of(head, z - 0.012, z + 0.012, ease, K) if i > 1 else None
-        if r is None:
-            r = ring_of(head, top - 0.034, top - 0.012, 0, K)
-            c = r.mean(0)
-            r = c + (r - c) * (0.02 if i == 0 else 0.72)
-        if i > 7:                                        # under the chin it falls straight
-            back = np.arange(K)
-            m = 0.5
-            r = last * m + r * (1 - m)
-        last = r
-        G.append(np.column_stack([r, np.full(K, z)]))
-        t = smooth(top - 0.2, top - 0.3, z)
-        Q.append([W(head=1 - t, neck=t)] * K)
-    trunk = b.v[b.of("chest", "neck", "clavicle_l", "clavicle_r", "spine", "arm_l", "arm_r")]
-    trunk = trunk[np.abs(trunk[:, 0]) < b.head["arm_l"][0] + 0.05]
-    zs2 = np.arange(neck + 0.03, neck - cape, -0.045)
-    for z in zs2:
-        r = ring_of(trunk, z - 0.03, z + 0.03, over, K)
-        if r is None:
-            continue
-        r = np.maximum(np.linalg.norm(r - r.mean(0), axis=1), 0)[:, None] * (r - r.mean(0)) / (np.linalg.norm(r - r.mean(0), axis=1)[:, None] + 1e-9) + r.mean(0)
-        reach = 0.075 + over * 0.9 + max(0.0, neck + 0.03 - z) * 1.7
-        r[:, 0] = np.clip(r[:, 0], -reach, reach)
-        t = smooth(neck + 0.05, neck - 0.06, z)
-        ang = np.arange(K) / K * math.tau
-        r = r.mean(0) + (r - r.mean(0)) * (1 + 0.03 * np.sin(ang * 6 + z * 20) * t)[:, None]
-        drop = 0.11 * smooth(neck - 0.02, neck - cape, z) * np.cos(ang)      # longer in the middle than on the shoulders
-        G.append(np.column_stack([r, z - drop]))
-        side = smooth(0.07, 0.2, np.abs(r[:, 0])) * t * 0.5
-        Q.append([W(neck=1 - t, chest=t * 1.0) * (1 - s) + W(**{("clavicle_l" if x > 0 else "clavicle_r"): 1.0}) * s for s, x in zip(side, r[:, 0])])
-    eyes = top - 0.115
-    G = np.array(G)
-
-    def hole(i, k):
-        z = (G[i, 0, 2] + G[i + 1, 0, 2]) / 2
-        a = min(k + 0.5, K - k - 0.5) / K * 360
-        if face == "open":
-            return a < 58 and eyes + 0.052 > z > top - 0.232
-        return a < 50 and eyes + 0.022 > z > eyes - 0.02
-    d.sheet(G, np.array(Q), slot, colour, both=True, hole=hole)
+        limb(d, (f"thigh_{s}", f"shin_{s}", f"foot_{s}"), (0.098 * wide, 0.092 * wide, cuff), slot, colour, K=12, n=14, t0=t0, t1=1.05, folds=0.009, root="hips", bunch=0.13)
 
 
 def cap(d, colour=(0.85, 0.83, 0.78)):
@@ -443,42 +378,230 @@ def cut(b, faces, planes=(), offset=0.0, calm=0):
     return np.array(P), np.array(N), np.array(U), w / np.maximum(w.sum(1, keepdims=True), 1e-9)
 
 
-def hood(d, slot, colour=(1, 1, 1), face="open", ease=0.014):
-    """The part of a dupatta or hijab that lies on the head and closes round the neck"""
+# ---------------------------------------------------------------- loose clothes of women
+class Stand:
+    """The body as it stands with its arms down. Loose cloth is hung on it there and then taken back to the pose of binding,
+    so that it falls right in the pose one sees most."""
+
+    def __init__(self, b):
+        scene, arm = bpy.context.scene, b.arm
+        a = b.clips["idle"]
+        arm.animation_data.action = a
+        if a.slots:
+            arm.animation_data.action_slot = a.slots[0]
+        scene.frame_set(int(a.frame_range[0]))
+        bpy.context.view_layer.update()
+        self.m = np.array([np.array(arm.pose.bones[n].matrix @ arm.data.bones[n].matrix_local.inverted()) for n in BONES])
+        self.head = {n: np.array(arm.pose.bones[n].head) for n in BONES}
+        arm.animation_data.action = None
+        for q in arm.pose.bones:
+            q.matrix_basis = Matrix()
+        self.b = b
+        self.v = self.move(b.v, b.w)
+
+    def blend(self, w):
+        return np.einsum("nb,bij->nij", w, self.m)
+
+    def move(self, p, w):
+        return np.einsum("nij,nj->ni", self.blend(w), np.column_stack([p, np.ones(len(p))]))[:, :3]
+
+    def back(self, p, w):
+        return np.einsum("nij,nj->ni", np.linalg.inv(self.blend(w)), np.column_stack([p, np.ones(len(p))]))[:, :3]
+
+
+def lay(d, st, G, Q, slot, colour, **more):
+    n = G.shape[:2]
+    d.sheet(st.back(G.reshape(-1, 3), Q.reshape(-1, len(BONES))).reshape(*n, 3), Q, slot, colour, **more)
+
+
+def gown(d, st, top, hem, slot, colour, ease=0.03, flare=0.12, K=36, long=False):
+    """Kameez or abaya that falls straight from chest and shoulder blades: a ring is never narrower than the one above"""
     b = d.b
-    head = b.v[b.of("head", "neck")]
-    top, neck, K = head[:, 2].max(), b.head["neck"][2], 28
-    G, Q, last, dark = [], [], None, []
-    zs = [top + 0.012, top - 0.004, top - 0.022, top - 0.05, top - 0.085, top - 0.115, top - 0.145, top - 0.175, top - 0.205, top - 0.235]
-    zs += list(np.linspace(top - 0.262, neck - 0.012, 4))
-    for i, z in enumerate(zs):
-        r = ring_of(head, z - 0.012, z + 0.012, ease, K) if 1 < i < 10 else None
-        if i >= 10:
-            r = ring_of(b.v[b.of("neck", "head", "chest")][np.abs(b.v[b.of("neck", "head", "chest")][:, 0]) < 0.12], z - 0.02, z + 0.02, 0.022 + 0.012 * (i - 9), K)
-            r = r * 0.6 + last * 0.4
+    at = st.head
+    trunk = st.v[b.of("hips", "spine", "chest", "clavicle_l", "clavicle_r", "thigh_l", "thigh_r")]
+    hip, knee, chest = at["hips"][2], at["shin_l"][2], at["chest"][2]
+    c = np.array([0.0, trunk[np.abs(trunk[:, 2] - chest) < 0.1][:, 1].mean()])
+    ang = np.arange(K) / K * math.tau
+    way = np.column_stack([np.sin(ang), -np.cos(ang)])
+    G, Q, dark, wide = [], [], [], np.zeros(K)
+    start = at["arm_l"][2] - 0.05
+    for z in np.linspace(start, hem, 30):
+        r = ring_of(trunk, z - 0.025, z + 0.025, ease, K, centre=c) if z > hip - 0.2 else None
+        if r is not None:
+            q = np.linalg.norm(r - c, axis=1)
+            q = np.convolve(np.r_[q[-3:], q, q[:3]], np.ones(7) / 7, "valid") * 0.6 + q * 0.4
+            wide = np.maximum(wide, q)
+        if z > top:
+            continue
+        t = smooth(start, hem, z)
+        f = 0.045 * smooth(chest, hem, z) * (np.sin(ang * 7 + 0.6) * 0.6 + np.sin(ang * 12 + 2 + z * 1.5) * 0.4)
+        far = wide * (1 + flare * t + f) + t * (0.045 * np.maximum(0, np.cos(ang)) + 0.02 * np.maximum(0, -np.cos(ang)))   # room for the stride
+        G.append(np.column_stack([c + way * far[:, None], np.full(K, z)]))
+        dark.append(np.clip(0.86 + f * 3.4, 0.64, 1.02))
+        w = np.zeros((K, len(BONES)))
+        t = smooth(hip + 0.02, hip - 0.32, z) * (0.74 if long else 0.9)
+        left = smooth(-0.13, 0.13, G[-1][:, 0])
+        down = smooth(knee + 0.06, knee - 0.32, z) * 0.55 if long else 0
+        s1, s2 = smooth(hip, at["spine"][2] + 0.06, z), smooth(at["spine"][2] + 0.08, chest + 0.05, z)
+        w[:, BID["thigh_l"]], w[:, BID["thigh_r"]] = t * left * (1 - down), t * (1 - left) * (1 - down)
+        w[:, BID["shin_l"]], w[:, BID["shin_r"]] = t * left * down, t * (1 - left) * down
+        w[:, BID["hips"]], w[:, BID["spine"]], w[:, BID["chest"]] = (1 - t) * (1 - s1), (1 - t) * s1 * (1 - s2), (1 - t) * s1 * s2
+        Q.append(w)
+    G, Q = np.array(G), np.array(Q)
+    n = len(G)
+    lay(d, st, G, Q, slot, colour, both=lambda i, k: i > n - 5, shade=np.array(dark))
+    return G
+
+
+def drape(d, st, under, arms, slot, colour, face="open", front=0.36, K=60):
+    """A dupatta: laid over head, shoulders and upper arms, then let fall by Blender's cloth. face: open, slit, or back when it is set back and shows the hair over the forehead. under, arms: gown and sleeves it falls on"""
+    from scipy.spatial import cKDTree
+    b, at = d.b, st.head
+    skull = st.v[b.of("head", "neck")]
+    top, neck = skull[:, 2].max(), at["neck"][2]
+    mid = np.array([0.0, st.v[b.of("chest", "clavicle_l", "clavicle_r")][:, 1].mean()])
+    elbow = min(at["forearm_l"][2], at["forearm_r"][2])
+    body = st.v[b.of("chest", "spine", "clavicle_l", "clavicle_r", "arm_l", "arm_r", "neck")]
+    body = body[body[:, 2] > elbow - 0.02]
+    body = np.concatenate([body, under.reshape(-1, 3), *[a.reshape(-1, 3)[a.reshape(-1, 3)[:, 2] > elbow - 0.02] for a in arms]])
+    ang = np.arange(K) / K * math.tau
+    rings = []
+    c0 = skull[skull[:, 2] > top - 0.12][:, :2].mean(0)
+    crown = ring_of(skull, top - 0.05, top - 0.03, 0.016, K, centre=c0)
+    for z, q in ((top + 0.017, 0.03), (top + 0.015, 0.4), (top + 0.004, 0.72), (top - 0.018, 0.92)):
+        rings.append((z, c0 + (crown - c0) * q))
+    wide = np.zeros(K)
+    for z in np.arange(top - 0.04, neck + 0.035, -0.021):
+        r = ring_of(skull, z - 0.014, z + 0.014, 0.016, K, centre=c0)
+        if r is not None:
+            q = np.linalg.norm(r - c0, axis=1)
+            wide = np.maximum(wide * (0.985 if z < top - 0.15 else 1), q)     # from the widest place it falls, it does not close in round the throat
+        rings.append((z, c0 + np.column_stack([np.sin(ang), -np.cos(ang)]) * wide[:, None]))
+    # Over the shoulders: by the way out, not by height, so that the slope gets its share of rings
+    z = rings[-1][0]
+    last = rings[-1][1]
+    end = neck - front
+    hull = [(y, ring_of(body, y - 0.012, 9, 0.013, K, centre=mid)) for y in np.arange(z, end, -0.006)]
+    seen = None
+    for y, r in hull:
         if r is None:
-            r = ring_of(head, top - 0.034, top - 0.012, 0, K)
-            c = r.mean(0)
-            r = c + (r - c) * (0.02 if i == 0 else 0.72)
-        if 7 < i < 10:
-            r = last * 0.5 + r * 0.5
-        last = r
-        ang = np.arange(K) / K * math.tau
-        f = 0.05 * smooth(8, 12, i) * np.sin(ang * 5 + i * 0.7)
-        r = r.mean(0) + (r - r.mean(0)) * (1 + f)[:, None]
-        dark.append(np.clip(0.95 + f * 4, 0.7, 1.05))
-        G.append(np.column_stack([r, np.full(K, z)]))
-        t = smooth(top - 0.2, neck + 0.02, z)
-        low = smooth(neck + 0.05, neck - 0.02, z) * 0.6
-        Q.append([W(head=1 - t, neck=t * (1 - low), chest=t * low)] * K)
-    G = np.array(G)
+            continue
+        r = np.where((np.linalg.norm(r - mid, axis=1) > np.linalg.norm(last - mid, axis=1))[:, None], r, last)
+        if seen is None or np.max(np.linalg.norm(r - last, axis=1)) > 0.024 or seen - y > 0.024:
+            rings.append((y + 0.012, r))
+            last, seen = r, y
+    n0 = len(rings)
+    G = np.array([np.column_stack([r, np.full(K, y)]) for y, r in rings])
+    low = G[:, 0, 2] < neck - 0.02
+    # Fuller towards the hem: this is what folds
+    for i in np.flatnonzero(low):
+        t = (neck - 0.02 - G[i, 0, 2]) / (front - 0.02)
+        G[i, :, :2] = mid + (G[i, :, :2] - mid) * (1 + 0.07 * t + 0.035 * t * np.sin(ang * 9 + 1) + 0.02 * t * np.sin(ang * 14))[:, None]
+        G[i, :, 2] -= 0.10 * t * np.cos(ang) ** 2 * (1.0 if front > 0.3 else 0.6)              # longer before and behind than over the arms
+    n = len(G)
     eyes = top - 0.115
 
     def hole(i, k):
-        z = (G[i, 0, 2] + G[i + 1, 0, 2]) / 2
-        a = min(k + 0.5, K - k - 0.5) / K * 360
-        return a < 58 and eyes + 0.047 > z > top - 0.232 if face == "open" else a < 50 and eyes + 0.022 > z > eyes - 0.02
-    d.sheet(G, np.array(Q), slot, colour, both=True, hole=hole, shade=np.array(dark))
+        h = (G0[i, 0, 2] + G0[i + 1, 0, 2]) / 2
+        a = min(k % K + 0.5, K - k % K - 0.5) / K * 360
+        if face == "slit":
+            return a < 48 and eyes + 0.024 > h > eyes - 0.02
+        return a < (52 if face == "back" else 46) and eyes + (0.085 if face == "back" else 0.05) > h > top - 0.236
+    G0 = G.copy()
+
+    # ---- let it fall
+    scene = bpy.context.scene
+    objects = []
+
+    def mesh(name, verts, faces):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata([tuple(v) for v in verts], [], [tuple(int(i) for i in f) for f in faces])
+        o = bpy.data.objects.new(name, me)
+        scene.collection.objects.link(o)
+        objects.append(o)
+        return o
+    key, inv = np.unique(np.round(st.v, 4), axis=0, return_inverse=True)
+    f = inv.reshape(-1)[b.tri]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    figure = mesh("figure", key, f)
+    m, k = under.shape[:2]
+    dress = mesh("dress", under.reshape(-1, 3), [(i * k + j, (i + 1) * k + j, (i + 1) * k + (j + 1) % k, i * k + (j + 1) % k) for i in range(m - 1) for j in range(k)])
+    tubes = [mesh("sleeve", a.reshape(-1, 3), [(i * a.shape[1] + j, (i + 1) * a.shape[1] + j, (i + 1) * a.shape[1] + (j + 1) % a.shape[1], i * a.shape[1] + (j + 1) % a.shape[1]) for i in range(len(a) - 1) for j in range(a.shape[1])]) for a in arms]
+    for o in (figure, dress, *tubes):
+        o.modifiers.new("c", "COLLISION")
+        o.collision.thickness_outer = 0.009
+        o.collision.cloth_friction = 12
+        o.collision.use_culling = False
+    cloth = mesh("cloth", G.reshape(-1, 3), [(i * K + j, (i + 1) * K + j, (i + 1) * K + (j + 1) % K, i * K + (j + 1) % K) for i in range(n - 1) for j in range(K)])
+    pin = cloth.vertex_groups.new(name="pin")
+    held = [i * K + j for i in range(n) for j in range(K) if G[i, 0, 2] > top - 0.2]
+    pin.add(held, 1.0, "REPLACE")
+    c = cloth.modifiers.new("cloth", "CLOTH")
+    q = c.settings
+    q.quality, q.mass, q.air_damping, q.vertex_group_mass = 10, 0.25, 2.0, "pin"
+    q.tension_stiffness = q.compression_stiffness = 14
+    q.shear_stiffness, q.bending_stiffness = 6, 0.25
+    c.collision_settings.collision_quality, c.collision_settings.distance_min = 4, 0.008
+    c.point_cache.frame_start, c.point_cache.frame_end = 1, 45
+    scene.frame_set(1)
+    for t in range(2, 46):
+        scene.frame_set(t)
+        ev = cloth.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    X = np.array([v.co[:] for v in ev.data.vertices]).reshape(n, K, 3)
+    if not np.isfinite(X).all() or np.abs(X - G).max() > 0.4:
+        raise SystemExit(f"cloth of {b.name} went astray by {np.abs(X - G).max():.2f} m")
+    for o in objects:
+        bpy.data.objects.remove(o)
+    P = np.concatenate([X[:, -1:], X, X[:, :1]], 1)              # threads and corners of the net are not seen in real cloth
+    X = X * 0.5 + (P[:, 2:] + P[:, :-2]) * 0.25
+    X[2:-1] = X[2:-1] * 0.5 + (X[1:-2] + X[3:]) * 0.25
+
+    # ---- it goes with what lies beneath it
+    use = ~b.of("head", "hand_l", "hand_r", "forearm_l", "forearm_r")
+    dist, near = cKDTree(st.v[use]).query(X.reshape(-1, 3), 10)
+    g = np.exp(-(dist / 0.05) ** 2) + 1e-6
+    w = np.einsum("nk,nkb->nb", g / g.sum(1, keepdims=True), b.w[use][near]).reshape(n, K, -1)
+    for _ in range(9):
+        e = np.concatenate([w[:, -1:], w, w[:, :1]], 1)
+        up, dn = np.concatenate([w[:1], w[:-1]]), np.concatenate([w[1:], w[-1:]])
+        w = (w * 2 + e[:, 2:] + e[:, :-2] + up + dn) / 6
+    t = smooth(neck + 0.1, neck - 0.03, G[:, 0, 2])[:, None, None]
+    crown = np.zeros_like(w)
+    crown[..., BID["head"]] = 1
+    w = crown * (1 - t) + w * t
+    w /= w.sum(2, keepdims=True)
+    # Folds are dark where the cloth lies deeper than the cloth around it
+    r = np.linalg.norm(X[:, :, :2] - mid, axis=2)
+    e = np.concatenate([r[:, -4:], r, r[:, :4]], 1)
+    deep = r - np.mean([e[:, i:i + K] for i in range(9)], 0)
+    shade = np.clip(0.93 + deep * 14, 0.62, 1.05)
+    edge = lambda i, k: i > n - 6 or G0[i, 0, 2] > neck
+    lay(d, st, X, w, slot, colour, both=edge, hole=hole, shade=shade)
+    return float(X[-1, :, 2].max())
+
+
+def woman(d, kind, skin, tone):
+    """Loose from the shoulder down, and the cloth over head, shoulders and chest"""
+    b = d.b
+    st = Stand(b)
+    at = st.head
+    black, pale = (0.03, 0.03, 0.034), (0.95, 0.95, 0.95)
+    long = kind in ("abaya", "niqab")
+    front = {"abaya": 0.34, "niqab": 0.42, "dupatta": 0.38, "shawl": 0.34}[kind]
+    slot, dye = (FIXED, black) if long else (SHIRT, (1, 1, 1))
+    hem = at["foot_l"][2] - 0.015 if long else at["shin_l"][2] - 0.10
+    shape = Dress(b)                                        # the whole gown for the cloth to fall on; of it only what shows is kept
+    whole = gown(shape, st, 9, hem, slot, dye, 0.017, 0.17 if long else 0.12, long=long)
+    gown(d, st, at["neck"][2] - front + 0.14, hem, slot, dye, 0.017, 0.17 if long else 0.12, long=long)
+    arms = []
+    for s in "lr":
+        for to, t0 in ((shape, 0.05), (d, 0.4)):
+            G, Q = limb(to, (f"arm_{s}", f"forearm_{s}", f"hand_{s}"), (0.057, 0.062, 0.054), slot, dye, K=14, n=13, t0=t0, t1=0.99, folds=0.006, bunch=0.04, both=False)
+            if to is shape:
+                arms.append(st.move(G.reshape(-1, 3), Q.reshape(-1, len(BONES))).reshape(G.shape))
+    if not long:
+        shalwar(d, SECOND, wide=1.05, t0=0.47)
+    drape(d, st, whole, arms, FIXED if kind == "niqab" else SHIRT if kind == "abaya" else SECOND, black if kind == "niqab" else pale, {"niqab": "slit", "shawl": "back"}.get(kind, "open"), front)
 
 
 # ---------------------------------------------------------------- the people
@@ -504,24 +627,24 @@ def dressed(b, kind, tone):
     limb_ = names("arm_l", "arm_r", "forearm_l", "forearm_r", "hand_l", "hand_r").any(1)
     fore = limb_ & ((along > end + 0.1) | ((along > end - 0.1) & is_skin))
     chest_skin = is_skin & names("chest", "neck", "clavicle_l", "clavicle_r").any(1) & (np.abs(c[:, 0]) < 0.1) & (c[:, 1] < 0.02) & (c[:, 2] > neck - 0.16) & (b.name != "woman_c")
+    if kind in ("dupatta", "shawl", "abaya", "niqab"):          # long sleeves, whatever the figure wore
+        fore, chest_skin = names("hand_l", "hand_r").any(1) & (along > 1.9), np.zeros(len(m), bool)
     skin = head | hands | fore | chest_skin
     feet = names("foot_l", "foot_r", "toe_l", "toe_r").any(1) | (c[:, 2] < ankle + 0.03)
     if kind == "shirt":
         d.skin(skin, tone)
         d.skin(~skin, (0.92, 0.92, 0.92))
         return d
-    if kind in ("dupatta", "abaya", "niqab"):     # hair under the cloth is not needed and would come through
+    if kind in ("dupatta", "shawl", "abaya", "niqab"):     # hair under the cloth is not needed and would come through
         top, front = b.v[b.of("head")][:, 2].max(), b.v[b.of("head")][:, 1].min()
-        skin &= ~(names("head", "neck").any(1) & ((c[:, 1] > front + 0.1) | (c[:, 2] > top - 0.035)))
+        skin &= ~(names("head", "neck").any(1) & ((c[:, 1] > front + (0.13 if kind == "shawl" else 0.1)) | (c[:, 2] > top - (0.012 if kind == "shawl" else 0.035))))
     d.skin(skin, tone)
     P, N, U, Q = cut(b, feet & (c[:, 2] < ankle + 0.1), [((0, 0, ankle - 0.004), (0, 0, 1))])
     d.add(P, N, U, (0.5, 0.4, 0.32), FIXED, Q)
-    veiled = kind in ("dupatta", "shawl", "abaya", "niqab")
-    front = 0.31 if kind == "shawl" else 0.38
+    if kind in ("dupatta", "shawl", "abaya", "niqab"):
+        woman(d, kind, skin, tone)
+        return d
     upper = ~skin & ~feet & ~head & (c[:, 2] > hip - 0.12) & ~names("thigh_l", "thigh_r").all(1)
-
-    if veiled:      # nothing is worn where the shawl lies: two sheets so close would show through each other
-        upper &= ~((c[:, 2] > neck - front + 0.17) & (np.abs(c[:, 0]) < b.head["arm_l"][0] + 0.06))
 
     def cloth(mask, planes, slot, dye=(1, 1, 1), offset=0.0, calm=0, plain=False):
         if not mask.any():
@@ -537,52 +660,20 @@ def dressed(b, kind, tone):
             U = b.to_cloth(U)
         d.add(P, N, U, np.asarray(dye) * shade[:, None], slot, Q)
     waist = [((0, 0, hip + 0.04), (0, 0, -1))]
-    long = kind in ("abaya", "niqab")
-    black = (0.03, 0.03, 0.034)
-    if long:
-        cloth(upper, waist, FIXED, black, 0.007, 10, True)
-        skirt(d, hip + 0.115, ankle - 0.035, FIXED, black, long=True)
-    elif kind == "jacket":
+    if kind == "jacket":
         pale = colour.mean(1) > 0.62
         cloth(upper & pale, waist, SHIRT)
         cloth(upper & ~pale, [((0, 0, hip + 0.02), (0, 0, -1))], SECOND, offset=0.004)
         skirt(d, hip + 0.09, knee - 0.05, SHIRT)
         shalwar(d, SHIRT)
     else:
-        if kind in ("dupatta", "shawl"):
-            cloth(upper, waist, SHIRT, (1, 1, 1), 0.006, 8, True)
-        else:
-            cloth(upper, waist, SHIRT)
+        cloth(upper, waist, SHIRT)
         skirt(d, hip + 0.115, knee - (0.07 if kind != "kurta" else -0.02), SHIRT)
-        shalwar(d, SECOND if kind in ("kurta", "dupatta", "shawl") else SHIRT)
+        shalwar(d, SECOND if kind == "kurta" else SHIRT)
     if kind in ("elder", "kurta"):
         if kind == "elder":
             cap(d)
         beard(d, (0.6, 0.58, 0.55) if kind == "elder" else (0.035, 0.028, 0.024), 0.04 if kind == "elder" else 0.02)
-    if kind in ("dupatta", "shawl", "abaya", "niqab"):
-        # Lies on shoulders and upper arms and falls lower in front; the cloth beneath it is the body itself
-        slot, dye = (FIXED, black) if kind == "niqab" else (SHIRT if kind == "abaya" else SECOND, (0.95, 0.95, 0.95))
-        arm = np.zeros(len(m), bool)
-        for q in "lr":
-            a, e = b.head[f"arm_{q}"], b.head[f"forearm_{q}"]
-            t = ((c - a) @ (e - a)) / ((e - a) @ (e - a))
-            arm |= names(f"arm_{q}").any(1) & (t < 0.95)
-        near = (names("chest", "spine", "clavicle_l", "clavicle_r", "neck").any(1) | arm) & (c[:, 2] < neck + 0.035) & ~names("head").any(1)
-        reach = b.head["arm_l"][0] + 0.1
-        # A dupatta bridges what lies below it: a sheet over collar and lapels, inside the shawl's own edge
-        trunk = b.v[b.of("chest", "spine", "neck", "clavicle_l", "clavicle_r")]
-        trunk = trunk[np.abs(trunk[:, 0]) < 0.15]
-        G, Q = [], []
-        for z in np.linspace(neck - 0.005, neck - front + 0.07, 8):
-            r = ring_of(trunk, z - 0.025, z + 0.025, 0.017, 26)
-            G.append(np.column_stack([r, np.full(26, z)]))
-            k = smooth(b.head["chest"][2] + 0.06, b.head["spine"][2] + 0.1, z)
-            Q.append([W(chest=1 - k, spine=k)] * 26)
-        f = np.sin(np.arange(26) / 26 * math.tau * 5)[None, :] * np.linspace(0.2, 1, 8)[:, None]
-        d.sheet(np.array(G), np.array(Q), slot, dye, shade=0.9 + 0.08 * f)
-        cloth(near, [((0, -0.1, neck - front), (0, 0.5, -1)), *[((x * 0.0, 0, neck - front - 0.02), (x * 0.62, 0, -1)) for x in (-1, 1)], *[((x * reach, 0, 0), (x, 0, 0)) for x in (-1, 1)]], slot, dye, 0.017, 16, True)
-        if kind != "shawl":
-            hood(d, slot, dye, "slit" if kind == "niqab" else "open", 0.014)
     return d
 
 
