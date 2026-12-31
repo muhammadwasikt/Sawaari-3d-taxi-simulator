@@ -14,6 +14,12 @@ For the auditing session. Check by running the build, not by reading the report.
 - [ ] Sector names only where the map has them; edges described as derived
 - [ ] No building stands on a road; no floating or sunken house in 200 random samples
 
+## Streets
+- [ ] Every street has a profile with a grade; no two alike in a sector
+- [ ] Grade A streets compared with their photo from the same position and angle
+- [ ] Lane grids without footprints are filled, marked `inferred` and described; grounds and parks stay free
+- [ ] Nothing imagined is called real, in the game or on the website
+
 ## Looks
 - [ ] Eight fixed camera points in the gate's sector (from Sector 7 on also in 7B, against the video), at noon, evening, night and overcast, compared with the reference
 - [ ] In any view at most two houses with the same front, never side by side

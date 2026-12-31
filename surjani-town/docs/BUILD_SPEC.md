@@ -102,6 +102,8 @@ surjani-town/
 
 ### From footprints to streets
 
+Every street gets its own profile, and gaps in the footprint data are filled: see `STREET_VIEWS.md`, which goes before the general rules below.
+
 1. Assign buildings to sectors, clip to roads, drop those under 12 m2 or overlapping a road.
 2. A long footprint in the data is usually a row of houses: cut it into plots 5.5 to 9 m wide, across the street side.
 3. Find the side that faces the street. Choose floors, front style, gate, plinth and wear from a seed made of the building's id, so that the same house always looks the same.
