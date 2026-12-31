@@ -11,3 +11,8 @@ export const TIPS = [
 ];
 export const KEYS = 'WASD move, Shift run, Space jump or brake\nE get in, H horn, M map';
 export const THUMBS = 'Left thumb moves, right thumb looks';
+export const INSTALL = {
+  apple: 'Open this page in Safari. Tap Share, then Add to Home Screen, then Add.',
+  other: 'Open the menu of your browser and choose Install app or Add to Home screen.',
+  why: 'The game then opens from its own icon, fills the whole screen and plays without internet.',
+};

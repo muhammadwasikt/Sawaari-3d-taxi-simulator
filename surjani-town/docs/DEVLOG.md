@@ -122,3 +122,14 @@ Still weak: the points on people of the third round; people inside a shop do not
 - Women have 13 to 15 k triangles from near (men 7 to 10 k), as before from afar. Worst of 14 places: Low 147 k, Medium 395 k, High 816 k; 206 k at one moment of the play test on Low (6 k over).
 - `node tools/stage.mjs near <name>` shows one figure large from all sides and in mid step.
 - Still weak: in a run a speck of the shalwar can show at the hem of the kameez; on a motorcycle and in the rickshaw the dupatta stands off stiffly; all five women cover the head in a similar way.
+
+## G4, first part: a test link, offline play, measured quality
+
+- **Offline:** service worker at `/play/sw.js`, scope `/play/`. 127 files, 11.9 MB over the line for everything, of which a phone on Low draws on less. Each file is kept under the hash of its content: a new version fetches only what changed, a broken download goes on, and the new version starts only when no page of the old one is open.
+- `tools/check-offline.mjs` does it for real in Chromium: server stopped, game started again, menus passed, 10 m run and new squares built; new version while playing (one file fetched, running game untouched, settings kept); broken download (126 of 127 kept, then only the missing file fetched).
+- **Install:** manifest, own icon, Install in the main menu with the browser's own dialog or instructions for iPhone and others. Not tried on a real device.
+- **Auto quality** now measures: under 27 frames a second over four seconds makes it go one step down (fewer dots, then a level, then fewer dots), and it remembers. Tested by feeding frame times, not by a slow phone. It never goes up again by itself.
+- **Frame rate** can be shown in Settings, so that the owner can report it.
+- Hosting is prepared, not done: `docs/DEPLOY.md`.
+- `check-screens.mjs` (with the new Install screen), 16 tests and `check-sawari.sh` (247 files the same) pass.
+- Open in G4: website at `/`, screen with sizes and delete for packs, KTX2, real phone.

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { problem, screen } from './core/store.ts';
 import { Game } from './game.ts';
 import { input } from './player/input.ts';
+import { keep } from './pwa/keep.ts';
 import { App } from './ui/App.tsx';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -18,6 +19,7 @@ async function boot(): Promise<void> {
     input.start(canvas);
     game.start();
     screen.set('title');
+    void keep();
   } catch (e) {
     console.error(e);
     problem.set(String((e as Error)?.message ?? e));

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { change, settings, type Level, type Settings } from '../core/settings.ts';
-import { debugText, hint, place, problem, progress, screen, speed, useCell, type Screen } from '../core/store.ts';
+import { debugText, hint, place, problem, progress, rate, screen, speed, useCell, type Screen } from '../core/store.ts';
 import type { Game } from '../game.ts';
 import { input } from '../player/input.ts';
+import { apple, canPrompt, install, installed, kept } from '../pwa/keep.ts';
 import { BigMap, MiniMap } from './Maps.tsx';
 import { back, hear, startNav } from './nav.ts';
-import { HINTS, KEYS, THUMBS, TIPS } from './text.ts';
+import { HINTS, INSTALL, KEYS, THUMBS, TIPS } from './text.ts';
 import { Touch } from './Touch.tsx';
 
 const coarse = () => matchMedia('(pointer: coarse)').matches;
@@ -15,7 +16,7 @@ export function App({ game }: { game?: Game }) {
   const [from, setFrom] = useState<Screen>('menu');
   const open = (s: Screen) => { setFrom(screen.get()); go(s); };
   // What B, Esc and Back do on this screen
-  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from) }[now as string] ?? (() => {});
+  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from), install: () => go(from) }[now as string] ?? (() => {});
   useEffect(() => {
     if (!game) return;
     hear((k) => { game.sound.wake(); game.sound.tick(k); });
@@ -37,7 +38,8 @@ export function App({ game }: { game?: Game }) {
   switch (now) {
     case 'loading': return <Loading />;
     case 'title': return <button className="title" onClick={() => { game?.sound.wake(); go('menu'); }}><Logo /><span className="press">{coarse() ? 'Tap to start' : 'Press any key'}</span></button>;
-    case 'menu': return <Menu name="Surjani Town" note={coarse() ? THUMBS : KEYS} items={[['Play', () => go('play')], ['Settings', () => open('settings')], ['Credits', () => open('credits')]]} />;
+    case 'menu': return <MainMenu open={open} />;
+    case 'install': return <Panel name="Install"><div className="roll"><p>{apple ? INSTALL.apple : INSTALL.other}</p><p>{INSTALL.why}</p></div></Panel>;
     case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ['Settings', () => open('settings')]]} />;
     case 'play': return game ? <Hud game={game} open={open} /> : null;
     case 'map': return <Panel name="Map" wide>{game && <BigMap pack={game.pack} />}</Panel>;
@@ -66,6 +68,15 @@ function Logo() {
 function Loading() {
   const p = useCell(progress), [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   return <main className="load"><Logo /><p className="hint">{tip}</p><div className="bar" role="progressbar" aria-label="Loading" aria-valuenow={Math.round(p * 100)}><i style={{ transform: `scaleX(${p})` }} /></div></main>;
+}
+
+function MainMenu({ open }: { open: (s: Screen) => void }) {
+  const k = useCell(kept), has = useCell(installed), can = useCell(canPrompt);
+  const items: [string, () => void][] = [['Play', () => go('play')], ['Settings', () => open('settings')]];
+  if (!has) items.push(['Install', () => (can ? void install() : open('install'))]);
+  items.push(['Credits', () => open('credits')]);
+  const state = k < 0 ? '' : k < 1 ? `\nSaving for offline play: ${Math.round(k * 100)}%` : '\nPlays without internet';
+  return <Menu name="Surjani Town" note={(coarse() ? THUMBS : KEYS) + state} items={items} />;
 }
 
 function Menu({ name, items, note }: { name: string; items: [string, () => void][]; note?: string }) {
@@ -117,6 +128,7 @@ function SettingsPanel() {
       <Row word="Camera up and down" value={s.invert ? 'Inverted' : 'Normal'} onSide={() => change({ invert: !s.invert })} />
       <Row word="Touch button size" value={`${Math.round(s.buttons * 100)}%`} onSide={slide('buttons', 0.8, 1.4, 0.1)} />
       <Row word="Touch buttons" value={s.lefty ? 'Left' : 'Right'} onSide={() => change({ lefty: !s.lefty })} />
+      <Row word="Frame rate" value={s.fps ? 'Shown' : 'Hidden'} onSide={() => change({ fps: !s.fps })} />
     </Panel>
   );
 }
@@ -134,7 +146,7 @@ function Credits({ licence }: { licence: string }) {
 }
 
 function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
-  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), v = useCell(speed);
+  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), fps = useCell(rate), v = useCell(speed);
   return (
     <>
       <Touch />
@@ -144,6 +156,7 @@ function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
         <button className="stop" onClick={() => go('pause')} aria-label="Pause"><i /><i /></button>
         {say && <p className={`say${say.startsWith('get') ? ' key' : ''}`}>{!coarse() && say.startsWith('get') && <kbd>E</kbd>}{HINTS[say]}</p>}
         {v >= 0 && <p className="speed"><b>{v}</b>km/h</p>}
+        {fps && !debug && <output className="debug">{fps}</output>}
         {debug && <output className="debug">{debug}</output>}
       </div>
     </>

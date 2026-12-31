@@ -46,6 +46,7 @@ async function size([width, height]) {
     await see('title');
     await page.evaluate(() => document.querySelector('.title').click()); await page.waitForSelector('.menu'); await see('menu');
     await press('Settings'); await page.waitForSelector('.panel'); await see('settings'); await press('Back');
+    await press('Install'); await page.waitForSelector('.panel'); await see('install'); await press('Back');
     await press('Credits'); await page.waitForSelector('.panel'); await see('credits'); await press('Back');
     await press('Play'); await page.waitForSelector('.hud'); await see('play');
     await page.evaluate(() => document.querySelector('.stop').click()); await page.waitForSelector('.menu'); await see('pause');

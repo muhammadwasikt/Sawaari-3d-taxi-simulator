@@ -39,5 +39,7 @@ export async function fetchWithProgress(url: string, onBytes: (n: number) => voi
   const all = new Uint8Array(size);
   let at = 0;
   for (const p of parts) { all.set(p, at); at += p.length; }
+  // The build packs the .bin files, because hosts send them as they are
+  if (all[0] === 0x1f && all[1] === 0x8b) return new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return all.buffer;
 }

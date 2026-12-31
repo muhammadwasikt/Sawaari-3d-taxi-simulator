@@ -1,0 +1,7 @@
+{
+  // Surjani Town on Cloudflare: a project of its own. It has nothing to do with ../wrangler.jsonc, which is Sawari's.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "surjani-town",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "404-page" }
+}

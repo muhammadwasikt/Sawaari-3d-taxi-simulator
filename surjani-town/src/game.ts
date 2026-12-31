@@ -4,8 +4,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import { Physics } from './core/physics.ts';
-import { LEVELS, level, settings } from './core/settings.ts';
-import { debugText, hint, place, position, problem, progress, screen, speed } from './core/store.ts';
+import { LEVELS, level, settings, share, tune, tuneDown } from './core/settings.ts';
+import { debugText, hint, place, position, problem, progress, rate, screen, speed } from './core/store.ts';
 import { Follow } from './player/camera.ts';
 import { input } from './player/input.ts';
 import { Sound } from './core/sound.ts';
@@ -23,7 +23,7 @@ import { Town } from './world/town.ts';
 
 const STEP = 1 / 60;
 /** Bytes of the start pack, for a true bar; a wrong guess only makes the bar uneven */
-const EXPECT = 11_600_000;
+const EXPECT = 8_600_000;
 
 export class Game {
   readonly engine: Engine;
@@ -64,13 +64,14 @@ export class Game {
     this.engine.onContextLostObservable.add(() => { input.release(); if (screen.get() === 'play') screen.set('pause'); });
     this.resize();
     settings.on(() => this.resize());
+    tune.on(() => this.resize());
     screen.on(() => { if (screen.get() !== 'play') this.sound.hush(); else if (!this.started) this.glide = 1; });
     addEventListener('resize', () => this.resize());
   }
 
   resize(): void {
     const { scale } = LEVELS[level()];
-    this.engine.setHardwareScalingLevel(1 / Math.min(scale, devicePixelRatio || 1));
+    this.engine.setHardwareScalingLevel(1 / (Math.min(scale, devicePixelRatio || 1) * share()));
     this.engine.resize();
     // The same width of street upright and lying: a narrow screen gets a taller angle
     const wide = this.engine.getAspectRatio(this.camera);
@@ -125,13 +126,29 @@ export class Game {
 
   start(): void {
     this.engine.runRenderLoop(() => {
-      try { this.frame(Math.min(0.1, this.engine.getDeltaTime() / 1000)); } catch (e) {
+      const dt = this.engine.getDeltaTime() / 1000;
+      this.measure(dt);
+      try { this.frame(Math.min(0.1, dt)); } catch (e) {
         this.engine.stopRenderLoop();
         problem.set(String((e as Error)?.stack ?? e));
         screen.set('error');
         throw e;
       }
     });
+  }
+
+  private span = 0;
+  private frames = 0;
+  private calm = 0;
+  /** Counts frames while one plays. Four seconds under 27 a second, after the first ones: Auto goes one step down. */
+  private measure(dt: number): void {
+    if (screen.get() !== 'play' || dt > 0.6) { this.span = this.frames = 0; this.calm = 5; return; }
+    if (this.calm > 0) { this.calm -= dt; return; }
+    this.span += dt; this.frames++;
+    if (this.span < 4) return;
+    const f = this.frames / this.span;
+    this.span = this.frames = 0;
+    if (f < 27) { tuneDown(); this.calm = 2; }
   }
 
   /** Behind title and main menu the street lives on, seen by a slow camera */
@@ -228,6 +245,7 @@ export class Game {
     const { x, z } = this.life.at;
     if (screen.get() === 'play' || this.showing) this.sky.pass(0.2);
     hint.set(this.life.say);
+    rate.set(settings.get().fps ? `${this.engine.getFps().toFixed(0)} fps, ${level()}, ${this.engine.getRenderWidth()}x${this.engine.getRenderHeight()}` : '');
     speed.set(this.life.car ? Math.round(Math.abs(this.life.car.speed) * 3.6) : -1);
     this.town.update(x, z, level());
     position.set({ x, z, heading: this.follow.yaw });
