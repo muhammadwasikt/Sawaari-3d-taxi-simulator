@@ -540,6 +540,11 @@ def rickshaw():
             bpy.data.objects.remove(o)
             continue
         old = [m.name.split(".")[0] for m in o.data.materials]
+        if "flower" in old:  # a blank yellow card on the windscreen that nobody could explain
+            import bmesh
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if old[f.material_index] == "flower"], context="FACES")
+            bm.to_mesh(o.data); bm.free()
         ca = o.data.color_attributes.active_color
         name = o.name
         # white means "colour comes from the material"; other colours are kept as looks of their own

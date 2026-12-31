@@ -200,6 +200,11 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
     bald = smoothstep(0.735, 0.745, m); float rim = smoothstep(0.705, 0.735, m) * (1.0 - bald);
     c = mix(c, pic(sUV, ${L.CEMENT}.0) * 0.92, bald) * (1.0 + 0.16 * rim);
     c *= 0.93 + 0.14 * c3.b; }
+  if (l == ${L.METAL}.0 || l == ${L.SHUTTER}.0 || l == ${L.IRON}.0) { // sheet iron: rust from below and in scratches, dust on the lower half, paint bleached above
+    vec3 c2 = texture(sColour, vec3(q / 0.9, ${L.CLOUDS}.0)).rgb, c3 = texture(sColour, vec3(q.yx / 0.33, ${L.CLOUDS}.0)).rgb; float low = smoothstep(1.7, 0.15, vPositionW.y);
+    float rust = smoothstep(0.63, 0.70, c2.g * 0.6 + c3.r * 0.4 + 0.16 * low - 0.04);
+    c = mix(c, vec3(0.45), 0.10 * c2.b * (1.0 - low)); c = mix(c, vec3(0.42, 0.33, 0.24), 0.30 * low * (0.4 + c2.r));
+    c = mix(c, mix(vec3(0.10, 0.045, 0.022), vec3(0.24, 0.11, 0.05), c3.g), rust * 0.85); }
 #endif
   float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || l > ${PICTURES - 1}.5) ? 0.25 : 1.0;
   float foot = smoothstep(1.5, 0.0, vPositionW.y + cl.r * 1.1) * (1.0 - up);

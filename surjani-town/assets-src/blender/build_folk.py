@@ -155,6 +155,41 @@ def slim_bones(arm, meshes):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
+def trim_vest(bm):
+    """Four buttons and three pocket edges, set on the cloth where it is and moving with it. Their colours lie in two corners of the sheet that the waistcoat does not use."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromBMesh(bm); deform = bm.verts.layers.deform.active; uv = bm.loops.layers.uv.active; cloth = list(bm.verts)
+    def add(rows, spot, close=False):
+        made = []
+        for co in rows:
+            v = bm.verts.new(co); w = min(cloth, key=lambda q: (q.co - v.co).length_squared)
+            for g, k in w[deform].items(): v[deform][g] = k
+            made.append(v)
+        return made
+    def face(vs, spot, front=True):
+        f = bm.faces.new(vs); f.normal_update()
+        if (f.normal.y > 0) == front: f.normal_flip()
+        for l in f.loops: l[uv].uv = spot
+    def hit(x, z):
+        at, n, *_ = tree.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0))); return at
+    for z in (0.90, 0.98, 1.06, 1.135):
+        c = hit(0.030, z)
+        if not c: continue
+        ring = lambda r, out: add([c + Vector((r * np.cos(a), -out, r * np.sin(a))) for a in np.linspace(0, 2 * np.pi, 11)[:-1]], None)
+        a, b, d = ring(0.0095, -0.001), ring(0.0088, 0.0045), ring(0.0050, 0.0030)
+        for q, r in ((a, b), (b, d)):
+            for i in range(10): face([q[i], q[(i + 1) % 10], r[(i + 1) % 10], r[i]], (0.01, 0.01))
+        face(d, (0.01, 0.01))
+    for x0, x1, z, tilt in ((0.062, 0.150, 0.955, 0.012), (-0.150, -0.062, 0.955, -0.012), (0.075, 0.140, 1.255, 0.008)):
+        xs = np.linspace(x0, x1, 7); rows = []
+        for dz, out in ((-0.001, -0.001), (0.0, 0.0045), (0.013, 0.0045), (0.014, -0.001)):
+            pts = [hit(x, z + dz + tilt * (x - x0) / (x1 - x0)) for x in xs]
+            if not all(pts): break
+            rows.append(add([q + Vector((0, -out, 0)) for q in pts], None))
+        for a, b in zip(rows, rows[1:]):
+            for i in range(6): face([a[i], a[i + 1], b[i + 1], b[i]], (0.05, 0.01))
+
+
 def waistcoat(body):
     """A shell over the kameez, cut along straight seams"""
     new = body.copy(); new.data = body.data.copy(); new.name = "vest"; bpy.context.scene.collection.objects.link(new)
@@ -201,6 +236,7 @@ def waistcoat(body):
     rim = bmesh.ops.extrude_edge_only(bm, edges=[e for e in bm.edges if e.is_boundary])
     for v in [g for g in rim["geom"] if isinstance(g, bmesh.types.BMVert)]:
         q = sum((e.other_vert(v).normal for e in v.link_edges if not e.is_boundary), Vector()); v.co -= q.normalized() * 0.013 if q.length > 0 else Vector()
+    trim_vest(bm)
     bm.to_mesh(new.data); bm.free()
     for p in new.data.polygons: p.use_smooth = True
     # what lies beneath gives way
@@ -330,9 +366,12 @@ def build(name, o):
     tex["body"] = (save(gam(b), name + "_body", S * 2 if man else S * 2), save(tga(o["body"], "body", "normal"), name + "_body_n", S, True), save(rough(tga(o["body"], "body", "specular"), 0.95, 1.6), name + "_body_r", 512, True))
     if "cap" in o: tex["cap"] = (save(gam(lin(tga(o["cap"], "head", "color")[..., :3]) * np.array((1.35, 1.2, 1.0))), name + "_cap", 512), save(tga(o["cap"], "head", "normal"), name + "_cap_n", 512, True), None)
     if "vest" in o:
-        r = np.random.default_rng(3); wool = np.array(o["vest"], np.float32) * (1 + 0.16 * blur(r.random((S, S)), 1.2)[..., None] + 0.5 * (blur(r.random((S, S)), 60)[..., None] - 0.5))
-        fold = lin(bc[::2, ::2]).mean(-1, keepdims=True); wool = wool * (fold / np.median(fold)) ** 0.7
-        tex["vest"] = (save(gam(wool * weave((S, S), 5) ** 4), name + "_vest", S), tex["body"][1], None)
+        r = np.random.default_rng(3); T = 2048; yy, xx = np.mgrid[0:T, 0:T]
+        bone = ((np.where((xx // 12) % 2 == 0, xx + yy, xx - yy) % 6) < 3).astype(np.float32)  # herringbone
+        wool = np.array(o["vest"], np.float32) * (0.72 + 0.62 * bone + 0.30 * blur(r.random((T, T)), 1.0))[..., None] * (1 + 0.5 * (blur(r.random((T, T)), 90)[..., None] - 0.5))
+        fold = lin(bc).mean(-1, keepdims=True); wool = wool * (fold / np.median(fold)) ** 0.7
+        n = T // 32; wool[-n:, :n] = (0.05, 0.028, 0.016); wool[-n:, n:3 * n] = np.array(o["vest"], np.float32) * 0.42  # buttons, pocket edges
+        tex["vest"] = (save(gam(wool), name + "_vest", T), tex["body"][1], None)
     if "dupatta" in o:
         a = tga(o["head"], "opacity", "color"); s, v = hue(a); w = soft(0.17, 0.10, s) * soft(0.35, 0.5, v); d = dye(a, w, o["dupatta"]); rgb = gam(lin(a[..., :3]) * (1 - w[..., None]) + d * w[..., None])
         tex["opacity"] = (save(np.concatenate([rgb, a[..., 3:]], -1), name + "_opacity", (1024, 256)), None, None)

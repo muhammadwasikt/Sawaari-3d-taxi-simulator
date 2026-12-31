@@ -21,3 +21,15 @@
 All other models, textures (blocks, grooves, split stone, tiles, corrugated sheet, grass, litter, goods, leaves), signs and sounds are made by the scripts in `assets-src`, `tools` and `src/core/sound.ts`.
 
 The owner's reference video is looked at only; no frame, face, plate or number from it is in this repository.
+
+## Where each figure of the sample comes from
+
+All from Microsoft Rocketbox (MIT, notice in `public/LICENSES.txt`), repository of 2020 with the motions of 2022. Rebuilt by `assets-src/blender/build_folk.py`.
+
+| Figure | Head | Clothes and hands | Motions |
+| --- | --- | --- | --- |
+| player | Male_Adult_17 | Male_Adult_15, dyed slate blue | m_idle_neutral_02, m_gestic_talk_neutral_02, m_walk_neutral |
+| elder | Male_Adult_05, skin and eyes darkened; cap of Male_Adult_15 | Male_Adult_15; waistcoat with weave, buttons and pockets own | m_idle_neutral_03, m_gestic_talk_relaxed_01, m_walk_slow_01 |
+| woman | Female_Adult_06 | Female_Adult_06, dyed, prints own | f_idle_neutral_01, f_gestic_talk_neutral_02, f_walk_neutral_01 |
+
+We made no likeness of any person and used no picture of anybody from Surjani. The library publishes its figures as generic avatars without names; whether its makers worked from photographs of models is not stated in what we have read, so we cannot vouch for that.
