@@ -1,0 +1,48 @@
+# Audit checklist
+
+For the auditing session. Check by running the build, not by reading the report. Verdict per gate: passed, passed with remarks, or back to work, each with file, picture or number.
+
+## Every gate
+- [ ] Clean clone: `npm ci`, type check, tests and build all pass
+- [ ] Nothing outside `surjani-town/` changed; no secrets; no raw data over 10 MB in git
+- [ ] No console errors in ten minutes of automatic play
+- [ ] Every claim in the devlog of this gate can be repeated
+- [ ] New assets are in the inventory with licence and link; Blender scripts rebuild them
+
+## Geography
+- [ ] Ten random junctions agree with OpenStreetMap to within 3 m
+- [ ] Sector names only where the map has them; edges described as derived
+- [ ] No building stands on a road; no floating or sunken house in 200 random samples
+
+## Looks
+- [ ] Eight fixed camera points in 7B, at noon, evening, night and overcast, compared with the reference
+- [ ] In any view at most two houses with the same front, never side by side
+- [ ] Contact sheet of every model from four sides: proportions, holes, flipped faces, stretched textures
+- [ ] People: feet do not slide, clothes do not cut through legs, no unnatural joints
+- [ ] Vehicles: wheels turn and steer, driver sits rightly, nothing sticks through the body
+- [ ] Urdu signs spelled rightly and joined rightly; no brand, party name, real phone number, face or plate
+- [ ] No flicker, no visible popping within 40 m
+
+## Play
+- [ ] Walk, run, jump, stairs, plinths, narrow lanes, corners: no falling through, no sticking
+- [ ] Camera never inside a wall
+- [ ] Enter, drive and leave every vehicle; leaving never puts the player into a wall
+- [ ] Traffic neither blocks for good nor drives through people
+- [ ] Two stars open the next sector; closed sectors cannot be entered; progress survives reload, update and airplane mode
+
+## Weak devices
+- [ ] Draw calls, triangles, texture memory and downloads within the budget of each level, at the worst place of each sector
+- [ ] Memory level after crossing between sectors twenty times
+- [ ] Playable with the processor slowed six times in the browser tools
+- [ ] Frame rate on a real cheap phone, reported by the owner
+
+## Screens
+- [ ] 320x568, 360x800, 390x844, 844x390, 768x1024, 1366x768, 1920x1080, 3840x2160: nothing cut off or overlapping
+- [ ] Rotation while playing; notch; text at 200%; Urdu from right to left
+- [ ] Two thumbs at once: move and look, move and jump
+
+## Offline and hosting
+- [ ] Installable; after the first visit the start sector plays with the network off
+- [ ] Opened sectors play offline; a broken download goes on or starts again
+- [ ] A new version does not lose progress or mix old and new files
+- [ ] The public address was opened and played, not only built

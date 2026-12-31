@@ -1,0 +1,261 @@
+{
+ "source": "OpenStreetMap contributors, ODbL 1.0, read 2026-12-31. Name points only, not boundaries.",
+ "unlock_order": [
+  7,
+  4,
+  5,
+  6,
+  8,
+  2,
+  1,
+  3,
+  10,
+  9,
+  11,
+  13,
+  12,
+  16,
+  14,
+  15
+ ],
+ "points": [
+  {
+   "sector": 1,
+   "block": null,
+   "lat": 25.0084544,
+   "lon": 67.0579193,
+   "osm_node": 5329124594
+  },
+  {
+   "sector": 2,
+   "block": null,
+   "lat": 25.0103786,
+   "lon": 67.0727631,
+   "osm_node": 5329124593
+  },
+  {
+   "sector": 3,
+   "block": null,
+   "lat": 25.0158686,
+   "lon": 67.0824283,
+   "osm_node": 5336859528
+  },
+  {
+   "sector": 4,
+   "block": null,
+   "lat": 25.0190981,
+   "lon": 67.0696193,
+   "osm_node": 5329124578
+  },
+  {
+   "sector": 4,
+   "block": "A",
+   "lat": 25.0227581,
+   "lon": 67.0670314,
+   "osm_node": 5329382234
+  },
+  {
+   "sector": 4,
+   "block": "C",
+   "lat": 25.0176293,
+   "lon": 67.0740757,
+   "osm_node": 5329382236
+  },
+  {
+   "sector": 5,
+   "block": null,
+   "lat": 25.0148896,
+   "lon": 67.0584389,
+   "osm_node": 5329124581
+  },
+  {
+   "sector": 5,
+   "block": "A",
+   "lat": 25.0225104,
+   "lon": 67.0554431,
+   "osm_node": 5329382009
+  },
+  {
+   "sector": 5,
+   "block": "B",
+   "lat": 25.0180932,
+   "lon": 67.055189,
+   "osm_node": 5329382012
+  },
+  {
+   "sector": 5,
+   "block": "C",
+   "lat": 25.0138695,
+   "lon": 67.0550782,
+   "osm_node": 5329382014
+  },
+  {
+   "sector": 5,
+   "block": "D",
+   "lat": 25.0149283,
+   "lon": 67.0604184,
+   "osm_node": 5329382015
+  },
+  {
+   "sector": 5,
+   "block": "E",
+   "lat": 25.0193568,
+   "lon": 67.0604475,
+   "osm_node": 5329382006
+  },
+  {
+   "sector": 5,
+   "block": "F",
+   "lat": 25.0233067,
+   "lon": 67.060388,
+   "osm_node": 5329382016
+  },
+  {
+   "sector": 6,
+   "block": null,
+   "lat": 25.0328836,
+   "lon": 67.0575834,
+   "osm_node": 5329124582
+  },
+  {
+   "sector": 6,
+   "block": "A",
+   "lat": 25.0278591,
+   "lon": 67.0552094,
+   "osm_node": 5329382017
+  },
+  {
+   "sector": 6,
+   "block": "B",
+   "lat": 25.0282538,
+   "lon": 67.0594738,
+   "osm_node": 5329382018
+  },
+  {
+   "sector": 7,
+   "block": null,
+   "lat": 25.0327889,
+   "lon": 67.0689682,
+   "osm_node": 5329124579
+  },
+  {
+   "sector": 7,
+   "block": "A",
+   "lat": 25.0337303,
+   "lon": 67.064369,
+   "osm_node": 5329382233
+  },
+  {
+   "sector": 7,
+   "block": "B",
+   "lat": 25.0282249,
+   "lon": 67.0673168,
+   "osm_node": 5329382232
+  },
+  {
+   "sector": 7,
+   "block": "C",
+   "lat": 25.0293047,
+   "lon": 67.0732467,
+   "osm_node": 5329382222
+  },
+  {
+   "sector": 7,
+   "block": "D",
+   "lat": 25.0366138,
+   "lon": 67.0717815,
+   "osm_node": 5329382005
+  },
+  {
+   "sector": 8,
+   "block": null,
+   "lat": 25.0330519,
+   "lon": 67.0804686,
+   "osm_node": 5340469156
+  },
+  {
+   "sector": 9,
+   "block": null,
+   "lat": 25.0465146,
+   "lon": 67.0778819,
+   "osm_node": 5340469157
+  },
+  {
+   "sector": 10,
+   "block": null,
+   "lat": 25.0462666,
+   "lon": 67.0680607,
+   "osm_node": 5329124603
+  },
+  {
+   "sector": 11,
+   "block": null,
+   "lat": 25.0456025,
+   "lon": 67.0568894,
+   "osm_node": 5329124590
+  },
+  {
+   "sector": 11,
+   "block": "A",
+   "lat": 25.0436654,
+   "lon": 67.0589455,
+   "osm_node": 5329382019
+  },
+  {
+   "sector": 11,
+   "block": "B",
+   "lat": 25.0494577,
+   "lon": 67.0585911,
+   "osm_node": 5329382007
+  },
+  {
+   "sector": 11,
+   "block": "C",
+   "lat": 25.0479893,
+   "lon": 67.0532936,
+   "osm_node": 5329382221
+  },
+  {
+   "sector": 11,
+   "block": "D",
+   "lat": 25.0423429,
+   "lon": 67.053935,
+   "osm_node": 5329382020
+  },
+  {
+   "sector": 12,
+   "block": null,
+   "lat": 25.0571586,
+   "lon": 67.0561223,
+   "osm_node": 5329124592
+  },
+  {
+   "sector": 13,
+   "block": null,
+   "lat": 25.0585429,
+   "lon": 67.0631825,
+   "osm_node": 5329124580
+  },
+  {
+   "sector": 14,
+   "block": null,
+   "lat": 25.0739288,
+   "lon": 67.0654075,
+   "osm_node": 5329124605
+  },
+  {
+   "sector": 15,
+   "block": null,
+   "lat": 25.0731917,
+   "lon": 67.0598906,
+   "osm_node": 5329124606
+  },
+  {
+   "sector": 16,
+   "block": null,
+   "lat": 25.0728087,
+   "lon": 67.0505078,
+   "osm_node": 5329124607
+  }
+ ]
+}
