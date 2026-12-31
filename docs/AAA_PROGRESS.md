@@ -282,12 +282,16 @@ Second round, after looking at pictures (`check-limbs` on the build before: driv
 
 - Riders: hair stays under the helmet, the hands lie on the grips with the fingers round them, mirrors stand on visible stalks, the lamp of the bicycle sits on the stem (`src/3d/riders.ts`, `scripts/cars/bikes.mjs`).
 - Plain dolls, black discs for wheels, jagged arches and cabs without a driver are the distant models of the traffic. They were shown whenever the player's car was more than 36 m away, even right before the camera. Now the distance to the camera counts as well; in the game itself, where the camera follows the car, nothing is drawn more.
-- People who talk in Cairo: the crates and awning poles before the shops belong to the walls of the kit and were in no list of obstacles. Nobody stops to talk within 2 m of a shop there now.
+- Cairo's crates on the pavement belonged to the walls of the kit and were in no list of obstacles: people talked and walked in them (40% of the walkers' places were within 1.15 m of a shop wall). They are left out now (`doorway` in `src/3d/kitRules.ts`); the goods behind the glass and the awnings stay, and nobody stops to talk within 2 m of a shop, where the poles stand. The shops of the other three cities have nothing on the pavement.
 - The canopy of the motorcycle rickshaw is 15 cm higher, clear of the heads on the benches; the passengers have their hands on the thighs.
 
 ## The owner's page for feedback
 
 `/inbox.html` (`src/inbox/`): sign in with Google, newest first, 50 at a time, filters, search, CSV, delete after a question. Who may read is decided by `firestore.rules` alone; the page holds no address and no secret. It is in the ordinary build only, is named in no other file, has no Tag Manager and no advertisements, and `vercel.json` adds noindex and no-store. `scripts/check-inbox.mjs <folder of the build>` tests it with a store of its own; the sign-in with a real Google account can only be tried on the live address.
+
+## Pictures and films of this version
+
+All taken anew on the 31st of December 2026: start page and guides (`render-home.mjs`), cards, menus and shared picture (`render-screens.mjs`), garage strip (`render-car-pictures.mjs`), posts (`render-devlog.mjs`), the five screenshots and the cover in `docs/launch`, the film of the start page, the gameplay video, the two CrazyGames films. Two sets are from the build just before the last mends: the film of the start page, and all pictures that do not show Cairo; nothing in them changed since. `render-home.mjs` now takes another ride when the first leads over the pavement, and waits for the cabin.
 
 ## Open
 
