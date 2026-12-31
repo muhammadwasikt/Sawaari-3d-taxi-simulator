@@ -1403,6 +1403,7 @@ export async function buildMappedCity(
       return { x: m.elements[12], z: m.elements[14], radius: radius * size, from: from * size };
     }),
     isRoad: (x, z) => roads.has(x, z),
+    inSquares: Number.isInteger(maskHalf),
     isInsideBuilding: (x, z) => solidMask.has(x, z),
     isOutOfBounds: (x, z) => edge.beyond(x, z) || water.has(x, z),
     setConditions(conditions) {

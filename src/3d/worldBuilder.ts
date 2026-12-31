@@ -86,6 +86,8 @@ export interface CityWorldResult {
   showBehind?: () => void;
   whileThin?: (x: number, z: number, draw: () => void) => void;
   isInsideBuilding?: (x: number, z: number) => boolean;
+  /** Houses, water and the end of the map are the same within a whole square metre. */
+  inSquares?: boolean;
   /** Crowns of the trees: middle, radius, and the height they begin at. */
   /** Outlines of what stands on the pavements and is not round. */
   furniture?: Box[];

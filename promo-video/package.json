@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio",
-    "render": "remotion render src/index.ts SawariStreets out/master.mp4 --codec=h264 --pixel-format=yuv420p --crf=17 && ffmpeg -y -i out/master.mp4 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart ../public/promo/sawari-promo.mp4",
+    "render": "remotion render src/index.ts SocialWide out/wide.mp4 --codec=h264 --pixel-format=yuv420p --crf=14 && ffmpeg -y -i out/wide.mp4 -vf scale=1280:720 -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -af loudnorm=I=-14:TP=-1.2 -ar 48000 -c:a aac -b:a 128k -movflags +faststart ../public/promo/sawari-promo.mp4",
+    "render:upright": "remotion render src/index.ts SocialUpright out/upright.mp4 --codec=h264 --pixel-format=yuv420p --crf=14",
     "render:first": "remotion render src/index.ts SawariPromo out/first-promo.mp4 --codec=h264 --pixel-format=yuv420p"
   },
   "dependencies": {

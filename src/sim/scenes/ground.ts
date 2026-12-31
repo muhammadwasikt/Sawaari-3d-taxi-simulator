@@ -23,6 +23,8 @@ export interface GroundSource {
   isRoad(x: number, z: number): boolean;
   /** Houses, water and everything behind the fence at the end of the map. */
   isSolid(x: number, z: number): boolean;
+  /** Within a whole square metre the answer is always the same. */
+  inSquares?: boolean;
   posts: readonly Post[];
   /** Benches, stalls and whatever else on the pavement is not round. */
   furniture?: readonly Box[];
@@ -31,12 +33,17 @@ export interface GroundSource {
 }
 
 const CELL = 8;
+/** Metres of the map from side to side of which answers are kept. */
+const SQUARES = 1440;
 /** Eight directions round a point. */
 const ROUND = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)] as const);
 
 export class Ground {
   private grid = new Map<number, Post[]>();
   private things = new Map<number, Box[]>();
+
+  /** What is known of every square metre so far: nothing 0, free 1, solid 2. Houses and water are drawn in squares of a metre. */
+  private squares = new Uint8Array(SQUARES * SQUARES);
 
   constructor(readonly source: GroundSource) {
     for (const p of source.posts) {
@@ -64,13 +71,23 @@ export class Ground {
   }
 
   isSolid(x: number, z: number): boolean {
-    return this.source.isSolid(x, z);
+    const [i, j] = [Math.floor(x) + SQUARES / 2, Math.floor(z) + SQUARES / 2];
+    if (!this.source.inSquares || i < 0 || j < 0 || i >= SQUARES || j >= SQUARES) return this.source.isSolid(x, z);
+    const k = j * SQUARES + i;
+    const known = this.squares[k];
+    if (known) return known === 2;
+    const solid = this.source.isSolid(x, z);
+    this.squares[k] = solid ? 2 : 1;
+    return solid;
   }
 
   /** Nothing solid within `r`. */
   clear(x: number, z: number, r: number): boolean {
     if (this.isSolid(x, z)) return false;
-    for (const [sin, cos] of ROUND) if (this.isSolid(x + sin * r, z + cos * r)) return false;
+    // Mostly all of it lies in one square that is known to be free
+    if (!this.source.inSquares || Math.floor(x - r) !== Math.floor(x + r) || Math.floor(z - r) !== Math.floor(z + r)) {
+      for (const [sin, cos] of ROUND) if (this.isSolid(x + sin * r, z + cos * r)) return false;
+    }
     // Asked a hundred thousand times while a city is prepared, so no lists are made
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
       const things = this.things.get(i * 65536 + j);

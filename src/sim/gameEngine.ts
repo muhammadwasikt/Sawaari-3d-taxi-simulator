@@ -32,7 +32,7 @@ import { Atmosphere, darknessAt, LAMPS_FROM } from '../3d/atmosphere';
 import { NightLights } from '../3d/nightLights';
 import type { PostPipeline } from '../3d/postPipeline';
 import { loadSurfacePhotos } from '../3d/surfacePhotos';
-import { breathe, rest, takeBuilt, beforeDriving, isBeforeDriving, slice } from '../3d/pace';
+import { Between, breathe, rest, takeBuilt, beforeDriving, isBeforeDriving, slice } from '../3d/pace';
 import { createTextureBundle, type TextureBundle } from '../3d/textures';
 import type { Cockpit, CockpitState, MirrorLevel } from '../3d/cockpit';
 import { Actor } from '../3d/actor';
@@ -571,56 +571,71 @@ export class SawariGameEngine {
 
   private showsPace = false;
   /** The slowest picture of each of the last ten seconds, and what went on in it. */
-  private worsts: { sec: number; at: number; ms: number; text: string }[] = [];
+  private worsts: { sec: number; at: number; ms: number; text: string; from: number; to: number }[] = [];
   private held = { textures: 0, geometries: 0, programs: 0 };
   /** The work of the picture before: a long wait before this one was caused there or between the two. */
-  private before = { sim: 0, draw: 0, text: '' };
+  private before = { sim: 0, draw: 0, text: '', done: 0 };
+  private between: Between | null = null;
+  /** Milliseconds of the parts of the game in this picture, and in the middle of the last ones. */
+  private laps: Record<string, number> = {};
+  private lapsMean: Record<string, number> = {};
+  private lapAt = 0;
+
+  /** What was done since the last call belongs to this part of the game; only while somebody looks. */
+  private lap(part: string): void {
+    if (!this.showsPace) return;
+    const now = performance.now();
+    if (part) this.laps[part] = (this.laps[part] ?? 0) + now - this.lapAt;
+    this.lapAt = now;
+  }
 
   private noteWorst(frameMs: number, now: number, sim: number, draw: number): void {
     const { memory, programs } = this.renderer.info;
     const is = { textures: memory.textures, geometries: memory.geometries, programs: programs?.length ?? 0 };
     const more = (['programs', 'textures', 'geometries'] as const).flatMap((k) => (is[k] > this.held[k] ? [`+${is[k] - this.held[k]} ${k}`] : []));
     this.held = is;
-    const text = [...more, takeBuilt()].filter(Boolean).join(', ');
+    this.between!.look();
+    const longest = Object.entries(this.laps).sort((a, b) => b[1] - a[1])[0];
+    for (const k of new Set([...Object.keys(this.laps), ...Object.keys(this.lapsMean)])) this.lapsMean[k] = (this.lapsMean[k] ?? this.laps[k] ?? 0) * 0.95 + (this.laps[k] ?? 0) * 0.05;
+    this.laps = {};
+    const built = [...more, takeBuilt(), this.between!.freed > 1 ? `-${this.between!.freed.toFixed(0)} MB` : ''].filter(Boolean).join(', ');
     const sec = Math.floor(now / 1000);
     if (frameMs < 2000) {
       const { before } = this;
       const other = Math.max(0, frameMs - before.sim - before.draw);
-      const entry = { sec, at: now, ms: frameMs, text: `game ${before.sim.toFixed(0)}, picture ${before.draw.toFixed(0)}, else ${other.toFixed(0)}${before.text || text ? ` | ${[before.text, text].filter(Boolean).join(', ')}` : ''}` };
+      const entry = { sec, at: now, ms: frameMs, from: before.done, to: now, text: `game ${before.sim.toFixed(0)}, picture ${before.draw.toFixed(0)}, else ${other.toFixed(0)}${before.text || built ? ` | ${[before.text, built].filter(Boolean).join(', ')}` : ''}` };
       const last = this.worsts.at(-1);
       if (last?.sec !== sec) this.worsts.push(entry);
       else if (last.ms < frameMs) this.worsts[this.worsts.length - 1] = entry;
       while (this.worsts[0] && this.worsts[0].sec < sec - 10) this.worsts.shift();
     }
-    this.before = { sim, draw, text };
+    this.before = { sim, draw, text: [longest && longest[1] > 25 ? `${longest[0]} ${Math.round(longest[1])}` : '', built].filter(Boolean).join(', '), done: performance.now() };
   }
 
   paceLines(): string[] {
     this.showsPace = true;
+    this.between ??= new Between();
     const slow = [...this.worsts].sort((a, b) => b.ms - a.ms).slice(0, 3);
     const sorted = [...this.pace.times].filter((t) => t > 0 && t < 2000).sort((a, b) => a - b);
     const part = (k: number) => Math.round(sorted[Math.floor((sorted.length - 1) * k)] ?? 0);
-    const { times, simMs, drawMs } = this.pace;
-    let [sum, worst, n] = [0, 0, 0];
-    for (const t of times) if (t > 0 && t < 2000) {
-      sum += t;
-      n++;
-      worst = Math.max(worst, t);
-    }
+    const { simMs, drawMs } = this.pace;
     const gl = this.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const { tier, scale, streets } = this.quality;
     const { calls, triangles } = this.renderer.info.render;
     const { width, height } = this.renderer.domElement;
+    const laps = Object.entries(this.lapsMean).sort((a, b) => b[1] - a[1]).map(([name, ms]) => `${name} ${ms.toFixed(ms < 10 ? 1 : 0)}`);
     return [
-      `${n ? Math.round((1000 * n) / sum) : 0} fps${this.thirty ? ' (30)' : ''}   middle ${part(0.5)}  95% ${part(0.95)}  slowest ${Math.round(worst)} ms`,
-      `game ${simMs.toFixed(1)} ms   picture ${drawMs.toFixed(1)} ms   (processor)   steps 1 world, ${this.physics.lastSteps} car`,
-      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}   ${width}x${height}   ratio ${this.renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`,
-      `${calls} calls   ${Math.round(triangles / 1000)}k triangles   ${this.renderer.info.programs?.length ?? 0} programs   ${this.renderer.info.memory.textures} textures`,
-      `${this.traffic.getTrafficPositions().length} cars   ${this.pedestrians.getWalkers().filter((w) => !w.resting).length} people`,
-      ...this.adaptive.history.slice(-2),
-      'slowest of the last 10 s:',
-      ...slow.map((w) => ` ${Math.round(w.ms)} ms, ${((performance.now() - w.at) / 1000).toFixed(0)} s ago: ${w.text}`.slice(0, 110)),
+      `${sorted.length ? Math.round((1000 * sorted.length) / sorted.reduce((s, t) => s + t, 0)) : 0} fps${this.thirty ? ' (30)' : ''}  middle ${part(0.5)}  95% ${part(0.95)}  slowest ${part(1)} ms`,
+      `game ${simMs.toFixed(0)}  picture ${drawMs.toFixed(0)} ms (processor)  ${this.physics.lastSteps} car steps`,
+      ` ${laps.slice(0, 5).join('  ')}`,
+      ` ${laps.slice(5, 10).join('  ')}`,
+      `${this.settings.graphicsQuality === 'auto' ? 'auto ' : ''}${tier} ${scale}/${streets}  ${width}x${height}  ${calls} calls  ${Math.round(triangles / 1000)}k tri  ${this.renderer.info.programs?.length ?? 0} prog  ${this.renderer.info.memory.textures} tex`,
+      `${this.traffic.getTrafficPositions().length} cars  ${this.pedestrians.getWalkers().filter((w) => !w.resting).length} people  ${this.adaptive.history.at(-1) ?? ''}`,
+      ...slow.map((w) => {
+        const what = this.between!.during(w.from, w.to);
+        return `${Math.round(w.ms)} ms: ${w.text}${what ? ` | ${what}` : ''}`.slice(0, 84);
+      }),
       String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 60),
     ];
   }
@@ -1047,6 +1062,7 @@ export class SawariGameEngine {
       graph: sirenGraph(this.roadGraph),
       ground: new Ground({
         isRoad: (x, z) => cityWorld.isRoad?.(x, z) ?? true,
+        inSquares: cityWorld.inSquares,
         isSolid: (x, z) => (cityWorld.isInsideBuilding?.(x, z) ?? false) || (cityWorld.isOutOfBounds?.(x, z) ?? false),
         posts: cityWorld.staticColliders.flatMap((c) => (c.kind === 'cylinder' ? [{ x: c.x, z: c.z, radius: c.radius ?? 0.2 }] : [])),
         crowns: cityWorld.treeCrowns,
@@ -1064,6 +1080,7 @@ export class SawariGameEngine {
       this.protestMs = this.playMs;
       this.callbacks.onEmergencyNotice?.('heyYou');
     };
+    this.jobs.spread = true;
     this.jobs.isClear = (x, z) => ground.clear(x, z, 0.35);
 
     await this.physics.buildCityColliders(
@@ -1856,6 +1873,7 @@ export class SawariGameEngine {
     }
 
     if (this.gameState !== 'playing') return;
+    this.lap('');
     // Offers and ride times stand still while the player can do nothing about them
     if (!this.sceneBusy && !this.farewell && !this.emergency.isStopSequenceActive()) this.playMs += dt * 1000;
 
@@ -1889,6 +1907,7 @@ export class SawariGameEngine {
     const phys = this.physics.step(dt, input, surfaceType, conditionPercent, lateralBias);
     this.lastPlayerX = phys.position.x;
     this.lastPlayerZ = phys.position.z;
+    this.lap('physics');
 
     if (this.playerModel) {
       const tilt = this._euler.setFromQuaternion(phys.quaternion, 'YXZ');
@@ -2014,6 +2033,7 @@ export class SawariGameEngine {
       }
     }
 
+    this.lap('taxi');
     // 3. Sound Engine RPM
     if (this.lastStep) {
       this.sound.updateEngine(phys.rpmNormalized, true, input.throttle, phys.gear);
@@ -2025,6 +2045,7 @@ export class SawariGameEngine {
       this.sound.updateCity(0.4 + 0.6 * Math.min(1, this.settings.trafficDensity));
     }
 
+    this.lap('sound');
     // 4. World Streaming, Sun Shadow Anchor, Rain
     if (this.lastStep) {
       const whole = this.pictureDt || dt;
@@ -2041,6 +2062,7 @@ export class SawariGameEngine {
     this._euler.setFromQuaternion(phys.quaternion, 'YXZ');
     const playerHeading = this._euler.y;
 
+    this.lap('light');
     // Nobody drives or walks through the lens of a scene
     const lens = this.shot ? { x: this.camera.position.x, z: this.camera.position.z } : null;
     this.traffic.quiet = this.emergency.place;
@@ -2058,6 +2080,7 @@ export class SawariGameEngine {
       lens ? [...this.emergency.keepOut, { ...lens, headingRad: 0, halfW: 1.2, halfL: 1.2 }] : this.emergency.keepOut,
       playerBox
     );
+    this.lap('traffic');
     this.watchRules(dt, phys.position.x, phys.position.z, playerHeading, phys.speedKmh, phys.forwardSpeedMs);
     this.pedestrians.bystanders = [
       ...(lens ? [lens] : []),
@@ -2127,6 +2150,7 @@ export class SawariGameEngine {
       );
     }
 
+    this.lap('people');
     // Scenes are told step by step: none may be skipped
     const beats = this.sceneBusy || this.emergency.place ? Math.max(1, Math.ceil(dt * 10 - 0.01)) : 1;
     let emergencyUpdate!: ReturnType<EmergencyManager['update']>;
@@ -2175,6 +2199,7 @@ export class SawariGameEngine {
       emergencyUpdate.sirenProximity01
     );
 
+    this.lap('emergency');
     if (this.pedestrians.passengerDown) this.jobs.holdOffers(4000);
     const autoDispatch = this.jobs.tickAutoDispatch({
       graph: this.roadGraph,
@@ -2214,6 +2239,7 @@ export class SawariGameEngine {
       this.pedestrians.hideRouteGuide();
     }
 
+    this.lap('offers');
     const ending = this.jobs.activeJob;
     const passengerStage = {
       car: this.carFrame,
@@ -2273,6 +2299,7 @@ export class SawariGameEngine {
       return;
     }
 
+    this.lap('ride');
     // 6. Chase Camera or Police Stop Close-up Camera (with Building Wall Pull-in)
     this.kerbView = passengerSync.busy || this.farewell !== null;
     const mode = this.settings.cameraMode;
@@ -2298,6 +2325,7 @@ export class SawariGameEngine {
       this.getActiveChunkRadius()
     );
 
+    this.lap('camera');
     // 7. Throttled Telemetry Dispatch (~15Hz)
     if (nowMs - this.lastTelemetryMs >= (this.tier === 'lowest' ? 190 : 65)) {
       this.lastTelemetryMs = nowMs;
@@ -2346,6 +2374,7 @@ export class SawariGameEngine {
         emergencyStatus: this.lastEmergencyStatus,
       });
     }
+    this.lap('hud');
   }
 
   /**

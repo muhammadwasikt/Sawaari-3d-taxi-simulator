@@ -16,6 +16,14 @@ export const socialFrames = (shape: Shape) => cutsOf(shape).reduce((n, c) => n +
 const still = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const out = (t: number) => 1 - (1 - t) ** 3;
 
+/** On the narrow picture long words go into two lines of nearly the same length. */
+const split = (title: string, upright: boolean) => {
+  if (!upright || title.length < 21 || title === 'Your taxi. Four cities.') return title;
+  const words = title.split(' ');
+  const at = words.reduce((best, _, i) => (Math.abs(words.slice(0, i).join(' ').length - title.length / 2) < Math.abs(words.slice(0, best).join(' ').length - title.length / 2) ? i : best), 1);
+  return `${words.slice(0, at).join(' ')}\n${words.slice(at).join(' ')}`;
+};
+
 /** Words that stand still as soon as they are there. The very first ones are there at once. */
 const Words: React.FC<{ title: string; line: string; upright: boolean; frames: number; first: boolean; low: boolean }> = ({ title, line, upright, frames, first, low }) => {
   const frame = useCurrentFrame();
@@ -25,7 +33,7 @@ const Words: React.FC<{ title: string; line: string; upright: boolean; frames: n
   const place = upright ? { left: 60, right: 130, ...(low ? { bottom: 430 } : { top: 270 }) } : { left: 72, right: 72, bottom: 64 };
   return (
     <div style={{ position: 'absolute', ...place, opacity: Math.min(come, go), transform: `translateX(${(come - 1) * 70}px)`, fontFamily: 'Sawari Display', color: INK }}>
-      <div style={{ display: 'inline-block', background: AMBER, color: DARK, fontWeight: 800, fontStyle: 'italic', fontSize: upright ? 104 : 92, lineHeight: 0.98, padding: upright ? '12px 30px 20px' : '8px 28px 16px' }}>{title}</div>
+      <div style={{ width: 'fit-content', whiteSpace: 'pre-line', background: AMBER, color: DARK, fontWeight: 800, fontStyle: 'italic', fontSize: upright ? 104 : 92, lineHeight: 0.98, padding: upright ? '12px 30px 20px' : '8px 28px 16px' }}>{split(title, upright)}</div>
       {line && (
         <div>
           <div style={{ display: 'inline-block', background: DARK, fontWeight: 700, fontSize: upright ? 58 : 46, lineHeight: 1.05, padding: '10px 30px 14px' }}>{line}</div>
@@ -36,14 +44,14 @@ const Words: React.FC<{ title: string; line: string; upright: boolean; frames: n
 };
 
 /** The game's own card once more and larger, cut from the same picture: on a phone it would be too small to read. */
-const Card: React.FC<{ src: string; upright: boolean; skipped: number }> = ({ src, upright, skipped }) => {
+const Card: React.FC<{ src: string; skipped: number }> = ({ src, skipped }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
-  const from = upright ? { x: 12, y: 12, w: 470, h: 236 } : { x: 12, y: 12, w: 660, h: 268 };
-  const k = upright ? 1.95 : 1.5;
+  const from = { x: 27, y: 20, w: 443, h: 219 };
+  const k = 2;
   const come = interpolate(frame, [4, 12], [0, 1], { ...still, easing: out });
   return (
-    <div style={{ position: 'absolute', left: upright ? (width - from.w * k) / 2 - 20 : width - from.w * k - 90, top: upright ? 480 : 330, width: from.w * k, height: from.h * k, overflow: 'hidden', borderRadius: 22, opacity: come, transform: `scale(${0.7 + come * 0.3})`, boxShadow: '0 18px 70px rgba(0,0,0,0.6)' }}>
+    <div style={{ position: 'absolute', left: (width - from.w * k) / 2 - 20, top: 480, width: from.w * k, height: from.h * k, overflow: 'hidden', borderRadius: 22, opacity: come, transform: `scale(${0.7 + come * 0.3})`, boxShadow: '0 18px 70px rgba(0,0,0,0.6)' }}>
       <OffthreadVideo src={src} muted trimBefore={skipped} style={{ position: 'absolute', width: width * k, height: height * k, left: -from.x * k, top: -from.y * k, maxWidth: 'none' }} />
     </div>
   );
@@ -58,7 +66,7 @@ const Shot: React.FC<{ cut: Cut; shape: Shape; first: boolean }> = ({ cut: [name
   return (
     <AbsoluteFill style={{ background: DARK, overflow: 'hidden' }}>
       <OffthreadVideo src={src} trimBefore={skipped * BEAT} volume={(f) => interpolate(f, [0, 3, beats * BEAT - 4, beats * BEAT], [0, 0.8, 0.8, 0], still)} style={{ width: '100%', height: '100%', transform: `scale(${push})` }} />
-      {name === 'offer' && <Card src={src} upright={upright} skipped={skipped * BEAT} />}
+      {name === 'offer' && upright && <Card src={src} skipped={skipped * BEAT} />}
       <Words title={title} line={line} upright={upright} frames={beats * BEAT} first={first} low={name === 'offer' || name === 'garage'} />
       <AbsoluteFill style={{ background: '#fff', opacity: first ? 0 : 0.35 * Math.exp(-frame / 1.4) }} />
     </AbsoluteFill>
@@ -101,6 +109,23 @@ export const SawariSocial: React.FC<{ shape: Shape }> = ({ shape }) => {
           </Sequence>
         );
       })}
+    </AbsoluteFill>
+  );
+};
+
+/** The picture that stands for the film before somebody plays it. */
+export const SocialCover: React.FC<{ shape: Shape }> = ({ shape }) => {
+  const upright = shape === 'upright';
+  return (
+    <AbsoluteFill style={{ background: DARK, fontFamily: 'Sawari Display', color: INK }}>
+      <Lettering />
+      <OffthreadVideo src={staticFile(`clips/${shape}/hook.mp4`)} muted trimBefore={upright ? 66 : 30} style={{ width: '100%', height: '100%' }} />
+      <AbsoluteFill style={{ background: upright ? 'linear-gradient(rgba(11,13,17,0.75), rgba(11,13,17,0) 45%)' : 'linear-gradient(90deg, rgba(11,13,17,0) 45%, rgba(11,13,17,0.86) 72%)' }} />
+      <div style={{ position: 'absolute', ...(upright ? { left: 70, right: 70, top: 280 } : { right: 80, top: 170, width: 760 }), textAlign: upright ? 'left' : 'right' }}>
+        <div style={{ fontWeight: 800, fontStyle: 'italic', fontSize: upright ? 210 : 190, lineHeight: 0.88 }}>Drive a taxi</div>
+        <div style={{ display: 'inline-block', background: AMBER, color: DARK, fontWeight: 800, fontStyle: 'italic', fontSize: upright ? 150 : 140, lineHeight: 0.95, padding: '12px 34px 26px', marginTop: 28 }}>in 4 cities</div>
+        <div style={{ fontWeight: 700, fontSize: upright ? 72 : 64, lineHeight: 1.1, marginTop: 30 }}>Free in your browser</div>
+      </div>
     </AbsoluteFill>
   );
 };
