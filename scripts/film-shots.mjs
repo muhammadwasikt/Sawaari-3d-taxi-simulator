@@ -6,7 +6,7 @@
  *
  * Usage: [SIZE=1280x720] [FPS=24] [SOUND=1] node scripts/film-shots.mjs <url of the game> <folder> <list> [shot,shot] [quality]
  * `list` is a file in scripts/shots. Gives <folder>/<shot>/0000.jpg …, and <shot>.wav with SOUND.
- * With HALF=1 the page is half as large and twice as dense: the game's own signs and cards are then twice as big.
+ * With DENSE=2 the page is half as large and twice as dense: the game's own signs and cards are then twice as big.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ const [, , url, folder, list, only, quality = 'high'] = process.argv;
 const { SHOTS } = await import(pathToFileURL(path.resolve(list)).href);
 const [W, H] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 const FPS = Number(process.env.FPS ?? 24);
-const dense = process.env.HALF ? 2 : 1;
+const dense = Number(process.env.DENSE ?? 1);
 fs.mkdirSync(folder, { recursive: true });
 let bad = 0;
 for (const name of only?.split(',') ?? Object.keys(SHOTS)) {

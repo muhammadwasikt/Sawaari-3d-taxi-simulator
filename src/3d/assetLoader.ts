@@ -40,6 +40,28 @@ function halveTextures(scene: THREE.Object3D): void {
   });
 }
 
+/**
+ * Cloth, skin and hair shine less than the plastic that a standard surface is, and dark ones least: a low sun put
+ * bright flecks on black hair, one on every strand that it grazed.
+ */
+function dullPeople(scene: THREE.Object3D): void {
+  scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m?.name !== 'person' || !m.isMeshStandardMaterial) return;
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+float bright = smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.3333)));
+material.specularF90 = mix(0.02, 0.5, bright);
+material.specularColor *= mix(0.12, 1.0, bright);
+material.specularColorBlended = material.specularColor;`
+      );
+    };
+    m.customProgramCacheKey = () => 'person';
+  });
+}
+
 class SawariAssetLoader {
   private loadingManager = new THREE.LoadingManager();
   private loader: GLTFLoader;
@@ -78,6 +100,7 @@ class SawariAssetLoader {
       const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1)).catch((err: unknown) => {
         throw isMemory(err) ? err : new DamagedFile(url, err);
       });
+      dullPeople(loaded.scene);
       if (this.smallTextures) halveTextures(loaded.scene);
       const gltf = external ? adaptExternalVehicle(loaded, external) : loaded;
       this.resolved.set(url, gltf);

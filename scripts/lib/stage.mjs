@@ -92,7 +92,6 @@ export function stage() {
   S.step = (dt, shown) => {
     const from = [e.lastPlayerX, e.lastPlayerZ, e.getPlayerHeadingRad()];
     if (document.body.dataset.state === 'title') {
-      e.advanceForFilm?.(dt);
       window.__step(shown, 0, dt);
       return 0;
     }
@@ -109,6 +108,14 @@ export function stage() {
       S.heading += Math.atan2(Math.sin(h - S.heading), Math.cos(h - S.heading)) * (1 - Math.exp(-3 * dt));
       // `mid`: 1 where the middle of the road lies to the left of the car
       const c = S.cam({ t: S.t, mid: e.carFrame.driverSide, wide: e.camera.aspect > 1, p, h, S, e });
+      if (c.wider) {
+        // Where the game's own camera stands, but with more of what is beside it: for an upright picture
+        if (e.camera.fov !== S.fovSet) S.fovOwn = e.camera.fov;
+        S.fovSet = e.camera.fov = (Math.atan(Math.tan((S.fovOwn * Math.PI) / 360) * c.wider) * 360) / Math.PI;
+        e.camera.updateProjectionMatrix();
+        if (shown) e.drawScene();
+        return (e.lastPlayerX - from[0]) * Math.sin(from[2]) + (e.lastPlayerZ - from[1]) * Math.cos(from[2]);
+      }
       const [sin, cos] = [Math.sin(c.fixed ? c.fixed[2] : S.heading), Math.cos(c.fixed ? c.fixed[2] : S.heading)];
       const [ox, oz] = c.fixed ?? [p.x, p.z];
       const world = ([left, up, ahead], at = [ox, oz]) => [at[0] + cos * left + sin * ahead, up, at[1] - sin * left + cos * ahead];

@@ -1,0 +1,36 @@
+{
+  "about": "The two films for social media, cut on a beat of half a second (120 a minute). Per shot: its name, how many beats, how many beats of the recording are left out before it, and the words.",
+  "wide": [
+    ["hook", 6, 0, "Your taxi. Four cities.", ""],
+    ["newyork", 4, 0, "New York", "Real street maps"],
+    ["london", 5, 0, "London", "Drive on the left"],
+    ["cairo", 5, 0, "Cairo", "Palms and painted trucks"],
+    ["offer", 7, 0, "Take the ride", ""],
+    ["boarding", 9, 0, "They walk up and get in", ""],
+    ["inside", 6, 0, "Drive from inside", ""],
+    ["wheel", 4, 0, "Keys, touch or tilt", ""],
+    ["paying", 7, 0, "Get paid at the window", ""],
+    ["garage", 8, 0, "Nine vehicles to drive", ""],
+    ["rickshaw", 7, 0, "Yes, even a rickshaw", ""],
+    ["medics", 4, 0, "Crash, and help comes", ""],
+    ["police", 6, 0, "So do the police", ""],
+    ["night", 6, 0, "Sun, night or rain", ""],
+    ["end", 6, 0, "", ""]
+  ],
+  "upright": [
+    ["hook", 4, 0, "Your taxi. Four cities.", ""],
+    ["newyork", 3, 0, "New York", "Real street maps"],
+    ["london", 4, 0, "London", "Drive on the left"],
+    ["cairo", 3, 0, "Cairo", "Palms and painted trucks"],
+    ["offer", 6, 0, "Take the ride", ""],
+    ["boarding", 7, 0, "They walk up and get in", ""],
+    ["inside", 4, 0, "Drive from inside", ""],
+    ["paying", 6, 0, "Get paid at the window", ""],
+    ["garage", 6, 0, "Nine vehicles to drive", ""],
+    ["rickshaw", 6, 0, "Yes, even a rickshaw", ""],
+    ["medics", 3, 0, "Crash, and help comes", ""],
+    ["police", 4, 0, "So do the police", ""],
+    ["night", 4, 0, "Sun, night or rain", ""],
+    ["end", 6, 0, "", ""]
+  ]
+}

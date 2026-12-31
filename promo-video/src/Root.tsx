@@ -1,6 +1,7 @@
 import React from 'react';
 import { Composition } from 'remotion';
 import { SawariPromo } from './SawariPromo';
+import { SawariSocial, socialFrames } from './SawariSocial';
 import { SawariStreets, STREETS_FRAMES } from './SawariStreets';
 
 export const PROMO_FPS = 30;
@@ -11,6 +12,8 @@ export const PROMO_DURATION_FRAMES = 80 * PROMO_FPS; // 2400 frames = 80s
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+    <Composition id="SocialWide" component={SawariSocial} defaultProps={{ shape: 'wide' as const }} durationInFrames={socialFrames('wide')} fps={PROMO_FPS} width={1920} height={1080} />
+    <Composition id="SocialUpright" component={SawariSocial} defaultProps={{ shape: 'upright' as const }} durationInFrames={socialFrames('upright')} fps={PROMO_FPS} width={1080} height={1920} />
     <Composition id="SawariStreets" component={SawariStreets} durationInFrames={STREETS_FRAMES} fps={PROMO_FPS} width={PROMO_WIDTH} height={PROMO_HEIGHT} />
     {/* The first video, of the game as it was in its first version */}
     <Composition
