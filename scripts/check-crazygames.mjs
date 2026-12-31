@@ -324,16 +324,16 @@ if (part('ad')) {
   await ride();
   await go();
   await page.waitForTimeout(500);
+  const asking = await now();
+  const blocked = await frame.evaluate(() => document.querySelector('[data-action="continue-after-fare"]').disabled);
   await frame.evaluate(() => window.__adCalls.adStarted());
-  await page.waitForTimeout(5000);
+  await page.waitForTimeout(11000);
   const during = await now();
   await frame.evaluate(() => window.__adCalls.adFinished());
   await page.waitForTimeout(800);
   const after = await now();
+  check('ad: while it is asked for the button is blocked and the sound stays', asking.level > 0.1 && asking.state === 'ride_summary' && blocked, JSON.stringify([asking, blocked]));
   check('ad: silent and standing while it runs, then on the road with sound', during.ads === 1 && during.state === 'ride_summary' && during.level < 0.01 && during.at.keys === 0 && after.state === 'playing' && after.level > 0.1, JSON.stringify([during, after]));
-  await ride(); await go(); await page.waitForTimeout(400);
-  const soon = await now();
-  check('ad: not again within three minutes', soon.ads === 1 && soon.state === 'playing');
   check('ad: starts and stops of driving still in pairs, none during it', paired(after.said.filter((s) => !s.startsWith('ad:'))) && after.said.at(-2) === 'ad:midgame' && after.said.at(-1) === 'gameplayStart', after.said.join(' '));
   check('ad: no errors', !errors.length, errors.join(' '));
   await context.close();
@@ -350,11 +350,11 @@ for (const way of part('ad') ? ['never', 'error'] : []) {
   });
   await frame.click('[data-action="continue-after-fare"]');
   const from = Date.now();
-  await frame.waitForFunction(() => document.body.dataset.state === 'playing', null, { timeout: 9000 }).catch(() => {});
+  await frame.waitForFunction(() => document.body.dataset.state === 'playing', null, { timeout: 15000 }).catch(() => {});
   const took = Date.now() - from;
   await page.waitForTimeout(800);
   const r = await frame.evaluate(() => ({ state: document.body.dataset.state, level: window.__sawariEngine.sound.masterGain.gain.value, asked: window.__said.includes('ad:midgame') }));
-  check(`ad ${way}: the game goes on by itself with sound`, r.state === 'playing' && r.asked && r.level > 0.1 && took < (way === 'never' ? 7000 : 2500) && !errors.length, JSON.stringify({ ...r, took, errors }));
+  check(`ad ${way}: the game goes on by itself with sound`, r.state === 'playing' && r.asked && r.level > 0.1 && took < (way === 'never' ? 13000 : 2500) && !errors.length, JSON.stringify({ ...r, took, errors }));
   await context.close();
 }
 
@@ -362,12 +362,12 @@ for (const way of part('ad') ? ['never', 'error'] : []) {
 if (part('save')) {
   const KEY = 'sawari_save_v1';
   const career = (at, xp, cars = []) => ({ schemaVersion: 1, playerName: 'P', wallet: 1000 + xp, xp, level: 3, driverPriority: 60, totalRidesCompleted: 9, totalDistanceM: 9000, averageSatisfaction: 95, selectedCityId: 'london', selectedVehicleId: 'compact_hatch', ownedVehicles: Object.fromEntries(['compact_hatch', ...cars].map((id) => [id, { id }])), unlockedAchievements: [], rideHistory: [], transactions: [], lastSavedAt: at });
-  const look = (frame) => frame.evaluate((key) => ({ xp: window.__sawariUi.saveData.xp, cars: Object.keys(window.__sawariUi.saveData.ownedVehicles).length, city: window.__sawariUi.saveData.selectedCityId, cloud: JSON.parse(window.__data?.[key] ?? 'null') }), KEY);
+  const look = (frame) => frame.evaluate((key) => ({ xp: window.__sawariUi.saveData.xp, cars: Object.keys(window.__sawariUi.saveData.ownedVehicles).length, city: window.__sawariUi.saveData.selectedCityId, cloud: JSON.parse(window.__data?.[key] ?? 'null')?.save }), KEY);
   const run = async (name, { local, cloud, sdk = 'works', broken = false }, ok) => {
     const before = `
       ${local ? `if (!localStorage.getItem('sawari_save_backup_v1')) localStorage.setItem('sawari_save_backup_v1', ${JSON.stringify(JSON.stringify(local))});` : ''}
-      window.__data = ${cloud ? JSON.stringify({ [KEY]: JSON.stringify(cloud) }) : '{}'};
-      ${broken ? "Object.defineProperty(window, '__data', { get() { throw new Error('no data'); } });" : ''}`;
+      window.__data = ${cloud ? JSON.stringify({ [KEY]: JSON.stringify({ career: 'A', save: cloud }) }) : '{}'};
+      ${broken ? "Object.defineProperty(window, '__data', { get() { throw { code: 'dataModuleDisabled', message: '' }; } });" : ''}`;
     const { context, page, frame, errors } = await start({}, before, sdk);
     await frame.waitForSelector('.title-play');
     await page.waitForTimeout(3500);
@@ -380,7 +380,7 @@ if (part('save')) {
   await run('an older one with the portal takes nothing away here', { local: career(50, 900), cloud: career(5, 700, ['classic_sedan']) }, (r) => r.xp === 900 && r.cars === 2 && r.cloud?.xp === 900);
   await run('an empty one with the portal takes nothing away here', { local: career(5, 900), cloud: { ...career(50, 0), totalRidesCompleted: 0 } }, (r) => r.xp === 900 && r.cloud?.xp === 900);
   await run('without the SDK as before', { local: career(5, 900), sdk: 'blocked' }, (r) => r.xp === 900);
-  await run('a store that throws does no harm', { local: career(5, 900), broken: true }, (r) => r.xp === 900);
+  await run('a store that is switched off (dataModuleDisabled) does no harm', { local: career(5, 900), broken: true }, (r) => r.xp === 900);
 }
 if (['sdk', 'events', 'ad', 'save'].includes(ONLY)) {
   await browser.close();

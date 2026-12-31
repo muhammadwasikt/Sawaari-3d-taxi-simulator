@@ -86,7 +86,7 @@ test('the sound follows the switch of the portal', () => {
 });
 
 type Asked = { adStarted(): void; adFinished(): void; adError(e?: unknown): void };
-function adPortal(answer: (c: Asked) => unknown, limits = { begins: 30, ends: 60, between: 0 }) {
+function adPortal(answer: (c: Asked) => unknown, limits = { begins: 30, ends: 60 }) {
   const heard: string[] = [];
   const { game } = standIn();
   const sdk: Sdk = { game, init: async () => {}, ad: { requestAd: (_, c) => (heard.push('asked'), answer(c)) } };
@@ -94,11 +94,11 @@ function adPortal(answer: (c: Asked) => unknown, limits = { begins: 30, ends: 60
 }
 const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-test('an advertisement: silent from the question to its end', async () => {
+test('an advertisement: silent from its beginning to its end', async () => {
   for (const end of ['adFinished', 'adError'] as const) {
     const { heard, ads } = adPortal((c) => { setTimeout(() => c.adStarted(), 5); setTimeout(() => c[end](), 45); });
     await ads.show();
-    assert.deepEqual(heard, ['hold', 'asked', 'free']);
+    assert.deepEqual(heard, ['asked', 'hold', 'free']);
   }
 });
 
@@ -107,7 +107,7 @@ test('no advertisement: refused, thrown or rejected, the game goes on once', asy
     const { heard, ads } = adPortal(answer);
     await ads.show();
     await rest(40);
-    assert.deepEqual(heard, ['hold', 'asked', 'free']);
+    assert.deepEqual(heard, ['asked', 'free']);
   }
 });
 
@@ -117,7 +117,7 @@ test('no answer ever, before or after it began: the game goes on after the limit
     const from = Date.now();
     await ads.show();
     assert.ok(Date.now() - from < 500);
-    assert.deepEqual(heard, ['hold', 'asked', 'free']);
+    assert.deepEqual(heard.filter((h) => h !== 'hold'), ['asked', 'free']);
   }
 });
 
@@ -125,13 +125,12 @@ test('one that begins too late silences and pauses the drive', async () => {
   const { heard, ads } = adPortal((c) => { setTimeout(() => c.adStarted(), 50); setTimeout(() => c.adFinished(), 80); });
   await ads.show();
   await rest(100);
-  assert.deepEqual(heard, ['hold', 'asked', 'free', 'hold', 'late', 'free']);
+  assert.deepEqual(heard, ['asked', 'free', 'late', 'hold', 'free']);
 });
 
-test('not again within three minutes, and never without the part for advertisements', async () => {
-  const { heard, ads } = adPortal((c) => { c.adStarted(); c.adFinished(); }, { begins: 30, ends: 60, between: 1000 });
-  await ads.show();
-  await ads.show();
+test('while one is asked for there is no second, and none without the part for advertisements', async () => {
+  const { heard, ads } = adPortal((c) => { setTimeout(() => { c.adStarted(); c.adFinished(); }, 5); });
+  await Promise.all([ads.show(), ads.show()]);
   assert.equal(heard.filter((h) => h === 'asked').length, 1);
   await new AdBreak({ game: standIn().game, init: async () => {} }, () => assert.fail(), () => assert.fail()).show();
 });

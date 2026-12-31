@@ -10,7 +10,7 @@ export interface CloudStore {
 }
 
 const KEY = 'sawari_save_v1';
-/** On this device: the time of the save that it last had in common with the portal. */
+/** On this device: which career it is, and the time of the save that it last had in common with the portal. */
 const AGREED = 'sawari_cloud_at_v1';
 /** The portal takes 1 MB in all. */
 const MOST = 900_000;
@@ -43,66 +43,91 @@ export function joinCareers(a: PlayerSaveData, b: PlayerSaveData): PlayerSaveDat
 /**
  * Which save to go on with. `agreed` is the time of the save that this device and the portal last had in common, 0 if none.
  * One takes the place of the other only when it is known to follow from it; otherwise both are joined.
+ * `other`: the portal's save is another career, for several accounts can share a device. Then the one here stays with its
+ * own account, if it has got there.
  */
-export function settle(own: PlayerSaveData, cloud: PlayerSaveData | null, agreed: number): PlayerSaveData {
+export function settle(own: PlayerSaveData, cloud: PlayerSaveData | null, agreed: number, other = false): PlayerSaveData {
   if (!cloud || isEmpty(cloud)) return own;
-  if (isEmpty(own)) return cloud;
+  if (isEmpty(own) || (other && own.lastSavedAt === agreed)) return cloud;
+  if (other) return joinCareers(own, cloud);
   if (cloud.lastSavedAt === agreed && own.lastSavedAt >= agreed) return own;
   if (agreed > 0 && own.lastSavedAt === agreed && cloud.lastSavedAt > agreed) return cloud;
   return joinCareers(own, cloud);
 }
 
+interface Kept {
+  career: string;
+  save: PlayerSaveData;
+}
+interface Agreed {
+  career: string;
+  at: number;
+}
+
 /** The player's save beside the local one, which stays as it is and is always written first. */
 export class CloudSave {
-  private agreedHere = 0;
+  private agreedHere: Agreed = { career: '', at: 0 };
   /** The time of the portal's save that the game's own already holds. */
   private holds = 0;
+  /** The portal loads the game again when somebody logs in or out, so it stays the same until then. */
+  private career = '';
 
   constructor(private store: CloudStore) {}
 
-  private get agreed(): number {
+  private get agreed(): Agreed {
     try {
-      return Number(localStorage.getItem(AGREED)) || this.agreedHere;
+      const { career, at } = JSON.parse(localStorage.getItem(AGREED) ?? '{}') as Partial<Agreed>;
+      if (typeof career === 'string' && typeof at === 'number') return { career, at };
     } catch {
-      return this.agreedHere;
+      // What this page remembers itself has to do
     }
+    return this.agreedHere;
   }
 
   private agree(at: number): void {
-    this.agreedHere = at;
+    this.agreedHere = { career: this.career, at };
     try {
-      localStorage.setItem(AGREED, String(at));
+      localStorage.setItem(AGREED, JSON.stringify(this.agreedHere));
     } catch {
       // Then both are joined at the next start
     }
   }
 
-  /** Throws when the store does not answer: then nothing may be written over it. */
-  private read(): PlayerSaveData | null {
+  /** Throws when the store is switched off or does not answer: then nothing may be written over it. */
+  private read(): Kept | null {
     const text = this.store.getItem(KEY);
-    return typeof text === 'string' ? readSave(text) : null;
+    if (typeof text !== 'string') return null;
+    try {
+      const { career, save } = JSON.parse(text) as { career?: unknown; save?: unknown };
+      const whole = readSave(JSON.stringify(save ?? null));
+      return whole && { career: String(career), save: whole };
+    } catch {
+      return null;
+    }
   }
 
   /** The save to go on with. */
   take(own: PlayerSaveData): PlayerSaveData {
     try {
       const cloud = this.read();
-      const next = settle(own, cloud, this.agreed);
-      this.holds = cloud?.lastSavedAt ?? 0;
-      return next;
+      const { career, at } = this.agreed;
+      this.holds = cloud?.save.lastSavedAt ?? 0;
+      this.career = cloud?.career || career || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      return settle(own, cloud?.save ?? null, at, Boolean(cloud) && cloud?.career !== career);
     } catch {
       return own;
     }
   }
 
-  /** What lies there may have come from another device or belong to another account since: it is joined, never lost. */
+  /** What lies there may have come from another tab or device since: it is joined, never lost. */
   put(save: PlayerSaveData): void {
     try {
-      if (isEmpty(save)) return;
-      const there = this.read();
-      const known = !there || isEmpty(there) || there.lastSavedAt === this.holds || there.lastSavedAt === this.agreed;
+      if (isEmpty(save) || !this.career) return;
+      const there = this.read()?.save;
+      const { career, at } = this.agreed;
+      const known = !there || isEmpty(there) || there.lastSavedAt === this.holds || (career === this.career && there.lastSavedAt === at);
       const next = known ? save : joinCareers(save, there);
-      const text = JSON.stringify(next);
+      const text = JSON.stringify({ career: this.career, save: next } satisfies Kept);
       if (text.length > MOST) return;
       void Promise.resolve(this.store.setItem(KEY, text)).catch(() => {});
       // After a join this device holds less than the portal, and has to join at its next start

@@ -17,7 +17,8 @@ function portal(text: string | null = null) {
   const p = { text, getItem: () => p.text, setItem: (_: string, v: string) => void (p.text = v) };
   return p;
 }
-const kept = (p: { text: string | null }) => JSON.parse(p.text!) as PlayerSaveData;
+const kept = (p: { text: string | null }) => (JSON.parse(p.text!) as { save: PlayerSaveData }).save;
+const entry = (s: PlayerSaveData, career = 'A') => JSON.stringify({ career, save: s });
 
 test('nothing or an empty save with the portal: the local one stays, however old', () => {
   const own = save(10, 500);
@@ -68,13 +69,15 @@ test('the first time the local save is taken over, and later starts agree', () =
 });
 
 test('an empty save never goes over a career', () => {
-  const p = portal(JSON.stringify(save(10, 500)));
-  new CloudSave(p).put(empty(99));
+  const p = portal(entry(save(10, 500)));
+  const c = new CloudSave(p);
+  c.take(empty(98));
+  c.put(empty(99));
   assert.equal(kept(p).xp, 500);
 });
 
 test('a joined save is agreed on, so that money spent afterwards stays spent', () => {
-  const p = portal(JSON.stringify(withCar(save(10, 500))));
+  const p = portal(entry(withCar(save(10, 500))));
   const c = new CloudSave(p);
   const held = c.take(save(20, 900));
   assert.ok(held.ownedVehicles.classic_sedan);
@@ -82,12 +85,12 @@ test('a joined save is agreed on, so that money spent afterwards stays spent', (
   assert.equal(kept(p).wallet, 7);
 });
 
-test('another account during the game: its career is joined and not lost, also at the next start', () => {
+test('something else lies there during the game: that career is joined and not lost, also at the next start', () => {
   const p = portal();
   const c = new CloudSave(p);
   c.take(save(20, 300));
   c.put(save(20, 300));
-  p.text = JSON.stringify(withCar(save(15, 5000)));
+  p.text = entry(withCar(save(15, 5000)), 'B');
   c.put(save(30, 400));
   assert.equal(kept(p).xp, 5000);
   c.put(save(40, 450));
@@ -108,6 +111,45 @@ test('a portal that throws: the local save goes on and nothing is written blindl
 
 test('what is damaged there counts as nothing, and a save fits into 1 MB', () => {
   const own = save(20, 900);
-  for (const text of ['', '{', 'null', '{"wallet":"x"}']) assert.equal(new CloudSave(portal(text)).take(own), own);
+  for (const text of ['', '{', 'null', '{"wallet":"x"}', '{"career":"A"}', '{"career":"A","save":{"wallet":"x"}}']) assert.equal(new CloudSave(portal(text)).take(own), own);
   assert.ok(JSON.stringify(own).length < 20_000);
+});
+
+test('two accounts and a guest on one device: every career stays with its own', () => {
+  const [guest, anna] = [portal(), portal(entry(withCar(save(5, 3000)), 'anna'))];
+  let own = save(20, 400);
+  const start = (p: ReturnType<typeof portal>) => {
+    const c = new CloudSave(p);
+    own = c.take(own);
+    c.put(own);
+    return c;
+  };
+  start(guest);
+  assert.equal(own.xp, 400);
+  // The guest logs in to an account with a career; the smaller one stays with the guest
+  const c = start(anna);
+  assert.equal(own.xp, 3000);
+  own = { ...own, xp: 3100, lastSavedAt: 40 };
+  c.put(own);
+  assert.equal(kept(anna).xp, 3100);
+  start(guest);
+  assert.deepEqual([own.xp, Object.keys(own.ownedVehicles).length], [400, 1]);
+  start(anna);
+  assert.equal(own.xp, 3100);
+});
+
+test('another account, and what is here never got to a portal: both are joined', () => {
+  const own = save(20, 900);
+  assert.equal(new CloudSave(portal(entry(withCar(save(30, 200)), 'B'))).take(own).xp, 900);
+});
+
+test('switched off by the portal: nothing changes, and once it is on the local career is taken over', () => {
+  const off = new CloudSave({ getItem: () => { throw { code: 'dataModuleDisabled' }; }, setItem: () => { throw { code: 'dataModuleDisabled' }; } });
+  const own = save(20, 900);
+  assert.equal(off.take(own), own);
+  off.put(own);
+  const p = portal();
+  const on = new CloudSave(p);
+  on.put(on.take(own));
+  assert.equal(kept(p).xp, 900);
 });

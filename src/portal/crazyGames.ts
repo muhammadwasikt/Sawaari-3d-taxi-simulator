@@ -89,29 +89,27 @@ export function followMute(sdk: Sdk, silence: (on: boolean) => void): void {
 }
 
 /** Without a word from the portal the game goes on: so long until an advertisement begins, and until it ends. */
-export const AD_LIMITS = { begins: 4000, ends: 120_000, between: 180_000 };
+export const AD_LIMITS = { begins: 10_000, ends: 120_000 };
 
 /** The portal's advertisement between two rides. */
 export class AdBreak {
-  private lastAt = -Infinity;
   private busy = false;
 
   /**
-   * `hold` silences the game and gives the sound back. `late`: an advertisement began after the game had stopped waiting
+   * `hold` silences the game while one runs. How often one runs is for the portal to decide. `late`: an advertisement began after the game had stopped waiting
    * for it, so a drive has to pause.
    */
-  constructor(private sdk: Sdk, private hold: (on: boolean) => void, private late: () => void, private limits = AD_LIMITS, private now = () => performance.now()) {}
+  constructor(private sdk: Sdk, private hold: (on: boolean) => void, private late: () => void, private limits = AD_LIMITS) {}
 
   /** Is over when the game may go on, whatever has become of the advertisement. Never fails. */
   show(): Promise<void> {
     const { ad } = this.sdk;
-    if (!ad || this.busy || this.now() - this.lastAt < this.limits.between) return Promise.resolve();
+    if (!ad || this.busy) return Promise.resolve();
     return new Promise((goOn) => {
       this.busy = true;
       let waiting = true;
       let closed = false;
       let timer: ReturnType<typeof setTimeout>;
-      this.hold(true);
       const release = () => {
         clearTimeout(timer);
         this.busy = false;
@@ -131,12 +129,11 @@ export class AdBreak {
           adStarted: () => {
             if (closed) return;
             clearTimeout(timer);
-            this.lastAt = this.now();
             if (!waiting) {
               this.busy = true;
-              this.hold(true);
               this.late();
             }
+            this.hold(true);
             timer = setTimeout(end, this.limits.ends);
           },
           adFinished: end,
