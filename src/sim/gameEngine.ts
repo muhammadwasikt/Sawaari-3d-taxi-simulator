@@ -341,6 +341,7 @@ export class SawariGameEngine {
     this.lightTier = this.tier;
     this.smallTextures = this.tier === 'low' || this.tier === 'lowest';
     assetLoader.smallTextures = this.smallTextures;
+    assetLoader.light = this.tier === 'lowest';
     this.physics.stepSeconds = this.smallTextures ? STEPS.coarse : STEPS.fine;
     this.pictureLimit = this.tier === 'lowest' ? 2 ** 17 : this.tier === 'low' ? 2 ** 19 : Infinity;
 

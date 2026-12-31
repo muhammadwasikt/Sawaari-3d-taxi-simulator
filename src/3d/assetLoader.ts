@@ -70,6 +70,8 @@ class SawariAssetLoader {
   private progressListener: AssetProgressCallback | null = null;
   /** Set before loading on devices with little memory. */
   smallTextures = false;
+  /** The plainest step: light copies of the player's cars, see `scripts/build-light-cars.mjs`. */
+  light = false;
   private totalItems = 0;
   private loadedItems = 0;
 
@@ -96,7 +98,9 @@ class SawariAssetLoader {
     if (existing) return existing;
 
     const promise = (async () => {
-      const { bytes } = await patientBytes(url, { tries });
+      // Only the full cars are kept for offline play
+      const full = url.replace('_light.glb', '_hd.glb');
+      const { bytes } = full === url ? await patientBytes(url, { tries }) : await patientBytes(url, { tries: 1 }).catch(() => patientBytes(full, { tries }));
       const loaded = await this.loader.parseAsync(bytes.buffer, url.slice(0, url.lastIndexOf('/') + 1)).catch((err: unknown) => {
         throw isMemory(err) ? err : new DamagedFile(url, err);
       });
@@ -115,7 +119,7 @@ class SawariAssetLoader {
   /** `body` is a vehicle class, or the name of another body for one. */
   getVehicleUrl(body: string): string {
     const external = EXTERNAL_VEHICLES[body as VehicleClass];
-    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${look.hd && HD_MODELS.has(body) ? `${body}_hd` : body}.glb`);
+    return asset(external ? `assets/vehicles/${external.url}` : `assets/models/${look.hd && HD_MODELS.has(body) ? `${body}_${this.light ? 'light' : 'hd'}` : body}.glb`);
   }
 
   loadVehicleGLB(body: string): Promise<GLTF> {

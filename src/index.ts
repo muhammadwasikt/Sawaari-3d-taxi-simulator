@@ -11,7 +11,7 @@ import { openGraphics } from './start/graphics';
 import { patientWasm } from './start/memory';
 import { lightNext, watchStart } from './start/light';
 import { watchForStaleCode } from './pwa/staleCode';
-import { loadSettings, refundRickshawOnce, repairOnce, saveManager } from './game/saveManager';
+import { loadSettings, refundRickshawOnce, repairOnce, saveManager, startingQuality } from './game/saveManager';
 import { settleStartCity } from './game/startCity';
 import { breathe, spans } from './3d/pace';
 import { loadSurfacePhotos } from './3d/surfacePhotos';
@@ -259,7 +259,8 @@ async function bootstrap(): Promise<void> {
   const car = VEHICLE_CATALOG.find((v) => v.id === saveData.selectedVehicleId) ?? VEHICLE_CATALOG[0];
   // Asked here without `3d/look`, which would draw the whole 3D code into the start
   const hd = new URLSearchParams(location.search).get('look') !== 'old';
-  for (const file of [`models/${car.vehicleClass}${hd && HD_MODELS.has(car.vehicleClass) ? '_hd' : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
+  const plainest = settings.graphicsQuality === 'lowest' || (settings.graphicsQuality === 'auto' && startingQuality() === 'lowest');
+  for (const file of [`models/${car.vehicleClass}${hd && HD_MODELS.has(car.vehicleClass) ? (plainest ? '_light' : '_hd') : ''}`, hd ? 'people/hd/man_a' : 'people/man_a']) {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: asset(`assets/${file}.glb`) }));
   }
 
