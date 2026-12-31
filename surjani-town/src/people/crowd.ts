@@ -10,7 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Actor, Clip, Kind, PeopleTable } from './actor.ts';
 import { peopleSurface } from '../world/surface.ts';
 
-const ROOM = 24;
+const ROOM = 32;
 
 export class Crowd {
   readonly kinds: string[];

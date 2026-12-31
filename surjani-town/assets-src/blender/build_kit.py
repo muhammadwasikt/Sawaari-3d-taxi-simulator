@@ -1,6 +1,6 @@
 """Builds the kit in Blender, bakes the shade of corners into it, writes public/packs/kit.json and kit.bin.
 
-Usage: python3 assets-src/blender/build_kit.py [--sheet folder] [--only name,name]
+Usage: python3 assets-src/blender/build_kit.py [--only name,name]
 Every part comes twice: full and light (LOD1). Needs `pip install bpy`.
 """
 import json
@@ -156,7 +156,3 @@ for k in only:
     a, b = table[k], table.get(k + "_1")
     print(f"{k}: {(a['solid'] + a['leaf']) // 3} / {(b['solid'] + b['leaf']) // 3 if b else 0}", end="; ")
 print()
-
-if "--sheet" in args:
-    from sheet import render_sheet
-    render_sheet(scene, objects, [floor, wall], args[args.index("--sheet") + 1], LEAF)

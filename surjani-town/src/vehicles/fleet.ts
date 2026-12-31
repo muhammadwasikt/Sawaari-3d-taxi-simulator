@@ -21,7 +21,7 @@ export type CarTable = Record<string, CarKind>;
 
 export interface CarPose { kind: string; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; steer: number; spin: number; dye: Colour }
 
-const ROOM = 32;
+const ROOM = 64;
 interface Set { mesh: Mesh; m: Float32Array; dye: Float32Array; n: number; size: number }
 
 /** Draws all vehicles of a kind with a few calls. Filled anew in every frame. */

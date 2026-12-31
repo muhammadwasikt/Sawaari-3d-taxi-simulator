@@ -16,7 +16,7 @@ export const DYES: Record<string, Colour[]> = {
 export interface Soft { x: number; z: number }
 
 export interface Driver {
-  car: Car; way: Way; s: number; ahead: Way | null; v: number; cruise: number; stuck: number; bold: number; riders: number; look: number;
+  car: Car; way: Way; s: number; ahead: Way | null; v: number; cruise: number; stuck: number; /** at an end from where no way leads back */ lost?: boolean; bold: number; riders: number; look: number;
   /** to the side of the lane, to get round somebody who will not move; and for how long */ swerve: number; round: number;
 }
 
@@ -41,7 +41,7 @@ export class Traffic {
   fill(want: number, x: number, z: number, hidden: (x: number, z: number) => boolean, first = false): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const d = this.list[i], far = Math.hypot(d.car.x - x, d.car.z - z);
-      if (far > 150 || this.list.length > want || (d.stuck > 14 && (far > 60 || hidden(d.car.x, d.car.z)))) { d.car.free(); this.list.splice(i, 1); }
+      if (far > 150 || this.list.length > want || ((d.stuck > 14 || d.lost) && (far > 60 || hidden(d.car.x, d.car.z)))) { d.car.free(); this.list.splice(i, 1); }
     }
     if (this.list.length >= want) return;
     const near = this.ways.around(x, z, 120);
@@ -62,11 +62,12 @@ export class Traffic {
     }
   }
 
-  step(dt: number, soft: readonly Soft[], player: Car | null): void {
-    for (const d of this.list) this.one(d, dt, soft, player);
+  /** `still` are the vehicles left standing: one drives round them, or turns back */
+  step(dt: number, soft: readonly Soft[], player: Car | null, still: readonly Car[] = []): void {
+    for (const d of this.list) this.one(d, dt, soft, player, still);
   }
 
-  private one(d: Driver, dt: number, soft: readonly Soft[], player: Car | null): void {
+  private one(d: Driver, dt: number, soft: readonly Soft[], player: Car | null, still: readonly Car[]): void {
     const { car } = d, good = this.good(car.kind), half = car.shape.size[2], wide = car.shape.size[0];
     if (!d.ahead) d.ahead = this.ways.next(d.way, this.r(), good);
     // A point some metres on, on this way or already on the next
@@ -82,7 +83,7 @@ export class Traffic {
     let want = d.cruise * (d.way.rank >= 3 ? 1.25 : d.way.rank === 2 ? 1 : 0.62) * (1 - 0.65 * Math.min(1, Math.abs(bend) * 1.5));
     if (!d.ahead) want = Math.min(want, Math.max(0, d.way.length - d.s - half) * 0.7);
     const s = Math.sin(car.yaw), c = Math.cos(car.yaw), stop = half + 1.1, reach = stop + d.v * 0.9 + (d.v * d.v) / 9;
-    let block = false, bar: Soft | null = null;
+    let block = false, bar: Soft | null = null, girth = 0;
     const see = (x: number, z: number, room: number, long: number, who: Soft | null = null) => {
       const dx = x - car.x, dz = z - car.z, f = dx * s + dz * c, l = Math.abs(dx * c - dz * s - f * Math.tan(steer) * 0.35);
       if (f < 0 || f - long > reach || l > wide + room) return;
@@ -91,7 +92,14 @@ export class Traffic {
       if (v < want) { want = v; if (v < 0.4) { block = !who; bar = who; } }
     };
     for (const q of soft) see(q.x, q.z, d.round > 0 ? 0.28 : 0.5, 0.25, q);
-    if (player) see(player.x, player.z, player.shape.size[0] + 0.2, player.shape.size[2]);
+    const wall = (o: Car) => {
+      if (Math.abs(o.x - car.x) > 25 || Math.abs(o.z - car.z) > 25) return;
+      const along = Math.abs(Math.cos(o.yaw - car.yaw)), [w, , l] = o.shape.size, broad = w * along + l * (1 - along);
+      see(o.x, o.z, broad + (d.round > 0 ? 0.03 : 0.15), l * along + w * (1 - along), o);
+      if (bar === o) girth = broad;
+    };
+    if (player) wall(player);
+    for (const o of still) wall(o);
     if (d.bold <= 0) for (const o of this.list) {
       if (o === d) continue;
       const along = Math.abs(Math.cos(o.car.yaw - car.yaw)), [w, , l] = o.car.shape.size;
@@ -109,10 +117,14 @@ export class Traffic {
     if (d.round <= 0) d.swerve *= Math.exp(-dt * 1.5);
     if (bar && d.stuck > 2.5 && d.round <= 0) {
       const q: Soft = bar, l = (q.x - car.x) * c - (q.z - car.z) * s, lane = this.lane(d.way, car.kind), most = Math.max(0, d.way.w / 2 - wide + 0.35);
-      let to2 = lane + (l >= 0 ? 1 : -1) * (wide + 0.75); // left of the lane is plus; l counts to the right
-      if (Math.abs(to2) > most) to2 = lane - (l >= 0 ? 1 : -1) * (wide + 0.75);
+      let to2 = lane + (l >= 0 ? 1 : -1) * (wide + girth + 0.75); // left of the lane is plus; l counts to the right
+      if (Math.abs(to2) > most) to2 = lane - (l >= 0 ? 1 : -1) * (wide + girth + 0.75);
       d.swerve = Math.max(-most, Math.min(most, to2)) - lane;
       d.round = 6;
+    }
+    if (bar && d.stuck > 11) { // no way past: back where one came from
+      const back = this.ways.from(d.way.to).find((w) => w.road === d.way.road);
+      if (back && good(back)) { d.s = Math.max(0, back.length - d.s); d.way = back; d.ahead = null; d.swerve = 0; d.stuck = 0; }
     }
     if (d.round > 3.6 && d.v < 0.3) { // reverse first, or the bend is too tight
       const room = this.list.every((o) => o === d || Math.hypot(o.car.x - (car.x - s * (half + 1.6)), o.car.z - (car.z - c * (half + 1.6))) > o.car.shape.size[2] + 0.6);
@@ -122,11 +134,11 @@ export class Traffic {
     const yaw = car.yaw + ((d.v * Math.tan(steer)) / car.nature.base) * dt;
     car.put(car.x + Math.sin(yaw) * d.v * dt, car.z + Math.cos(yaw) * d.v * dt, yaw, d.v, steer, dt);
     d.s += d.v * dt * Math.max(0.3, Math.cos(bend));
-    if (d.s >= d.way.length) {
+    if (d.s >= d.way.length - (d.ahead ? 0 : half + 0.4)) { // the brake never quite reaches the very end
       if (d.ahead) { d.s -= d.way.length; d.way = d.ahead; d.ahead = null; }
       else { // a dead end: turn round
         const back = this.ways.from(d.way.to).find((w) => w.road === d.way.road);
-        if (back && good(back)) { d.way = back; d.s = 0; } else { d.s = d.way.length; d.stuck += 20; }
+        if (back && good(back)) { d.way = back; d.s = half; } else { d.lost = true; }
       }
     }
   }

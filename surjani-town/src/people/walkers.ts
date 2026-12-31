@@ -1,5 +1,6 @@
 import { random } from '../core/random.ts';
 import { dye, type Colour } from '../world/layers.ts';
+import type { Post } from '../world/streets.ts';
 import { Ways, type Way } from '../world/ways.ts';
 import { paceOf, turnTo, type Actor, type PeopleTable } from './actor.ts';
 
@@ -17,16 +18,70 @@ export function dress(kind: string, n: number): Pick<Actor, 'kind' | 'dye' | 'se
 export const MEN = ['man_kameez', 'man_kameez', 'man_jacket', 'man_kurta', 'man_kurta', 'man_shirt', 'man_shirt2', 'man_elder'];
 export const WOMEN = ['woman_abaya', 'woman_niqab', 'woman_dupatta', 'woman_dupatta2', 'woman_shawl'];
 
-export interface Walker2 { a: Actor; way: Way; s: number; side: number; pace: number; v: number; pause: number; dodge: number; mate: Walker2 | null; off: number }
+export interface Walker2 { /** stands or sits here and comes back to it */ post?: Post; a: Actor; way: Way; s: number; side: number; pace: number; v: number; pause: number; dodge: number; mate: Walker2 | null; off: number }
 export interface Danger { x: number; z: number; yaw: number; speed: number; wide: number; long: number; /** waits and sounds its horn */ horn?: boolean }
 
 /** People on foot: along the edge of the road, a chat now and then, and out of the way when something comes */
 export class Walkers {
   readonly list: Walker2[] = [];
+  /** Sellers, customers, men over their tea: all of the sector, and those who are there now */
+  readonly posted: Walker2[] = [];
+  private manned = new Set<Post>();
   private r = random(777);
   private p = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(private ways: Ways, private table: PeopleTable) {}
+  constructor(private ways: Ways, private table: PeopleTable, private posts: readonly Post[] = []) {}
+
+  /** The nearest posts are manned; nobody comes or goes before one's eyes unless far off */
+  man(want: number, x: number, z: number, hidden: (x: number, z: number) => boolean, first = false): void {
+    for (let i = this.posted.length - 1; i >= 0; i--) {
+      const p = this.posted[i].post!;
+      if (Math.hypot(p.x - x, p.z - z) > 70) { this.manned.delete(p); this.posted.splice(i, 1); }
+    }
+    const near = this.posts.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) })).filter((q) => q.d < 60).sort((a, b) => a.d - b.d).slice(0, want);
+    // Behind one's back those further off make room for those one comes to
+    if (near.length && near.some((q) => !this.manned.has(q.p))) for (let i = this.posted.length - 1; i >= 0 && this.posted.length + 4 > want; i--) {
+      const w = this.posted[i], p = w.post!;
+      if (!near.some((q) => q.p === p) && hidden(w.a.x, w.a.z)) { this.manned.delete(p); this.posted.splice(i, 1); }
+    }
+    for (const { p, d } of near) {
+      if (this.posted.length >= want) return;
+      if (this.manned.has(p) || !(first || d > 45 || hidden(p.x, p.z))) continue;
+      const r = random(p.seed), kinds = p.woman ? WOMEN : MEN, kind = kinds[Math.floor(r() * kinds.length)], look = dress(kind, p.seed);
+      const a: Actor = { ...look, x: p.x, y: p.y, z: p.z, heading: p.heading, clip: p.does, t: r() * 4, from: p.does, fade: 0, fromT: 0 };
+      this.settle(a, p);
+      this.manned.add(p);
+      this.posted.push({ post: p, a, way: this.ways.list[0], s: 0, side: 0, off: 0, pace: 1.1, v: 0, pause: 0, dodge: 0, mate: null });
+    }
+  }
+
+  private settle(a: Actor, p: Post): void {
+    if (p.does !== 'sit') { a.x = p.x; a.y = p.y; a.z = p.z; return; }
+    const [up, ahead] = this.table.people[a.kind].clips.sit[4];
+    a.x = p.x - Math.sin(p.heading) * ahead * a.size; a.z = p.z - Math.cos(p.heading) * ahead * a.size; a.y = p.y + p.seat + 0.1 - up * a.size;
+  }
+
+  private stay(dt: number, w: Walker2, dangers: readonly Danger[]): void {
+    const { a } = w, p = w.post!;
+    a.t += dt;
+    if (p.inside) return;
+    let run = false;
+    for (const d of dangers) {
+      const dx = a.x - d.x, dz = a.z - d.z, s = Math.sin(d.yaw), c = Math.cos(d.yaw), f = dx * s + dz * c, l = dx * c - dz * s;
+      if ((Math.abs(d.speed) < 1 && !d.horn) || f * d.speed < -0.5 || (d.horn && f < 0) || Math.abs(f) > d.long + (d.horn ? 3 : 1.5) + Math.abs(d.speed) * 1.1 || Math.abs(l) > d.wide + 0.6) continue;
+      const away = l >= 0 ? 1 : -1;
+      a.x += c * away * 2.6 * dt; a.z -= s * away * 2.6 * dt;
+      run = true;
+    }
+    const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz), turn = (want: number) => { a.heading += Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading)) * (1 - Math.exp(-dt * 6)); };
+    if (run) { a.y = 0; turnTo(a, 'walk'); a.t += dt * 1.6; } else if (d > 0.3 || (a.clip === 'walk' && d > 0.06)) {
+      const m = Math.min(d, w.pace * dt);
+      a.x += (dx / d) * m; a.z += (dz / d) * m; a.y = p.does === 'sit' ? 0 : p.y; a.t += m / a.size - dt;
+      turnTo(a, 'walk');
+      turn(Math.atan2(dx, dz));
+    } else { turnTo(a, p.does); this.settle(a, p); turn(p.heading); }
+    a.fade = Math.max(0, a.fade - dt / 0.25);
+  }
 
   private good = (w: Way) => w.inside && w.rank <= 3;
 
@@ -49,7 +104,8 @@ export class Walkers {
       const one = this.make(kinds[Math.floor(this.r() * kinds.length)], way, s, side, off);
       this.list.push(one);
       if (this.r() < 0.3 && this.list.length < want) { // two together
-        const two = this.make(kinds[Math.floor(this.r() * kinds.length)], way, s, side, off - 0.75);
+        const others = kinds.filter((q) => q !== one.a.kind); // never twins
+        const two = this.make(others[Math.floor(this.r() * others.length)], way, s, side, off - 0.75);
         two.pace = one.pace; two.mate = one; one.mate = two;
         this.list.push(two);
       }
@@ -64,6 +120,7 @@ export class Walkers {
   }
 
   step(dt: number, dangers: readonly Danger[], player: { x: number; z: number }): void {
+    for (const w of this.posted) this.stay(dt, w, dangers);
     for (const w of this.list) {
       const { a } = w;
       // Does something come this way?

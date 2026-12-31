@@ -99,3 +99,19 @@ Pictures: `g2-lane.jpg`, `g2-lane2.jpg`, `g2-market.jpg`, `g3-menu.jpg`, `g3-peo
 16 tests, `check-screens.mjs` and `check-play.mjs low` pass. In one of the four plays a vehicle stood for 28.5 s; the rule that removes stuck ones works only when they are unseen or over 60 m off.
 
 Still weak: when somebody sits or runs, a knee can show through the kameez in small spots; the back of the shawl has a small gap on one figure (woman_abaya); beards have a hard edge; men's faces are still those of the source, with darker skin.
+
+## Fourth round: missing houses, life in the main streets (after the second audit)
+
+- **Missing houses found.** Not the lane width was wrong but the place of the lines: a quarter of the points along the lanes lay inside houses, because the map and the footprints come from different satellite pictures. The lines now slide into the gaps (`seat()` in `tools/pack-sector.py`). Real buildings of 25 m2 or more with confidence of 0.7 or more inside the edge that are covered by less than 30%: **425 of 2,670 before, 40 of 2,748 now (1.5%)** by our own count, which is stricter than the auditor's 367. Mean cover of a footprint 78% -> 93%. Plots inside the edge 3,602 -> 4,448. The edge went out from 30 to 36 m, because the eastern carriageway had moved onto it.
+- **Life:** barrows with fruit, vegetable stands, drinks under an umbrella, crates, string beds and water drums (Blender); rows of motorcycles before shops, waiting rickshaws, cars and vans at the roadside; people with a place of their own: seller behind counter or stall, customers, men on chairs and beds. They step aside for a vehicle and come back. Greener strips, worn asphalt with sand drifts.
+- **Savings:** shadows were drawn for everything around, seen or not. Now only what can throw a shadow into the picture is drawn into each map (`reaches()` in `sky.ts`): `flats` went from 1,086 k to 613 k; pictures before and after differ only in the passers-by. Cheaper motorcycle from afar.
+- **Traffic:** vehicles go round what stands in the lane, turn back when there is no way past, and turn properly at a dead end. Longest standstill in ten minutes 49 s -> under 10 s.
+- `node tools/near.mjs` looks at sellers and customers from near, `node tools/cost.mjs <level> <places>` says what the triangles are spent on; `check-play.mjs` names what a waiting vehicle waits for.
+
+| Worst of 14 places | Draw calls (budget) | Triangles (budget) |
+| --- | --- | --- |
+| Low | 65 (120) | 161 k (200 k); 203 k at one moment of the ten-minute test, 3 k over |
+| Medium | 130 (200) | 392 k (450 k) |
+| High | 183 (350) | 788 k (1 M) |
+
+Still weak: the points on people of the third round; people inside a shop do not serve, they stand and move their hands; fruit is a coarse lump from near; no real shadow under people and vehicles; street profiles with grades not begun; no real phone tested, no frame rate known.

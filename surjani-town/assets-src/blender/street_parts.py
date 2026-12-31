@@ -19,6 +19,12 @@ def picture(k):
 goods = Look(layer=GOODS)
 
 
+def cloth(p, pts, look):
+    """Seen from both sides. The under side hangs a finger lower: faces with the same corners would be welded into one"""
+    p.quad(pts, look)
+    p.quad([(x, y - 0.012, z) for x, y, z in pts][::-1], look)
+
+
 # ---- shops: opening 2.4 wide, 2.5 high
 def room(p, back, k, deep=1.9, w=2.4, h=2.5):
     lit = Look("8f8779", PLASTER)
@@ -229,10 +235,123 @@ def cart():
         if LITE[0]:
             p.box(-0.9 + g * 0.47, -0.48 + g * 0.47, 0.88, 1.0, -0.4, 0.4, Look(c), "b")
     for x in (-0.9, 0.9):
-        p.rod((x, 0.88, -0.5), (x, 2.1, -0.5), 0.02, bamboo, 5, keep=True)
+        p.rod((x, 0.88, -0.5), (x, 2.26, -0.5), 0.02, bamboo, 5, keep=True)
         p.rod((x, 0.88, 0.5), (x, 2.0, 0.5), 0.02, bamboo, 5, keep=True)
-    for f in (1, -1):
-        p.quad([(-1.0, 1.98, 0.65), (1.0, 1.98, 0.65), (1.0, 2.12, -0.6), (-1.0, 2.12, -0.6)][::f], Look("c8452f", PLASTER))
+    red = Look("c8452f", PLASTER)
+    cloth(p, [(-1.0, 1.98, 0.65), (1.0, 1.98, 0.65), (1.0, 2.3, -0.6), (-1.0, 2.3, -0.6)], red)
+    # The edge hangs down in front
+    p.pane(-1.0, 1.0, 1.8, 1.98, 0.655, red)
+    p.quad([(1.0, 1.8, 0.645), (-1.0, 1.8, 0.645), (-1.0, 1.97, 0.645), (1.0, 1.97, 0.645)], red)
+    return p
+
+
+
+def heap_of(p, x0, x1, y, z0, z1, look, rnd, n, r, high=0.1):
+    """Fruit or vegetables on a board: a low hill of small lumps; from afar one block"""
+    if LITE[0]:
+        p.box(x0, x1, y, y + high, z0, z1, look, "b")
+        return
+    p.quad([(x0, y + 0.01, z1), (x1, y + 0.01, z1), (x1, y + high * 0.8, z0), (x0, y + high * 0.8, z0)], look)
+    for _ in range(n):
+        x, t = rnd.uniform(x0 + r, x1 - r), rnd.random()
+        z, yy = z1 - r + (z0 - z1 + 2 * r) * t, y + high * 0.8 * t
+        p.lathe(x, z, [(r, yy), (r * 0.85, yy + r * 0.8), (0, yy + r * 1.25)], look, 5)
+
+
+@part("stall_veg", True)
+def stall_veg():
+    """Vegetable stand: crates on a sloping board, a tarpaulin on four bamboos"""
+    p = Part()
+    rnd = random.Random(11)
+    kinds = [("c23b2c", 0.045), ("5f8a3a", 0.06), ("b98a55", 0.05), ("7a3f63", 0.055), ("dfe0c8", 0.06), ("e07a2c", 0.04), ("4f7a34", 0.05), ("cfae5a", 0.05)]
+    p.box(-1.25, 1.25, 0, 0.5, -0.5, 0.0, Look("8d7a5c", PLAIN), "b")
+    p.box(-1.25, 1.25, 0, 0.32, 0.0, 0.5, Look("7d6b50", PLAIN), "b")
+    for k, (c, r) in enumerate(kinds):
+        x0, z1, y = -1.22 + (k % 4) * 0.615, 0.0 if k < 4 else 0.5, 0.52 if k < 4 else 0.34
+        x1, z0 = x0 + 0.58, z1 - 0.46
+        for a in ((x0, x1, y, y + 0.1, z1 - 0.02, z1), (x0, x0 + 0.02, y, y + 0.12, z0, z1), (x1 - 0.02, x1, y, y + 0.12, z0, z1)):
+            p.box(*a, wood, "b")
+        heap_of(p, x0 + 0.02, x1 - 0.02, y + 0.02, z0, z1 - 0.02, Look(c), rnd, 16, r, 0.17)
+    for x in (-1.3, 1.3):
+        p.rod((x, 0, -0.75), (x, 2.25, -0.75), 0.022, bamboo, 5, keep=True)
+        p.rod((x, 0, 0.75), (x, 1.95, 0.75), 0.022, bamboo, 5, keep=True)
+    n = 5 if not LITE[0] else 1
+    for k in range(n):
+        a, b = -1.4 + 2.8 * k / n, -1.4 + 2.8 * (k + 1) / n
+        sag = lambda x: 0.09 * (1 - (x / 1.4) ** 2)
+        cloth(p, [(a, 1.92 - sag(a), 0.9), (b, 1.92 - sag(b), 0.9), (b, 2.27 - sag(b), -0.85), (a, 2.27 - sag(a), -0.85)], Look("3f6fa0" if k % 2 == 0 or LITE[0] else "e4ded0", PLASTER))
+    # The scales
+    p.box(-0.12, 0.12, 0.62, 0.7, -0.62, -0.44, Look("9aa0a2", METAL), "b")
+    p.lathe(0, -0.53, [(0.02, 0.7), (0.14, 0.78), (0.15, 0.8)], Look("c4c8c8", METAL), 10)
+    return p
+
+
+@part("stall_juice", True)
+def stall_juice():
+    """Barrow with jars of cold drinks under a big umbrella"""
+    p = Part()
+    rnd = random.Random(5)
+    p.box(-0.75, 0.75, 0.3, 0.9, -0.45, 0.45, Look("c9402f", METAL), "b", 0.015)
+    p.box(-0.8, 0.8, 0.9, 0.94, -0.5, 0.5, Look("dfe2e0", METAL), "")
+    p.box(-0.6, 0.6, 0.42, 0.78, 0.452, 0.456, Look("f0e6c4"), "f")
+    for x in (-0.55, 0.55):
+        for z in (-0.4, 0.4):
+            p.lathe(x, z, [(0.05, 0), (0.05, 0.3)], black, 6)
+            p.path([(x, 0.16 + math.sin(k / 8 * math.tau) * 0.15, z + math.cos(k / 8 * math.tau) * 0.15) for k in range(9)], 0.02, black, 4, keep=True)
+    for k, c in enumerate(("d8792a", "c43a4a", "7f9a3c", "e6d9b0")):
+        x = -0.55 + k * 0.3
+        p.lathe(x, 0.18, [(0.11, 0.94), (0.12, 1.0), (0.12, 1.24), (0.07, 1.3)], Look(c), 10)
+        p.lathe(x, 0.18, [(0.08, 1.3), (0.08, 1.34), (0, 1.35)], Look("d9dcda", METAL), 8)
+        if LITE[0]:
+            p.box(x - 0.1, x + 0.1, 0.94, 1.28, 0.08, 0.28, Look(c), "b")
+    for k in range(7):
+        p.lathe(0.62 - rnd.uniform(0, 0.2), -0.35 + k * 0.1, [(0.03, 0.94), (0.036, 1.06)], Look("dfe6e4"), 6)
+    p.rod((0, 0.9, -0.3), (0, 2.45, -0.3), 0.022, iron, 6, keep=True)
+    n = 10 if not LITE[0] else 6
+    for k in range(n):
+        a, b = k / n * math.tau, (k + 1) / n * math.tau
+        rim = lambda t: (math.sin(t) * 1.25, 2.08, -0.3 + math.cos(t) * 1.25)
+        cloth(p, [rim(a), rim(b), (0, 2.5, -0.3)], Look(["d8412f", "f0dc9a"][k % 2], PLASTER))
+    return p
+
+
+@part("crates", True)
+def crates():
+    """Bottle crates and sacks before a shop"""
+    p = Part()
+    for x, y, z, c in ((-0.3, 0, 0, "c22f28"), (-0.3, 0.27, 0.01, "c22f28"), (-0.31, 0.54, 0, "2d5fa0"), (0.12, 0, 0.02, "2d5fa0"), (0.12, 0.27, 0, "c22f28")):
+        p.box(x - 0.2, x + 0.2, y, y + 0.26, z - 0.15, z + 0.15, Look(c), "b", 0.01)
+        p.box(x - 0.15, x + 0.15, y + 0.08, y + 0.19, z + 0.151, z + 0.153, dark, "f")
+    for x, z, h in ((0.62, 0.05, 0.62), (0.95, -0.05, 0.5)):
+        p.lathe(x, z, [(0.15, 0), (0.22, 0.12), (0.22, h - 0.16), (0.12, h - 0.04), (0.16, h)], Look("cbbf9f", PLASTER), 10)
+        if LITE[0]:
+            p.box(x - 0.18, x + 0.18, 0, h, z - 0.18, z + 0.18, Look("cbbf9f", PLASTER), "b")
+    return p
+
+
+@part("charpai", True)
+def charpai():
+    """The string bed on which one sits before the house"""
+    p = Part()
+    for x in (-0.92, 0.92):
+        for z in (-0.42, 0.42):
+            p.lathe(x, z, [(0.03, 0), (0.045, 0.12), (0.035, 0.2), (0.05, 0.34), (0.045, 0.5), (0, 0.52)], wood, 7)
+    for z in (-0.42, 0.42):
+        p.rod((-0.92, 0.42, z), (0.92, 0.42, z), 0.03, wood, 6, keep=True)
+    for x in (-0.92, 0.92):
+        p.rod((x, 0.42, -0.42), (x, 0.42, 0.42), 0.03, wood, 6, keep=True)
+    web = Look("d6c8a4", PLASTER)
+    p.quad([(-0.9, 0.43, 0.4), (0, 0.38, 0.4), (0, 0.38, -0.4), (-0.9, 0.43, -0.4)], web)
+    p.quad([(0, 0.38, 0.4), (0.9, 0.43, 0.4), (0.9, 0.43, -0.4), (0, 0.38, -0.4)], web)
+    p.quad([(-0.9, 0.42, -0.4), (0.9, 0.42, -0.4), (0.9, 0.42, 0.4), (-0.9, 0.42, 0.4)], Look("8f8468", PLASTER))
+    return p
+
+
+@part("drum", True)
+def drum():
+    """Blue water drum with its lid"""
+    p = Part()
+    p.lathe(0, 0, [(0.27, 0), (0.29, 0.04), (0.29, 0.28), (0.3, 0.3), (0.29, 0.32), (0.29, 0.56), (0.3, 0.58), (0.29, 0.6), (0.29, 0.86), (0.26, 0.9), (0, 0.9)], Look("2f5f9e"), 14)
     return p
 
 

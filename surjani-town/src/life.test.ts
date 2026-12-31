@@ -13,8 +13,8 @@ await Physics.load();
 const plan = dealOut(pack);
 const rest: Will = { x: 0, y: 0, run: false, jump: false, use: false, brake: false, yaw: 0 };
 function world(x: number, z: number): Life {
-  const physics = new Physics(pack, plan.houses, plan.streets.items), l = new Life(physics, pack, plan.streets.parked, people, cars, new Walker(physics, x, z));
-  l.counts = { traffic: 20, people: 40 };
+  const physics = new Physics(pack, plan.houses, plan.streets.items), l = new Life(physics, pack, plan.streets.parked, people, cars, new Walker(physics, x, z), plan.streets.posts);
+  l.counts = { traffic: 20, people: 40, posts: 34 };
   l.arrive();
   return l;
 }
@@ -73,7 +73,7 @@ test('top speeds, braking and turning are those of such vehicles', () => {
     const l = world(-398, 0);
     const p = plan.streets.parked.find((q) => q.kind === kind)!;
     l.walker.place(p.x, 0.1, p.z);
-    l.counts = { traffic: 0, people: 0 };
+    l.counts = { traffic: 0, people: 0, posts: 0 };
     const c = l.reach();
     if (!c) { l.arrive(); }
     const car = l.reach()!;

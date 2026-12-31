@@ -8,7 +8,7 @@ import type { CarPose, CarTable } from './vehicles/fleet.ts';
 import { DYES, Traffic, type Soft } from './vehicles/traffic.ts';
 import { dye } from './world/layers.ts';
 import type { SectorPack } from './world/pack.ts';
-import type { Parked } from './world/streets.ts';
+import type { Parked, Post } from './world/streets.ts';
 import { Ways } from './world/ways.ts';
 
 /** What the hands want in this step */
@@ -36,14 +36,14 @@ export class Life {
   private slowClock = 0;
   private soft: Soft[] = [];
   private danger: Danger[] = [];
-  counts = { traffic: 12, people: 20 };
+  counts = { traffic: 12, people: 20, posts: 14 };
   /** What the eye sees, to let people come and go behind its back */
   eye = { x: 0, z: 0, yaw: 0 };
 
-  constructor(private physics: Physics, pack: SectorPack, parked: Parked[], readonly people: PeopleTable, readonly cars: CarTable, readonly walker: Walker) {
+  constructor(private physics: Physics, pack: SectorPack, parked: Parked[], readonly people: PeopleTable, readonly cars: CarTable, readonly walker: Walker, posts: readonly Post[] = []) {
     this.ways = new Ways(pack);
     this.traffic = new Traffic(physics, this.ways, cars);
-    this.walkers = new Walkers(this.ways, people);
+    this.walkers = new Walkers(this.ways, people, posts);
     this.wait = [...parked];
   }
 
@@ -60,6 +60,7 @@ export class Life {
     this.unpack(x, z);
     this.traffic.fill(this.counts.traffic, x, z, this.hidden, true);
     this.walkers.fill(this.counts.people, x, z, this.hidden, true);
+    this.walkers.man(this.counts.posts, x, z, this.hidden, true);
   }
 
   /** Parked vehicles get a body only when one comes near */
@@ -124,12 +125,13 @@ export class Life {
     this.soft.length = 0;
     if (!this.car) this.soft.push(walker.now);
     for (const w of this.walkers.list) this.soft.push(w.a);
+    for (const w of this.walkers.posted) if (!w.post!.inside) this.soft.push(w.a);
     this.danger.length = 0;
     const add = (c: Car, horn = false) => this.danger.push({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed, wide: c.shape.size[0], long: c.shape.size[2], horn });
     if (this.car) add(this.car);
     for (const d of this.traffic.list) add(d.car, d.stuck > 1.5);
     for (const c of this.parked) add(c);
-    this.traffic.step(dt, this.soft, this.car);
+    this.traffic.step(dt, this.soft, this.car, this.parked);
     this.walkers.step(dt, this.danger, at);
     this.physics.step();
     if (this.car && this.seat >= 1) this.car.read(dt);
@@ -138,6 +140,7 @@ export class Life {
       this.unpack(at.x, at.z);
       this.traffic.fill(this.counts.traffic, at.x, at.z, this.hidden);
       this.walkers.fill(this.counts.people, at.x, at.z, this.hidden);
+      this.walkers.man(this.counts.posts, at.x, at.z, this.hidden);
     }
   }
 
@@ -146,10 +149,11 @@ export class Life {
     const v = Math.abs(car.speed);
     if (v < 0.5) return false;
     const way = Math.sign(car.speed), s = Math.sin(car.yaw), c = Math.cos(car.yaw), [w, , l] = car.shape.size;
-    return this.walkers.list.some(({ a }) => {
+    const before = ({ a }: { a: Actor }) => {
       const dx = a.x - car.x, dz = a.z - car.z, f = (dx * s + dz * c) * way;
       return f > 0 && f < l + 0.45 + (v * v) / (2 * car.nature.brake * 1.6) && Math.abs(dx * c - dz * s) < w + 0.3;
-    });
+    };
+    return this.walkers.list.some(before) || this.walkers.posted.some((w) => !w.post!.inside && before(w));
   }
 
   private enter(c: Car): void {
@@ -217,6 +221,7 @@ export class Life {
       r.forEach((a, i) => { if (this.cars[p.kind].seats[i]) person(this.sit(a, p, i), false); });
     }
     for (const w of this.walkers.list) person(w.a, true);
+    for (const w of this.walkers.posted) person(w.a, w.a.clip !== 'sit' && !w.post!.inside);
 
     const { me, walker, car } = this;
     if (car) {

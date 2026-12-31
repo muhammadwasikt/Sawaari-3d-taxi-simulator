@@ -18,7 +18,9 @@ from pathlib import Path
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+from scipy.sparse import coo_matrix, identity
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
@@ -63,6 +65,80 @@ def lines_of(raw, xy, area):
             out.append({"line": part, "class": s["class"], "oneway": oneway,
                         "name": (s.get("names") or {}).get("primary"), "id": s["id"]})
     return out
+
+
+def seat(roads, prints, bounds):
+    """Lay the road lines into the gaps between the houses.
+
+    The lines were drawn over another satellite picture than the one the footprints come from; the two
+    disagree by 1 to 6 m, differently in each quarter, and a quarter of the lanes ran through houses.
+    First a shift for each quarter, then every bend of a line slides to the middle of its gap,
+    held by its neighbours. Junctions stay junctions.
+    """
+    x0, y0, x1, y1 = [math.floor(v) - 40 if k < 2 else math.ceil(v) + 40 for k, v in enumerate(bounds)]
+    up = 2
+    im = Image.new("L", ((x1 - x0) * up, (y1 - y0) * up), 0)
+    dr = ImageDraw.Draw(im)
+    for _, p, _ in prints:
+        dr.polygon([((x - x0) * up, (y - y0) * up) for x, y in p.exterior.coords], fill=1)
+    a = np.asarray(im, bool)
+    free = np.clip((distance_transform_edt(~a) - distance_transform_edt(a)) / up, -5, 9)   # metres to the next house, minus inside
+
+    at, index, nets = [], {}, []
+    for r in roads:
+        ln = r["line"]
+        cap = CARRIAGE.get(r["class"], 5.6) / 2 + 0.9
+        n = max(1, round(ln.length / 7))
+        marks = sorted({ln.project(Point(c)) for c in ln.coords[1:-1]} | {ln.length * i / n for i in range(n + 1)})
+        row = []
+        for m in marks:
+            p = ln.interpolate(m)
+            k = (round(p.x, 1), round(p.y, 1)) if m in (marks[0], marks[-1]) else (id(r), m)
+            if k not in index:
+                index[k] = len(at)
+                at.append((p.x, p.y, cap))
+            row.append(index[k])
+        nets.append([k for k, before in zip(row, [None, *row]) if k != before])
+    at = np.array(at)
+    pos, cap = at[:, :2], at[:, 2]
+
+    def look(field, q, order=1):
+        return map_coordinates(field, [(q[:, 1] - y0) * up, (q[:, 0] - x0) * up], order=order, mode="nearest")
+
+    # quarters
+    step, reach = 60, np.arange(-8, 8.1, 0.5)
+    gx, gy = int((x1 - x0) / step) + 1, int((y1 - y0) / step) + 1
+    cell = (((pos[:, 0] - x0) // step).clip(0, gx - 1) + gx * ((pos[:, 1] - y0) // step).clip(0, gy - 1)).astype(int)
+    score = np.zeros((gy, gx, len(reach), len(reach)))
+    for i, dx in enumerate(reach):
+        for j, dy in enumerate(reach):
+            got = np.minimum(look(free, pos + [dx, dy], 0), cap) - 0.012 * (dx * dx + dy * dy)
+            score[:, :, i, j] = np.bincount(cell, got, gx * gy).reshape(gy, gx)
+    score = gaussian_filter(score, (1.3, 1.3, 0.6, 0.6))
+    best = score.reshape(gy, gx, -1).argmax(2)
+    shift = [gaussian_filter(reach[b], 0.8) for b in (best // len(reach), best % len(reach))]
+    where = [(pos[:, 1] - y0) / step - 0.5, (pos[:, 0] - x0) / step - 0.5]
+    move = np.column_stack([map_coordinates(f, where, order=1, mode="nearest") for f in shift])
+
+    # single bends
+    i, j = np.array([(a, b) for row in nets for a, b in zip(row, row[1:])]).T
+    n = len(pos)
+    w = 1 / np.maximum(np.hypot(*(pos[i] - pos[j]).T), 1.5) * 7
+    lap = coo_matrix((np.r_[-w, -w, w, w], (np.r_[i, j, i, j], np.r_[j, i, i, j])), shape=(n, n)).tocsc()
+    for blur, hold, rounds in ((3, 6, 60), (1.5, 2.5, 80), (1, 1.2, 80)):
+        soft = gaussian_filter(free, blur)
+        sy, sx = np.gradient(soft, 1 / up)
+        solve = splu((identity(n) + 0.25 * hold * lap).tocsc()).solve
+        for _ in range(rounds):
+            q = pos + move
+            need = (look(soft, q) < cap)[:, None]
+            move = solve(move + 0.25 * need * np.column_stack([look(sx, q), look(sy, q)]))
+    before, after = look(free, pos), look(free, pos + move)
+    print(f"lines seated: inside a house {np.mean(before < 0):.1%} -> {np.mean(after < 0):.1%}, "
+          f"moved {np.median(np.hypot(*move.T)):.1f} m (median), {np.percentile(np.hypot(*move.T), 95):.1f} m (95%)")
+    new = pos + move
+    for r, row in zip(roads, nets):
+        r["line"] = LineString(new[row] if len(row) > 1 else np.array(r["line"].coords))
 
 
 class Grid:
@@ -149,6 +225,7 @@ def main():
     good = np.flatnonzero(high >= 2)
     near = cKDTree(at[good])
     prints = [(i, p, h if h >= 2 else float(np.median(high[good][near.query(at[k], 6)[1]]))) for k, (i, p, h) in enumerate(prints)]
+    seat(roads, prints, (x0 - 60, y0 - 60, x1 + 60, y1 + 60))
     tree = STRtree([p for _, p, _ in prints])
     for r in roads:
         if r["class"] in CARRIAGE:

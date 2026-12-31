@@ -133,17 +133,19 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #elif defined(S_GROUND)
 { vec2 p = vPositionW.xz; vec4 g4 = texture2D(sGround, (p - uBox.xy) * uBox.zw); vec3 d = (g4.rgb * 255.0 - 128.0) / 20.0; float laid = smoothstep(0.35, 0.65, (1.0 - g4.a) * 2.0) * smoothstep(-0.15, 0.25, d.r + 0.35);
   vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
+  vec3 soft = textureLod(sColour, vec3(p / 9.0, ${L.CLOUDS}.0), 4.5).rgb; // without its hard edges, which look like camouflage on a road
   // Asphalt shows where wheels keep it clean: in the middle of wide roads. Sand creeps in from the edges
-  float road = d.r + (fine.b - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
-  float bare = smoothstep(0.7, 3.6, road) * 0.85, firm = smoothstep(-0.6, 0.6, road);
+  float road = d.r + (soft.b * 0.75 + fine.b * 0.25 - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
+  float bare = smoothstep(0.5, 2.0, road) * (0.55 + 0.45 * smoothstep(0.3, 0.6, soft.b)), firm = smoothstep(-0.6, 0.6, road);
   vec3 dirt = pic(p / 2.5, ${L.SAND}.0), dust = pic(p / 2.5 + 0.37, ${L.DUST}.0);
   float waste = smoothstep(0.66, 0.84, fine.r * 0.62 + big.b * 0.38 + 0.10 * smoothstep(-0.3, -2.5, d.r) + 0.12 * smoothstep(-2.5, -0.5, d.b));
   vec3 c = mix(mix(dirt, pic(p / 3.0, ${L.LITTER}.0), waste), dust, firm);
-  c = mix(c, pic(p / 4.0, ${L.ASPHALT}.0) * 1.15, bare);
+  { vec3 tar = pic(p / 4.0, ${L.ASPHALT}.0), grain = pic(p / 1.7, ${L.SAND}.0); // the picture's own sand flecks would look like camouflage: only a breath of them
+    tar = mix(vec3(0.125, 0.115, 0.104), tar, 0.06) * (0.72 + 0.8 * grain.g) * (0.82 + 0.4 * big.g); c = mix(c, mix(tar, dirt * 0.8, 0.14 + 0.45 * smoothstep(0.4, 0.7, soft.r)), min(1.0, bare * 1.25)); }
   { float sandy = smoothstep(0.5, 0.78, fine.b * 0.5 + big.r * 0.5) * 0.75; c = mix(c, pic(p / 1.2, ${L.PAVER}.0) * 1.05, laid * (1.0 - sandy)); }
   c *= 0.84 + 0.3 * big.b;
   float green = smoothstep(0.05, 0.75, d.g + (fine.r - 0.5) * 0.9) * smoothstep(0.25, 0.5, big.r * 0.5 + fine.b * 0.5);
-  c = mix(c, pic(p / 2.0, ${L.GRASS}.0) * 1.5, green);
+  { vec3 turf = pic(p / 2.0, ${L.GRASS}.0); c = mix(c, mix(turf * vec3(1.12, 0.98, 0.9), dirt * 0.7, 0.25 + 0.4 * smoothstep(0.4, 0.75, fine.g)), green); }
   float pool = smoothstep(0.80, 0.86, big.r * 0.55 + fine.r * 0.45) * smoothstep(-1.5, 0.5, d.r) * uAir.w;
   c = mix(c, c * 0.42, smoothstep(0.70, 0.84, big.r * 0.55 + fine.r * 0.45) * uAir.w);
   shine = pool * 0.6;

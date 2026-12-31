@@ -6,7 +6,9 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Frustum } from '@babylonjs/core/Maths/math.frustum';
+import { Plane } from '@babylonjs/core/Maths/math.plane';
+import { Vector3, Vector4, type Matrix } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -74,7 +76,7 @@ export class Sky {
   private paint: ShaderMaterial;
   shadows: CascadedShadowGenerator | null = null;
 
-  constructor(scene: Scene, noise: BaseTexture) {
+  constructor(private scene: Scene, noise: BaseTexture) {
     scene.imageProcessingConfiguration.isEnabled = false;
     scene.ambientColor = Color3.Black();
     this.dome = new HemisphericLight('dome', new Vector3(0, 1, 0), scene);
@@ -106,8 +108,38 @@ export class Sky {
     g.filteringQuality = n > 1 ? CascadedShadowGenerator.QUALITY_MEDIUM : CascadedShadowGenerator.QUALITY_LOW;
     g.usePercentageCloserFiltering = true;
     g.autoCalcDepthBounds = false;
+    const { scene } = this, map = g.getShadowMap()!, keep: AbstractMesh[][] = Array.from({ length: g.numCascades }, () => []);
+    map.getCustomRenderList = (layer, list) => {
+      if (!list) return null;
+      const out = keep[layer], space = g.getCascadeTransformMatrix(layer);
+      out.length = 0;
+      // The scene's own planes are the light's while shadows are drawn
+      Frustum.GetPlanesToRef(scene.activeCamera!.getTransformationMatrix(), this.seen);
+      for (const m of list) if (this.reaches(m, space)) out.push(m);
+      return out;
+    };
     this.shadows = g;
     this.apply();
+  }
+
+  private corner = new Vector3();
+  private seen = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0));
+  /** Can the shadow of this one fall on something the eye sees, and does it lie on this map? Two thirds of the work were shadows that nobody could see. */
+  private reaches(m: AbstractMesh, space: Matrix | null): boolean {
+    const box = m.getBoundingInfo().boundingBox, a = box.minimumWorld, b = box.maximumWorld, l = this.sun.direction, planes = this.seen;
+    const long = (b.y + 0.5) / Math.max(0.1, -l.y); // so far a shadow goes before it lies on the ground
+    for (let i = 0; i < planes.length; i++) {
+      const { normal: n, d } = planes[i];
+      const best = (n.x > 0 ? b.x : a.x) * n.x + (n.y > 0 ? b.y : a.y) * n.y + (n.z > 0 ? b.z : a.z) * n.z + d;
+      if (best + Math.max(0, n.x * l.x + n.y * l.y + n.z * l.z) * long < 0) return false;
+    }
+    if (!space || space.m[15] === 0) return true;
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    for (let i = 0; i < 8; i++) {
+      const c = Vector3.TransformCoordinatesFromFloatsToRef(i & 1 ? b.x : a.x, i & 2 ? b.y : a.y, i & 4 ? b.z : a.z, space, this.corner);
+      x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y);
+    }
+    return x1 > -1.05 && x0 < 1.05 && y1 > -1.05 && y0 < 1.05;
   }
 
   cast(m: AbstractMesh, on: boolean): void {

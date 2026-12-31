@@ -6,7 +6,9 @@ import { insidePolygon, type SectorPack } from './pack.ts';
 export interface Item { part: string; x: number; y: number; z: number; face: number; s: number; r: number; h: number; tint: number }
 export interface Wire { a: [number, number, number]; b: [number, number, number]; sag: number; thick: number }
 export interface Parked { kind: string; x: number; z: number; yaw: number; look: number }
-export interface Streets { items: Item[]; wires: Wire[]; parked: Parked[] }
+/** Somebody whose place this is: a seller, a customer, a man over his tea. y: the floor under the feet; seat: height of what one sits on */
+export interface Post { x: number; y: number; z: number; heading: number; does: 'idle' | 'talk' | 'sit'; seat: number; woman: boolean; seed: number; /** behind a counter: stays whatever comes */ inside: boolean }
+export interface Streets { items: Item[]; wires: Wire[]; parked: Parked[]; posts: Post[] }
 
 /** Is this spot free of houses, by a margin? */
 class Plots {
@@ -70,7 +72,7 @@ function* along(p: number[], step: number, first: number): Generator<[number, nu
 }
 
 export function planStreets(pack: SectorPack, houses: House[]): Streets {
-  const plots = new Plots(houses), roads = new Roads(pack), items: Item[] = [], wires: Wire[] = [], parked: Parked[] = [];
+  const plots = new Plots(houses), roads = new Roads(pack), items: Item[] = [], wires: Wire[] = [], parked: Parked[] = [], posts: Post[] = [];
   const taken = new Map<number, [number, number, number][]>();
   const cell = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8);
   /** Puts a thing down if nothing else stands there */
@@ -81,6 +83,8 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
     items.push({ part, x, y, z, face, s, r, h, tint });
     return true;
   };
+
+  const shopsNear = (x: number, z: number) => { let n = 0; for (const h of houses) if (h.kind === 'shops' && Math.abs(h.plot.x - x) < 14 && Math.abs(h.plot.z - z) < 14) n++; return n; };
 
   // ---- poles first: everything else goes round them. Roads are cut at every crossing, so chain them again
   const chains = chain(pack);
@@ -136,6 +140,77 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
   }
   for (const [x, z] of pack.pylons) put('pylon', x, z, 0.1, { r: 2.4, h: 6, room: 4 });
 
+  /** Leaves a gap where nothing else may stand */
+  const keep = (x: number, z: number, room: number): boolean => {
+    const n = items.length, ok = put('', x, z, 0, { room });
+    items.length = n;
+    return ok;
+  };
+  const post = (x: number, z: number, heading: number, does: Post['does'], seed: number, more: Partial<Post> = {}) => posts.push({ x, y: 0, z, heading, does, seat: 0, woman: false, seed, inside: false, ...more });
+
+  // ---- barrows and stands of the bazaar, each with its seller and now and then a customer
+  chains.forEach((c, n) => {
+    if (rankOf(c.k) < 2) return;
+    const r = random(n * 61 + 41);
+    for (const side of [-1, 1]) for (const [x, z, dx, dz] of along(c.p, 9, r() * 9)) {
+      const t = r(), part = t < 0.4 ? 'cart' : t < 0.75 ? 'stall_veg' : 'stall_juice', wide = 1.35;
+      if (r() > 0.42) continue;
+      for (const off of [c.w / 2 + 1.1, c.w / 2 + 1.8]) {
+        const nx = -dz * side, nz = dx * side, px = x + nx * off, pz = z + nz * off;
+        const free = Math.min(plots.room(px, pz), plots.room(px + dx * wide, pz + dz * wide), plots.room(px - dx * wide, pz - dz * wide));
+        // Shops near by, but a way left between them and the stand
+        if (free < 1.9 || free > 9 || roads.room(px, pz) < 0.75 || inStrip(pack, px, pz) || shopsNear(px, pz) < 2) continue;
+        if (!put(part, px, pz, Math.atan2(-nz, -nx), { r: 0.85, h: 1.6, room: 2.1 })) continue;
+        const to = Math.atan2(-nx, -nz), seed = Math.floor(r() * 1e9);
+        post(px + nx * 1.15 + dx * 0.3, pz + nz * 1.15 + dz * 0.3, to, r() < 0.5 ? 'talk' : 'idle', seed);
+        const guests = r() < 0.35 ? 0 : r() < 0.7 ? 1 : 2;
+        for (let g = 0; g < guests; g++) { const a = (g ? -0.55 : 0.3) + r() * 0.2; post(px - nx * 1.15 + dx * a, pz - nz * 1.15 + dz * a, to + Math.PI, r() < 0.4 ? 'talk' : 'idle', seed + 1 + g, { woman: r() < 0.45 }); }
+        break;
+      }
+    }
+  });
+
+  // ---- life of the shops: who sells, who buys, and the row of motorcycles outside
+  for (const h of houses) {
+    const { plot: p } = h;
+    if (!p.inside || (h.kind !== 'shops' && h.kind !== 'flats')) continue;
+    const r = random(h.seed ^ 0x51ed270b), c = Math.cos(p.face), s = Math.sin(p.face), deep = Math.max(0, ...h.steps.map((q) => q.deep));
+    const spot = (along: number, out: number): [number, number] => [p.x + c * (p.d / 2 + out) - s * along, p.z + s * (p.d / 2 + out) + c * along];
+    const outward = Math.atan2(c, s);
+    for (const o of h.openings) {
+      if (!o.part.startsWith('shop') || o.part === 'shop_shut') continue;
+      const seed = Math.floor(r() * 1e9);
+      const front = -h.over;
+      if (r() < 0.75) { const [x, z] = spot(o.x + (o.part === 'shop_store' ? -0.3 : 0.45), front - (o.part === 'shop_store' ? 0.95 : 0.8)); post(x, z, outward + (r() - 0.5) * 0.5, r() < 0.4 ? 'talk' : 'idle', seed, { y: h.plinth, inside: true }); }
+      if (p.apron > deep + 1 && r() < 0.5) {
+        const [x, z] = spot(o.x - 0.2 + (r() - 0.5) * 0.8, deep + 0.45);
+        if (roads.room(x, z) > 0.1 && plots.room(x, z) > 0.3 && keep(x, z, 0.4)) post(x, z, outward + Math.PI + (r() - 0.5) * 0.7, r() < 0.5 ? 'talk' : 'idle', seed + 1, { woman: r() < 0.35 });
+      }
+      if (r() < 0.22) { const [x, z] = spot(o.x + 0.2, deep + 0.35); if (p.apron > deep + 1.6 && plots.room(x, z) > 0.3) put('crates', x, z, p.face, { r: 0.4, h: 0.7, room: 0.75 }); }
+    }
+    // Noses to the shop, side by side
+    if (p.apron < deep + 2.6 || r() > 0.5) continue;
+    const many = Math.min(Math.floor((p.w - 0.6) / 0.85), 2 + Math.floor(r() * 4)), from = (r() - 0.5) * Math.max(0, p.w - many * 0.85);
+    for (let k = 0; k < many; k++) {
+      if (r() < 0.2) continue;
+      const [x, z] = spot(from + (k - (many - 1) / 2) * 0.85, deep + 2.0 + (r() - 0.5) * 0.3);
+      if (roads.room(x + c * 0.95, z + s * 0.95) < 0.2 || plots.room(x, z) < 1 || !keep(x, z, 0.42)) continue;
+      parked.push({ kind: 'motorcycle', x, z, yaw: outward + Math.PI + (r() - 0.5) * 0.22, look: Math.floor(r() * 1e6) });
+    }
+  }
+
+  // ---- left at the side of the bigger roads: rickshaws waiting for a fare, cars, vans
+  chains.forEach((c, n) => {
+    if (rankOf(c.k) < 2) return;
+    const r = random(n * 71 + 3);
+    for (const side of [-1, 1]) for (const [x, z, dx, dz] of along(c.p, 12, r() * 12)) {
+      if (r() > 0.4) continue;
+      const t = r(), kind = t < 0.5 ? 'rickshaw' : t < 0.8 ? 'hatchback' : 'van', nx = -dz * side, nz = dx * side, off = c.w / 2 + 0.95, px = x + nx * off, pz = z + nz * off;
+      if ([-1.7, 0, 1.7].some((q) => plots.room(px + dx * q, pz + dz * q) < 1.5 || roads.room(px + dx * q, pz + dz * q) < 0.7) || inStrip(pack, px, pz) || !keep(px, pz, 1.9)) continue;
+      parked.push({ kind, x: px, z: pz, yaw: Math.atan2(dx, dz) + (side > 0 ? Math.PI : 0) + (r() - 0.5) * 0.1, look: Math.floor(r() * 1e6) });
+    }
+  });
+
   // ---- what stands before the houses, for anybody to take
   for (const h of houses) {
     const { plot: p } = h, r = random(h.seed ^ 0x3c6ef372);
@@ -167,14 +242,15 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
       }
     }
     const area = (x1 - x0) * (z1 - z0);
-    for (let i = 0; i < Math.min(900, area / (s.main ? 40 : 7)); i++) {
+    for (let i = 0; i < Math.min(1400, area / (s.main ? 26 : 5)); i++) {
       const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
       if (!insidePolygon(s.p, x, z) || roads.room(x, z) < 0.9) continue;
       const t = r(), y = s.sunk ? (s.w > 4 ? -0.33 : -0.17) : 0;
-      if (t < 0.5) put('bush_a', x, z, r() * 6.3, { s: 0.5 + r() * 0.75, room: 1.1, y, tint: r() });
+      if (t < 0.34) put('bush_a', x, z, r() * 6.3, { s: 0.22 + r() * 0.2, room: 0.5, y, tint: r() }); // tufts of grass
+      else if (t < 0.5) put('bush_a', x, z, r() * 6.3, { s: 0.5 + r() * 0.75, room: 1.1, y, tint: r() });
       else if (t < 0.6) put('keekar_a', x, z, r() * 6.3, { s: 0.7 + r() * 0.35, r: 0.12, room: 2.6, y, tint: r() });
       else if (t < 0.65) put('heap_trash', x, z, r() * 6.3, { s: 0.6 + r() * 0.4, room: 1.4, y });
-      else if (t < 0.68 && s.w > 3) put('neem_a', x, z, r() * 6.3, { s: 0.8 + r() * 0.3, r: 0.2, room: 4, y, tint: r() });
+      else if (t < 0.72 && s.w > 3) put('neem_a', x, z, r() * 6.3, { s: 0.8 + r() * 0.3, r: 0.2, room: 4, y, tint: r() });
     }
   });
 
@@ -201,7 +277,9 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
         else if (t < 0.31) put('heap_rubble', px, pz, turn, { s: 0.5 + r() * 0.35, r: 0.4, h: 0.4, room: 1.3 });
         else if (t < 0.36) put('heap_trash', px, pz, turn, { s: 0.5 + r() * 0.3, room: 1 });
         else if (t < 0.42 && rank >= 2) put('cart', px, pz, face, { r: 0.8, h: 1, room: 1.7 });
-        else if (t < 0.46) put('bush_a', px, pz, turn, { s: 0.45 + r() * 0.3, room: 0.9, tint: r() });
+        else if (t < 0.45 && rank === 1 && put('charpai', px, pz, face, { r: 0.5, h: 0.5, room: 1.3 })) { if (r() < 0.7) post(px + Math.cos(face) * 0.15, pz + Math.sin(face) * 0.15, Math.atan2(Math.cos(face), Math.sin(face)), 'sit', Math.floor(r() * 1e9), { seat: 0.42 }); }
+        else if (t < 0.47) put('drum', px, pz, turn, { r: 0.3, h: 0.9, room: 0.6 });
+        else if (t < 0.51) put('bush_a', px, pz, turn, { s: 0.45 + r() * 0.3, room: 0.9, tint: r() });
       } else if (free > 0.9 && t < 0.08) put('cono_a', px, pz, turn, { s: 0.55 + r() * 0.2, r: 0.14, room: 1.2, tint: r() });
     }
   });
@@ -214,7 +292,11 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
       const { plot: p } = h, r = random(h.seed ^ 77), c = Math.cos(p.face), s = Math.sin(p.face);
       const out = p.d / 2 + Math.min(p.apron - 0.6, 2.2), x = p.x + c * out - s * (o.x + 0.2), z = p.z + s * out + c * (o.x + 0.2);
       if (!put('table', x, z, p.face, { r: 0.4, h: 0.75, room: 1.1 })) continue;
-      for (const [a, b] of [[-0.95, 0], [0.95, 0]]) items.push({ part: 'chair', x: x - s * a, y: 0, z: z + c * a + b, face: p.face - Math.sign(a) * (Math.PI / 2) + r() * 0.5, s: 1, r: 0, h: 0.9, tint: 0 });
+      for (const a of [-0.95, 0.95]) {
+        const face = p.face - Math.sign(a) * (Math.PI / 2) + (r() - 0.5) * 0.4, cx = x - s * a, cz = z + c * a;
+        items.push({ part: 'chair', x: cx, y: 0, z: cz, face, s: 1, r: 0, h: 0.9, tint: 0 });
+        if (r() < 0.65) post(cx, cz, Math.atan2(Math.cos(face), Math.sin(face)), 'sit', Math.floor(r() * 1e9), { seat: 0.45 });
+      }
     }
   }
 
@@ -226,7 +308,7 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
       items.push({ part: i % 3 === 1 ? 'jersey' : 'roadblock', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, face, s: 1, r: 0, h: 1, tint: 0 });
     }
   }
-  return { items, wires, parked };
+  return { items, wires, parked, posts };
 }
 
 function inStrip(pack: SectorPack, x: number, z: number): boolean {

@@ -670,6 +670,8 @@ def export(o):
 
 
 BUDGET = {"body": (18000, 3400, 620), "steer": (4200, 900, 150), "wheel": (1700, 260, 48), "glass": (400, 40, 20)}
+# They stand in rows before the shops, so their second form has to be cheap
+SMALL = {"body": (2600, 1250, 420), "steer": (1000, 380, 110), "wheel": (700, 150, 40)}
 for name, make in (("motorcycle", motorcycle), ("rickshaw", rickshaw), ("hatchback", hatchback), ("van", van)):
     parts, info = make()
     entry = {**info, "parts": {}}
@@ -678,7 +680,7 @@ for name, make in (("motorcycle", motorcycle), ("rickshaw", rickshaw), ("hatchba
             continue
         whole = join(objs, f"{name}_{k}")
         lods = []
-        for count in BUDGET[k]:
+        for count in (SMALL if name == "motorcycle" else BUDGET)[k]:
             o = lighter(whole, count)
             bake(o, k in ("body", "steer"))
             lods.append(export(o))

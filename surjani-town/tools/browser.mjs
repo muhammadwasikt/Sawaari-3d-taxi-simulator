@@ -60,6 +60,6 @@ export async function still(page, file, at, { hour, grey, body = false } = {}) {
     g.free = null;
     return [url, m];
   }, [at, hour, grey, body]);
-  fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
+  if (file) fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
   return m;
 }

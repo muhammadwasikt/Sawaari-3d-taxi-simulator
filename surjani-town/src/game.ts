@@ -113,9 +113,9 @@ export class Game {
     this.crowd = new Crowd(this.scene, read(folk), folkBlob);
     this.fleet = new Fleet(this.scene, read(cars), carBlob, surfaces.cars, surfaces.glass);
     this.blobs = new Blobs(this.scene);
-    this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker);
+    this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker, this.town.plan.streets.posts);
     this.life.heading = this.follow.yaw;
-    this.life.counts = { traffic: q.traffic, people: q.people };
+    this.life.counts = { traffic: q.traffic, people: q.people, posts: q.posts };
     this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
     this.life.arrive();
     progress.set(0.95);
@@ -212,7 +212,7 @@ export class Game {
     const show = this.showing && !this.free;
     if (show || this.glide > 0) {
       const [sx, , yaw] = this.pack.start, sz = this.pack.start[1], a = Math.sin(this.film * 0.035 + 0.4) * 26, k = show ? 1 : this.glide * this.glide * (3 - 2 * this.glide);
-      const x = sx + 2.5 + Math.sin(yaw) * a, z = sz + 14 + Math.cos(yaw) * a, turn = yaw + Math.sin(this.film * 0.05) * 0.3, cam = this.camera;
+      const x = sx - 1.5 + Math.sin(yaw) * a, z = sz + 14 + Math.cos(yaw) * a, turn = yaw + Math.sin(this.film * 0.05) * 0.3, cam = this.camera;
       const swing = Math.atan2(Math.sin(turn - cam.rotation.y), Math.cos(turn - cam.rotation.y));
       cam.position.set(cam.position.x + (x - cam.position.x) * k, cam.position.y + (2.7 - cam.position.y) * k, cam.position.z + (z - cam.position.z) * k);
       cam.rotation.set(cam.rotation.x + (0.03 - cam.rotation.x) * k, cam.rotation.y + swing * k, 0);
