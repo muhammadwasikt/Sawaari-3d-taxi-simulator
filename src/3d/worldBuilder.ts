@@ -100,6 +100,8 @@ export interface CityWorldResult {
   knockOver?(x: number, z: number, yaw: number): Box | null;
   treeCrowns?: { x: number; z: number; radius: number; from: number }[];
   /** Water, and everything behind the fence at the end of the map. */
+  /** Its ground is drawn before everything else. */
+  groundFirst?: boolean;
   isOutOfBounds?: (x: number, z: number) => boolean;
   setConditions: (conditions: { wet: boolean; darkness: number }) => void;
   updateStreaming: (playerX: number, playerZ: number, camera?: THREE.Camera, chunkRadius?: number) => void;

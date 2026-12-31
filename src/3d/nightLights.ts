@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LAMPS_FROM } from './atmosphere';
 import type { GraphicsQuality } from '../types';
 
+/** Ground of the city comes before everything else, then the light on it. */
+export const GROUND_ORDER = -3;
 const LAMP_POOL_MAX = 6;
 const LAMP_RANGE_M = 48;
 const LAMP_INTENSITY = 95;
@@ -102,8 +104,19 @@ export class NightLights {
     scene.add(this.group);
   }
 
-  setLampHeads(heads: THREE.Vector3[]): void {
+  /**
+   * `groundFirst`: the city draws its ground before everything else (`GROUND_ORDER`). Then the pools come right after it, and
+   * whatever stands in them is drawn over them. They lie as high as the pavement, and would otherwise shine on the lowest
+   * hand's breadth of every tyre and shoe.
+   */
+  setLampHeads(heads: THREE.Vector3[], groundFirst = false): void {
     this.heads = heads;
+    for (const m of [this.poolMaterial, this.beams.material as THREE.MeshBasicMaterial]) {
+      // Added to the picture either way; this only says with which things it is drawn
+      if (m.transparent === groundFirst) m.needsUpdate = true;
+      m.transparent = !groundFirst;
+    }
+    this.beams.renderOrder = groundFirst ? GROUND_ORDER + 1 : 0;
     for (const lamp of this.lamps) lamp.head = null;
     if (this.lampPools) {
       this.group.remove(this.lampPools);
@@ -116,6 +129,7 @@ export class NightLights {
       Math.max(1, heads.length)
     );
     this.lampPools.count = heads.length;
+    this.lampPools.renderOrder = this.beams.renderOrder;
     heads.forEach((head, i) => {
       this.dummy.position.set(head.x, 0.17, head.z);
       this.dummy.rotation.set(0, 0, 0);

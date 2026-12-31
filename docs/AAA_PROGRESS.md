@@ -249,6 +249,10 @@ Checks: states, hang, handling, crashes, drop-off, traffic, smooth, corners, sta
 
 Upright 1080 x 1920, 33 s, and wide 1920 x 1080, 45 s: `scripts/shots/social.mjs`, `promo-video/src/SawariSocial.tsx`, music by `generate-audio.mjs wide|upright`. The finished files are not in the repository. The gameplay video of the site is the wide one in 720p.
 
+## Tyres under a street lamp
+
+The painted pool of light round each lamp lies 17 cm above the road, because the pavement is 16 cm high, and shone on the lowest hand's breadth of every tyre and shoe in it. Now the ground is drawn first, then the light on it, then everything that stands there (`GROUND_ORDER` in `src/3d/nightLights.ts`). Before on the left, Tokyo on high, night in rain, dry night, day: `docs/aaa/tyres_at_night.webp`. Brightness of the road before the camera: the same on low and lowest and by day, 118.7 to 118.6 on high, 124.6 to 123.0 on medium.
+
 ## Open
 
 - The weak phone after these changes, and any desktop: not measured yet. If it is still too slow: other cars and people in every second picture.
