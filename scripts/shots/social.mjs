@@ -36,6 +36,8 @@ const quiet = { traffic: 0.6 };
 
 export const SHOTS = {
   hook: { traffic: 0.25, city: 'tokyo_shibuya', time: 'night', weather: 'rain', car: 'modern_taxi', at: [203.4, -440, -0.281], pace: 9, lead: 3, sec: sec(3, 2.6), cam: front },
+  // The same on a dry road, without the glare of the wet one: for the portals
+  neon: { traffic: 0.35, city: 'tokyo_shibuya', time: 'night', car: 'modern_taxi', at: [203.4, -440, -0.281], pace: 8, lead: 3, sec: sec(3, 3), cam: front },
   newyork: { city: 'metro_central', at: [464.1, -77.2, -2.073], pace: 11, lead: 3, sec: sec(2.6, 2), cam: chase },
   london: { city: 'london_thames', time: 'day', at: [-52.2, -354, -2.968], pace: 9, lead: 3.4, sec: sec(2.6, 2), cam: chase },
   cairo: { ...quiet, city: 'cairo_nile', car: 'city_tuk_tuk', at: [-17.5, 313.3, -1.825], pace: 9, lead: 3, sec: sec(2.6, 2), cam: front },
