@@ -478,7 +478,7 @@ def main():
         "plots": [[round(q["r"][0], 2), round(q["r"][1], 2), round(q["w"], 2), round(q["d"], 2), round(q["face"], 4), q["rank"], round(q["apron"], 1),
                    q["free"][0] + 2 * q["free"][1] + 4 * q["free"][2], int(q["big"]), int(i), zlib.crc32(q["id"].encode()), q["floors"]] for q, i in zip(plots, inside)],
         "walls": [[round(v, 2) for v in w] for w in walls], "blocks": [[round(v, 2) for v in b] for b in blocks],
-        "lamps": lamps, "pylons": pylons, "spots": spots, "start": list(cfg["start"]),
+        "lamps": lamps, "pylons": pylons, "spots": spots, "start": list(cfg["start"]), "bazaars": cfg.get("bazaars", []),
     }
     file = out / f"s{number:02d}.json"
     file.write_text(json.dumps(pack, ensure_ascii=False, separators=(",", ":")))

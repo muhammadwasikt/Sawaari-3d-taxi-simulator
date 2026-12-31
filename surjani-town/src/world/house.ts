@@ -1,7 +1,7 @@
 import { random } from '../core/random.ts';
 import { dye, L, type Colour } from './layers.ts';
 import type { Palette } from './kit.ts';
-import { readPlot, type Plot, type SectorPack } from './pack.ts';
+import { inBazaar, readPlot, type Plot, type SectorPack } from './pack.ts';
 
 export const STOREY = 3.15;
 export const SHOP_STOREY = 3.55;
@@ -28,10 +28,10 @@ const TILES = ['#c79a8c', '#a9826a', '#b7a488', '#7f8b96', '#c4ab7f', '#9a6a4e']
 
 export const pick = <T,>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 
-function plan(plot: Plot, seed: number): House {
+function plan(plot: Plot, seed: number, busy: boolean): House {
   const r = random(seed);
   const area = plot.w * plot.d;
-  const shops = plot.rank >= 3 ? 0.82 : plot.rank === 2 ? 0.55 : plot.rank === 1 ? 0.05 : 0;
+  const shops = busy && plot.rank >= 2 ? 1 : plot.rank >= 3 ? 0.82 : plot.rank === 2 ? 0.55 : plot.rank === 1 ? 0.05 : 0;
   const s = r();
   r();
   const kind: Kind = plot.big && plot.floors > 2 ? 'flats' : area < 26 || plot.w < 3.9 || plot.d < 4 ? 'shed' : s < shops ? 'shops' : 'house';
@@ -54,7 +54,7 @@ function plan(plot: Plot, seed: number): House {
   const w = plot.w;
   if (kind === 'shops' || kind === 'flats') {
     const n = Math.max(1, Math.floor((w - 0.3) / 2.75));
-    const kinds = ['shop_store', 'shop_store', 'shop_tyres', 'shop_cloth', 'shop_kitchen', 'shop_shut', 'shop_shut', 'shop_shut'];
+    const kinds = ['shop_store', 'shop_store', 'shop_tyres', 'shop_cloth', 'shop_kitchen', 'shop_shut', ...(busy ? ['shop_store', 'shop_cloth'] : ['shop_shut', 'shop_shut'])];
     for (let i = 0; i < n; i++) openings.push({ part: kind === 'flats' && i === n >> 1 && n > 2 ? 'door_b' : pick(r, kinds), x: 0, w: 2.4, h: 2.5, y: 0 });
     for (const o of openings) if (o.part === 'door_b') { o.w = 1; o.h = 2.1; }
   } else if (kind === 'shed') openings.push({ part: pick(r, ['door_a', 'door_b']), x: 0, w: 1, h: 2.1, y: 0 });
@@ -97,10 +97,10 @@ export function planTown(pack: SectorPack): House[] {
   const cells = new Map<string, House[]>();
   return pack.plots.map((row) => {
     const plot = readPlot(row), i = Math.floor(plot.x / 20), j = Math.floor(plot.z / 20);
-    const near: House[] = [];
+    const near: House[] = [], busy = inBazaar(pack, plot.x, plot.z);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.push(...(cells.get(`${i + a},${j + b}`) ?? []));
-    let h = plan(plot, plot.seed);
-    for (let k = 1; k < 8 && near.some((n) => Math.hypot(n.plot.x - plot.x, n.plot.z - plot.z) < 20 && twins(n, h)); k++) h = plan(plot, (plot.seed + k * 7919) >>> 0);
+    let h = plan(plot, plot.seed, busy);
+    for (let k = 1; k < 8 && near.some((n) => Math.hypot(n.plot.x - plot.x, n.plot.z - plot.z) < 20 && twins(n, h)); k++) h = plan(plot, (plot.seed + k * 7919) >>> 0, busy);
     const key = `${i},${j}`;
     if (cells.has(key)) cells.get(key)!.push(h); else cells.set(key, [h]);
     return h;

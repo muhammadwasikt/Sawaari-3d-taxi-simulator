@@ -54,6 +54,7 @@ export async function still(page, file, at, { hour, grey, body = false } = {}) {
     g.life.arrive();
     for (let i = 0; i < 240; i++) g.life.step(1 / 60, { x: 0, y: 0, run: false, jump: false, use: false, brake: false, yaw });
     g.free = { x, y: high, z, yaw, pitch }; g.hidden = !body;
+    for (let i = 0; i < 50; i++) g.draw(0); // the circle of full detail settles
     g.frame(0.016); g.frame(0.016);
     const url = document.getElementById('view').toDataURL('image/jpeg', 0.92);
     const m = { draws: g.counters.drawCallsCounter.current, ktris: Math.round(g.scene.getActiveIndices() / 3000) };

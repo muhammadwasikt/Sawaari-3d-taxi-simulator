@@ -69,7 +69,7 @@ export class Town {
     for (const s of this.squares) {
       // A square keeps its detail a little longer than it takes to get it, so that nobody walks along a flicker
       const d = away(s.c.x, s.c.z, CHUNK / 2);
-      s.want = d < detail + (s.lod === 0 ? Math.min(8, 3 + detail) : 0) ? 0 : d < plain + (s.lod < 2 ? 10 : 0) ? 1 : 2;
+      s.want = d < detail + (s.lod === 0 ? Math.min(8, 1.5 + detail) : 0) ? 0 : d < plain + (s.lod < 2 ? 10 : 0) ? 1 : 2;
       if (s.mesh) this.cast(s, d < shade);
       if (s.want === 2 && s.mesh && s.far.mesh) { this.drop(s); this.carve(s.far); }
     }

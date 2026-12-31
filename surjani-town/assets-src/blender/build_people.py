@@ -580,7 +580,34 @@ def drape(d, st, under, arms, slot, colour, face="open", front=0.36, K=60):
     return float(X[-1, :, 2].max())
 
 
-def woman(d, kind, skin, tone):
+def sandals(d, tone, K=16):
+    """Flat sandals with a foot in them; the figures themselves came in heels"""
+    b = d.b
+    for s, m in (("l", 1), ("r", -1)):
+        toe, ankle = b.head[f"toe_{s}"], b.head[f"foot_{s}"]
+        own = b.v[b.of(f"foot_{s}", f"toe_{s}") & (b.v[:, 0] * m > 0)]
+        front, back = own[:, 1].min(), own[:, 1].max()
+        mid, long, x = (front + back) / 2, (back - front) / 2, own[:, 0].mean()
+        ang = np.arange(K) / K * math.tau
+        def ring(z, wide, length, dy=0.0, dx=0.0):
+            nose = 1 + 0.12 * np.cos(ang)                       # broader before than behind
+            return np.column_stack([x + dx + np.sin(ang) * wide * nose, mid + dy - np.cos(ang) * length, np.full(K, z)])
+        def weights(G):
+            t = smooth(toe[1] + 0.02, toe[1] - 0.02, G[:, :, 1])
+            Q = np.zeros((*G.shape[:2], len(BONES)))
+            Q[..., BID[f"toe_{s}"]], Q[..., BID[f"foot_{s}"]] = t, 1 - t
+            return Q
+        low = b.low
+        sole = np.array([ring(low + 0.018, 0.002, 0.004), ring(low + 0.018, 0.042, long), ring(low + 0.002, 0.043, long + 0.002)])
+        d.sheet(sole, weights(sole), FIXED, (0.16, 0.09, 0.05))
+        dy, dx = ankle[1] - mid, ankle[0] - x
+        foot = np.array([ring(low + 0.13, 0.034, 0.042, dy, dx), ring(low + 0.09, 0.034, 0.046, dy * 0.95, dx), ring(low + 0.065, 0.035, long * 0.62, dy * 0.42, dx * 0.4), ring(low + 0.042, 0.037, long * 0.9, 0.004), ring(low + 0.019, 0.038, long * 0.95)])
+        d.sheet(foot, weights(foot), FIXED, np.asarray(tone) * np.array([0.62, 0.42, 0.31]))
+        strap = foot[2:4] + (foot[2:4] - foot[2:4].mean(1, keepdims=True)) * np.array([0.09, 0.03, 0]) + np.array([0, 0, 0.004])
+        d.sheet(strap, weights(strap), FIXED, (0.16, 0.09, 0.05), hole=lambda i, k: not (k < 3 or k > K - 4))
+
+
+def woman(d, kind):
     """Loose from the shoulder down, and the cloth over head, shoulders and chest"""
     b = d.b
     st = Stand(b)
@@ -638,12 +665,14 @@ def dressed(b, kind, tone):
     if kind in ("dupatta", "shawl", "abaya", "niqab"):     # hair under the cloth is not needed and would come through
         top, front = b.v[b.of("head")][:, 2].max(), b.v[b.of("head")][:, 1].min()
         skin &= ~(names("head", "neck").any(1) & ((c[:, 1] > front + (0.13 if kind == "shawl" else 0.1)) | (c[:, 2] > top - (0.012 if kind == "shawl" else 0.035))))
+    if kind in ("dupatta", "shawl", "abaya", "niqab"):
+        d.skin(skin, tone)
+        sandals(d, tone)
+        woman(d, kind)
+        return d
     d.skin(skin, tone)
     P, N, U, Q = cut(b, feet & (c[:, 2] < ankle + 0.1), [((0, 0, ankle - 0.004), (0, 0, 1))])
     d.add(P, N, U, (0.5, 0.4, 0.32), FIXED, Q)
-    if kind in ("dupatta", "shawl", "abaya", "niqab"):
-        woman(d, kind, skin, tone)
-        return d
     upper = ~skin & ~feet & ~head & (c[:, 2] > hip - 0.12) & ~names("thigh_l", "thigh_r").all(1)
 
     def cloth(mask, planes, slot, dye=(1, 1, 1), offset=0.0, calm=0, plain=False):

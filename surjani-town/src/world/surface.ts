@@ -133,7 +133,7 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #elif defined(S_GROUND)
 { vec2 p = vPositionW.xz; vec4 g4 = texture2D(sGround, (p - uBox.xy) * uBox.zw); vec3 d = (g4.rgb * 255.0 - 128.0) / 20.0; float laid = smoothstep(0.35, 0.65, (1.0 - g4.a) * 2.0) * smoothstep(-0.15, 0.25, d.r + 0.35);
   vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
-  vec3 soft = textureLod(sColour, vec3(p / 9.0, ${L.CLOUDS}.0), 4.5).rgb; // without its hard edges, which look like camouflage on a road
+  vec2 o = mat2(0.8, 0.6, -0.6, 0.8) * p; vec3 soft = textureLod(sColour, vec3(p / 9.0, ${L.CLOUDS}.0), 5.0).rgb * 0.4 + textureLod(sColour, vec3(o / 31.0, ${L.CLOUDS}.0), 2.5).gbr * 0.6; // two sizes, turned against each other, so that no pattern comes back; // without its hard edges, which look like camouflage on a road
   // Asphalt shows where wheels keep it clean: in the middle of wide roads. Sand creeps in from the edges
   float road = d.r + (soft.b * 0.75 + fine.b * 0.25 - 0.5) * 1.5 + (big.r - 0.5) * 2.2;
   float bare = smoothstep(0.5, 2.0, road) * (0.55 + 0.45 * smoothstep(0.3, 0.6, soft.b)), firm = smoothstep(-0.6, 0.6, road);

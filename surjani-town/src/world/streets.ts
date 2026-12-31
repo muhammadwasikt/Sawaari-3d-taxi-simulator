@@ -1,9 +1,10 @@
 import { random } from '../core/random.ts';
 import type { House } from './house.ts';
-import { insidePolygon, type SectorPack } from './pack.ts';
+import { dye, type Colour } from './layers.ts';
+import { inBazaar, insidePolygon, type SectorPack } from './pack.ts';
 
 /** A thing beside the road. `face` is the way its front looks, as for houses. r, h: round collider, if any */
-export interface Item { part: string; x: number; y: number; z: number; face: number; s: number; r: number; h: number; tint: number }
+export interface Item { part: string; x: number; y: number; z: number; face: number; s: number; r: number; h: number; tint: number; /** colour of what can be dyed */ dye?: Colour }
 export interface Wire { a: [number, number, number]; b: [number, number, number]; sag: number; thick: number }
 export interface Parked { kind: string; x: number; z: number; yaw: number; look: number }
 /** Somebody whose place this is: a seller, a customer, a man over his tea. y: the floor under the feet; seat: height of what one sits on */
@@ -57,6 +58,8 @@ class Roads {
     return best;
   }
 }
+
+const TARPS = ['#3a6ea5', '#c9c2ae', '#b5542f', '#3f7f5f', '#d8cfb8', '#5b86b0', '#a5894f'].map(dye);
 
 const rankOf = (k: string): number => ({ trunk: 4, primary: 4, secondary: 3, tertiary: 2 })[k] ?? 1;
 
@@ -152,18 +155,19 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
   chains.forEach((c, n) => {
     if (rankOf(c.k) < 2) return;
     const r = random(n * 61 + 41);
-    for (const side of [-1, 1]) for (const [x, z, dx, dz] of along(c.p, 9, r() * 9)) {
-      const t = r(), part = t < 0.4 ? 'cart' : t < 0.75 ? 'stall_veg' : 'stall_juice', wide = 1.35;
-      if (r() > 0.42) continue;
+    for (const side of [-1, 1]) for (const [x, z, dx, dz] of along(c.p, 3, r() * 3)) {
+      const t = r(), busy = inBazaar(pack, x, z), wide = 1.35;
+      const part = t < 0.3 ? 'cart' : t < 0.55 ? 'stall_veg' : t < 0.68 ? 'stall_juice' : t < 0.86 ? 'stall_sacks' : 'stall_cloth';
+      if (r() > (busy ? 0.95 : 0.15)) continue;
       for (const off of [c.w / 2 + 1.1, c.w / 2 + 1.8]) {
         const nx = -dz * side, nz = dx * side, px = x + nx * off, pz = z + nz * off;
         const free = Math.min(plots.room(px, pz), plots.room(px + dx * wide, pz + dz * wide), plots.room(px - dx * wide, pz - dz * wide));
         // Shops near by, but a way left between them and the stand
         if (free < 1.9 || free > 9 || roads.room(px, pz) < 0.75 || inStrip(pack, px, pz) || shopsNear(px, pz) < 2) continue;
-        if (!put(part, px, pz, Math.atan2(-nz, -nx), { r: 0.85, h: 1.6, room: 2.1 })) continue;
+        if (!put(part, px, pz, Math.atan2(-nz, -nx), { r: 0.85, h: 1.6, room: busy ? 1.4 : 2.1 })) continue;
         const to = Math.atan2(-nx, -nz), seed = Math.floor(r() * 1e9);
         post(px + nx * 1.15 + dx * 0.3, pz + nz * 1.15 + dz * 0.3, to, r() < 0.5 ? 'talk' : 'idle', seed);
-        const guests = r() < 0.35 ? 0 : r() < 0.7 ? 1 : 2;
+        const guests = busy ? 1 + Math.floor(r() * 2) : r() < 0.35 ? 0 : r() < 0.7 ? 1 : 2;
         for (let g = 0; g < guests; g++) { const a = (g ? -0.55 : 0.3) + r() * 0.2; post(px - nx * 1.15 + dx * a, pz - nz * 1.15 + dz * a, to + Math.PI, r() < 0.4 ? 'talk' : 'idle', seed + 1 + g, { woman: r() < 0.45 }); }
         break;
       }
@@ -187,6 +191,11 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
         if (roads.room(x, z) > 0.1 && plots.room(x, z) > 0.3 && keep(x, z, 0.4)) post(x, z, outward + Math.PI + (r() - 0.5) * 0.7, r() < 0.5 ? 'talk' : 'idle', seed + 1, { woman: r() < 0.35 });
       }
       if (r() < 0.22) { const [x, z] = spot(o.x + 0.2, deep + 0.35); if (p.apron > deep + 1.6 && plots.room(x, z) > 0.3) put('crates', x, z, p.face, { r: 0.4, h: 0.7, room: 0.75 }); }
+    }
+    // Where the market is thick, tarpaulins hang from the walls out over the way
+    if (inBazaar(pack, p.x, p.z) && p.apron > 3.8 && r() < 0.8) {
+      const [x, z] = spot(0, 0.02), d = Math.floor(r() * TARPS.length);
+      items.push({ part: 'tarp', x, y: 0.28 + r() * 0.25, z, face: p.face, s: 1, r: 0, h: 0, tint: 1, dye: TARPS[d] });
     }
     // Noses to the shop, side by side
     if (p.apron < deep + 2.6 || r() > 0.5) continue;

@@ -133,3 +133,11 @@ Still weak: the points on people of the third round; people inside a shop do not
 - Hosting is prepared, not done: `docs/DEPLOY.md`.
 - `check-screens.mjs` (with the new Install screen), 16 tests and `check-sawari.sh` (247 files the same) pass.
 - Open in G4: website at `/`, screen with sizes and delete for packs, KTX2, real phone.
+
+## Sixth round: the remarks on rounds four and five
+
+- **Bazaar:** the stretch around the start (`bazaars` in `data/play-areas.json`, 48 m around -49,190) is now thick: every house on the main street has shops, stalls side by side on both sides, sacks of pulses, cloth on rails, tarpaulins from the walls. The place is chosen, not known. The road between is still emptier than in photo P5.
+- Fruit is round from near; women wear flat sandals; stains on the road come from two sizes of noise turned against each other, so that no pattern comes back.
+- People in full detail are limited (Low 2, Medium 3, High 7): where many stand, the circle of detail gets smaller. On Low only one's own vehicle is drawn in full; sight on Low 200 m instead of 220.
+- Worst of 16 places: Low 197 k, Medium 426 k, High 887 k. Ten-minute test on Low: 194 k at most, for the first time inside the budget; no fault. The numbers change a little from run to run with who passes by.
+- `check-lanes.py` is run like the packer: `python3 tools/check-lanes.py <raw-dir> 1 --buildings <buildings.json>`; the raw folder comes from `python3 tools/fetch-overture.py <cache>`, the buildings from `python3 tools/fetch-open-buildings.py <cache>`.

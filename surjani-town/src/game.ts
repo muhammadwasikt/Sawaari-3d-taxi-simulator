@@ -116,6 +116,7 @@ export class Game {
     this.blobs = new Blobs(this.scene);
     this.life = new Life(this.physics, this.pack, this.town.plan.streets.parked, this.crowd.table, this.fleet.table, this.walker, this.town.plan.streets.posts);
     this.life.heading = this.follow.yaw;
+    this.crowd.full = q.full;
     this.life.counts = { traffic: q.traffic, people: q.people, posts: q.posts };
     this.life.eye = { x: this.walker.now.x, z: this.walker.now.z, yaw: this.follow.yaw };
     this.life.arrive();
@@ -195,6 +196,8 @@ export class Game {
     this.life.step(STEP, w);
   }
 
+  private riding(p: CarPose): boolean { const c = this.life.car; return !!c && c.kind === p.kind && Math.hypot(c.x - p.x, c.z - p.z) < 1; }
+
   private draw(dt: number): void {
     const { life } = this, t = this.rest / STEP, play = screen.get() === 'play';
     this.crowd.begin(); this.fleet.begin(); this.blobs.begin();
@@ -212,7 +215,8 @@ export class Game {
       const d = Math.hypot(c.x - eye.x, c.z - eye.z);
       if (!seen(c.x, c.z, d)) return;
       const s = this.fleet.table[c.kind].size;
-      this.fleet.add(c, d / near);
+      // On weak phones only one's own vehicle is drawn in full: a rickshaw alone is a tenth of the budget
+      this.fleet.add(c, near < 0.5 && !this.riding(c) ? Math.max(16, d / near) : d / near);
       if (d < 90) this.blobs.add(c.x, c.y, c.z, c.yaw, s[0] * 1.25, s[2] * 1.1, 0.78);
     };
     if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }

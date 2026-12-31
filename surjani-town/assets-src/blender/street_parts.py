@@ -158,8 +158,7 @@ def canopy_cloth():
     for i in range(nx):
         for j in range(nz):
             q = [f(i, j + 1), f(i + 1, j + 1), f(i + 1, j), f(i, j)]
-            p.quad(q, look)
-            p.quad(q[::-1], look)
+            cloth(p, q, look)
     for i in range(nx):
         a, b = f(i, nz), f(i + 1, nz)
         h = 0.18 + 0.06 * (i % 2)
@@ -231,7 +230,7 @@ def cart():
         for k in range(15 if not LITE[0] else 0):
             x, z = -0.7 + g * 0.47 + rnd.uniform(-0.17, 0.17), rnd.uniform(-0.38, 0.38)
             y = 0.9 + max(0, 0.13 - 0.3 * abs(z))
-            p.lathe(x, z, [(r, y), (r * 0.8, y + r), (0, y + r * 1.3)], Look(c), 5)
+            ball(p, x, y, z, r, Look(c))
         if LITE[0]:
             p.box(-0.9 + g * 0.47, -0.48 + g * 0.47, 0.88, 1.0, -0.4, 0.4, Look(c), "b")
     for x in (-0.9, 0.9):
@@ -246,6 +245,11 @@ def cart():
 
 
 
+def ball(p, x, y, z, r, look):
+    """A fruit: its lower half lies in the heap"""
+    p.lathe(x, z, [(r * 0.92, y), (r * 0.9, y + r * 0.65), (r * 0.5, y + r * 1.2), (0, y + r * 1.36)], look, 7)
+
+
 def heap_of(p, x0, x1, y, z0, z1, look, rnd, n, r, high=0.1):
     """Fruit or vegetables on a board: a low hill of small lumps; from afar one block"""
     if LITE[0]:
@@ -255,7 +259,7 @@ def heap_of(p, x0, x1, y, z0, z1, look, rnd, n, r, high=0.1):
     for _ in range(n):
         x, t = rnd.uniform(x0 + r, x1 - r), rnd.random()
         z, yy = z1 - r + (z0 - z1 + 2 * r) * t, y + high * 0.8 * t
-        p.lathe(x, z, [(r, yy), (r * 0.85, yy + r * 0.8), (0, yy + r * 1.25)], look, 5)
+        ball(p, x, yy, z, r, look)
 
 
 @part("stall_veg", True)
@@ -271,7 +275,7 @@ def stall_veg():
         x1, z0 = x0 + 0.58, z1 - 0.46
         for a in ((x0, x1, y, y + 0.1, z1 - 0.02, z1), (x0, x0 + 0.02, y, y + 0.12, z0, z1), (x1 - 0.02, x1, y, y + 0.12, z0, z1)):
             p.box(*a, wood, "b")
-        heap_of(p, x0 + 0.02, x1 - 0.02, y + 0.02, z0, z1 - 0.02, Look(c), rnd, 16, r, 0.17)
+        heap_of(p, x0 + 0.02, x1 - 0.02, y + 0.02, z0, z1 - 0.02, Look(c), rnd, 11, r, 0.17)
     for x in (-1.3, 1.3):
         p.rod((x, 0, -0.75), (x, 2.25, -0.75), 0.022, bamboo, 5, keep=True)
         p.rod((x, 0, 0.75), (x, 1.95, 0.75), 0.022, bamboo, 5, keep=True)
@@ -312,6 +316,69 @@ def stall_juice():
         a, b = k / n * math.tau, (k + 1) / n * math.tau
         rim = lambda t: (math.sin(t) * 1.25, 2.08, -0.3 + math.cos(t) * 1.25)
         cloth(p, [rim(a), rim(b), (0, 2.5, -0.3)], Look(["d8412f", "f0dc9a"][k % 2], PLASTER))
+    return p
+
+
+@part("stall_sacks", True)
+def stall_sacks():
+    """Pulses, rice and spices in open sacks, two rows, on a mat; a sunshade behind"""
+    p = Part()
+    rnd = random.Random(21)
+    p.box(-1.25, 1.25, 0, 0.05, -0.6, 0.6, Look("7a6a54", PLAIN), "b")
+    p.box(-1.25, 1.25, 0.05, 0.3, -0.6, -0.05, Look("80694a"), "b")
+    grain = ["d9a441", "a8492c", "ede3cb", "6d7a3a", "c9762f", "57301d", "e6cf8a", "8f2f22", "c7b184", "efe9dc"]
+    for k, c in enumerate(grain):
+        x, z, y = -1.0 + (k % 5) * 0.5, -0.32 if k < 5 else 0.3, 0.3 if k < 5 else 0.05
+        sack, h = Look("cdbf9c", PLASTER), 0.34 + rnd.uniform(-0.04, 0.04)
+        if LITE[0]:
+            p.box(x - 0.2, x + 0.2, y, y + h, z - 0.2, z + 0.2, sack, "bt")
+            p.quad([(x - 0.2, y + h, z + 0.2), (x + 0.2, y + h, z + 0.2), (x + 0.2, y + h, z - 0.2), (x - 0.2, y + h, z - 0.2)], Look(c))
+            continue
+        p.lathe(x, z, [(0.17, y), (0.22, y + h * 0.45), (0.2, y + h), (0.235, y + h + 0.03), (0.2, y + h + 0.045), (0.19, y + h + 0.01)], sack, 11)
+        p.lathe(x, z, [(0.195, y + h), (0.12, y + h + 0.09), (0, y + h + 0.14)], Look(c), 11)
+    for x in (-1.3, 1.3):
+        p.rod((x, 0, -0.7), (x, 2.3, -0.7), 0.022, bamboo, 5, keep=True)
+        p.rod((x, 0, 0.6), (x, 2.05, 0.6), 0.022, bamboo, 5, keep=True)
+    cloth(p, [(-1.4, 2.03, 0.75), (1.4, 2.03, 0.75), (1.4, 2.32, -0.8), (-1.4, 2.32, -0.8)], Look("c9b98d", PLASTER))
+    return p
+
+
+@part("stall_cloth", True)
+def stall_cloth():
+    """A rail of ready-made clothes and folded cloth on a table"""
+    p = Part()
+    rnd = random.Random(8)
+    colours = ["b03a58", "2f6f86", "d19a35", "5b7f45", "7b4a8a", "d8d2c4", "c7532e", "34506f", "a77b9c", "3d8a7a"]
+    p.box(-1.2, 1.2, 0.62, 0.68, -0.1, 0.55, wood, "")
+    for x in (-1.1, 1.1):
+        for z in (0.0, 0.48):
+            p.rod((x, 0, z), (x, 0.62, z), 0.025, wood, 4, keep=True)
+        p.rod((x * 1.12, 0, -0.5), (x * 1.12, 2.1, -0.5), 0.025, iron, 5, keep=True)
+    p.rod((-1.25, 2.08, -0.5), (1.25, 2.08, -0.5), 0.02, iron, 5, keep=True)
+    for k in range(6):
+        for j in range(3):
+            x = -0.98 + k * 0.39
+            p.box(x - 0.17, x + 0.17, 0.68 + j * 0.07, 0.745 + j * 0.07, 0.05, 0.45, Look(colours[(k * 3 + j) % 10], PLASTER), "b")
+    for k in range(9 if not LITE[0] else 4):
+        x, w = -1.05 + k * (0.262 if not LITE[0] else 0.7), 0.17 if not LITE[0] else 0.3
+        lean, c = rnd.uniform(-0.03, 0.03), Look(colours[k], PLASTER)
+        cloth(p, [(x - w * 0.8, 0.95, -0.46 + lean), (x + w * 0.8, 0.95, -0.46 + lean), (x + w, 1.82, -0.5), (x - w, 1.82, -0.5)], c)
+        cloth(p, [(x - w, 1.82, -0.5), (x + w, 1.82, -0.5), (x + w * 0.35, 2.0, -0.5), (x - w * 0.35, 2.0, -0.5)], c)
+    return p
+
+
+@part("tarp", True)
+def tarp():
+    """A big tarpaulin tied over the way between shops and stalls: from the wall (z 0, high) out to two bamboos"""
+    p = Part()
+    nx, nz = (8, 5) if not LITE[0] else (3, 2)
+    f = lambda i, j: (-2.3 + 4.6 * i / nx, 3.05 - 0.4 * j / nz - 0.3 * math.sin(math.pi * i / nx) * math.sin(math.pi * j / nz) - 0.05 * math.sin(i * 2.1 + j), 3.6 * j / nz)
+    for i in range(nx):
+        for j in range(nz):
+            cloth(p, [f(i, j + 1), f(i + 1, j + 1), f(i + 1, j), f(i, j)], Look(layer=PLASTER, slot=TRIM))
+    for x in (-2.3, 2.3):
+        p.rod((x, 0, 3.6), (x * 0.99, 2.75, 3.6), 0.035, bamboo, 6, keep=True)
+        p.rod((x, 2.66, 3.6), (x * 1.16, 1.7, 4.0), 0.008, Look("d8d2c0"), 3)
     return p
 
 

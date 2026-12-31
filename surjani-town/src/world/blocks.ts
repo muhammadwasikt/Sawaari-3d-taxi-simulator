@@ -43,7 +43,7 @@ export function buildChunk(c: Chunk, lod: 0 | 1 | 2, kit: Kit): MeshData {
   for (const i of c.items) {
     if (lod === 2 && !TALL.test(i.part)) continue;
     const g = 0.86 + i.tint * 0.14;
-    s.part(i.part + (lod ? '_1' : ''), frame(i.x, i.z, i.face, i.y), 0, 0, 0, [[g, g, g], [g, g, g], [g, g, g], [g, g, g]], { sx: i.s, sy: i.s, sz: i.s });
+    s.part(i.part + (lod ? '_1' : ''), frame(i.x, i.z, i.face, i.y), 0, 0, 0, [[g, g, g], i.dye ?? [g, g, g], [g, g, g], [g, g, g]], { sx: i.s, sy: i.s, sz: i.s });
   }
   if (lod < 2) for (const w of c.wires) s.wire(w.a, w.b, w.sag, lod ? w.thick * 1.6 : w.thick, lod ? 3 : 7, WIRE);
   for (const [x0, z0, x1, z1] of c.walls) {

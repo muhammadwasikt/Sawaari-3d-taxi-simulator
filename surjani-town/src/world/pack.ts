@@ -8,6 +8,8 @@ export interface SectorPack {
   play: number[]; names: string[]; nodes: number[]; roads: Road[]; strips: Strip[]; ground: { v: number[]; f: number[] };
   plots: PlotRow[]; walls: number[][]; blocks: number[][]; lamps: number[][]; pylons: number[][];
   spots: { x: number; y: number; k: string; n: string | null }[]; start: [number, number, number];
+  /** x, z, radius: stretches of the main streets where the market is at its thickest. Chosen, not known */
+  bazaars: [number, number, number][];
 }
 
 export interface Plot { x: number; z: number; w: number; d: number; face: number; rank: number; apron: number; free: number; big: boolean; inside: boolean; seed: number; floors: number }
@@ -15,6 +17,8 @@ export interface Plot { x: number; z: number; w: number; d: number; face: number
 export const readPlot = (r: PlotRow): Plot => ({
   x: r[0], z: r[1], w: r[2], d: r[3], face: r[4], rank: r[5], apron: r[6], free: r[7], big: !!r[8], inside: !!r[9], seed: r[10], floors: r[11],
 });
+
+export const inBazaar = (p: SectorPack, x: number, z: number): boolean => p.bazaars.some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
 
 export function insidePolygon(p: number[], x: number, y: number): boolean {
   let odd = false;
