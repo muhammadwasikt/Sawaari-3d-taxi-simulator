@@ -217,9 +217,9 @@ export class Showroom {
     const tall = car?.chassisHeight ?? 1.5;
     // Far enough for the whole car, at any angle, inside the free part of the screen
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const byWidth = (length * 0.62) / (tan * (free.width / height));
-    const byHeight = (tall * 0.95 + 0.5) / (tan * (free.height / height));
-    const fit = Math.max(byWidth, byHeight) + length * 0.28;
+    const byWidth = (length * 0.6) / (tan * (free.width / height));
+    const byHeight = (tall * 0.8 + 0.3) / (tan * (free.height / height));
+    const fit = Math.max(byWidth, byHeight) + length * 0.2;
     this.distance += (fit * this.wanted.zoom - this.distance) * (dt === 0 ? 1 : ease);
     // Narrow screens need more distance; the haze starts behind the car all the same
     this.haze.near = this.distance + 5;

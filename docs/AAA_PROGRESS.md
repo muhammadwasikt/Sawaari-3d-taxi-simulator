@@ -15,7 +15,7 @@ There is no graphics chip where this is built (software renderer). Frame rate on
 | 6 | Physics and camera | done, first part |
 | 7 | Sound and world | done, first part |
 | 8 | Performance | measured; as fast as `main` on low, nothing gained. A real device has to say more |
-| 9 | Interface | looked at, found good; nothing changed |
+| 9 | Interface | garage, city cards, transitions, graphics choice and all pictures done; HUD left as it is |
 | 10 | Full regression round, media, report | done, see the last section |
 
 ## Phase 0
@@ -198,13 +198,27 @@ Pictures at the same places, `main` on the left: `docs/aaa/before_after.webp`.
 - That last change came after the round; run again after it: `check-limbs`, `check-hands`, `check-windows`.
 - `check-windows`: hatchback, van, modern taxi and rickshaw pass in New York and London.
 
+## Phase 9: menus
+
+Pictures, before on the left: `docs/aaa/menus_before_after.webp`.
+
+- **Garage**: the car stands closer and fills the stage; the bars are in tenths and in the colour of the game; the chosen car in the strip stands out.
+- **City cards** are taller on a computer. Cards, small pictures of the cars, the loading picture, the picture for shared links and the four screenshots of the site show the game as it is now.
+- **From screen to screen** what is new comes in from the side or from below within a third of a second; not when the same screen is drawn again, and not for people who want no motion.
+- **Graphics**: a line under the choice says what each quality is for.
+- The HUD was looked at on computer and phone and left alone.
+
+Checks: layout, landscape, tabs, city-pick, english, home, CrazyGames, pops (Cairo, London), smooth, states.
+
+Parked cars ahead of the taxi get their whole model earlier. In half a kilometre through Cairo a car within 13 m still had its simple shape in 1.2 % of the looks before and in none now (one round each); in a shorter round before that there was no gain.
+
 ## Open
 
 - Real frame rate on a phone and a desktop: nobody has measured it. On the desk the paint of the cars is the first thing to look at.
 - `public/promo/sawari-promo.mp4`, `home-film*.mp4` and their posters are of 30 December, before the deeper rear lamps.
 - Lighthouse on a deployed build.
 - Body shapes are generated. Models made by hand would go further: `docs/VEHICLE_ASSETS.md`.
-- Traffic behaviour, KTX2 textures: not begun. Menus and garage were looked at and left as they are.
+- Traffic behaviour, KTX2 textures: not begun.
 - `check-steering`: 2 to 4 failures that change from run to run, 1 to 5 on `main`. It depends on real time under load.
 - `check-hands`: 1 to 4 mm of skin in the notes with some figures, as on `main`.
 - `check-flicker`, `check-rain` (London, Cairo) and `check-cabin` (pickup, van, coupe) fail on `main` as well.
