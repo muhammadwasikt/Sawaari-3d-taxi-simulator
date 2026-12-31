@@ -60,6 +60,32 @@ export class Sound {
     }
   }
 
+  /** Something heard from a place: the drum of a wedding, a horn, a goat */
+  from(what: 'beat' | 'beat2' | 'horn' | 'bleat', away: number, pan: number): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const v = Math.max(0, 1 - away / 90) ** 2;
+    if (v < 0.004) return;
+    const t = c.currentTime, p = c.createStereoPanner(), g = c.createGain();
+    p.pan.value = pan * 0.8; g.connect(p).connect(this.out);
+    if (what === 'beat' || what === 'beat2') { // the deep skin and the thin one
+      const o = c.createOscillator(), low = what === 'beat';
+      o.frequency.setValueAtTime(low ? 150 : 420, t); o.frequency.exponentialRampToValueAtTime(low ? 62 : 300, t + 0.09);
+      g.gain.setValueAtTime(v * (low ? 0.5 : 0.13), t); g.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.26 : 0.08));
+      o.connect(g); o.start(t); o.stop(t + 0.3);
+    } else if (what === 'horn') {
+      for (const q of [520, 655]) for (const at of [0, 0.22]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = q; o.connect(g); o.start(t + at); o.stop(t + at + 0.15); }
+      g.gain.value = v * 0.07;
+    } else { // a bleat: a rough voice that trembles, through a narrow throat
+      const o = c.createOscillator(), f = c.createBiquadFilter(), w = c.createOscillator(), d = c.createGain(), long = 0.75;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(330, t); o.frequency.linearRampToValueAtTime(410, t + 0.12); o.frequency.linearRampToValueAtTime(300, t + long);
+      f.type = 'bandpass'; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1500, t + 0.15); f.Q.value = 2.2;
+      w.frequency.value = 9; d.gain.value = v * 0.13; w.connect(d).connect(g.gain);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * 0.26, t + 0.06); g.gain.setValueAtTime(v * 0.26, t + long * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + long);
+      o.connect(f).connect(g); o.start(t); w.start(t); o.stop(t + long); w.stop(t + long);
+    }
+  }
+
   private tap(): void {
     const c = this.ctx!, n = 900, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;

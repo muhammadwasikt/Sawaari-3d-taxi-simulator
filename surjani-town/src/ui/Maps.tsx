@@ -17,7 +17,7 @@ function arrow(g: CanvasRenderingContext2D, x: number, y: number, turn: number, 
   g.fillStyle = '#9c2b23'; g.fill(); g.lineWidth = r * 0.2; g.strokeStyle = '#fff6e2'; g.stroke(); g.restore();
 }
 
-type Trail = { way: number[] | null; marks: { x: number; z: number; now: boolean }[] };
+type Trail = { way: number[] | null; marks: { x: number; z: number; now: boolean; side?: boolean }[] };
 /** The way as a thread of amber. `to` turns a place of the sector into the picture's own dots; k is the width of a line there */
 function thread(g: CanvasRenderingContext2D, way: number[] | null, to: (x: number, z: number) => [number, number], k: number): void {
   if (!way) return;
@@ -26,9 +26,9 @@ function thread(g: CanvasRenderingContext2D, way: number[] | null, to: (x: numbe
   g.lineCap = g.lineJoin = 'round';
   g.lineWidth = k * 1.7; g.strokeStyle = '#6d2a12'; g.stroke(); g.lineWidth = k; g.strokeStyle = '#ff9d00'; g.stroke();
 }
-function lozenge(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+function lozenge(g: CanvasRenderingContext2D, x: number, y: number, r: number, side = false): void {
   g.beginPath(); g.moveTo(x, y - r * 1.3); g.lineTo(x + r * 0.85, y); g.lineTo(x, y + r * 1.3); g.lineTo(x - r * 0.85, y); g.closePath();
-  g.fillStyle = '#ffb01f'; g.fill(); g.lineWidth = r * 0.32; g.strokeStyle = '#4a150f'; g.stroke();
+  g.fillStyle = side ? '#35b7a0' : '#ffb01f'; g.fill(); g.lineWidth = r * 0.32; g.strokeStyle = '#4a150f'; g.stroke();
 }
 
 /** Turns with the view: up is always where one looks. */
@@ -47,14 +47,15 @@ export function MiniMap({ pack, onOpen, label }: { pack: SectorPack; onOpen: () 
     const c0 = Math.cos(at.heading), s0 = Math.sin(at.heading);
     for (const m of t.marks) { // what lies beyond the rim waits at the rim
       const dx = (m.x - at.x) * zoom, dy = (at.z - m.z) * zoom, x = dx * c0 + dy * s0, y = dy * c0 - dx * s0, d = Math.hypot(x, y), most = n * 0.43, k = d > most ? most / d : 1;
-      lozenge(g, n / 2 + x * k, n / 2 + y * k, n * 0.048);
+      if (m.side && k < 1) continue;
+      lozenge(g, n / 2 + x * k, n / 2 + y * k, n * (m.side ? 0.038 : 0.048), m.side);
     }
     arrow(g, n / 2, n / 2, 0, n * 0.06);
   }, [at, pack, t]);
   return <button className="mini" onClick={onOpen} aria-label={label}><canvas ref={ref} width={260} height={260} /></button>;
 }
 
-export function BigMap({ pack }: { pack: SectorPack }) {
+export function BigMap({ pack, seen }: { pack: SectorPack; seen: { x: number; z: number; name: string }[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -77,7 +78,9 @@ export function BigMap({ pack }: { pack: SectorPack }) {
       g.drawImage(src, 0, 0);
       const t = trail.get(), to = (x: number, z: number): [number, number] => [(x - x0) * SCALE, (y1 - z) * SCALE];
       thread(g, t.way, to, (3.5 * dpr) / s);
-      for (const q of t.marks) lozenge(g, ...to(q.x, q.z), (9 * dpr) / s);
+      for (const q of t.marks) lozenge(g, ...to(q.x, q.z), ((q.side ? 7 : 9) * dpr) / s, q.side);
+      g.font = `600 ${(13 * dpr) / s}px 'Rubik Variable', sans-serif`; g.textAlign = 'center';
+      for (const f of seen) { const [fx, fy] = to(f.x, f.z), r = (4 * dpr) / s; g.beginPath(); g.arc(fx, fy, r, 0, 7); g.fillStyle = '#8c2f27'; g.fill(); g.lineWidth = r * 0.8; g.strokeStyle = '#fff6e2'; g.strokeText(f.name, fx, fy - r * 2); g.fillText(f.name, fx, fy - r * 2); }
       const m = g.getTransform().transformPoint({ x: px, y: py });
       g.setTransform(1, 0, 0, 1, 0, 0);
       arrow(g, m.x, m.y, at.heading, 13 * dpr);
@@ -85,7 +88,7 @@ export function BigMap({ pack }: { pack: SectorPack }) {
     draw();
     addEventListener('resize', draw);
     return () => removeEventListener('resize', draw);
-  }, [zoom, pan, pack, at]);
+  }, [zoom, pan, pack, at, seen]);
   return (
     <canvas ref={ref} className="big"
       onWheel={(e) => setZoom((z) => Math.max(1, Math.min(6, z * (e.deltaY < 0 ? 1.15 : 0.87))))}

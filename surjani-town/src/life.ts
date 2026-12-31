@@ -8,15 +8,15 @@ import type { CarPose, CarTable } from './vehicles/fleet.ts';
 import { DYES, Traffic, type Soft } from './vehicles/traffic.ts';
 import { dye } from './world/layers.ts';
 import type { SectorPack } from './world/pack.ts';
-import type { Me } from './missions/acts.ts';
+import type { Me, Use } from './missions/acts.ts';
 import type { Parked, Post } from './world/streets.ts';
 import { Ways } from './world/ways.ts';
 
 /** What the hands want in this step */
 export interface Will { x: number; y: number; run: boolean; jump: boolean; use: boolean; brake: boolean; /** where the eye looks */ yaw: number }
-export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | 'talk' | 'give' | 'take' | '';
+export type Say = 'getIn' | 'getOut' | 'slower' | 'noRoom' | 'talk' | Use | '';
 /** Work to be done here: asked before vehicles are */
-export interface Desk { offer(me: Me): 'talk' | 'give' | 'take' | null; use(me: Me): void }
+export interface Desk { offer(me: Me): 'talk' | Use | null; use(me: Me): void }
 
 const SEAT_TIME = 0.45;
 
@@ -34,6 +34,8 @@ export class Life {
   private seat = 0;
   private stand = { x: 0, y: 0, z: 0, h: 0 };
   private wait: Parked[];
+  /** People of a job who walk in the road */
+  walking: { x: number; z: number }[] = [];
   desk: Desk | null = null;
   /** Somebody who rides with the player; he stays in his seat when the player steps out */
   guest: { a: Actor; car: Car } | null = null;
@@ -138,6 +140,7 @@ export class Life {
     if (!this.car) this.soft.push(walker.now);
     for (const w of this.walkers.list) this.soft.push(w.a);
     for (const w of this.walkers.posted) if (!w.post!.inside) this.soft.push(w.a);
+    for (const w of this.walking) this.soft.push(w);
     this.danger.length = 0;
     const add = (c: Car, horn = false) => this.danger.push({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed, wide: c.shape.size[0], long: c.shape.size[2], horn });
     if (this.car) add(this.car);
@@ -220,6 +223,9 @@ export class Life {
     a.x = p.x + c * lx + s * z; a.z = p.z - s * lx + c * z; a.y = p.y + up - Math.sin(p.pitch) * sz;
     return a;
   }
+
+  /** Somebody of no name on a vehicle of a job */
+  driver(p: CarPose, look: number): Actor { return this.sit({ ...dress(MEN[look % MEN.length], look), x: 0, y: 0, z: 0, heading: 0, clip: 'ride', t: 0, from: 'ride', fade: 0, fromT: 0 }, p, 0); }
 
   private riders = new Map<number, Actor[]>();
   /** Calls back with everybody and everything as it stands `t` of the way between two steps */

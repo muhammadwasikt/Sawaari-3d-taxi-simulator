@@ -30,9 +30,10 @@ Effect.ShadersStore.markVertexShader = `precision highp float; attribute vec3 po
 void main() { q = position; k = world3.w; gl_Position = viewProjection * vec4((mat4(world0, world1, world2, world3) * vec4(position, 0.0)).xyz + world3.xyz, 1.0); }`;
 Effect.ShadersStore.markFragmentShader = `precision highp float; varying vec3 q; varying float k; uniform float time;
 void main() {
-  if (q.y < 0.5) { float r = length(q.xz), ring = smoothstep(0.06, 0.0, abs(r - 0.92)) + smoothstep(0.05, 0.0, abs(r - fract(time * 0.6))) * (1.0 - r) * 0.8; if (r > 1.0) discard; gl_FragColor = vec4(1.0, 0.69, 0.12, (ring + 0.10) * k); return; }
+  vec3 hue = k > 1.5 ? vec3(0.2, 0.75, 0.66) : vec3(1.0, 0.69, 0.12); float a = min(k, 1.0); // teal for side jobs
+  if (q.y < 0.5) { float r = length(q.xz), ring = smoothstep(0.06, 0.0, abs(r - 0.92)) + smoothstep(0.05, 0.0, abs(r - fract(time * 0.6))) * (1.0 - r) * 0.8; if (r > 1.0) discard; gl_FragColor = vec4(hue, (ring + 0.10) * a); return; }
   vec3 n = normalize(cross(dFdx(q), dFdy(q))); float l = 0.62 + 0.38 * abs(n.x * 0.8 + n.y * 0.6);
-  gl_FragColor = vec4(vec3(1.0, 0.69, 0.12) * l, k); }`;
+  gl_FragColor = vec4(hue * l, a); }`;
 
 const ROOM = 8;
 /** A lozenge from the truck painter's stock over a head, and a ring on the ground: here is something to do */

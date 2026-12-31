@@ -114,7 +114,7 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
         for (const [t, y] of [[-0.62, 8.62], [0, 8.85], [0.62, 8.62], [-0.62, 7.62], [0.62, 7.62]]) {
           wires.push({ a: end(last, t * flip, last.part === 'transformer' && y > 8 ? 8.3 : y), b: end(now, t, box && y > 8 ? 8.3 : y), sag: d * (0.014 + r() * 0.014), thick: 0.013 });
         }
-        if (r() < 0.6) wires.push({ a: end(last, 0.1, 5.9), b: end(now, 0.1, 6.1), sag: d * 0.035, thick: 0.02 });
+        if (r() < 0.6) wires.push({ a: end(last, 0.1, 6.9), b: end(now, 0.1, 7.0), sag: d * 0.018, thick: 0.02 });
       }
       last = now; count++;
       // Lines into the houses next to the pole
@@ -122,6 +122,8 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
       for (const h of houses) {
         const d = Math.hypot(h.plot.x - now.x, h.plot.z - now.z);
         if (d > 19 || h.kind === 'shed' || drops > 3 || r() < 0.4) continue;
+        // Over a wide road no line crosses to a house: buses pass there, and a kite of the children
+        if (rank >= 2 && ((h.plot.x - now.x) * -dz + (h.plot.z - now.z) * dx) * ((now.x - x) * -dz + (now.z - z) * dx) < 0) continue;
         const { plot: p } = h, fx = p.x + (Math.cos(p.face) * p.d) / 2, fz = p.z + (Math.sin(p.face) * p.d) / 2;
         wires.push({ a: [now.x, 7.3, now.z], b: [fx - Math.sin(p.face) * p.w * 0.35, Math.min(h.height - 0.2, 5.4), fz + Math.cos(p.face) * p.w * 0.35], sag: 0.35, thick: 0.011 });
         drops++;

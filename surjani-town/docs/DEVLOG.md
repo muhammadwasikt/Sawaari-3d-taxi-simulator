@@ -177,3 +177,15 @@ Still weak: the points on people of the third round; people inside a shop do not
 - **Cut loose** (chase): a kite drifts over the streets in gusts, hangs in wires for a breath, sinks; its line must be reached, a jump helps. Caught by a runner after 35 s on 307 m.
 - Test: `src/missions/run.test.ts` plays all four with bodies in the real sector; `tools/check-job.mjs` plays them in the browser.
 - Weak: nobody has judged how hard they are with a thumb; the goat bleats not; the kite ignores roofs; the baker is a mark on the ground, not a person.
+
+## G5, third part: Sector 1 as a level
+
+- **Remarks on three jobs:** the camera swings behind a vehicle when one gets in, and rises over the roof where a wall leaves no room (checked in `check-job eggs`). The reward of the kite shows the kite in the hand and Danish beside the player. `check-job` runs each job in a page of its own, all or by name.
+- **Kites and cables:** the kite flies at most 4.35 m high over a wide street, on a way that is chosen so that no cable comes within 1.8 m of it (test: nearest cable 2.2 m). For that, house lines no longer cross wide roads and the low cable hangs higher. Danish says it before and after.
+- **Hold the ladder:** evening, no light in the street. Switch off first, then a balance held by the walking keys or the thumb while Karim works, then the switch up: windows, shops and signs come back. The player never touches the line.
+- **Keep the wedding together:** seven guests with drum and garland walk 216 m; riders come from both sides and turn back when somebody stands in the way. Guarded: 20 riders, none through. Left alone: over after 32 s.
+- **Side jobs** (teal): ride to the chemist, medicine, a tyre, a shopping list. The giver stays, the doors change with every turn.
+- **Ten places** from the map and the town itself (`finds.ts`), not marked before one was there. **Stars:** six story jobs, eight side jobs, ten places; panel in the pause menu.
+- Evenings: warm light at the foot of houses and on lit signs.
+- Test: 29 in all; bots play all six story jobs, walk to all ten places. A guard bot needs 186 s for the wedding.
+- Weak: 0.6 s more for choosing places at the start on this machine, several times that on a cheap phone; no human has played; teal side jobs repeat the same words; Sector 2, table map, garage, stamina, children, street profiles are missing.

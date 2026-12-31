@@ -59,7 +59,7 @@ function Pads() {
   const driving = useCell(speed) >= 0, can = useCell(hint);
   return (
     <div className="pads">
-      {(can === 'getIn' || can === 'getOut' || can === 'talk' || can === 'give' || can === 'take') && <Pad button="use" word={can} />}
+      {can && can !== 'slower' && can !== 'noRoom' && <Pad button="use" word={can} />}
       {driving ? <><Pad button="horn" /><Pad button="brake" /></> : <><RunButton /><Pad button="jump" /></>}
     </div>
   );
@@ -70,7 +70,7 @@ export function Pad({ button, word }: { button: Button; word?: keyof typeof HINT
   return (
     <button className={`pad pad-${button}`} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => { input.press(button, true); e.currentTarget.setPointerCapture?.(e.pointerId); }}
-      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{word === 'give' ? 'Give' : word === 'take' ? 'Take' : word ? HINTS[word] : PADS[button]}</button>
+      onPointerUp={() => input.press(button, false)} onPointerCancel={() => input.press(button, false)}>{word === 'give' ? 'Give' : word === 'take' || word === 'fetch' ? 'Take' : word === 'pull' ? 'Switch' : word ? HINTS[word] : PADS[button]}</button>
   );
 }
 

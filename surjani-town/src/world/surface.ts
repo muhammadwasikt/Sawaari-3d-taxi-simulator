@@ -14,7 +14,7 @@ import { L, PICTURES } from './layers.ts';
 import type { SectorPack } from './pack.ts';
 
 /** Air and light shared by all surfaces; src/world/sky.ts writes it. Colours are linear. */
-export const air = {
+export const air = { /** 0 when the street has no current */ power: 1,
   haze: [0.8, 0.79, 0.77], far: 400, sky: [0.75, 0.78, 0.82], exposure: 1, night: 0, time: 0, wet: 0,
 };
 
@@ -54,7 +54,7 @@ class Surface extends MaterialPluginBase {
   override bindForSubMesh(u: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh): void {
     u.updateFloat4('uAir', air.exposure, air.night, air.time, air.wet);
     u.updateFloat4('uHaze', air.haze[0], air.haze[1], air.haze[2], air.far);
-    u.updateFloat4('uSky', air.sky[0], air.sky[1], air.sky[2], 0);
+    u.updateFloat4('uSky', air.sky[0], air.sky[1], air.sky[2], 1 - air.power);
     if (this.pack) { const [x0, z0, x1, z1] = this.pack.bounds; u.updateFloat4('uBox', x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)); }
     if (this.role !== 'people') u.setTexture('sColour', this.maps.colour);
     if (this.maps.slope) u.setTexture('sSlope', this.maps.slope);
@@ -121,9 +121,9 @@ uniform sampler2D sLeaves;
 #ifdef S_GROUND
 uniform sampler2D sGround;
 #endif
-float shine; float glow; vec3 dustC;`,
+float shine; float glow; float warm; vec3 dustC;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
-shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
+shine = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232);
 #ifdef S_LEAVES
 { vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.5 || distance(vEyePosition.xyz, vPositionW) < 2.2) discard; // no leaves in the eye
   baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb;
@@ -149,6 +149,7 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
   float pool = smoothstep(0.80, 0.86, big.r * 0.55 + fine.r * 0.45) * smoothstep(-1.5, 0.5, d.r) * uAir.w;
   c = mix(c, c * 0.42, smoothstep(0.70, 0.84, big.r * 0.55 + fine.r * 0.45) * uAir.w);
   shine = pool * 0.6;
+  warm = uAir.y * (1.0 - uSky.w) * 0.5 * exp(min(d.b, 0.0) * 0.34) * (0.35 + big.g);
   c *= 1.0 - 0.38 * smoothstep(-0.55, 0.1, d.b); // shade where walls meet the ground
 #ifdef S_BUMP
   { float l = firm > 0.5 ? ${L.DUST}.0 : ${L.SAND}.0; vec2 n = texture(sSlope, vec3(p / 2.5, l)).rg * 2.0 - 1.0; normalW = normalize(normalW + vec3(n.x, 0.0, n.y) * 0.7 * (1.0 - pool)); }
@@ -180,17 +181,22 @@ shine = 0.0; glow = 0.0; dustC = vec3(0.43, 0.33, 0.232);
     if (l < 21.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
 #endif
   if (l == ${L.GLASS}.0) { shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
-    glow = uAir.y * step(0.52, k) * (0.35 + 0.5 * fract(k * 9.7)); }
+    glow = uAir.y * (1.0 - uSky.w) * step(0.42, k) * (0.35 + 0.5 * fract(k * 9.7)); }
   if (l == ${L.PAINT}.0 || l > 24.5) shine = 0.5;
-  if (l == ${L.GLOW}.0) glow = uAir.y * 5.0;
-  if (l == ${L.GOODS}.0) c *= 1.0 + uAir.y * 14.0;
+  if (l == ${L.GLOW}.0) glow = uAir.y * 5.0 * (1.0 - uSky.w);
+  if (l == ${L.GOODS}.0) c *= 1.0 + uAir.y * 22.0 * (1.0 - uSky.w);
+  if (l == ${L.SIGNS}.0) c *= 1.0 + uAir.y * 5.0 * (1.0 - uSky.w);
+#ifndef S_CARS
+  // Bulbs over doors and shops: a warm breath on whatever stands low in the street
+  warm = uAir.y * (1.0 - uSky.w) * 0.42 * smoothstep(4.6, 1.2, vPositionW.y) * (1.0 - up) * (0.5 + cl.b);
+#endif
   baseColor.rgb = c; }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
 { float d = length(vEyePosition.xyz - vPositionW);
   if (shine > 0.0) { vec3 r = reflect(-viewDirectionW, normalW); float f = 0.06 + 0.94 * pow(1.0 - max(dot(normalW, viewDirectionW), 0.0), 5.0);
     color.rgb += shine * f * mix(uSky.rgb * 0.35, uSky.rgb, smoothstep(-0.2, 0.35, r.y)) * 1.4; }
-  color.rgb += glow * vec3(1.0, 0.72, 0.38);
+  color.rgb += glow * vec3(1.0, 0.72, 0.38) + baseColor.rgb * warm * vec3(1.0, 0.7, 0.4);
   color.rgb = film(through(color.rgb, d)); }`,
     };
   }

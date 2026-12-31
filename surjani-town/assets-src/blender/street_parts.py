@@ -450,7 +450,7 @@ def goat():
     p = Part()
     LITE_was, LITE[0] = LITE[0], False
     coat, pale, horn = Look("7a4a2b", PLASTER), Look("e8dcc6", PLASTER), Look("4a4038")
-    tube(p, [(-0.44, 0.6, 0.02, 0.03), (-0.41, 0.59, 0.09, 0.1), (-0.3, 0.57, 0.125, 0.15), (-0.08, 0.54, 0.145, 0.165), (0.14, 0.55, 0.13, 0.16), (0.27, 0.59, 0.1, 0.14), (0.34, 0.63, 0.05, 0.08)], coat, 11)
+    tube(p, [(-0.45, 0.6, 0.01, 0.02), (-0.43, 0.59, 0.07, 0.085), (-0.37, 0.585, 0.112, 0.13), (-0.28, 0.575, 0.128, 0.15), (-0.18, 0.55, 0.128, 0.15), (-0.06, 0.53, 0.15, 0.172), (0.06, 0.535, 0.146, 0.17), (0.17, 0.56, 0.13, 0.162), (0.26, 0.59, 0.108, 0.142), (0.32, 0.62, 0.07, 0.1), (0.35, 0.64, 0.02, 0.04)], coat, 16)
     tube(p, [(-0.25, 0.47, 0.09, 0.09), (0.0, 0.445, 0.11, 0.1), (0.2, 0.47, 0.09, 0.09)], pale, 9)
     p.rod((0, 0.62, 0.24), (0, 0.86, 0.42), 0.085, coat, 9, 0.055, keep=True)
     tube(p, [(0.36, 0.93, 0.03, 0.03), (0.4, 0.92, 0.06, 0.07), (0.5, 0.89, 0.056, 0.062), (0.6, 0.85, 0.036, 0.042), (0.65, 0.835, 0.026, 0.03), (0.662, 0.832, 0.002, 0.002)], coat, 9)
@@ -468,12 +468,90 @@ def goat():
     return p
 
 
+@part("ladder")
+def ladder():
+    """Bamboo ladder of the lineman, 4.4 m, foot at nought"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    for x in (-0.24, 0.24):
+        p.rod((x, 0, 0), (x * 0.86, 4.4, 0), 0.034, bamboo, 7, 0.027, keep=True)
+    for k in range(13):
+        y = 0.35 + k * 0.32
+        p.rod((-0.27, y, 0.02), (0.27, y, 0.02), 0.017, wood, 5, keep=True)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("bag")
+def bag():
+    """Shopping bag of blue and white stripes, held at nought"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    for k in range(5):
+        a, b = -0.16 + k * 0.064, -0.16 + (k + 1) * 0.064
+        c = Look("3f6fa0" if k % 2 == 0 else "e9e4d6", PLASTER)
+        for z in (-0.07, 0.07):
+            q = [(a, -0.44, z), (b, -0.44, z), (b, -0.15, z * 0.8), (a, -0.15, z * 0.8)]
+            p.quad(q if z > 0 else q[::-1], c)
+    side = Look("3f6fa0", PLASTER)
+    for x in (-0.16, 0.16):
+        q = [(x, -0.44, 0.07), (x, -0.44, -0.07), (x, -0.15, -0.056), (x, -0.15, 0.056)]
+        p.quad(q if x > 0 else q[::-1], side)
+    p.quad([(-0.15, -0.17, 0.055), (0.15, -0.17, 0.055), (0.15, -0.17, -0.055), (-0.15, -0.17, -0.055)], Look("8a5a34", PLASTER))
+    for z in (-0.045, 0.045):
+        p.path([(-0.08, -0.15, z), (-0.04, -0.01, 0), (0.04, -0.01, 0), (0.08, -0.15, z)], 0.007, side, 4, keep=True)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("tyre")
+def tyre():
+    """Motorcycle tyre in the hand"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    p.path([(math.cos(t) * 0.27, -0.27 + math.sin(t) * 0.27, 0) for t in [k / 18 * math.tau for k in range(19)]], 0.042, black, 7, keep=True)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("dhol")
+def dhol():
+    """Drum before the belly, on a strap; nought is the ground under the drummer"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    prof = [(-0.27, 0.13), (-0.2, 0.155), (0, 0.175), (0.2, 0.155), (0.27, 0.13)]
+    for (x0, r0), (x1, r1) in zip(prof, prof[1:]):
+        p.rod((x0, 1.02, 0.08), (x1, 1.02, 0.08), r0, Look("8e3a1f"), 12, r1, keep=True)
+    for s in (-1, 1):
+        p.rod((s * 0.262, 1.02, 0.08), (s * 0.278, 1.02, 0.08), 0.132, Look("eadfc6", PLASTER), 12, caps=True, keep=True)
+    for k in range(6):
+        t = k / 6 * math.tau
+        p.path([(-0.26, 1.02 + math.cos(t) * 0.135, 0.08 + math.sin(t) * 0.135), (0, 1.02 + math.cos(t + 0.25) * 0.182, 0.08 + math.sin(t + 0.25) * 0.182), (0.26, 1.02 + math.cos(t) * 0.135, 0.08 + math.sin(t) * 0.135)], 0.006, Look("f0dca8"), 4, keep=True)
+    p.path([(-0.2, 1.16, 0.02), (-0.14, 1.45, -0.14), (0.02, 1.5, -0.24)], 0.014, Look("c8302a"), 5, keep=True)
+    LITE[0] = LITE_was
+    return p
+
+
+@part("garland")
+def garland():
+    """Roses and gold paper round the neck of the groom"""
+    p = Part()
+    LITE_was, LITE[0] = LITE[0], False
+    for k in range(17):
+        t = k / 16 * math.tau
+        x, y, z = math.sin(t) * 0.135, 1.2 + math.cos(t) * 0.27, 0.15 - 0.17 * max(0, math.cos(t)) ** 1.2
+        ball(p, x, y, z, 0.036, Look("c21f3a" if k % 4 else "ffd45a"))
+    LITE[0] = LITE_was
+    return p
+
+
 @part("goat_leg")
 def goat_leg():
     """Hangs from its hip at nought"""
     p = Part()
     coat = Look("7a4a2b", PLASTER)
-    p.rod((0, 0.06, 0), (0, -0.2, -0.01), 0.045, coat, 7, 0.024, keep=True)
+    p.rod((0, 0.13, 0), (0, 0.02, 0.005), 0.05, coat, 9, 0.058, keep=True)
+    p.rod((0, 0.02, 0.005), (0, -0.2, -0.01), 0.058, coat, 9, 0.024, keep=True)
     p.rod((0, -0.2, -0.01), (0, -0.4, 0.0), 0.022, Look("e8dcc6", PLASTER), 7, 0.018, keep=True)
     p.rod((0, -0.4, 0.0), (0, -0.44, 0.008), 0.024, Look("2b2320"), 7, 0.027, caps=True, keep=True)
     return p

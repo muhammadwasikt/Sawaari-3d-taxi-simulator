@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { fromFile, game as saved, kept as going, toFile } from '../core/save.ts';
 import { change, settings, type Level, type Settings } from '../core/settings.ts';
-import { dark, debugText, goal, hint, line, place, problem, progress, rate, reward, screen, speed, talk, useCell, type Screen } from '../core/store.ts';
+import { dark, debugText, found, goal, hint, line, place, problem, progress, rate, reward, screen, speed, talk, useCell, type Screen } from '../core/store.ts';
 import type { Game } from '../game.ts';
 import { input } from '../player/input.ts';
 import { apple, canPrompt, install, installed, kept } from '../pwa/keep.ts';
 import { BigMap, MiniMap } from './Maps.tsx';
 import { back, hear, startNav } from './nav.ts';
+import { FIND_STAR, FOR_A_STAR, JOBS, SIDE_STAR } from '../missions/jobs.ts';
 import { HINTS, INSTALL, KEYS, THUMBS, TIPS } from './text.ts';
 import { Touch } from './Touch.tsx';
 
@@ -17,7 +18,7 @@ export function App({ game }: { game?: Game }) {
   const [from, setFrom] = useState<Screen>('menu');
   const open = (s: Screen) => { setFrom(screen.get()); go(s); };
   // What B, Esc and Back do on this screen
-  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from), install: () => go(from), anew: () => go('menu'), talk: () => { game?.answer(false); go('play'); }, reward: () => go('play') }[now as string] ?? (() => {});
+  back.do = { pause: () => go('play'), map: () => go(from), settings: () => go(from), credits: () => go(from), install: () => go(from), anew: () => go('menu'), progress: () => go(from), talk: () => { game?.answer(false); go('play'); }, reward: () => go('play') }[now as string] ?? (() => {});
   useEffect(() => {
     if (!game) return;
     hear((k) => { game.sound.wake(); game.sound.tick(k); });
@@ -42,12 +43,13 @@ export function App({ game }: { game?: Game }) {
     case 'title': return <button className="title" onClick={() => { game?.sound.wake(); go('menu'); }}><Logo /><span className="press">{coarse() ? 'Tap to start' : 'Press any key'}</span></button>;
     case 'menu': return <MainMenu game={game} open={open} />;
     case 'anew': return <Menu name="Start again?" note="Your money and your finished jobs will be gone." items={[['Keep playing', () => void game?.enter(false).then(() => go('play'))], ['Start again', () => void game?.enter(true).then(() => go('play'))]]} />;
+    case 'progress': return <Panel name="Sector 1">{game && <Progress game={game} />}</Panel>;
     case 'talk': return game ? <Talk game={game} /> : null;
     case 'reward': return <Reward />;
     case 'install': return <Panel name="Install"><div className="roll"><p>{apple ? INSTALL.apple : INSTALL.other}</p><p>{INSTALL.why}</p></div></Panel>;
-    case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ...(game?.missions.now ? [['Give up the job', () => { game.giveUp(); go('play'); }] as [string, () => void]] : []), ['Settings', () => open('settings')]]} />;
+    case 'pause': return <Menu name="Paused" items={[['Resume', () => go('play')], ['Map', () => open('map')], ['Sector 1', () => open('progress')], ...(game?.missions.now ? [['Give up the job', () => { game.giveUp(); go('play'); }] as [string, () => void]] : []), ['Settings', () => open('settings')]]} />;
     case 'play': return game ? <Hud game={game} open={open} /> : null;
-    case 'map': return <Panel name="Map" wide>{game && <BigMap pack={game.pack} />}</Panel>;
+    case 'map': return <Panel name="Map" wide>{game && <BigMap pack={game.pack} seen={seen(game)} />}</Panel>;
     case 'settings': return <SettingsPanel />;
     case 'credits': return <Panel name="Credits"><Credits licence={game?.pack.licence ?? ''} /></Panel>;
     case 'error': return <Failure />;
@@ -155,6 +157,26 @@ function Credits({ licence }: { licence: string }) {
   );
 }
 
+const seen = (game: Game) => { const s = saved.get().found; return game.finds.filter((f) => s.includes(f.id)); };
+
+function Star({ on }: { on: boolean }) { return <svg className={`star${on ? ' on' : ''}`} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6l3 6.9 7.4.6-5.6 4.9 1.7 7.3L12 17.5 5.5 21.3l1.7-7.3L1.6 9.1 9 8.5z" /></svg>; }
+
+/** The three stars of the sector and what is still wanted for them */
+function Progress({ game }: { game: Game }) {
+  const s = useCell(saved), t = game.tally;
+  return (
+    <div className="roll stars">
+      <h3><Star on={t.stars[0]} />Story jobs: {Math.min(t.story, FOR_A_STAR)} of {FOR_A_STAR}</h3>
+      <p>{JOBS.filter((j) => !j.side && s.jobs[j.id]).map((j) => j.name).join(', ') || 'Look for the amber lozenges.'}</p>
+      <h3><Star on={t.stars[1]} />Side jobs: {Math.min(t.side, SIDE_STAR)} of {SIDE_STAR}</h3>
+      <p>Teal lozenges. The same people have new errands every time.</p>
+      <h3><Star on={t.stars[2]} />Places found: {t.finds} of {FIND_STAR}</h3>
+      <p>{seen(game).map((f) => f.name).join(', ') || 'Nobody tells you where they are. Look round.'}</p>
+      <p className="hint">Two stars will open Sector 2. It is being built and is not in the game yet.</p>
+    </div>
+  );
+}
+
 /** The talk before a job: one line after the other, then yes or no */
 function Talk({ game }: { game: Game }) {
   const t = useCell(talk), [n, setN] = useState(0), last = !t || n >= t.lines.length - 1;
@@ -195,12 +217,13 @@ function Reward() {
   if (!r) return null;
   return (
     <main className={`won${r.ok ? '' : ' lost'}`}>
-      <h1><span>{r.ok ? 'Job done' : 'Too late'}</span></h1>
+      <h1><span>{r.star ? 'A star!' : r.ok ? 'Job done' : 'Not today'}</span></h1>
       <p className="says">{r.late}</p>
       {r.ok && <>
         <p className="sum">Rs {pay}</p>
         <p className="deal">{r.tip ? `Rs ${r.tip} of it on top for good work. ` : ''}{clock(r.seconds)}{r.best ? ', your best time' : ''}. In your pocket: Rs {money}.</p>
-        <div className="steps" role="img" aria-label={`${r.done} of ${r.need} story jobs for the first star`}>{Array.from({ length: r.need }, (_, i) => <i key={i} className={i < r.done ? 'on' : ''} style={{ '--i': i } as React.CSSProperties} />)}<span>{r.done} of {r.need} jobs to the first star</span></div>
+        {r.star && <p className="earned"><Star on />{r.star}</p>}
+        <div className="steps" role="img" aria-label={`${r.done} of ${r.need} jobs for a star`}>{Array.from({ length: r.need }, (_, i) => <i key={i} className={i < r.done ? 'on' : ''} style={{ '--i': i } as React.CSSProperties} />)}<span>{Math.min(r.done, r.need)} of {r.need} jobs to a star</span></div>
       </>}
       <nav className="menu-like"><button ref={first} onClick={() => go('play')}>Back to the street</button></nav>
     </main>
@@ -212,7 +235,7 @@ export function Dark() { return <div className={`dark${useCell(dark) ? ' on' : '
 /** Hints that are no offer to press something */
 const NO = ['slower', 'noRoom'];
 function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
-  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), fps = useCell(rate), v = useCell(speed), g = useCell(goal), said = useCell(line), { money } = useCell(saved);
+  const street = useCell(place), debug = useCell(debugText), say = useCell(hint), fps = useCell(rate), v = useCell(speed), g = useCell(goal), said = useCell(line), here = useCell(found), { money } = useCell(saved);
   return (
     <>
       <Touch />
@@ -221,12 +244,14 @@ function Hud({ game, open }: { game: Game; open: (s: Screen) => void }) {
         <p className="where"><b>Sector 1</b>{street && <span key={street} dir="auto">{street}</span>}</p>
         <p className="money">Rs {money.toLocaleString('en')}</p>
         {g && <p className={`goal${g.left >= 0 && g.left < 30 ? ' hurry' : ''}`}><b key={g.text}>{g.text}</b><span>{g.far >= 0 && `${g.far} m`}{g.left >= 0 && <em>{clock(g.left)}</em>}</span>{g.meter && <span className="meter"><i><u style={{ transform: `scaleX(${g.meter.v})` }} /></i>{g.meter.word}: {g.meter.note}</span>}</p>}
-        {said && <p className="line" key={said.says} role="status"><b>{said.who}</b>{said.says}</p>}
+        {here && <p className="found" role="status" key={here.name}>{here.star && <span className="count">A star!</span>}<b>{here.name}</b><span>{here.says}</span><span className="count">{here.n} of {FIND_STAR} places, Rs 50</span></p>}
+        {said && !here && <p className="line" key={said.says} role="status"><b>{said.who}</b>{said.says}</p>}
         <button className="stop" onClick={() => go('pause')} aria-label="Pause"><i /><i /></button>
         {say && <p className={`say${!NO.includes(say) ? ' key' : ''}`}>{!coarse() && !NO.includes(say) && <kbd>E</kbd>}{HINTS[say]}</p>}
         {v >= 0 && <p className="speed"><b>{v}</b>km/h</p>}
         {fps && !debug && <output className="debug">{fps}</output>}
         {debug && <output className="debug">{debug}</output>}
+        {g?.meter?.lean !== undefined && <div className="balance" role="img" aria-label={`Ladder leans ${g.meter.lean > 0 ? 'right' : 'left'}`}><i className={Math.abs(g.meter.lean) > 0.6 ? 'bad' : ''} style={{ transform: `translateX(${g.meter.lean * 100}%)` }} /></div>}
       </div>
     </>
   );
