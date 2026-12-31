@@ -304,7 +304,7 @@ def cap(d, colour=(0.85, 0.83, 0.78)):
     d.sheet(np.array(G), np.array([[W(head=1)] * 22] * 4), FIXED, colour, both=True)
 
 
-def beard(d, colour, long=0.0):
+def beard(d, colour, tone, long=0.0):
     """The jaw once more, a few millimetres out, in the colour of hair"""
     b = d.b
     h = b.v[b.of("head")]
@@ -313,14 +313,25 @@ def beard(d, colour, long=0.0):
     c = b.v[b.tri].mean(1)
     n = b.nor.mean(1)
     on = (b.main[b.tri] == BID["head"]).all(1) & (c[:, 2] < chin + 0.03 + 0.95 * np.maximum(0, np.abs(c[:, 0]) - 0.03)) & (c[:, 2] > chin - 0.02) & (c[:, 1] < front + 0.115)
+    grey = np.asarray(colour)
     t = b.tri[on].reshape(-1)
     nor = b.nor[on].reshape(-1, 3)
     p = b.v[t] + nor * 0.006
     p[:, 2] -= long * smooth(front + 0.09, front + 0.02, p[:, 1]) * smooth(chin + 0.03, chin - 0.01, p[:, 2])
-    d.add(p, nor, np.tile([CLOTH[0] + 0.1, CLOTH[1] + 0.05], (len(p), 1)), colour, FIXED, b.w[t])
+    # Towards its edge it thins out: the colour of the skin beneath comes through, and there it lies on the skin
+    v = b.v[t]
+    edge = chin + 0.03 + 0.95 * np.maximum(0, np.abs(v[:, 0]) - 0.03) - v[:, 2]
+    full = smooth(-0.004, 0.024, edge + 0.006 * np.sin(v[:, 0] * 900 + v[:, 2] * 700)) * smooth(front + 0.118, front + 0.085, v[:, 1])
+    p = p - nor * (0.0052 * (1 - full))[:, None]
+    px = np.asarray(b.image.convert("RGB"), float) / 255
+    uv = b.uv[on].reshape(-1, 2)
+    under = px[np.clip(((1 - uv[:, 1]) * px.shape[0]).astype(int), 0, px.shape[0] - 1), np.clip((uv[:, 0] * px.shape[1]).astype(int), 0, px.shape[1] - 1)] ** 2 * np.asarray(tone)
+    strands = 0.82 + 0.3 * np.abs(np.sin(v[:, 0] * 620 + np.sin(v[:, 2] * 260) * 2))
+    dye = under * (1 - full)[:, None] + grey * (full * strands)[:, None]
+    d.add(p, nor, np.tile([CLOTH[0] + 0.1, CLOTH[1] + 0.05], (len(p), 1)), dye, FIXED, b.w[t])
 
 
-SLEEVE = {"man_a": 1.45, "man_b": 1.92, "man_c": 1.95, "officer": 0.72, "woman_a": 1.9, "woman_b": 1.9, "woman_c": 0.75}
+SLEEVE = {"man_a": 1.45, "man_b": 1.92, "man_c": 1.95, "woman_a": 1.9, "woman_b": 1.9, "woman_c": 0.75}
 
 
 def cut(b, faces, planes=(), offset=0.0, calm=0):
@@ -702,7 +713,7 @@ def dressed(b, kind, tone):
     if kind in ("elder", "kurta"):
         if kind == "elder":
             cap(d)
-        beard(d, (0.6, 0.58, 0.55) if kind == "elder" else (0.035, 0.028, 0.024), 0.04 if kind == "elder" else 0.02)
+        beard(d, (0.42, 0.4, 0.37) if kind == "elder" else (0.035, 0.028, 0.024), tone, 0.04 if kind == "elder" else 0.02)
     return d
 
 
@@ -745,7 +756,7 @@ CAST = {  # name: body, clothes, tone of the skin (linear, on the picture)
     "man_kameez": ("man_a", "kameez", (0.7, 0.58, 0.49)),
     "man_kurta": ("man_c", "kurta", (0.76, 0.64, 0.54)),
     "man_jacket": ("man_b", "jacket", (1.45, 1.3, 1.18)),
-    "man_elder": ("officer", "elder", (0.66, 0.54, 0.45)),
+    "man_elder": ("man_a", "elder", (0.6, 0.48, 0.39)),
     "man_shirt": ("man_c", "shirt", (0.72, 0.6, 0.51)),
     "man_shirt2": ("man_a", "shirt", (0.64, 0.53, 0.45)),
     "woman_abaya": ("woman_b", "abaya", (0.8, 0.7, 0.62)),
@@ -973,7 +984,7 @@ def put(a, kind):
 
 
 bodies, picture, all_rows, preview = {}, Image.new("RGBA", (4 * CELL, ROWS * CELL)), [], []
-order = ["man_a", "man_b", "man_c", "officer", "woman_a", "woman_b", "woman_c"]
+order = ["man_a", "man_b", "man_c", "woman_a", "woman_b", "woman_c"]
 weave = 235 + (rng.random((CELL // 4, CELL)) * 20)
 for i, n in enumerate(order):
     b = bodies[n] = Body(n)

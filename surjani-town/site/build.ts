@@ -15,8 +15,8 @@ const esc = (s: string) => s.replace(/&(?!#?\w+;)/g, '&amp;').replace(/"/g, '&qu
 const plain = (s: string) => s.replace(/<\/(h\d|p|li|tr|table)>/g, '\n').replace(/<\/(td|th)>/g, ' | ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 
 const CSS = `
-@font-face{font-family:Anton;src:url(/site/anton.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Rubik;src:url(/site/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:Anton;src:url(/site/anton.woff2) format("woff2");font-display:optional}
+@font-face{font-family:Rubik;src:url(/site/rubik.woff2) format("woff2");font-weight:300 900;font-display:optional}
 @font-face{font-family:Fall;src:local("Arial");size-adjust:104%}
 :root{--soot:#1c1210;--earth:#2a1a17;--cream:#fff1d6;--soft:#d9c6aa;--amber:#ffb52e;--red:#c8402b;--teal:#2fb3a0;--pad:clamp(18px,5vw,72px)}
 *{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -60,7 +60,7 @@ function shell(p: { path: string; title: string; about: string; main: string; da
   const url = `${BASE}/${p.path ? `${p.path}/` : ''}`, main = ['how-to-play', 'sectors', 'vehicles', 'phones-and-offline', 'about'];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.title)}</title><meta name="description" content="${esc(p.about)}">${OPEN ? '' : '<meta name="robots" content="noindex">'}
 ${BASE ? `<link rel="canonical" href="${url}"><meta property="og:url" content="${url}"><meta property="og:image" content="${BASE}/site/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-<meta property="og:type" content="website"><meta property="og:site_name" content="Surjani Town"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.about)}"><meta name="theme-color" content="#1c1210"><link rel="icon" href="/play/icon-192.png"><link rel="preload" href="/site/anton.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website"><meta property="og:site_name" content="Surjani Town"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.about)}"><meta name="theme-color" content="#1c1210"><link rel="icon" href="/play/icon-192.png"><link rel="preload" href="/site/anton.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/site/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>${CSS}</style>${ld(p.data)}</head><body><a class="skip" href="#main">Skip to content</a>
 <header class="top"><a class="brand" href="/">Surjani <b>Town</b></a><nav aria-label="Main">${main.map((m) => `<a href="/${m}/"${m === p.path ? ' aria-current="page"' : ''}>${PAGES.find((q) => q.path === m)!.name}</a>`).join('')}</nav><a class="go" href="/play/">Play now</a></header>
 <main id="main">${p.main}</main>

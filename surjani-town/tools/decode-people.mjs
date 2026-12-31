@@ -14,7 +14,7 @@ const { default: sharp } = await load('sharp');
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-for (const n of ['man_a', 'man_b', 'man_c', 'officer', 'medic_b', 'woman_a', 'woman_b', 'woman_c']) {
+for (const n of ['man_a', 'man_b', 'man_c', 'woman_a', 'woman_b', 'woman_c']) {
   const d = await io.read(path.join(process.argv[2], `${n}.glb`));
   await d.transform(dequantize());
   for (const e of d.getRoot().listExtensionsUsed()) if (/meshopt|webp|quantization/.test(e.extensionName)) e.dispose();

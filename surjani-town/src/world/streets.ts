@@ -168,7 +168,7 @@ export function planStreets(pack: SectorPack, houses: House[]): Streets {
         const to = Math.atan2(-nx, -nz), seed = Math.floor(r() * 1e9);
         post(px + nx * 1.15 + dx * 0.3, pz + nz * 1.15 + dz * 0.3, to, r() < 0.5 ? 'talk' : 'idle', seed);
         const guests = busy ? 1 + Math.floor(r() * 2) : r() < 0.35 ? 0 : r() < 0.7 ? 1 : 2;
-        for (let g = 0; g < guests; g++) { const a = (g ? -0.55 : 0.3) + r() * 0.2; post(px - nx * 1.15 + dx * a, pz - nz * 1.15 + dz * a, to + Math.PI, r() < 0.4 ? 'talk' : 'idle', seed + 1 + g, { woman: r() < 0.45 }); }
+        for (let g = 0; g < guests; g++) { const a = (g ? -0.75 : 0.15) + r() * 0.65, far = 1.0 + r() * r() * 1.1; post(px - nx * far + dx * a, pz - nz * far + dz * a, to + Math.PI + (r() - 0.5) * 1.5, r() < 0.4 ? 'talk' : 'idle', seed + 1 + g, { woman: r() < 0.45 }); }
         break;
       }
     }

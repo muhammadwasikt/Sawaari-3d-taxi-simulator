@@ -96,7 +96,7 @@ export class Walkers {
     for (let t = 0; t < (first ? 600 : 10) && this.list.length < want; t++) {
       const way = near[Math.floor(this.r() * near.length)];
       if (!this.good(way)) continue;
-      const s = this.r() * way.length, side = this.r() < 0.5 ? -1 : 1, off = way.w / 2 - 0.35 - this.r() * 0.5;
+      const s = this.r() * way.length, side = this.r() < 0.5 ? -1 : 1, off = way.rank === 2 && this.r() < 0.35 ? this.r() * (way.w / 2 - 1) : way.w / 2 - 0.35 - this.r() * 0.5; // on market roads one also walks in the middle
       Ways.at(way, s, side * off, this.p);
       const far = Math.hypot(this.p.x - x, this.p.z - z);
       if (far > 65 || far < (first ? 3 : 28) || (!first && !hidden(this.p.x, this.p.z))) continue;

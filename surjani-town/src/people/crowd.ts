@@ -72,7 +72,7 @@ export class Crowd {
 
   /** `away` is the distance to the eye */
   add(a: Actor, away: number): void {
-    const s = this.sets.get(a.kind)!, l = s.lods[away < this.circle ? 0 : away < 28 ? 1 : 2];
+    const s = this.sets.get(a.kind)!, l = s.lods[away < this.circle ? 0 : away < 22 ? 1 : 2];
     if (l.n >= ROOM) return;
     const n = l.n++, c = Math.cos(a.heading) * a.size, d = Math.sin(a.heading) * a.size, m = l.m, o = n * 16, ca = Math.cos(a.lean ?? 0), sa = Math.sin(a.lean ?? 0);
     m[o] = c * ca; m[o + 1] = a.size * sa; m[o + 2] = -d * ca; m[o + 3] = 0; m[o + 4] = -c * sa; m[o + 5] = a.size * ca; m[o + 6] = d * sa; m[o + 7] = 0;

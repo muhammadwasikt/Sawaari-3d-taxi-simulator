@@ -149,3 +149,11 @@ Still weak: the points on people of the third round; people inside a shop do not
 - `check-site.mjs`: links, titles, descriptions, one h1, structured data can be read, five sizes from 320 to 2560 px, buttons of 44 px, no file of the game loaded. Home on a line of 1.6 Mbit/s with the processor slowed four times: largest picture after 1.1 s, layout shift 0.005, 171 KB before the film.
 - The pages say what is missing: no jobs, no saving, one sector.
 - Not done: consent tool and advertisements (nothing of the kind is loaded now), measuring of contrast by a tool, reading of Terms and Privacy by a lawyer, pages for later sectors, real address.
+
+## Seventh round: the remarks on round six
+
+- **Why the numbers differed:** crowds come from a row of chance numbers, so a place looks different as the first after loading than as the tenth. `main` alone gave 1,019 k, as the auditor found; in the middle of a series it gave 825 k. Measure the start place alone: `node tools/cost.mjs high main`. Now 819 k (Medium 364 k, Low 144 k): full detail of houses ends at 18 m instead of 26 on High, people get simpler from 22 m instead of 28.
+- Buyers stand at different distances, places and angles. A third of the walkers on market roads walk in the road.
+- Beards thin out towards the edge into the skin beneath and have strands. The elder has another body and face; still a changed Rocketbox head.
+- Website: type is loaded so that nothing moves (layout shift 0.000 in three runs; one version pushed before had 0.251 on a phone).
+- Checks on this state: 16 tests, play on Low without fault (at most 185 k), offline, screens, website, Sawari 247 files the same. Worst of 16 places: Low 168 k, Medium 424 k, High 853 k.
