@@ -8,7 +8,7 @@ export default defineConfig({
   worker: { format: 'es' },
   build: {
     assetsDir: 'play/assets', // below /play/, where the service worker rules
-    rollupOptions: { input: { site: 'index.html', play: 'play/index.html' } },
+    rollupOptions: { input: { play: 'play/index.html' } },
     target: 'es2022', chunkSizeWarningLimit: 6500,
   },
 });

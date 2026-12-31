@@ -141,3 +141,11 @@ Still weak: the points on people of the third round; people inside a shop do not
 - People in full detail are limited (Low 2, Medium 3, High 7): where many stand, the circle of detail gets smaller. On Low only one's own vehicle is drawn in full; sight on Low 200 m instead of 220.
 - Worst of 16 places: Low 197 k, Medium 426 k, High 887 k. Ten-minute test on Low: 194 k at most, for the first time inside the budget; no fault. The numbers change a little from run to run with who passes by.
 - `check-lanes.py` is run like the packer: `python3 tools/check-lanes.py <raw-dir> 1 --buildings <buildings.json>`; the raw folder comes from `python3 tools/fetch-overture.py <cache>`, the buildings from `python3 tools/fetch-open-buildings.py <cache>`.
+
+## G4, second part: the website
+
+- `site/` writes 14 pages (home, 13 others) and a 404 into `dist/` at every build: `pages.ts` holds the text, `facts.ts` counts the numbers from the pack, `build.ts` draws. Plain HTML, complete without JavaScript; the only script starts the film, late, and not for reduced motion, data saving or slow lines. The film can be paused.
+- Pictures (`tools/site-pictures.mjs`) and the 15.6 s film (`tools/film.mjs`, 2.7 MB MP4, 2.4 MB WebM) come from the running game.
+- `check-site.mjs`: links, titles, descriptions, one h1, structured data can be read, five sizes from 320 to 2560 px, buttons of 44 px, no file of the game loaded. Home on a line of 1.6 Mbit/s with the processor slowed four times: largest picture after 1.1 s, layout shift 0.005, 171 KB before the film.
+- The pages say what is missing: no jobs, no saving, one sector.
+- Not done: consent tool and advertisements (nothing of the kind is loaded now), measuring of contrast by a tool, reading of Terms and Privacy by a lawyer, pages for later sectors, real address.

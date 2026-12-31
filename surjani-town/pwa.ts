@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
+import { buildSite } from './site/build.ts';
 
 /** After the build: packs the .bin files (hosts do not compress them) and writes the service worker with the list of all files of the game. */
 export function offline(): Plugin {
@@ -21,6 +22,7 @@ export function offline(): Plugin {
           files[at === '/play/index.html' ? '/play/' : at] = createHash('sha256').update(fs.readFileSync(full)).digest('hex').slice(0, 12);
         }
       };
+      buildSite(out);
       walk('');
       fs.writeFileSync(path.join(out, 'play/sw.js'), fs.readFileSync(path.join(import.meta.dirname, 'src/pwa/sw.js'), 'utf8').replace('__FILES__', JSON.stringify(files)));
     },

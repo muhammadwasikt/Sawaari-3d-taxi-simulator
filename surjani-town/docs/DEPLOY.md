@@ -21,5 +21,18 @@ Button names were taken from search results of Cloudflare's documentation on 202
 ## For the builder
 
 - `npm run build` writes `dist/`; `pwa.ts` packs the `.bin` files and writes the list of files into `play/sw.js`.
-- `public/_headers` keeps every page out of search engines. Take the `X-Robots-Tag` line, and the `noindex` in both pages, out when the website is ready, not before.
+- Every page is kept out of search engines until `SITE_INDEX` is set (below). `/play/` keeps its own noindex.
 - Checked with `wrangler deploy --dry-run` and `wrangler dev`: headers, redirect of `/play`, 404.
+
+## Settings for later
+
+Set in the Cloudflare project under Settings, Build, as build variables; each is optional and takes effect with the next build.
+
+| Name | Meaning |
+| --- | --- |
+| `SITE_URL` | The final address, `https://...` without a slash at the end. Gives canonicals, share pictures and the sitemap their address |
+| `SITE_INDEX` | `1` lets search engines in, only together with `SITE_URL`. Without it every page and header says noindex |
+| `SITE_EMAIL` | The address on the contact page. Without it the page points to the contact page of Sawari |
+| `SITE_ADS` | `pub-...`, writes `ads.txt`. No advertisement is built in yet |
+
+`node tools/check-site.mjs` checks links, titles, sizes and weight of the website after a build.
