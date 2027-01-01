@@ -4,7 +4,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import { level } from '../core/settings.ts';
+import { level, LEVELS } from '../core/settings.ts';
 import type { House } from './house.ts';
 
 /** The fine picture: light from a photographed sky, physically based surfaces, people from the originals. For now only in the sample (?sample). */
@@ -13,6 +13,7 @@ export const SAMPLE = typeof location !== 'undefined' && new URLSearchParams(loc
 export const FINE = SAMPLE && level() !== 'low';
 /** What each level gets of the fine picture. cascades, dots of a shadow map, contact shade, figures in full detail, metres to which people cast */
 const HAVE = { low: { cascades: 0, dots: 0, contact: 0, figures: 0 }, medium: { cascades: 2, dots: 2048, contact: 0, figures: 2 }, high: { cascades: 2, dots: 3072, contact: 9, figures: 3 }, ultra: { cascades: 3, dots: 4096, contact: 34, figures: 3 } };
+if (FINE) LEVELS.high.detail = 8; // from there on gates and windows are pictures with relief
 export const have = HAVE[SAMPLE ? level() : 'low'];
 
 /** Towards the sun of the photographed sky */

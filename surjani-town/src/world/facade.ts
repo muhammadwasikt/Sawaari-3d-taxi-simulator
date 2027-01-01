@@ -1,6 +1,7 @@
 import { random } from '../core/random.ts';
 import { PARAPET, STOREY, type House } from './house.ts';
-import { dye, L } from './layers.ts';
+import { FRONTS } from './fronts.ts';
+import { dye, L, type Colour } from './layers.ts';
 import { frame, type Frame, type Paint, type Sink } from './sink.ts';
 
 const RAW: Paint = { layer: L.CEMENT, colour: dye('#d2cbbd') };
@@ -9,6 +10,11 @@ const ROOF: Paint = { layer: L.CEMENT, colour: dye('#cfc6b5') };
 const LEDGE: Paint = { layer: L.CEMENT, colour: dye('#e2dac9') };
 const DARK: Paint = { layer: L.PLAIN, colour: dye('#1b1c1f') };
 const GLASS: Paint = { layer: L.GLASS, colour: dye('#2b3a42') };
+/** The picture of a gate, a door or a window, tinted like the thing itself; where the kit has bigger edges than the hole, it covers them too */
+function flatFront(s: Sink, f: Frame, part: string, x: number, y: number, z: number, colour: Colour, dim = 1): void {
+  const p = FRONTS[part];
+  if (p) s.quad(f, [x + p[4], y + p[6], z, x + p[5], y + p[6], z, x + p[5], y + p[7], z, x + p[4], y + p[7], z], { layer: L.FRONT, colour }, [dim, dim, dim, dim], [p[0], p[1], p[2], p[1], p[2], p[3], p[0], p[3]]);
+}
 const DEEP = 0.12;
 
 type Hole = [x0: number, x1: number, y0: number, y1: number];
@@ -97,7 +103,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
     // Rooms go into the wall; from some way off a flat picture must do
     if (lod === 1 && shop) s.quad(f, [o.x - 1.2, g0, z0 + 0.03, o.x + 1.2, g0, z0 + 0.03, o.x + 1.2, g0 + 2.5, z0 + 0.03, o.x - 1.2, g0 + 2.5, z0 + 0.03],
       o.part === 'shop_shut' ? { layer: L.SHUTTER, colour: palette[2] } : { layer: L.GOODS, colour: [0.72, 0.7, 0.66] }, null, o.part === 'shop_shut' ? null : goodsUv(o.part));
-    else if (lod === 1 && window) s.wall(f, o.x - o.w / 2, o.x + o.w / 2, g0 + o.y, g0 + o.y + o.h, z0 + 0.03, GLASS);
+    else if (lod === 1) flatFront(s, f, o.part, o.x, g0 + o.y, z0 + 0.03, palette[window ? 1 : 2]);
     else s.part(o.part + suffix, f, o.x, g0 + o.y, z0 + (shop || window ? 0 : inset), palette);
   }
   if (lod === 0 && h.kind === 'house' && (h.seed & 3) < 2) { // electricity meter beside the gate
@@ -107,7 +113,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
   for (const i of vents) {
     const o = h.openings[i];
     if (lod === 0) s.part(i % 2 ? 'vent_a' : 'vent_b', f, o.x, g0 + o.h + 0.05, z0 - 0.05, palette);
-    else s.wall(f, o.x - 1.3, o.x + 1.3, g0 + o.h + 0.08, g0 + o.h + 0.6, z0 + 0.03, DARK);
+    else flatFront(s, f, i % 2 ? 'vent_a' : 'vent_b', o.x, g0 + o.h + 0.05, z0 + 0.025, palette[1]);
   }
 
   // ---- under the overhang
@@ -136,8 +142,8 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
       const rails = Math.max(1, Math.round(2 * w - 0.2)), span = (2 * w - 0.2) / rails;
       if (lod === 0) for (let i = 0; i < rails; i++) s.part(h.rail, f, -w + 0.1 + (i + 0.5) * span, y0 + 0.02, -0.13, palette, { sx: span });
       else if (h.rail !== 'rail_a') s.wall(f, -w, w, y0, y0 + 0.95, -0.04, { layer: L.PLASTER, colour: palette[0] });
-      s.wall(f, -0.5, 0.5, y0, y0 + 2.1, back + 0.03, { layer: L.METAL, colour: palette[2] }, 0.6, 0.5);
-      if (2 * w > 5) for (const sx of [-1, 1]) s.wall(f, sx * w * 0.6 - 0.55, sx * w * 0.6 + 0.55, y0 + 0.9, y0 + 2.1, back + 0.03, GLASS, 0.7, 0.6);
+      flatFront(s, f, 'door_a', 0, y0, back + 0.03, palette[2], 0.55);
+      if (2 * w > 5) for (const sx of [-1, 1]) flatFront(s, f, 'window_b', sx * w * 0.6, y0 + 0.9, back + 0.03, palette[1], 0.65);
       continue;
     }
     const name = bare && (h.seed >> k) & 1 ? 'window_hole' : h.window;
@@ -149,7 +155,7 @@ export function buildHouse(s: Sink, h: House, lod: 0 | 1 | 2): void {
       if (!bare && r() < 0.35) s.part('aircon', f, xs[Math.floor(r() * n)] + 1.12, y0 + 0.5, 0, palette);
     } else {
       s.wall(f, -w, w, y0, y1, 0, paint);
-      for (const x of xs) s.wall(f, x - 0.65, x + 0.65, y0 + 1, y0 + 2.2, 0.03, bare ? DARK : GLASS);
+      for (const x of xs) flatFront(s, f, name, x, y0 + 1, 0.03, palette[1]);
     }
   }
   if (h.bands && h.upper !== 'raw') for (let k = 0; k < floors; k++) { const y = g1 + k * STOREY; s.box(f, -w - 0.02, w + 0.02, y - 0.12, y + 0.12, -0.02, 0.09, trim, 'f'); }

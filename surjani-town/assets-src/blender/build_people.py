@@ -944,7 +944,7 @@ def lighter(d, count):
     out = Dress(d.b)
     for (pos, nor, uv, col, slot, w, _), size in zip(pieces, total):
         n = len(pos) // 3
-        share = min(1, count * size / sum(total) / n)
+        share = min(1, max(count * size / sum(total), min(n, 36)) / n)  # a cap stays a cap
         # The shape is thinned as one closed skin; where the picture has its seams, they are found again afterwards
         _, first, inv = np.unique(np.round(pos, 4), axis=0, return_index=True, return_inverse=True)
         _, sf, sv = np.unique(np.round(np.column_stack([pos, uv * 0.5]), 4), axis=0, return_index=True, return_inverse=True)
@@ -974,10 +974,15 @@ def lighter(d, count):
         mid, up = pos[sf][sv].mean(1), np.cross(pos[sf][sv[:, 1]] - pos[sf][sv[:, 0]], pos[sf][sv[:, 2]] - pos[sf][sv[:, 0]])
         up /= np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-9)
         q = p2[t2]; face = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
-        home = isle[sv[cKDTree(np.column_stack([mid, up * 0.05])).query(np.column_stack([q.mean(1), face * 0.05]))[1], 0]]
+        src = cKDTree(np.column_stack([mid, up * 0.05])).query(np.column_stack([q.mean(1), face * 0.05]))[1]
+        home, look = isle[sv[src, 0]], uv[sf][sv[src]].mean(1)
         k = np.empty(t2.shape, int)
         for i in np.unique(home):
-            own = np.flatnonzero(isle == i); k[home == i] = sf[own[cKDTree(pos[sf[own]]).query(q[home == i].reshape(-1, 3))[1]]].reshape(-1, 3)
+            own = np.flatnonzero(isle == i); of = home == i; m = min(8, len(own))
+            far, near = cKDTree(pos[sf[own]]).query(q[of].reshape(-1, 3), k=m); far, near = far.reshape(-1, m), near.reshape(-1, m)
+            # at a seam two points of the picture share one place: take the one on this triangle's side, or a face would be smeared over the back of the head
+            far = far + 0.03 * np.linalg.norm(uv[sf[own[near]]] - np.repeat(look[of], 3, 0)[:, None], axis=2)
+            k[of] = sf[own[near[np.arange(len(near)), far.argmin(1)]]].reshape(-1, 3)
         t2, k = t2.reshape(-1), k.reshape(-1)
         out.parts.append((p2[t2], nor[k], uv[k], col[k], slot[k], w[k], False))
     return out

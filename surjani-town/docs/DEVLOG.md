@@ -227,3 +227,11 @@ Nothing carried over; only `/play/?sample`.
 - **A fault of the whole game mended:** the light forms of all people had holes in their clothes (`lighter()` in `build_people.py` cut bodies open along the seams of the picture and threw away triangles across them). Seen most on Low, on the weakest phones. Now closed, 2,400 and 615 triangles instead of 2,050 and 477.
 - Fingers at ease; short hair under the edge of the elder's cap; heaps of broken blocks and bricks instead of a brown cloth; chips irregular; shade less brown.
 - Children, more bodies and carrying over wait for the owner.
+
+## G6, fourth round: fronts that stay fronts on every phone
+
+- `tools/pack-fronts.py` draws every gate, door, window and vent of the kit straight from the front into one picture (`textures/22.webp`, 71 KB, with slope 29 KB): relief with its shade, grilles, panes, a dark room with a curtain. The middle form of every house uses it, in the whole game and at every level, one rectangle each. Tint by the house through the alpha channel.
+- Light forms of people once more: no face smeared over the back of the head, caps stay caps. Small brown patches in the hair remain from close behind at Low.
+- Sample, eight views, all passes: **High 793,000 to 933,000** (1 M), **Medium 321,000 to 399,000** (450 k), **Low 107,000 to 131,000** (200 k). High shows real relief within 8 m instead of 18, lighter motorcycles from 7 m.
+- Normal game: Low 95,000 to 150,000, Medium 247,000 to 388,000, High 692,000 to 830,000 at the places measured.
+- Frame rates still unknown. `docs/g6-film.mp4` was drawn before this round; at High it differs only in distant gates and windows.

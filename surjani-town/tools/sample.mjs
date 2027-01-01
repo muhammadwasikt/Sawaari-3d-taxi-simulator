@@ -17,7 +17,7 @@ const level = process.argv[4] ?? 'high';
 const start = async () => { const o = await open(browser, s.url, { level, width: W, height: H, query: 'debug&sample' }); await freeze(o.page); return o; };
 const shot = (page, t, view) => page.evaluate(([t, view]) => {
   const g = globalThis.surjani; g.sample.view = view; g.sample.seek(t);
-  const a = performance.now(); g.frame(0); if (!globalThis.warm) { for (let i = 0; i < 3; i++) g.frame(0); globalThis.warm = 1; }
+  g.frame(0); const a = performance.now(); g.frame(0); // twice: who is near is known from the eye before if (!globalThis.warm) { for (let i = 0; i < 3; i++) g.frame(0); globalThis.warm = 1; }
   return [document.getElementById('view').toDataURL('image/jpeg', 0.93), Math.round(performance.now() - a), Math.round(g.scene.getActiveIndices() / 3000)];
 }, [t, view]);
 const put = (f, d) => fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64'));

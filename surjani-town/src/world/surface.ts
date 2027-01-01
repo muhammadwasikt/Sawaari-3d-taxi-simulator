@@ -138,7 +138,7 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
   baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb;
   baseColor.rgb = mix(baseColor.rgb, dustC, 0.16); normalW = normalize(normalW + vec3(0.0, 0.35, 0.0)); }
 #elif defined(S_PEOPLE)
-{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.45) discard; baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb; }
+{ vec4 t = texture2D(sLeaves, sUV); if (t.a < 0.3) discard; baseColor.rgb = t.rgb * t.rgb * sTint.rgb * sTint.rgb; }
 #elif defined(S_GROUND)
 { vec2 p = vPositionW.xz; vec4 g4 = texture2D(sGround, (p - uBox.xy) * uBox.zw); vec3 d = (g4.rgb * 255.0 - 128.0) / 20.0; float laid = smoothstep(0.35, 0.65, (1.0 - g4.a) * 2.0) * smoothstep(-0.15, 0.25, d.r + 0.35);
   vec3 big = texture(sColour, vec3(p / 47.0, ${L.CLOUDS}.0)).rgb, fine = texture(sColour, vec3(p / 9.0, ${L.CLOUDS}.0)).rgb;
@@ -183,8 +183,13 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
 #endif
   baseColor.rgb = c; }
 #else
-{ float l = floor(sTint.a * 255.0 + 0.5), pl = l > ${PICTURES - 1}.5 ? 0.0 : l;
-  vec3 c = pic(sUV, pl) * sTint.rgb * sTint.rgb;
+{ float l = floor(sTint.a * 255.0 + 0.5), pl = l > 21.5 ? 0.0 : l, front = 0.0, own = 0.0, room = 0.0;
+#ifndef S_CARS
+  if (l == ${L.FRONT}.0) { front = 1.0; pl = 22.0; }
+#endif
+  vec4 t4 = texture(sColour, vec3(sUV, pl));
+  if (front > 0.5) { own = 1.0 - smoothstep(0.78, 0.97, t4.a); room = smoothstep(0.72, 0.55, t4.a); }
+  vec3 c = t4.rgb * t4.rgb * mix(sTint.rgb * sTint.rgb, vec3(1.0), own);
   vec3 a = abs(normalW); vec2 q = a.y > 0.6 ? vPositionW.xz : vec2(a.x > a.z ? vPositionW.z : vPositionW.x, vPositionW.y);
   #ifdef S_CARS
   q = sUV * 2.0; // dust travels with the car
@@ -203,13 +208,13 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
     bald = smoothstep(0.735, 0.745, m); float rim = smoothstep(0.705, 0.735, m) * (1.0 - bald);
     c = mix(c, pic(sUV, ${L.CEMENT}.0) * 0.92, bald) * (1.0 + 0.16 * rim);
     c *= 0.93 + 0.14 * c3.b; }
-  if (l == ${L.METAL}.0 || l == ${L.SHUTTER}.0 || l == ${L.IRON}.0) { // sheet iron: rust from below and in scratches, dust on the lower half, paint bleached above
+  if (l == ${L.METAL}.0 || l == ${L.SHUTTER}.0 || l == ${L.IRON}.0 || (front > 0.5 && sUV.y > 0.42)) { // sheet iron: rust from below and in scratches, dust on the lower half, paint bleached above
     vec3 c2 = texture(sColour, vec3(q / 0.9, ${L.CLOUDS}.0)).rgb, c3 = texture(sColour, vec3(q.yx / 0.33, ${L.CLOUDS}.0)).rgb; float low = smoothstep(1.7, 0.15, vPositionW.y);
     float rust = smoothstep(0.66, 0.73, c2.g * 0.6 + c3.r * 0.4 + 0.16 * low - 0.04);
     c = mix(c, vec3(0.45), 0.10 * c2.b * (1.0 - low)); c = mix(c, vec3(0.42, 0.33, 0.24), 0.30 * low * (0.4 + c2.r));
     c = mix(c, mix(vec3(0.10, 0.045, 0.022), vec3(0.24, 0.11, 0.05), c3.g), rust * 0.85); }
 #endif
-  float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || l > ${PICTURES - 1}.5) ? 0.25 : 1.0;
+  float up = a.y > 0.6 ? 1.0 : 0.0, plain = (l == ${L.SIGNS}.0 || l == ${L.GOODS}.0 || (l > 21.5 && front < 0.5) || room > 0.5) ? 0.25 : 1.0;
   float foot = smoothstep(1.5, 0.0, vPositionW.y + cl.r * 1.1) * (1.0 - up);
   float run = smoothstep(0.42, 0.85, cl.g) * smoothstep(0.2, 0.7, cl.r) * (1.0 - up);
   c *= mix(1.0, 0.8 + 0.34 * cl.b, plain);
@@ -223,11 +228,12 @@ shine = 0.0; paved = 0.0; glow = 0.0; warm = 0.0; dustC = vec3(0.43, 0.33, 0.232
     if (l < 6.5) n += (texture(sSlope, vec3(q / 0.55, ${L.CEMENT}.0)).rg * 2.0 - 1.0) * 0.5; // grain for the near eye
 #endif
     vec3 t = a.y > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-normalW.z, 0.0, normalW.x)), b = a.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-    if (l < 21.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
+    if (l < 21.5 || front > 0.5) normalW = normalize(normalW + t * n.x + b * n.y); shine = (1.0 - s.b) * 0.12; }
 #endif
-  if (l == ${L.GLASS}.0) { shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
+  if (room > 0.0) shine = room * 0.4;
+  if (l == ${L.GLASS}.0 || room > 0.5) { if (front < 0.5) shine = 0.55; vec3 id = floor(vPositionW / vec3(2.6, 3.15, 2.6)); float k = fract(sin(dot(id, vec3(12.98, 78.23, 37.7))) * 43758.5);
     glow = uAir.y * (1.0 - uSky.w) * step(0.42, k) * (0.35 + 0.5 * fract(k * 9.7)); }
-  if (l == ${L.PAINT}.0 || l > 24.5) shine = 0.5;
+  if (l == ${L.PAINT}.0 || (l > 24.5 && front < 0.5)) shine = 0.5;
   if (l == ${L.GLOW}.0) glow = uAir.y * 5.0 * (1.0 - uSky.w);
   if (l == ${L.GOODS}.0) c *= 1.0 + uAir.y * 22.0 * (1.0 - uSky.w);
   if (l == ${L.SIGNS}.0) c *= 1.0 + uAir.y * 5.0 * (1.0 - uSky.w);
@@ -306,6 +312,7 @@ async function pictures(suffix: string, size: number, onBytes: (n: number) => vo
   for (let i = 0; i < PICTURES; i++) {
     const im = await createImageBitmap(blobs[i], { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     g.setTransform(1, 0, 0, -1, 0, size); // the first row of a texture is the lowest
+    g.globalCompositeOperation = 'copy'; // see-through parts must not show the picture before
     g.drawImage(im, 0, 0, size, size);
     all.set(g.getImageData(0, 0, size, size).data, i * size * size * 4);
     im.close();

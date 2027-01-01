@@ -497,7 +497,7 @@ export class Game {
       if (!seen(c.x, c.z, d)) return;
       const s = this.fleet.table[c.kind].size;
       // On weak phones only one's own vehicle is drawn in full: a rickshaw alone is a tenth of the budget
-      this.fleet.add(c, near < 0.5 && !this.riding(c) ? Math.max(16, d / near) : d / near);
+      this.fleet.add(c, near < 0.5 && !this.riding(c) ? Math.max(16, d / near) : (d / near) * (FINE && c.kind === 'motorcycle' ? 2.2 : 1)); // a motorcycle has more spokes than one sees from 7 m, and the fine picture draws it four times
       if (d < 90) this.blobs.add(c.x, c.y, c.z, c.yaw, s[0] * 1.25, s[2] * 1.1, 0.78);
     };
     if (this.stage) { this.stage.forEach((a) => person(a, true)); this.stageCars.forEach(car); }
