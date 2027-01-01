@@ -50,3 +50,28 @@ The present one is good lettering on a dark gradient. It lacks depth, pictures a
 
 ## Limits, to be said openly
 Browser and phone do not give the picture of GTA V. The aim is that nobody says "doll" or "website" any more, and that somebody from Surjani recognises the lane.
+
+# The owner's answer, 2027-01-01
+
+Shown the lane at Medium and Low, the film and interface C, the owner wrote: "these are good, but bring a little more reality". That is taken as: **interface C is chosen; the look is the right way; go one step further, then carry it over to all of Sector 1.** A's painted metal stays for rewards, stars and portraits.
+
+## One step further (R5), first in the lane
+
+What still says "computer" in those pictures, most visible first:
+
+1. **People beside the three.** On Medium the woman falls back to the old plain figure: flat green cloth, stiff shawl. Every person within 12 m on Medium and 25 m on High gets the new kind: printed or woven cloth, folds, true shoes, own face. At least 12 faces, 8 bodies, 20 cloths, mixed by seed; old, young, heavy, thin; then children.
+2. **Cloth and hands live.** Hem of the kameez, dupatta and fringe follow with a little delay (spring bones or a wave driven by the stride). Hands hold things: bag, phone, keys, glass, child's hand. Weight shifts from leg to leg, people look at what passes.
+3. **Ground.** Today an even carpet. Sunken and missing pavers, sand gathered along the walls, tyre tracks, damp patches with a true reflection of sky and houses, drain cover, leaves and wrappers lying on the ground with contact shadow instead of bright chips.
+4. **Motorcycles and rickshaw look like toys.** Dust on the upper sides, scratches, worn seat, cables, chain, chrome that reflects the lane, a cloth on the tank, mirror stickers without brands. Rickshaw: painted flowers, tassels, mirror work, worn hood, driver's things.
+5. **Walls and edges.** Broken corners, crooked lines, patches of other cement, hand marks around the bell, switch boxes with loose wires, a line of washing that moves, curtain in an open door, light in a room, house numbers.
+6. **Plants.** Leaves in several greens, dry ones between, light through them, movement; real pots: paint tins, broken buckets.
+7. **Light.** Coloured bounce from the turquoise and orange walls onto the lane, softer shadow edges farther from the wall, dust in the sunbeam, slight dazzle when looking to the sun. Check the picture against the photos by histogram, not only by eye.
+8. **Camera.** A little breath and sway, soft focus far behind in talks, slight vignette; no heavy effects, all can be switched off.
+9. **Life and sound.** Crows on the cables, a cat, pigeons, a dog asleep in the shade; a man on a step with tea; pressure cooker, television behind a door, hammer, horn two streets away, footsteps by ground. No call to prayer as an effect.
+
+The budgets stay (High 1 M, Medium 450 k, Low 200 k). What is dear on Medium comes as picture and normal map, not as triangles. Low gets 3, 4, 5 and 7 as painted textures.
+
+## Then, without asking again
+- The auditor looks at R5 in the lane, beside the photos and in motion. When passed: carry-over to all of Sector 1, street by street, with profiles and grades as in `STREET_VIEWS.md`: neighbouring lanes differ clearly.
+- At the same time interface C as the real interface: main menu with the player in the living street, cards for now, next and found, HUD, talk, map, garage, settings, rewards; keyboard, pad and touch; 320 px to 4K.
+- After that the evening and the wedding (`audits/G5-level.md`), and Sector 2.
