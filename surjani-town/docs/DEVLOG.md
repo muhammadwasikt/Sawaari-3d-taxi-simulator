@@ -235,3 +235,9 @@ Nothing carried over; only `/play/?sample`.
 - Sample, eight views, all passes: **High 793,000 to 933,000** (1 M), **Medium 321,000 to 399,000** (450 k), **Low 107,000 to 131,000** (200 k). High shows real relief within 8 m instead of 18, lighter motorcycles from 7 m.
 - Normal game: Low 95,000 to 150,000, Medium 247,000 to 388,000, High 692,000 to 830,000 at the places measured.
 - Frame rates still unknown. `docs/g6-film.mp4` was drawn before this round; at High it differs only in distant gates and windows.
+
+## After the audit of the level (G5-level.md)
+
+- Remark 3: while one guards the wedding, the camera stands 0.95 m higher and 1.6 m further back.
+- Remark 4: each of the four side jobs has three more ways of being asked for, taken and thanked; they follow each other and come round again (test).
+- Remarks 1 and 2 (light in the evening, a bigger wedding) touch the look and wait for the owner's decision. Remark 5: side jobs run right on phone size in `check-job phone side`; places and the stars panel on a phone were not looked at again.

@@ -1,5 +1,5 @@
 import { KITE_HIGH, ChaseAct, EscortAct, FareAct, HoldAct, RoundsAct, SeekAct, type Act, type End, type Me, type Plan, type Standing, type Use, type Voice } from './acts.ts';
-import { JOBS, type Job, type Person } from './jobs.ts';
+import { worded, JOBS, type Job, type Person } from './jobs.ts';
 import { Places, type Door, type Wish } from './places.ts';
 import { Router, type Route, type Spot } from './route.ts';
 import type { House } from '../world/house.ts';
@@ -111,7 +111,7 @@ export class Missions {
 
   /** `turn`: how often a side job was done before */
   begin(known: Plan, kept?: Kept, turn = 0): void {
-    const plan = known.job.side ? this.plan(known.job, known.giver, turn) ?? known : known, { job } = plan, v = kept?.v;
+    const plan = known.job.side ? this.plan(worded(known.job, turn), known.giver, turn) ?? known : known, { job } = plan, v = kept?.v;
     const act = job.kind === 'rounds' ? new RoundsAct(plan, job, this.voice, v) : job.kind === 'fare' ? new FareAct(plan, job, this.voice, v)
       : job.kind === 'seek' ? new SeekAct(plan, job, this.voice, this.router, (x, z) => this.news({ is: 'bell', x, z }), v) : job.kind === 'hold' ? new HoldAct(plan, job, this.voice) : job.kind === 'escort' ? new EscortAct(plan, job, this.voice, this.router) : new ChaseAct(plan, job, this.router);
     this.now = { plan, act, used: kept?.used ?? 0 };

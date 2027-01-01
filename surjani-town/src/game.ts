@@ -12,7 +12,7 @@ import { Sound } from './core/sound.ts';
 import { Life, type Will } from './life.ts';
 import { game as saved, fresh, load as loadSave, tally, write as writeSave, type Tally } from './core/save.ts';
 import { findPlaces, type Find } from './missions/finds.ts';
-import { FIND_STAR, FOR_A_STAR, JOBS, SIDE_STAR } from './missions/jobs.ts';
+import { FIND_STAR, FOR_A_STAR, JOBS, SIDE_STAR, worded } from './missions/jobs.ts';
 import { Missions, type Me, type News, type Plan, type Standing } from './missions/run.ts';
 import { turnTo, type Actor } from './people/actor.ts';
 import { dress } from './people/walkers.ts';
@@ -268,7 +268,7 @@ export class Game {
     const plan = this.missions.asks(me);
     if (!plan) { this.missions.use(me); this.people(); return; }
     this.asked = plan;
-    const { job } = plan;
+    const job = worded(plan.job, saved.get().jobs[plan.job.id]?.n ?? 0);
     talk.set({ who: job.giver.name, lines: job.asks, name: job.name, pay: job.pay, tip: job.tip, well: job.well, time: plan.time });
     line.set(null);
     screen.set('talk');
@@ -284,7 +284,7 @@ export class Game {
       if (plan.job.hour !== undefined) void this.evening(plan.job.hour);
       const c = this.cast.find((q) => q.s.who === plan.job.giver);
       if (c) c.speaks = 3;
-      this.tell(plan.job.giver.name, plan.job.yes);
+      this.tell(plan.job.giver.name, this.missions.now!.plan.job.yes);
     }
   }
 
@@ -475,6 +475,7 @@ export class Game {
   private holding = false;
   private inCar: unknown = null;
   private side = 0.42;
+  private over = 0;
   private hand = { x: 0, y: 0, z: 0 };
   private riding(p: CarPose): boolean { const c = this.life.car; return !!c && c.kind === p.kind && Math.hypot(c.x - p.x, c.z - p.z) < 1; }
 
@@ -536,7 +537,9 @@ export class Game {
       // Whoever speaks to the player is not hidden by his back
       const near = this.cast.some((q) => q.speaks > 0 && Math.hypot(q.a.x - me.x, q.a.z - me.z) < 4);
       this.side += ((near ? 1.25 : 0.42) - this.side) * (1 - Math.exp(-dt * 4));
-      this.follow.place(me.x, me.y + 1.5, me.z, 3.1, this.side, dt);
+      // Beside a wedding one looks over the heads of the first row
+      this.over += ((play && m.now?.plan.job.kind === 'escort' ? 1 : 0) - this.over) * (1 - Math.exp(-dt * 1.5));
+      this.follow.place(me.x, me.y + 1.5 + this.over * 0.95, me.z, 3.1 + this.over * 1.6, this.side, dt);
     }
     // Down the street and back again, a little above the heads
     const show = this.showing && !this.free;

@@ -5,7 +5,7 @@ interface Base {
   id: string; name: string; giver: Person; where: Wish;
   /** what the giver says before one decides */ asks: string[]; yes: string;
   /** said when it is done, and when it went wrong */ done: string; late: string;
-  /** small work that is never used up: each time with other doors */ side?: true; /** the hour it plays at */ hour?: number;
+  /** small work that is never used up: each time with other doors */ side?: true; /** other words for the next times, in turn */ again?: { asks: string[]; yes: string; done: string }[]; /** the hour it plays at */ hour?: number;
   pay: number; /** for doing it well: at most so much more */ tip: number; /** what the tip is for, after "up to Rs 150 more" */ well: string;
 }
 /** Things to bring to doors, against the clock */
@@ -88,6 +88,11 @@ export const JOBS: Job[] = [{
   fetch: 'Find a rickshaw', bring: 'Stop beside Mrs Farzana', aboard: 'Bismillah. Not too fast, my son.', ride: 'Take her to the chemist', wait: 'Mrs Farzana is waiting in the rickshaw', pieces: 100, least: 0.3, word: 'Comfort',
   hurt: ['My knee heard that.', 'Is there a fire somewhere?', 'Slowly, slowly. The chemist does not run away.'], calm: 'This is how one drives. Your mother can be proud.',
   done: 'Here we are, in one piece. Keep the change.', late: 'She gets out and walks the rest. It is safer.',
+  again: [
+    { asks: ['The knee is better. Now it is the other one. They talk to each other, I think. A rickshaw, please?'], yes: 'The step is mine until you come back.', done: 'You drove better than last time. I was ready to be brave.' },
+    { asks: ['My daughter rang. She says I must fetch the drops for my eyes. I say I see very well who can drive. You!'], yes: 'Take the one with a soft seat, if there is one.', done: 'The chemist waves already. He knows my knees by name.' },
+    { asks: ['Only the pressure today: they pump up my arm and shake their heads. Will you take me?'], yes: 'Go, go. I count the motorcycles until then.', done: 'Forty one motorcycles. And one good driver.' },
+  ],
   pay: 120, tip: 80, well: 'if she sits well',
 }, {
   kind: 'rounds', id: 'medicine', name: 'Medicine for a door', side: true,
@@ -95,6 +100,11 @@ export const JOBS: Job[] = [{
   asks: ['A bag of medicine, one door, and somebody who waits for it. Will you run?'], yes: 'The name is on the bag. Go!',
   carry: 'bag', stops: [{ who: { name: 'the neighbour', kind: 'woman_dupatta', look: 641 }, where: { from: 160, to: 520 }, goal: 'Medicine to the door', says: 'So quick! May you never need any yourself.' }],
   back: 'Back to the chemist', done: 'Good. The next bag is never far.', late: 'Saleem has sent his nephew after you.',
+  again: [
+    { asks: ['Drops for a grandfather who says he needs none. His wife says he does. Will you bring them?'], yes: 'Give them to her, not to him!', done: 'She has rung me already. He took them, and he complained. All is well.' },
+    { asks: ['The cough has gone round a whole house. One bag, and please do not stay for tea.'], yes: 'Knock, step back, smile.', done: 'Good. And now wash your hands, here is the soap.' },
+    { asks: ['My nephew has a holiday, so the bag has two legs too few. Would you lend it yours?'], yes: 'Left pocket the bag, right pocket the bill. Or the other way.', done: 'Two legs were enough. My nephew needs a whole day for that.' },
+  ],
   pay: 100, tip: 60, well: 'if you are quick', pace: 4.3, spare: 24,
 }, {
   kind: 'rounds', id: 'puncture', name: 'Flat again', side: true,
@@ -102,6 +112,11 @@ export const JOBS: Job[] = [{
   asks: ['Flat! Third time this month. If you fetch me a tube from the tyre man, I can be at work before my boss.'], yes: 'The one with the black fingers. He knows my wheel by heart.',
   carry: 'tyre', from: 1, stops: [{ who: { name: 'the tyre man', kind: 'man_kurta', look: 671 }, where: { shop: 'shop_tyres', from: 60, to: 700 }, goal: 'Fetch a tyre', says: 'For Kashif? I should give him a season ticket.' }],
   back: 'Bring Kashif his tyre', done: 'You are a brother. Now where did I put the pump.', late: 'Kashif has pushed it home.',
+  again: [
+    { asks: ['You will laugh. The front one this time. The back one is as good as new. Could you run to him again?'], yes: 'Tell him I bring sweets one day. He will not believe it.', done: 'One day I buy a bicycle. That has thinner trouble.' },
+    { asks: ['A nail, as long as my finger! I have kept it, look. And now I need a tyre again.'], yes: 'He knows the size. He knows my shoe size too.', done: 'Brother, if you ever have a flat, call somebody who can mend it. Not me.' },
+    { asks: ['My boss says I should live nearer to the tyre man. He meant it as a joke. Will you go?'], yes: 'Greet his children. I have paid for their school.', done: 'On time two days running. They will think I am ill.' },
+  ],
   pay: 110, tip: 60, well: 'if you are quick', pace: 4.2, spare: 26,
 }, {
   kind: 'rounds', id: 'shopping', name: 'A list from Rukhsana', side: true,
@@ -112,8 +127,16 @@ export const JOBS: Job[] = [{
     { who: { name: 'the cook', kind: 'man_elder', look: 702 }, where: { shop: 'shop_kitchen', from: 50, to: 620 }, goal: 'Biryani from the cook', says: 'Hold it level, the potato is on top!' },
     { who: { name: 'the cloth seller', kind: 'man_shirt2', look: 703 }, where: { shop: 'shop_cloth', from: 50, to: 700 }, goal: 'The cloth she ordered', says: 'Blue, as she said. No, she said blue. I am sure.' },
   ], back: 'Back to Rukhsana', done: 'Everything there! The guests will think I had a week.', late: 'The guests got biscuits.',
+  again: [
+    { asks: ['The same guests. They liked it, that was my mistake. The same three shops, will you?'], yes: 'And count the change! I do.', done: 'Everything there. This time I told them it took three days.' },
+    { asks: ['My sister in law comes to look at the kitchen. She says she comes to look at me. Here is the list.'], yes: 'Run as if she stood behind you.', done: 'Quick, into the cupboard with it. We live like this always, yes?' },
+    { asks: ['Nobody comes today. For once I cook for us. But from nothing comes nothing, so: the list!'], yes: 'Take your time. No, do not, I am hungry.', done: 'Sit down, there is a plate for you. No arguing in my kitchen.' },
+  ],
   pay: 160, tip: 80, well: 'if you are quick', pace: 4.2, spare: 40,
 }];
+
+/** A side job in the words of this time: `turn` is how often it was done before */
+export function worded<T extends Job>(job: T, turn: number): T { const n = (job.again?.length ?? 0) + 1, k = turn % n; return k ? { ...job, ...job.again![k - 1] } : job; }
 
 /** Story jobs that a sector needs for its first star */
 export const FOR_A_STAR = 6;

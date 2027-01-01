@@ -9,7 +9,7 @@ import { dealOut } from '../world/blocks.ts';
 import type { SectorPack } from '../world/pack.ts';
 import type { ChaseAct, EscortAct, FareAct, HoldAct, Me, SeekAct } from './acts.ts';
 import { findPlaces } from './finds.ts';
-import { FIND_STAR, FOR_A_STAR, JOBS } from './jobs.ts';
+import { FIND_STAR, FOR_A_STAR, JOBS, worded } from './jobs.ts';
 import { Missions, type News } from './run.ts';
 
 const file = (n: string) => JSON.parse(fs.readFileSync(new URL(`../../public/packs/${n}.json`, import.meta.url), 'utf8'));
@@ -249,4 +249,14 @@ test('a save file is taken only when it makes sense', () => {
   for (const bad of [null, 'x', {}, { ...good, version: 2 }, { ...good, money: -1 }, { ...good, money: NaN }, { ...good, jobs: { '__proto__x!': { n: 1, best: 1 } } }, { ...good, jobs: { tea: { n: 'a', best: 1 } } }]) assert.equal(read(bad), null);
   assert.equal(read({ ...good, job: { id: 'tea', used: 1, v: [NaN] } })!.job, null);
   assert.equal(read({ ...good, at: { x: 1e9, z: 0, yaw: 0 } })!.at, null);
+});
+
+test('side jobs speak in other words the next times, and come round again', () => {
+  for (const j of JOBS.filter((q) => q.side)) {
+    const said = [0, 1, 2, 3].map((n) => worded(j, n));
+    for (const k of ['yes', 'done'] as const) assert.equal(new Set(said.map((q) => q[k])).size, 4);
+    assert.equal(new Set(said.map((q) => q.asks.join())).size, 4);
+    assert.equal(worded(j, 4), j);
+    assert.ok(said.every((q) => q.giver === j.giver && q.pay === j.pay));
+  }
 });
