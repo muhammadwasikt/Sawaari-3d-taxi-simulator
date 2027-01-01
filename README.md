@@ -2,7 +2,7 @@
 
 A taxi game for the browser: four cities on real street maps (New York, London, Tokyo, Cairo), nine vehicles to buy, passengers who get in, pay from hand to hand and get out, traffic rules, police, accidents and ambulances. It runs on phones and desktops, installs as an app and plays offline.
 
-Live: https://www.playsawari.online
+Live: [https://www.playsawari.online](https://www.playsawari.online/?utm_source=github&utm_medium=referral&utm_campaign=repo_readme)
 
 ## Run it
 
