@@ -304,3 +304,7 @@ All taken anew on the 31st of December 2026: start page and guides (`render-home
 - `check-steering`: 2 to 4 failures that change from run to run, 1 to 5 on `main`. It depends on real time under load.
 - `check-hands`: 1 to 4 mm of skin in the notes with some figures, as on `main`.
 - `check-flicker`, `check-rain` (London, Cairo) and `check-cabin` (pickup, van, coupe) fail on `main` as well.
+
+## The rickshaw in the garage on the lowest step
+
+Its black sheets were missing there (before on the left: `docs/aaa/garage_rickshaw.webp`). Their material is shared by the car on the street and the one in the showroom; on the lowest step it is drawn by the short shader, and with the environment of the showroom that shader used a name (`radiance`) which only the long one has, so it was never built. All four places with that name now ask for the long shader. `scripts/check-garage.mjs` shows all nine cars from four sides and asks every shader whether it was built; it fails on the build before.

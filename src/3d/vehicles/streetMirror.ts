@@ -84,7 +84,7 @@ export function mirrorsStreet(material: THREE.MeshPhysicalMaterial, which: 'clea
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    const [normal, guard] = which === 'radiance' ? ['geometryNormal', 'USE_ENVMAP'] : ['geometryClearcoatNormal', 'USE_CLEARCOAT'];
+    const [normal, guard] = which === 'radiance' ? ['geometryNormal', 'STANDARD'] : ['geometryClearcoatNormal', 'USE_CLEARCOAT'];
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>

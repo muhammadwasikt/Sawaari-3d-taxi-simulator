@@ -49,7 +49,7 @@ export function withoutShine(root: THREE.Object3D): void {
  */
 export function lessSky(material: THREE.MeshStandardMaterial, share: number): void {
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance *= ${share.toFixed(2)} * mix( 0.3, 1.0, smoothstep( 0.02, 0.4, saturate( dot( geometryNormal, geometryViewDir ) ) ) ) * ( 0.45 + 1.5 * min( 0.6, luminance( diffuseColor.rgb ) ) );\n#endif`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( STANDARD )\n  radiance *= ${share.toFixed(2)} * mix( 0.3, 1.0, smoothstep( 0.02, 0.4, saturate( dot( geometryNormal, geometryViewDir ) ) ) ) * ( 0.45 + 1.5 * min( 0.6, luminance( diffuseColor.rgb ) ) );\n#endif`);
   };
   material.customProgramCacheKey = () => `less-sky-${share}`;
 }

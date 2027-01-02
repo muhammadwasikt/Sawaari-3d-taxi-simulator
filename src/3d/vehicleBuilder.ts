@@ -358,7 +358,8 @@ function paintedMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMat
             diffuseColor.rgb += vec3(0.8, 0.92, 1.05) * (0.012 + 0.075 * skyward * skyward);
           #endif`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
           // The pressed panel and the bowls round the lamps are seen by what they mirror
-          #ifdef USE_ENVMAP
+          // (only the long shader has it: in the showroom the short one has an environment, too)
+          #if defined( USE_ENVMAP ) && defined( STANDARD )
             radiance *= 2.2;
           #endif`);
       };

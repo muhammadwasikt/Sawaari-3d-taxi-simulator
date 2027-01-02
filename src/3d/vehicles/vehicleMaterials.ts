@@ -43,7 +43,7 @@ export function trimMaterials(): { near: THREE.MeshStandardMaterial; far: THREE.
     near.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <lights_fragment_maps>',
-        '#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n  radiance = mix(vec3(dot(radiance, vec3(0.3, 0.59, 0.11))), radiance, 0.2);\n#endif'
+        '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( STANDARD )\n  radiance = mix(vec3(dot(radiance, vec3(0.3, 0.59, 0.11))), radiance, 0.2);\n#endif'
       );
     };
     const far = near.clone();
