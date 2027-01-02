@@ -3,7 +3,8 @@ import * as THREE from 'three';
 let skipping = false;
 const own = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force?: boolean): void {
-  if (skipping && !this.visible) {
+  // Bones are never shown themselves, and whoever is drawn is drawn where they are: a figure without them stays behind
+  if (skipping && !this.visible && !(this as THREE.Bone).isBone) {
     // Everything below it is put in its place when it is shown again
     this.matrixWorldNeedsUpdate = true;
     return;

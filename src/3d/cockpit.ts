@@ -7,6 +7,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DamageState, VehicleClass } from '../types';
 import { mergeStaticMeshes } from './mergeStatic';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { settleFigures } from './humanBuilder';
 import { look } from './look';
 import { RearCamera } from './rearCamera';
 import { bonnetAt, type VehicleModelInstance } from './vehicleBuilder';
@@ -1500,7 +1501,10 @@ export class Cockpit {
       // Everything stands where it stood in the last picture; that is good enough here and saves half the work
       const { matrixWorldAutoUpdate } = scene;
       scene.matrixWorldAutoUpdate = level !== 'lean';
-      around(() => renderer.render(scene, camera));
+      around(() => {
+        if (level === 'lean') settleFigures();
+        renderer.render(scene, camera);
+      });
       scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
       renderer.setRenderTarget(null);
     };

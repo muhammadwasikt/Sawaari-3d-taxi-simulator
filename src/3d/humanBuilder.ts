@@ -261,6 +261,18 @@ export class FootShadows {
   }
 }
 
+/**
+ * For a picture in which nothing else is put in its place anew: people are, with their bones. Some of them have been
+ * moved only in part since the last picture, and would be drawn a step beside the seat they sit on.
+ */
+export function settleFigures(): void {
+  for (const { root, body } of feet) {
+    if (!root.visible || !body.visible || !root.parent?.visible) continue;
+    root.parent.updateWorldMatrix(true, false);
+    root.updateMatrixWorld(true);
+  }
+}
+
 const reach = new WeakMap<THREE.BufferGeometry, THREE.Sphere>();
 
 function makeHumanRig(gltf: GLTF, seed: number, textures: TextureBundle): HumanRig {

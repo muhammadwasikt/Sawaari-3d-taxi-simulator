@@ -549,7 +549,7 @@ export class SawariGameEngine {
     const started = performance.now();
     const now = screenMs !== undefined && Math.abs(screenMs - started) < 250 ? screenMs : started;
     // A little early is fine: the next screen refresh would be much too late
-    if (this.thirty && now - this.lastTimeMs < 1000 / 30 - 5) return;
+    if (this.thirty && !this.emptied && now - this.lastTimeMs < 1000 / 30 - 5) return;
     const frameMs = now - this.lastTimeMs;
     this.measureFrame(frameMs, now);
     this.advanceFrame(now);
@@ -563,6 +563,15 @@ export class SawariGameEngine {
     this.pace.drawMs += (performance.now() - worked - this.pace.drawMs) * 0.05;
     for (const done of this.afterPicture.splice(0)) done();
   };
+
+  /** A new size empties the canvas: then the next picture is not left out, or the page would show through for a moment. */
+  private emptied = false;
+  private sizePicture(): void {
+    const ratio = this.getTargetPixelRatio();
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) < 0.001) return;
+    this.renderer.setPixelRatio(ratio);
+    this.emptied = true;
+  }
 
   /** Thirty pictures a second, by the player's wish or because more would come unevenly. */
   private get thirty(): boolean {
@@ -892,6 +901,7 @@ export class SawariGameEngine {
   }
 
   private drawScene(): void {
+    this.emptied = false;
     if (this.garagePreviewActive && this.showroom) {
       const exposure = this.renderer.toneMappingExposure;
       this.renderer.toneMappingExposure = 0.95;
@@ -920,6 +930,8 @@ export class SawariGameEngine {
     bendOn();
     // In a scene one looks at those inside, through real panes
     this.closedCar?.update(!this.cockpit?.shown && !(this.sceneBusy && this.tier === 'lowest') && !(this.playerModel && isBending(this.playerModel)));
+    // With the panes that hide them, and not one picture later
+    if (this.gameState === 'playing') this.showDriver();
     if (this.wipers) {
       // The rickshaw's one blade runs from side to side and stands at the edge of the glass; in dry weather its own wiper is there instead
       const dry = this.barWiper !== null && this.wipers.time === 0 && !this.cockpit?.shown;
@@ -1621,7 +1633,7 @@ export class SawariGameEngine {
   private applyQualityToRenderer(): void {
     if (!this.renderer) return;
     const q = this.tier;
-    this.renderer.setPixelRatio(this.getTargetPixelRatio());
+    this.sizePicture();
 
     const allowShadows = !this.isSoftwareGl;
     this.physics.hasFurniture = this.quality.streets > 0;
@@ -2670,10 +2682,14 @@ export class SawariGameEngine {
     }
   };
 
+  private showDriver(): void {
+    if (this.driver) this.driver.rig.root.visible = !this.cockpit?.shown && !(this.closedCar?.opaque && !this.sceneBusy);
+  }
+
   private updateDriver(dt: number, busy: boolean): void {
     const { driver, carFrame } = this;
     if (!driver || !carFrame) return;
-    driver.rig.root.visible = !this.cockpit?.shown && !(this.closedCar?.opaque && !this.sceneBusy);
+    this.showDriver();
     driver.rig.setDistance(this.shot || this.camera.position.distanceTo(driver.position) < 5 ? 0 : 30);
     driver.rig.shadowDisc.visible = false;
     if (busy) return;

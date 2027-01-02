@@ -308,3 +308,15 @@ All taken anew on the 31st of December 2026: start page and guides (`render-home
 ## The rickshaw in the garage on the lowest step
 
 Its black sheets were missing there (before on the left: `docs/aaa/garage_rickshaw.webp`). Their material is shared by the car on the street and the one in the showroom; on the lowest step it is drawn by the short shader, and with the environment of the showroom that shader used a name (`radiance`) which only the long one has, so it was never built. All four places with that name now ask for the long shader. `scripts/check-garage.mjs` shows all nine cars from four sides and asks every shader whether it was built; it fails on the build before.
+
+## The white ghost
+
+"A white ghost image, a flash, through the whole game": figures were drawn where they no longer were. Three causes, all mended:
+
+- On the lowest step the places of hidden things are not reckoned, and the bones of every figure count as hidden (they draw nothing). So nobody's bones went along with them: the driver stayed behind for 0.3 s and came out of the back of the car (`docs/aaa/ghost_driver.webp`, before above, after below), and single people stood up to some hundred metres from their own place. Bones are now always reckoned for whoever is shown (`src/3d/hidden.ts`). People of the crowd have none and cost nothing more.
+- In the small mirrors of `lowest` and `low` everything is drawn as in the last picture, but those who were moved meanwhile were so only in part: the passenger jumped up to 1.7 m in the mirror of the driver's seat. People near the car are put in their place before that look (`settleFigures`).
+- When the joined copy of the car took the place of its parts, or the parts that of the copy, the driver behind the panes came or went one picture later.
+
+With "save battery", a change of quality in the menu could leave the canvas empty for one picture; that one is no longer left out.
+
+`scripts/check-bones.mjs` compares every figure that is drawn, in the picture and in the mirrors, with the same figure reckoned afresh: nine cars, both views, 30, 10 and 5 pictures a second, a ride. Before: up to 422 m on `lowest`, 1.7 m on `low`; now 0.0 cm. `scripts/check-blink.mjs` looks for whatever is there, or gone, in one or two pictures only.
