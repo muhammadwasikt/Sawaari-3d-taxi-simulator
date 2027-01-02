@@ -81,7 +81,7 @@ async function drive(graphicsQuality, cars, city) {
           o.matrixWorldNeedsUpdate = needs;
           if (inv) o.bindMatrixInverse.copy(inv);
         }
-        const who = e.driver?.rig.root.getObjectById(mesh.id) ? 'the driver' : e.pedestrians.passengerRig?.root?.getObjectById(mesh.id) ? 'the passenger' : 'somebody';
+        const who = e.driver?.rig.root.getObjectById(mesh.id) ? 'the driver' : e.pedestrians.passenger?.rig.root.getObjectById(mesh.id) ? 'the passenger' : 'somebody';
         const key = `${scene}, ${camera === e.camera ? 'picture' : 'mirror'}, ${who}`;
         if (off > (worst[key] ?? 0)) worst[key] = off;
       }

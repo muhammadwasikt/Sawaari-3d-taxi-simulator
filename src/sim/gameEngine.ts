@@ -953,11 +953,17 @@ export class SawariGameEngine {
   private aroundMirror = (draw: () => void): void => {
     const { cityWorld } = this;
     // The streaks on the wet road are laid out for the driver's eye, not for a mirror
-    if (this.glints) this.glints.mesh.visible = false;
-    if (this.mirrorLevel !== 'lean' || !cityWorld?.whileThin) return draw();
-    const far = this.pedestrians.hideBeyond(25, this.lastPlayerX, this.lastPlayerZ);
-    cityWorld.whileThin(this.lastPlayerX, this.lastPlayerZ, draw);
-    for (const o of far) o.visible = true;
+    const streaks = this.glints?.mesh;
+    const shown = Boolean(streaks?.visible);
+    if (streaks) streaks.visible = false;
+    if (this.mirrorLevel !== 'lean' || !cityWorld?.whileThin) draw();
+    else {
+      const far = this.pedestrians.hideBeyond(25, this.lastPlayerX, this.lastPlayerZ);
+      cityWorld.whileThin(this.lastPlayerX, this.lastPlayerZ, draw);
+      for (const o of far) o.visible = true;
+    }
+    // Back for the picture itself: without them the road ahead blinked with every look into a mirror
+    if (streaks) streaks.visible = shown;
   };
 
   /** With one bad number in its place the camera would see nothing at all; the last good place serves for that picture. */

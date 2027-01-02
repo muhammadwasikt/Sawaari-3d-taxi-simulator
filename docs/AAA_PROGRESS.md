@@ -311,11 +311,13 @@ Its black sheets were missing there (before on the left: `docs/aaa/garage_ricksh
 
 ## The white ghost
 
-"A white ghost image, a flash, through the whole game": figures were drawn where they no longer were. Three causes, all mended:
+"A white ghost image, a flash, through the whole game": figures were drawn where they no longer were. Four causes, all mended:
 
 - On the lowest step the places of hidden things are not reckoned, and the bones of every figure count as hidden (they draw nothing). So nobody's bones went along with them: the driver stayed behind for 0.3 s and came out of the back of the car (`docs/aaa/ghost_driver.webp`, before above, after below), and single people stood up to some hundred metres from their own place. Bones are now always reckoned for whoever is shown (`src/3d/hidden.ts`). People of the crowd have none and cost nothing more.
 - In the small mirrors of `lowest` and `low` everything is drawn as in the last picture, but those who were moved meanwhile were so only in part: the passenger jumped up to 1.7 m in the mirror of the driver's seat. People near the car are put in their place before that look (`settleFigures`).
 - When the joined copy of the car took the place of its parts, or the parts that of the copy, the driver behind the panes came or went one picture later.
+
+- From the driver's seat on wet roads (`low` and better): the streaks of light on the road were taken out for each look into a mirror and not put back for the picture itself, so the road ahead blinked some ten times a second (`docs/aaa/wet_road_blink.webp`, before above). 263 blinks in 812 pictures before, 10 after, all of them things that pass close by.
 
 With "save battery", a change of quality in the menu could leave the canvas empty for one picture; that one is no longer left out.
 
